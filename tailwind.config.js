@@ -1,0 +1,23 @@
+/** @type {import('tailwindcss').Config} */
+module.exports = {
+  content: ["./index.html", "./src/**/*.{js,jsx}"],
+  theme: {
+    extend: {
+      fontFamily: {
+        sans: ['Satoshi', 'sans-serif'],
+      },
+      colors: {
+        background: "#f8f6f0",
+        primary: "#060808",
+        accent: "#2b3939",
+        secondary1: "#fdd6fd",
+        secondary2: "#bce5ff",
+      },
+      borderRadius: {
+        xl: "1rem",
+        "2xl": "1.5rem",
+      },
+    },
+  },
+  plugins: [require("tailwind-animate")],
+};

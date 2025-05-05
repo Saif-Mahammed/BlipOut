@@ -1,0 +1,124 @@
+@import "tailwindcss";
+
+/* Note: Satoshi is already imported in index.html */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-color: #f8f6f0;
+  --text-color: #060808;
+  --accent-dark: #2b3939;
+  --accent-pink: #fdd6fd;
+  --accent-blue: #bce5ff;
+  --font-family: 'Satoshi', sans-serif;
+}
+
+body {
+  font-family: var(--font-family);
+  background-color: var(--bg-color);
+  color: var(--text-color);
+  @apply antialiased;
+}
+
+/* Glass morphism effects */
+.glass-card {
+  background: rgba(255, 255, 255, 0.7);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(43, 57, 57, 0.2);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+  @apply rounded-2xl;
+}
+
+/* Gradient text */
+.gradient-text {
+  @apply bg-clip-text text-transparent bg-gradient-to-r from-[#fdd6fd] to-[#bce5ff];
+}
+
+/* Hide scrollbars but allow scrolling */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Subtle animations */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes slideUp {
+  from {
+    transform: translateY(20px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.5s ease-in-out;
+}
+
+.animate-slide-up {
+  animation: slideUp 0.5s ease-out;
+}
+
+/* Loading spinner */
+.loading-spinner {
+  @apply h-6 w-6 rounded-full border-2 border-t-transparent animate-spin;
+}
+
+/* Button styles */
+.btn {
+  @apply px-4 py-2 rounded-xl transition-all duration-150 font-medium;
+}
+
+.btn-primary {
+  @apply bg-[#fdd6fd] hover:bg-[#f8c5f8] text-[#060808];
+}
+
+.btn-secondary {
+  @apply bg-[#bce5ff] hover:bg-[#a5d8ff] text-[#060808];
+}
+
+.btn-accent {
+  @apply bg-[#2b3939] hover:bg-[#374848] text-white;
+}
+
+/* Card styles */
+.card {
+  @apply bg-white/90 backdrop-blur-sm rounded-xl shadow-md border border-gray-200;
+}
+
+.card-header {
+  @apply p-4 border-b border-gray-200 font-medium text-lg;
+}
+
+.card-body {
+  @apply p-4;
+}
+
+/* Form elements */
+.input {
+  @apply w-full p-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-[#fdd6fd]/30;
+}
+
+.select {
+  @apply w-full p-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-[#fdd6fd]/30;
+}
+
+/* Focus states */
+.focus-ring {
+  @apply focus:outline-none focus:ring-2 focus:ring-[#fdd6fd]/50;
+}
