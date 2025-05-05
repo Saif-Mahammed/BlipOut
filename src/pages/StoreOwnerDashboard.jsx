@@ -635,21 +635,21 @@ const storeInventory = [
 
 // Monthly data for trend analysis
 const monthlyData = [
-  { month: "Jan", revenue: 42000, orders: 180, avgDeliveryTime: 16 },
-  { month: "Feb", revenue: 38000, orders: 165, avgDeliveryTime: 15 },
-  { month: "Mar", revenue: 45000, orders: 200, avgDeliveryTime: 14 },
-  { month: "Apr", revenue: 50000, orders: 220, avgDeliveryTime: 13 },
+  { month: "Jan", sales: 42000, orders: 180, avgDeliveryTime: 16 },
+  { month: "Feb", sales: 38000, orders: 165, avgDeliveryTime: 15 },
+  { month: "Mar", sales: 45000, orders: 200, avgDeliveryTime: 14 },
+  { month: "Apr", sales: 50000, orders: 220, avgDeliveryTime: 13 },
 ];
 
-// Weekly revenue data for charts
-const weeklyRevenueData = [
-  { day: "Mon", revenue: 3200 },
-  { day: "Tue", revenue: 4500 },
-  { day: "Wed", revenue: 2800 },
-  { day: "Thu", revenue: 5100 },
-  { day: "Fri", revenue: 4200 },
-  { day: "Sat", revenue: 4800 },
-  { day: "Sun", revenue: 5500 },
+// Weekly sales data for charts
+const weeklySalesData = [
+  { day: "Mon", sales: 3200 },
+  { day: "Tue", sales: 4500 },
+  { day: "Wed", sales: 2800 },
+  { day: "Thu", sales: 5100 },
+  { day: "Fri", sales: 4200 },
+  { day: "Sat", sales: 4800 },
+  { day: "Sun", sales: 5500 },
 ];
 
 // Daily sales data
@@ -1483,15 +1483,15 @@ const StoreOwnerDashboard = () => {
   const renderSidebarContent = () => {
     return (
       <>
-        <div className="p-4 space-y-1">
+        <div className="p-2 sm:p-4 space-y-1">
           <Button
             variant={activeTab === "dashboard" ? "default" : "ghost"}
-            className="w-full justify-start text-base py-3"
+            className="w-full justify-start text-sm sm:text-base py-2 sm:py-3 h-auto"
             onClick={() => setActiveTab("dashboard")}
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
-              className="h-6 w-6 mr-3"
+              className="h-5 w-5 sm:h-6 sm:w-6 mr-2 sm:mr-3"
               fill="none"
               viewBox="0 0 24 24"
               stroke="currentColor"
@@ -1508,12 +1508,12 @@ const StoreOwnerDashboard = () => {
 
           <Button
             variant={activeTab === "inventory" ? "default" : "ghost"}
-            className="w-full justify-start text-base py-3"
+            className="w-full justify-start text-sm sm:text-base py-2 sm:py-3 h-auto"
             onClick={() => setActiveTab("inventory")}
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
-              className="h-6 w-6 mr-3"
+              className="h-5 w-5 sm:h-6 sm:w-6 mr-2 sm:mr-3"
               fill="none"
               viewBox="0 0 24 24"
               stroke="currentColor"
@@ -1530,12 +1530,12 @@ const StoreOwnerDashboard = () => {
 
           <Button
             variant={activeTab === "settings" ? "default" : "ghost"}
-            className="w-full justify-start text-base py-3"
+            className="w-full justify-start text-sm sm:text-base py-2 sm:py-3 h-auto"
             onClick={() => setActiveTab("settings")}
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
-              className="h-6 w-6 mr-3"
+              className="h-5 w-5 sm:h-6 sm:w-6 mr-2 sm:mr-3"
               fill="none"
               viewBox="0 0 24 24"
               stroke="currentColor"
@@ -1556,11 +1556,11 @@ const StoreOwnerDashboard = () => {
             Settings
           </Button>
 
-          <Separator className="my-4" />
+          <Separator className="my-3 sm:my-4" />
 
           <Button
             variant="destructive"
-            className="w-full justify-start text-base py-3 bg-[#fdd6fd] text-[#060808] hover:bg-[#f9c0f9]"
+            className="w-full justify-start text-sm sm:text-base py-2 sm:py-3 h-auto bg-[#fdd6fd] text-[#060808] hover:bg-[#f9c0f9]"
             onClick={async () => {
               try {
                 await signOut();
@@ -1572,7 +1572,7 @@ const StoreOwnerDashboard = () => {
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
-              className="h-6 w-6 mr-3"
+              className="h-5 w-5 sm:h-6 sm:w-6 mr-2 sm:mr-3"
               fill="none"
               viewBox="0 0 24 24"
               stroke="currentColor"
@@ -2661,14 +2661,14 @@ const StoreOwnerDashboard = () => {
 
               <Card>
                 <CardHeader className="pb-2">
-                  <CardTitle className="text-xl">Revenue Overview</CardTitle>
+                  <CardTitle className="text-xl">Sales Overview</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <div className="mb-4">
-                    <h3 className="text-base font-medium mb-3">Weekly Revenue</h3>
+                    <h3 className="text-base font-medium mb-3">Weekly Sales</h3>
                     <div className="h-40">
                       <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={weeklyRevenueData}>
+                        <BarChart data={weeklySalesData}>
                           <CartesianGrid
                             strokeDasharray="3 3"
                             stroke="#e5e7eb"
@@ -2686,7 +2686,7 @@ const StoreOwnerDashboard = () => {
                             }}
                           />
                           <Bar
-                            dataKey="revenue"
+                            dataKey="sales"
                             fill="#2b3939"
                             radius={[4, 4, 0, 0]}
                           />
@@ -2739,16 +2739,16 @@ const StoreOwnerDashboard = () => {
     };
 
     return (
-      <div className="space-y-6">
-        <div className="flex justify-between items-center">
-          <h2 className="text-3xl font-bold text-[#2b3939]">Inventory Management</h2>
+      <div className="space-y-4 sm:space-y-6">
+        <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-2 sm:gap-0">
+          <h2 className="text-xl sm:text-3xl font-bold text-[#2b3939]">Inventory Management</h2>
           <Button 
             onClick={() => setShowAddProductModal(true)}
-            className="bg-[#2b3939] hover:bg-[#1e2a2a] text-white font-medium text-base py-3 px-6"
+            className="bg-[#2b3939] hover:bg-[#1e2a2a] text-white font-medium text-sm sm:text-base py-2 sm:py-3 px-4 sm:px-6 w-full sm:w-auto"
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
-              className="h-5 w-5 mr-2"
+              className="h-4 w-4 sm:h-5 sm:w-5 mr-1 sm:mr-2"
               fill="none"
               viewBox="0 0 24 24"
               stroke="currentColor"
@@ -3224,7 +3224,7 @@ const StoreOwnerDashboard = () => {
         <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
           <Card>
             <CardHeader className="pb-2">
-              <CardDescription>Total Revenue</CardDescription>
+              <CardDescription>Total Sales</CardDescription>
               <CardTitle className="text-3xl">₹{earnings}</CardTitle>
             </CardHeader>
             <CardContent>
@@ -3287,7 +3287,7 @@ const StoreOwnerDashboard = () => {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <Card>
             <CardHeader>
-              <CardTitle>Revenue Trends</CardTitle>
+              <CardTitle>Sales Trends</CardTitle>
               <CardDescription>
                 {analyticsTimeframe === "day"
                   ? "Hourly"
@@ -3296,7 +3296,7 @@ const StoreOwnerDashboard = () => {
                     : analyticsTimeframe === "month"
                       ? "Weekly"
                       : "Monthly"}{" "}
-                revenue breakdown
+                sales breakdown
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -3306,13 +3306,13 @@ const StoreOwnerDashboard = () => {
                     data={
                       analyticsTimeframe === "day"
                         ? dailySalesData
-                        : weeklyRevenueData
+                        : weeklySalesData
                     }
                     margin={{ top: 10, right: 30, left: 0, bottom: 0 }}
                   >
                     <defs>
                       <linearGradient
-                        id="colorRevenue"
+                        id="colorSales"
                         x1="0"
                         y1="0"
                         x2="0"
@@ -3348,12 +3348,10 @@ const StoreOwnerDashboard = () => {
                     />
                     <Area
                       type="monotone"
-                      dataKey={
-                        analyticsTimeframe === "day" ? "sales" : "revenue"
-                      }
+                      dataKey="sales"
                       stroke="#f97316"
                       fillOpacity={1}
-                      fill="url(#colorRevenue)"
+                      fill="url(#colorSales)"
                     />
                   </AreaChart>
                 </ResponsiveContainer>
@@ -3364,7 +3362,7 @@ const StoreOwnerDashboard = () => {
           <Card>
             <CardHeader>
               <CardTitle>Monthly Performance</CardTitle>
-              <CardDescription>Revenue and orders by month</CardDescription>
+              <CardDescription>Sales and orders by month</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="h-80">
@@ -3395,8 +3393,8 @@ const StoreOwnerDashboard = () => {
                     <Line
                       yAxisId="left"
                       type="monotone"
-                      dataKey="revenue"
-                      name="Revenue"
+                      dataKey="sales"
+                      name="Sales"
                       stroke="#f97316"
                       strokeWidth={2}
                       dot={{ r: 4 }}
@@ -3611,8 +3609,8 @@ const StoreOwnerDashboard = () => {
                   <TableRow>
                     <TableHead>Product</TableHead>
                     <TableHead>Category</TableHead>
-                    <TableHead className="text-right">Sales</TableHead>
-                    <TableHead className="text-right">Revenue</TableHead>
+                    <TableHead className="text-right">Quantity</TableHead>
+                    <TableHead className="text-right">Sales (₹)</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -4402,19 +4400,19 @@ const StoreOwnerDashboard = () => {
     <div className="min-h-screen bg-[#f8f6f0] text-[#060808] font-['Satoshi',sans-serif]">
       {/* Header */}
       <header
-        className="p-4 bg-white shadow-md sticky top-0 z-40"
+        className="p-2 sm:p-4 bg-white shadow-md sticky top-0 z-40"
       >
         <div className="flex justify-between items-center">
           <div className="flex items-center">
             <Button
               variant="ghost"
               size="icon"
-              className="mr-2"
+              className="mr-1 sm:mr-2 h-8 w-8 sm:h-10 sm:w-10"
               onClick={() => setIsSidebarOpen(!isSidebarOpen)}
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
-                className="h-6 w-6"
+                className="h-5 w-5 sm:h-6 sm:w-6"
                 fill="none"
                 viewBox="0 0 24 24"
                 stroke="currentColor"
@@ -4428,23 +4426,23 @@ const StoreOwnerDashboard = () => {
               </svg>
             </Button>
             <h1
-              className="text-2xl font-bold text-[#2b3939] flex items-center"
+              className="text-lg sm:text-2xl font-bold text-[#2b3939] flex items-center truncate"
             >
-              <span className="mr-2">🏪</span> 
-              <span>{storeName}</span>
+              <span className="mr-1 sm:mr-2">🏪</span> 
+              <span className="truncate max-w-[180px] sm:max-w-full">{storeName}</span>
             </h1>
           </div>
-          <div className="flex items-center space-x-3">
+          <div className="flex items-center space-x-2 sm:space-x-3">
             <div className="relative">
               <Button
                 variant="ghost"
                 size="icon"
                 onClick={() => setShowNotificationPanel(!showNotificationPanel)}
-                className="relative"
+                className="relative h-8 w-8 sm:h-10 sm:w-10"
               >
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
-                  className="h-5 w-5"
+                  className="h-4 w-4 sm:h-5 sm:w-5"
                   fill="none"
                   viewBox="0 0 24 24"
                   stroke="currentColor"
@@ -4457,39 +4455,40 @@ const StoreOwnerDashboard = () => {
                   />
                 </svg>
                 {notificationCount > 0 && (
-                  <span className="absolute top-0 right-0 bg-red-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">
+                  <span className="absolute top-0 right-0 bg-red-500 text-white text-xs rounded-full w-4 h-4 sm:w-5 sm:h-5 flex items-center justify-center">
                     {notificationCount}
                   </span>
                 )}
               </Button>
 
               {showNotificationPanel && (
-                <Card className="absolute right-0 mt-2 w-80 z-50">
-                  <CardHeader className="pb-3">
+                <Card className="absolute right-0 mt-2 w-72 sm:w-80 z-50">
+                  <CardHeader className="pb-2 sm:pb-3">
                     <div className="flex justify-between items-center">
-                      <CardTitle>Notifications</CardTitle>
+                      <CardTitle className="text-sm sm:text-base">Notifications</CardTitle>
                       <Button
                         variant="ghost"
                         size="sm"
                         onClick={markAllNotificationsAsRead}
+                        className="h-7 text-xs sm:text-sm py-1 px-2"
                       >
-                        Mark all as read
+                        Mark all read
                       </Button>
                     </div>
                   </CardHeader>
-                  <CardContent className="max-h-72 overflow-y-auto p-0">
+                  <CardContent className="max-h-60 sm:max-h-72 overflow-y-auto p-0">
                     {systemNotifications.length > 0 ? (
                       <div>
                         {systemNotifications.map((notification) => (
                           <div
                             key={notification.id}
-                            className={`p-4 ${
+                            className={`p-3 sm:p-4 ${
                               notification.read ? "" : "bg-[#f8f6f0]"
-                            } hover:bg-opacity-80 border-b ${theme.border}`}
+                            } hover:bg-[#f0ede7] border-b ${theme.border}`}
                           >
                             <div className="flex items-start">
                               <div
-                                className={`mt-1 mr-3 p-2 rounded-full ${
+                                className={`mt-1 mr-2 sm:mr-3 p-1.5 sm:p-2 rounded-full ${
                                   notification.type === "maintenance"
                                     ? "bg-rose-500"
                                     : notification.type === "weather"
@@ -4506,7 +4505,7 @@ const StoreOwnerDashboard = () => {
                               </div>
                               <div>
                                 <h4
-                                  className={`font-medium text-sm ${
+                                  className={`font-medium text-xs sm:text-sm ${
                                     notification.priority === "high"
                                       ? "text-rose-500"
                                       : ""
@@ -4527,22 +4526,22 @@ const StoreOwnerDashboard = () => {
                       </div>
                     ) : (
                       <div className="p-4 text-center text-muted-foreground">
-                        <p>No notifications</p>
+                        <p className="text-xs sm:text-sm">No notifications</p>
                       </div>
                     )}
                   </CardContent>
                 </Card>
               )}
             </div>
-            <div className="flex items-center space-x-2">
-              <Avatar>
+            <div className="flex items-center space-x-1 sm:space-x-2">
+              <Avatar className="h-7 w-7 sm:h-9 sm:w-9">
                 <AvatarImage src="" />
-                <AvatarFallback className="bg-orange-500 text-white">
+                <AvatarFallback className="bg-orange-500 text-white text-xs sm:text-sm">
                   {user?.fullName ? user.fullName.charAt(0) : "S"}
                 </AvatarFallback>
               </Avatar>
               <div className="hidden md:block">
-                <p className="text-sm font-medium">
+                <p className="text-xs sm:text-sm font-medium">
                   {user?.fullName || "Saif"}
                 </p>
                 <p className="text-xs text-muted-foreground">Store Owner</p>
@@ -4557,23 +4556,23 @@ const StoreOwnerDashboard = () => {
         {/* Sidebar */}
         <div
           className={`${
-            isSidebarOpen ? "w-64" : "w-0 md:w-16"
-          } transition-all duration-300 bg-[#f8f6f0] min-h-[calc(100vh-64px)] shadow-lg ${
+            isSidebarOpen ? "w-48 sm:w-64" : "w-0 md:w-12 lg:w-16"
+          } transition-all duration-300 bg-[#f8f6f0] min-h-[calc(100vh-56px)] sm:min-h-[calc(100vh-64px)] shadow-lg ${
             isMobile && !isSidebarOpen ? "hidden" : ""
           }`}
         >
           {isSidebarOpen ? (
             renderSidebarContent()
           ) : (
-            <div className="p-4 space-y-2 hidden md:block">
+            <div className="p-2 sm:p-4 space-y-2 hidden md:block">
               <Button
                 variant={activeTab === "dashboard" ? "default" : "ghost"}
-                className="w-full p-3 justify-center"
+                className="w-full p-2 sm:p-3 justify-center"
                 onClick={() => setActiveTab("dashboard")}
               >
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
-                  className="h-6 w-6"
+                  className="h-5 w-5 sm:h-6 sm:w-6"
                   fill="none"
                   viewBox="0 0 24 24"
                   stroke="currentColor"
@@ -4589,12 +4588,12 @@ const StoreOwnerDashboard = () => {
 
               <Button
                 variant={activeTab === "inventory" ? "default" : "ghost"}
-                className="w-full p-3 justify-center"
+                className="w-full p-2 sm:p-3 justify-center"
                 onClick={() => setActiveTab("inventory")}
               >
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
-                  className="h-6 w-6"
+                  className="h-5 w-5 sm:h-6 sm:w-6"
                   fill="none"
                   viewBox="0 0 24 24"
                   stroke="currentColor"
@@ -4611,12 +4610,12 @@ const StoreOwnerDashboard = () => {
 
               <Button
                 variant={activeTab === "settings" ? "default" : "ghost"}
-                className="w-full p-3 justify-center"
+                className="w-full p-2 sm:p-3 justify-center"
                 onClick={() => setActiveTab("settings")}
               >
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
-                  className="h-6 w-6"
+                  className="h-5 w-5 sm:h-6 sm:w-6"
                   fill="none"
                   viewBox="0 0 24 24"
                   stroke="currentColor"
@@ -4636,11 +4635,11 @@ const StoreOwnerDashboard = () => {
                 </svg>
               </Button>
 
-              <Separator className="my-4" />
+              <Separator className="my-3 sm:my-4" />
 
               <Button
                 variant="destructive"
-                className="w-full p-3 justify-center bg-[#fdd6fd] text-[#060808] hover:bg-[#f9c0f9]"
+                className="w-full p-2 sm:p-3 justify-center bg-[#fdd6fd] text-[#060808] hover:bg-[#f9c0f9]"
                 onClick={async () => {
                   try {
                     await signOut();
@@ -4652,7 +4651,7 @@ const StoreOwnerDashboard = () => {
               >
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
-                  className="h-6 w-6"
+                  className="h-5 w-5 sm:h-6 sm:w-6"
                   fill="none"
                   viewBox="0 0 24 24"
                   stroke="currentColor"
@@ -4671,7 +4670,7 @@ const StoreOwnerDashboard = () => {
 
         {/* Main Content */}
         <div
-          className={`flex-1 p-6 ${isMobile && isSidebarOpen ? "opacity-50" : "opacity-100"}`}
+          className={`flex-1 p-3 sm:p-6`}
         >
           {renderMainContent()}
         </div>
@@ -5537,7 +5536,7 @@ const StoreOwnerDashboard = () => {
       
       {/* Add Product Modal */}
       <Dialog open={showAddProductModal} onOpenChange={setShowAddProductModal}>
-        <DialogContent className="sm:max-w-[700px]">
+        <DialogContent className="sm:max-w-[700px] md:max-w-[700px] bg-[#f8f6f0]">
           <DialogHeader className="border-b border-[#2b3939]/10 pb-4">
             <DialogTitle className="text-[#2b3939] font-['Satoshi',sans-serif] text-2xl font-bold">Add New Product</DialogTitle>
             <DialogDescription className="text-[#2b3939]/70 text-base">
@@ -5547,35 +5546,35 @@ const StoreOwnerDashboard = () => {
 
           <Tabs defaultValue="basic" className="mt-2">
             <TabsList className="grid w-full grid-cols-3 mb-4">
-              <TabsTrigger value="basic" className="font-['Satoshi',sans-serif] text-base py-3">Basic Info</TabsTrigger>
-              <TabsTrigger value="details" className="font-['Satoshi',sans-serif] text-base py-3">Details</TabsTrigger>
-              <TabsTrigger value="storage" className="font-['Satoshi',sans-serif] text-base py-3">Storage & Display</TabsTrigger>
+              <TabsTrigger value="basic" className="font-['Satoshi',sans-serif] text-sm sm:text-base py-2 sm:py-3">Basic Info</TabsTrigger>
+              <TabsTrigger value="details" className="font-['Satoshi',sans-serif] text-sm sm:text-base py-2 sm:py-3">Details</TabsTrigger>
+              <TabsTrigger value="storage" className="font-['Satoshi',sans-serif] text-sm sm:text-base py-2 sm:py-3">Storage & Display</TabsTrigger>
             </TabsList>
 
             <TabsContent value="basic" className="p-1">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="space-y-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="name" className="font-['Satoshi',sans-serif] text-base font-medium">Product Name <span className="text-rose-500">*</span></Label>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
+                <div className="space-y-3 sm:space-y-4">
+                  <div className="space-y-1 sm:space-y-2">
+                    <Label htmlFor="name" className="font-['Satoshi',sans-serif] text-sm sm:text-base font-medium">Product Name <span className="text-rose-500">*</span></Label>
                     <Input
                       id="name"
                       name="name"
                       value={newProduct.name}
                       onChange={handleProductFormChange}
                       placeholder="Fresh Apples"
-                      className="border-[#2b3939]/20 bg-white focus:border-[#bce5ff] focus:ring-[#bce5ff]"
+                      className="border-[#2b3939]/20 bg-white focus:border-[#bce5ff] focus:ring-[#bce5ff] h-9 sm:h-10"
                     />
                   </div>
 
-                  <div className="space-y-2">
-                    <Label htmlFor="category" className="font-['Satoshi',sans-serif] text-base font-medium">Category <span className="text-rose-500">*</span></Label>
+                  <div className="space-y-1 sm:space-y-2">
+                    <Label htmlFor="category" className="font-['Satoshi',sans-serif] text-sm sm:text-base font-medium">Category <span className="text-rose-500">*</span></Label>
                     <Select
                       value={newProduct.category}
                       onValueChange={(value) =>
                         setNewProduct((prev) => ({ ...prev, category: value }))
                       }
                     >
-                      <SelectTrigger className="border-[#2b3939]/20 bg-white focus:ring-[#bce5ff]">
+                      <SelectTrigger className="border-[#2b3939]/20 bg-white focus:ring-[#bce5ff] h-9 sm:h-10">
                         <SelectValue placeholder="Select a category" />
                       </SelectTrigger>
                       <SelectContent>
@@ -5592,41 +5591,41 @@ const StoreOwnerDashboard = () => {
                     </Select>
                   </div>
 
-                  <div className="space-y-2">
-                    <Label htmlFor="description" className="font-['Satoshi',sans-serif] text-base font-medium">Description</Label>
+                  <div className="space-y-1 sm:space-y-2">
+                    <Label htmlFor="description" className="font-['Satoshi',sans-serif] text-sm sm:text-base font-medium">Description</Label>
                     <Textarea
                       id="description"
                       name="description"
                       value={newProduct.description}
                       onChange={handleProductFormChange}
                       placeholder="Brief description of the product"
-                      className="min-h-[80px] border-[#2b3939]/20 bg-white focus:border-[#bce5ff] focus:ring-[#bce5ff]"
+                      className="min-h-[70px] sm:min-h-[80px] border-[#2b3939]/20 bg-white focus:border-[#bce5ff] focus:ring-[#bce5ff]"
                     />
                   </div>
                 </div>
 
-                <div className="space-y-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="price" className="font-['Satoshi',sans-serif] text-base font-medium">Price (₹) <span className="text-rose-500">*</span></Label>
+                <div className="space-y-3 sm:space-y-4">
+                  <div className="space-y-1 sm:space-y-2">
+                    <Label htmlFor="price" className="font-['Satoshi',sans-serif] text-sm sm:text-base font-medium">Price (₹) <span className="text-rose-500">*</span></Label>
                     <Input
                       id="price"
                       name="price"
                       value={newProduct.price}
                       onChange={handleProductFormChange}
                       placeholder="120"
-                      className="border-[#2b3939]/20 bg-white focus:border-[#bce5ff] focus:ring-[#bce5ff]"
+                      className="border-[#2b3939]/20 bg-white focus:border-[#bce5ff] focus:ring-[#bce5ff] h-9 sm:h-10"
                     />
                   </div>
 
-                  <div className="space-y-2">
-                    <Label htmlFor="supplier" className="font-['Satoshi',sans-serif] text-base font-medium">Supplier</Label>
+                  <div className="space-y-1 sm:space-y-2">
+                    <Label htmlFor="supplier" className="font-['Satoshi',sans-serif] text-sm sm:text-base font-medium">Supplier</Label>
                     <Select
                       value={newProduct.supplier}
                       onValueChange={(value) =>
                         setNewProduct((prev) => ({ ...prev, supplier: value }))
                       }
                     >
-                      <SelectTrigger className="border-[#2b3939]/20 bg-white focus:ring-[#bce5ff]">
+                      <SelectTrigger className="border-[#2b3939]/20 bg-white focus:ring-[#bce5ff] h-9 sm:h-10">
                         <SelectValue placeholder="Select a supplier" />
                       </SelectTrigger>
                       <SelectContent>
@@ -5640,15 +5639,15 @@ const StoreOwnerDashboard = () => {
                     </Select>
                   </div>
 
-                  <div className="space-y-2">
-                    <Label htmlFor="barcode" className="font-['Satoshi',sans-serif] text-base font-medium">Barcode</Label>
+                  <div className="space-y-1 sm:space-y-2">
+                    <Label htmlFor="barcode" className="font-['Satoshi',sans-serif] text-sm sm:text-base font-medium">Barcode</Label>
                     <Input
                       id="barcode"
                       name="barcode"
                       value={newProduct.barcode}
                       onChange={handleProductFormChange}
-                      placeholder="Enter barcode or leave empty for auto-generation"
-                      className="border-[#2b3939]/20 bg-white focus:border-[#bce5ff] focus:ring-[#bce5ff]"
+                      placeholder="Enter barcode or leave empty"
+                      className="border-[#2b3939]/20 bg-white focus:border-[#bce5ff] focus:ring-[#bce5ff] h-9 sm:h-10"
                     />
                   </div>
                 </div>
@@ -5656,15 +5655,15 @@ const StoreOwnerDashboard = () => {
             </TabsContent>
 
             <TabsContent value="details" className="p-1">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="space-y-4">
-                  <div className="space-y-3">
-                    <Label htmlFor="stockLevel" className="font-['Satoshi',sans-serif] text-base font-medium text-[#2b3939]">Initial Stock Level (%)</Label>
-                    <div className="p-4 bg-white border border-[#2b3939]/20 rounded-lg shadow-sm">
-                      <div className="flex items-center justify-between mb-3">
-                        <span className="text-sm font-medium text-[#2b3939]">Current: {newProduct.stockLevel}%</span>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
+                <div className="space-y-3 sm:space-y-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="stockLevel" className="font-['Satoshi',sans-serif] text-sm sm:text-base font-medium text-[#2b3939]">Initial Stock Level (%)</Label>
+                    <div className="p-3 sm:p-4 bg-white border border-[#2b3939]/20 rounded-lg shadow-sm">
+                      <div className="flex items-center justify-between mb-2 sm:mb-3">
+                        <span className="text-xs sm:text-sm font-medium text-[#2b3939]">Current: {newProduct.stockLevel}%</span>
                         <Badge 
-                          className={`${
+                          className={`text-xs py-0.5 px-2 sm:text-sm sm:py-1 sm:px-3 ${
                             parseInt(newProduct.stockLevel) > 50
                               ? "bg-[#2b3939] text-white"
                               : parseInt(newProduct.stockLevel) > 20
@@ -5679,7 +5678,7 @@ const StoreOwnerDashboard = () => {
                               : "Out of Stock"}
                         </Badge>
                       </div>
-                      <div className="flex items-center space-x-4">
+                      <div className="flex items-center">
                         <Input
                           id="stockLevel"
                           name="stockLevel"
@@ -5692,7 +5691,7 @@ const StoreOwnerDashboard = () => {
                           className="w-full accent-[#2b3939]"
                         />
                       </div>
-                      <div className="h-2 w-full bg-[#f8f6f0] rounded-full mt-3 overflow-hidden">
+                      <div className="h-2 w-full bg-[#f8f6f0] rounded-full mt-2 sm:mt-3 overflow-hidden">
                         <div 
                           className={`h-2 ${
                             parseInt(newProduct.stockLevel) > 50
@@ -5707,8 +5706,8 @@ const StoreOwnerDashboard = () => {
                     </div>
                   </div>
 
-                  <div className="space-y-2">
-                    <Label htmlFor="weight" className="font-['Satoshi',sans-serif] text-base font-medium">Weight</Label>
+                  <div className="space-y-1 sm:space-y-2">
+                    <Label htmlFor="weight" className="font-['Satoshi',sans-serif] text-sm sm:text-base font-medium">Weight</Label>
                     <div className="flex space-x-2">
                       <Input
                         id="weight"
@@ -5716,7 +5715,7 @@ const StoreOwnerDashboard = () => {
                         value={newProduct.weight}
                         onChange={handleProductFormChange}
                         placeholder="500"
-                        className="flex-grow border-[#2b3939]/20 bg-white focus:border-[#bce5ff] focus:ring-[#bce5ff]"
+                        className="flex-grow border-[#2b3939]/20 bg-white focus:border-[#bce5ff] focus:ring-[#bce5ff] h-9 sm:h-10"
                       />
                       <Select
                         value={newProduct.weightUnit}
@@ -5724,7 +5723,7 @@ const StoreOwnerDashboard = () => {
                           setNewProduct((prev) => ({ ...prev, weightUnit: value }))
                         }
                       >
-                        <SelectTrigger className="w-24 border-[#2b3939]/20 bg-white focus:ring-[#bce5ff]">
+                        <SelectTrigger className="w-16 sm:w-24 border-[#2b3939]/20 bg-white focus:ring-[#bce5ff] h-9 sm:h-10">
                           <SelectValue placeholder="Unit" />
                         </SelectTrigger>
                         <SelectContent>
@@ -5738,29 +5737,29 @@ const StoreOwnerDashboard = () => {
                   </div>
                 </div>
 
-                <div className="space-y-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="shelfLife" className="font-['Satoshi',sans-serif] text-base font-medium">Shelf Life</Label>
+                <div className="space-y-3 sm:space-y-4">
+                  <div className="space-y-1 sm:space-y-2">
+                    <Label htmlFor="shelfLife" className="font-['Satoshi',sans-serif] text-sm sm:text-base font-medium">Shelf Life</Label>
                     <Input
                       id="shelfLife"
                       name="shelfLife"
                       value={newProduct.shelfLife}
                       onChange={handleProductFormChange}
                       placeholder="14 days"
-                      className="border-[#2b3939]/20 bg-white focus:border-[#bce5ff] focus:ring-[#bce5ff]"
+                      className="border-[#2b3939]/20 bg-white focus:border-[#bce5ff] focus:ring-[#bce5ff] h-9 sm:h-10"
                     />
                   </div>
 
-                  <div className="pt-4">
-                    <Label className="font-['Satoshi',sans-serif] text-base font-medium mb-3 block">Status</Label>
-                    <div className="grid grid-cols-3 gap-2">
-                      <Badge className="py-2 justify-center bg-[#2b3939]">
+                  <div className="pt-2 sm:pt-4">
+                    <Label className="font-['Satoshi',sans-serif] text-sm sm:text-base font-medium mb-2 sm:mb-3 block">Status</Label>
+                    <div className="grid grid-cols-3 gap-1 sm:gap-2">
+                      <Badge className="py-1 sm:py-2 justify-center bg-[#2b3939] text-xs sm:text-sm">
                         In Stock
                       </Badge>
-                      <Badge className="py-2 justify-center bg-[#fdd6fd] text-[#060808]">
+                      <Badge className="py-1 sm:py-2 justify-center bg-[#fdd6fd] text-[#060808] text-xs sm:text-sm">
                         Low Stock
                       </Badge>
-                      <Badge className="py-2 justify-center bg-rose-100 text-rose-600">
+                      <Badge className="py-1 sm:py-2 justify-center bg-rose-100 text-rose-600 text-xs sm:text-sm">
                         Out of Stock
                       </Badge>
                     </div>
@@ -5771,21 +5770,21 @@ const StoreOwnerDashboard = () => {
             </TabsContent>
 
             <TabsContent value="storage" className="p-1">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="space-y-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="storageInstructions" className="font-['Satoshi',sans-serif] text-base font-medium">Storage Instructions</Label>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
+                <div className="space-y-3 sm:space-y-4">
+                  <div className="space-y-1 sm:space-y-2">
+                    <Label htmlFor="storageInstructions" className="font-['Satoshi',sans-serif] text-sm sm:text-base font-medium">Storage Instructions</Label>
                     <Textarea
                       id="storageInstructions"
                       name="storageInstructions"
                       value={newProduct.storageInstructions}
                       onChange={handleProductFormChange}
                       placeholder="Store in a cool, dry place"
-                      className="min-h-[80px] border-[#2b3939]/20 bg-white focus:border-[#bce5ff] focus:ring-[#bce5ff]"
+                      className="min-h-[70px] sm:min-h-[80px] border-[#2b3939]/20 bg-white focus:border-[#bce5ff] focus:ring-[#bce5ff]"
                     />
                   </div>
 
-                  <div className="flex items-center space-x-2 pt-2">
+                  <div className="flex items-center space-x-2 pt-1 sm:pt-2">
                     <Switch
                       id="featured"
                       checked={newProduct.featured}
@@ -5794,18 +5793,18 @@ const StoreOwnerDashboard = () => {
                       }
                       className="data-[state=checked]:bg-[#2b3939]"
                     />
-                    <Label htmlFor="featured" className="font-['Satoshi',sans-serif]">
+                    <Label htmlFor="featured" className="font-['Satoshi',sans-serif] text-sm sm:text-base">
                       Feature this product on dashboard
                     </Label>
                   </div>
                 </div>
 
-                <div className="space-y-4">
-                  <div className="border rounded-md p-4 bg-white border-[#2b3939]/20 shadow-sm">
-                    <h3 className="font-['Satoshi',sans-serif] font-medium mb-2 text-[#2b3939]">Product Preview</h3>
-                    <div className="bg-[#f8f6f0] rounded-md p-4 text-[#060808] border border-[#2b3939]/10">
-                      <div className="flex items-center space-x-3">
-                        <div className="text-3xl bg-white p-3 rounded-lg shadow-sm">
+                <div className="space-y-3 sm:space-y-4">
+                  <div className="border rounded-md p-3 sm:p-4 bg-white border-[#2b3939]/20 shadow-sm">
+                    <h3 className="font-['Satoshi',sans-serif] font-medium mb-2 text-sm sm:text-base text-[#2b3939]">Product Preview</h3>
+                    <div className="bg-[#f8f6f0] rounded-md p-3 sm:p-4 text-[#060808] border border-[#2b3939]/10">
+                      <div className="flex items-center space-x-2 sm:space-x-3">
+                        <div className="text-2xl sm:text-3xl bg-white p-2 sm:p-3 rounded-lg shadow-sm">
                           {newProduct.category === "Produce" ? "🥗" : 
                            newProduct.category === "Dairy" ? "🥛" : 
                            newProduct.category === "Bakery" ? "🍞" : 
@@ -5816,21 +5815,21 @@ const StoreOwnerDashboard = () => {
                            newProduct.category === "Sweeteners" ? "🍯" : "📦"}
                         </div>
                         <div>
-                          <h4 className="font-medium text-[#2b3939]">{newProduct.name || "Product Name"}</h4>
-                          <p className="text-sm text-[#2b3939]/70">{newProduct.category || "Category"}</p>
+                          <h4 className="font-medium text-sm sm:text-base text-[#2b3939]">{newProduct.name || "Product Name"}</h4>
+                          <p className="text-xs sm:text-sm text-[#2b3939]/70">{newProduct.category || "Category"}</p>
                         </div>
                       </div>
-                      <div className="mt-4 bg-white p-3 rounded-md border border-[#2b3939]/10">
-                        <div className="flex justify-between items-center mb-2">
-                          <p className="text-sm font-medium text-[#2b3939]">Price:</p>
-                          <p className="text-sm font-bold">{newProduct.price ? `₹${newProduct.price}` : "₹0.00"}</p>
+                      <div className="mt-3 sm:mt-4 bg-white p-2 sm:p-3 rounded-md border border-[#2b3939]/10">
+                        <div className="flex justify-between items-center mb-1 sm:mb-2">
+                          <p className="text-xs sm:text-sm font-medium text-[#2b3939]">Price:</p>
+                          <p className="text-xs sm:text-sm font-bold">{newProduct.price ? `₹${newProduct.price}` : "₹0.00"}</p>
                         </div>
                         <div className="flex justify-between items-center">
-                          <p className="text-sm font-medium text-[#2b3939]">Stock Level:</p>
-                          <p className="text-sm font-bold">{newProduct.stockLevel}%</p>
+                          <p className="text-xs sm:text-sm font-medium text-[#2b3939]">Stock Level:</p>
+                          <p className="text-xs sm:text-sm font-bold">{newProduct.stockLevel}%</p>
                         </div>
                         {newProduct.featured && (
-                          <Badge className="mt-3 bg-[#bce5ff] text-[#060808] hover:bg-[#a0d8ff]">Featured Product</Badge>
+                          <Badge className="mt-2 sm:mt-3 bg-[#bce5ff] text-[#060808] hover:bg-[#a0d8ff] text-xs sm:text-sm">Featured Product</Badge>
                         )}
                       </div>
                     </div>
@@ -5840,21 +5839,21 @@ const StoreOwnerDashboard = () => {
             </TabsContent>
           </Tabs>
 
-          <DialogFooter className="pt-6 mt-4 border-t border-[#2b3939]/10">
+          <DialogFooter className="pt-4 sm:pt-6 mt-3 sm:mt-4 border-t border-[#2b3939]/10 flex-col sm:flex-row space-y-2 sm:space-y-0 gap-2">
             <Button
               variant="outline"
               onClick={() => setShowAddProductModal(false)}
-              className="border-[#2b3939]/20 text-[#2b3939] hover:bg-[#f8f6f0] hover:text-[#2b3939]"
+              className="w-full sm:w-auto border-[#2b3939]/20 text-[#2b3939] hover:bg-[#f8f6f0] hover:text-[#2b3939] text-sm sm:text-base py-2 h-9 sm:h-10"
             >
               Cancel
             </Button>
             <Button 
               onClick={handleAddProduct}
-              className="bg-[#2b3939] hover:bg-[#1e2a2a] text-white px-8 py-3 text-base font-medium shadow-sm"
+              className="w-full sm:w-auto bg-[#2b3939] hover:bg-[#1e2a2a] text-white px-4 sm:px-8 py-2 sm:py-3 text-sm sm:text-base font-medium shadow-sm h-9 sm:h-10"
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
-                className="h-5 w-5 mr-2"
+                className="h-4 w-4 sm:h-5 sm:w-5 mr-1 sm:mr-2"
                 fill="none"
                 viewBox="0 0 24 24"
                 stroke="currentColor"

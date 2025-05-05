@@ -4,6 +4,8 @@ import { getDistance } from "geolib";
 import { MapContainer, TileLayer, Marker, Popup, Circle } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
+import { useClerk } from "@clerk/clerk-react";
+import { useNavigate } from "react-router-dom";
 
 // Custom TailwindCSS animation class for pulse effect
 // No external dependencies needed
@@ -966,6 +968,51 @@ const pastOrders = [
 
 // Enhanced UI Component
 const UserDashboard = () => {
+  const { signOut } = useClerk();
+  const navigate = useNavigate();
+  
+  // Handle logout function
+  const handleLogout = async () => {
+    try {
+      // Show a logout message
+      const logoutMessage = document.createElement("div");
+      logoutMessage.className =
+        "fixed top-4 right-4 bg-[#bce5ff] text-[#2b3939] px-5 py-3 rounded-xl border border-[#bce5ff]/50 font-medium shadow-md z-50";
+      logoutMessage.textContent = "Signing you out...";
+      document.body.appendChild(logoutMessage);
+
+      // Clear user data from localStorage
+      localStorage.removeItem("userRole");
+      localStorage.setItem("isSignedIn", "false");
+
+      // Use Clerk's signOut method
+      await signOut();
+
+      // Update the logout message
+      logoutMessage.textContent = "Successfully logged out";
+
+      // Remove the message after 3 seconds
+      setTimeout(() => {
+        document.body.removeChild(logoutMessage);
+      }, 3000);
+
+      // Navigate to home page
+      navigate("/");
+    } catch (error) {
+      console.error("Error signing out:", error);
+      // Show error message
+      const errorMessage = document.createElement("div");
+      errorMessage.className =
+        "fixed top-4 right-4 bg-[#fdd6fd] text-[#2b3939] px-5 py-3 rounded-xl border border-[#fdd6fd]/50 font-medium shadow-md z-50";
+      errorMessage.textContent = "Error signing out. Please try again.";
+      document.body.appendChild(errorMessage);
+
+      // Remove the error message after 3 seconds
+      setTimeout(() => {
+        document.body.removeChild(errorMessage);
+      }, 3000);
+    }
+  };
   // State variables
   const [username, setUsername] = useState(userProfileData.name);
   const [userLocation, setUserLocation] = useState(null);
@@ -1975,7 +2022,7 @@ const UserDashboard = () => {
         "bg-[#f8f6f0] hover:bg-[#eeece6] text-[#2b3939] border border-[#e0ddcf]",
       success: "bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm",
       outlined:
-        "bg-transparent hover:bg-[#f8f6f0] text-[#2b3939] border border-[#2b3939]",
+        "bg-white hover:bg-[#f8f6f0] text-[#2b3939] border border-[#2b3939]",
     };
 
     return (
@@ -2194,10 +2241,10 @@ const UserDashboard = () => {
     const store = storeListings.find((s) => s.id === product.storeId);
 
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#333333]">
         <div className="relative w-full max-w-2xl max-h-[90vh] overflow-auto bg-white rounded-2xl shadow-xl">
           <button
-            className="absolute top-4 right-4 z-10 p-2 rounded-full bg-white/80 text-gray-800 hover:bg-gray-200"
+            className="absolute top-4 right-4 z-10 p-2 rounded-full bg-white text-gray-800 hover:bg-gray-200"
             onClick={onClose}
           >
             <X size={20} />
@@ -2320,10 +2367,10 @@ const UserDashboard = () => {
     if (!store) return null;
 
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#333333]">
         <div className="relative w-full max-w-4xl max-h-[90vh] overflow-auto bg-white rounded-2xl shadow-xl">
           <button
-            className="absolute top-4 right-4 z-10 p-2 rounded-full bg-white/80 text-gray-800 hover:bg-gray-200"
+            className="absolute top-4 right-4 z-10 p-2 rounded-full bg-white text-gray-800 hover:bg-gray-200"
             onClick={onClose}
           >
             <X size={20} />
@@ -2463,50 +2510,54 @@ const UserDashboard = () => {
   const ChatWidget = () => {
     return (
       <div
-        className={`fixed bottom-0 ${chatOpen ? "right-0" : "right-4"} z-40 transition-all duration-300`}
+        className={`fixed bottom-0 ${chatOpen ? "right-0 left-0 sm:left-auto" : "right-4"} z-[100] transition-all duration-300`}
       >
         {!chatOpen ? (
           <button
             onClick={() => setChatOpen(true)}
-            className="mb-4 p-4 rounded-full bg-[#2b3939] text-white shadow-lg hover:bg-[#364646] transition-all"
+            className="mb-4 p-3 sm:p-4 rounded-full bg-[#2b3939] text-white shadow-lg hover:bg-[#364646] transition-all"
+            aria-label="Open chat"
           >
-            <MessageSquare size={24} />
+            <MessageSquare size={20} className="sm:w-6 sm:h-6" />
           </button>
         ) : (
-          <div className="bg-white rounded-t-2xl shadow-xl w-full sm:w-96 overflow-hidden border border-gray-200 flex flex-col">
-            <div className="bg-[#2b3939] text-white p-4 flex justify-between items-center">
+          <div className="bg-white rounded-t-2xl shadow-xl w-full sm:w-96 overflow-hidden border border-gray-200 flex flex-col h-[80vh] sm:h-[520px] max-h-[80vh]">
+            <div className="bg-[#2b3939] text-white p-3 sm:p-4 flex justify-between items-center">
               <div className="flex items-center">
-                <Sparkles size={20} className="mr-2" />
-                <h3 className="font-medium">Chat with Maya</h3>
+                <Sparkles size={18} className="mr-2 sm:w-5 sm:h-5" />
+                <h3 className="font-medium text-sm sm:text-base">Chat with Maya</h3>
               </div>
               <button
                 onClick={() => setChatOpen(false)}
                 className="p-1 rounded-full hover:bg-[#3d4f4f] transition-colors"
+                aria-label="Close chat"
               >
-                <X size={20} />
+                <X size={18} className="sm:w-5 sm:h-5" />
               </button>
             </div>
 
             <div
               ref={chatContainerRef}
-              className="flex-1 p-4 overflow-y-auto h-96 bg-[#f8f6f0]"
+              className="flex-1 p-3 sm:p-4 overflow-y-auto bg-[#f8f6f0]"
             >
               {chatMessages.map((msg) => (
                 <div
                   key={msg.id}
-                  className={`mb-4 max-w-[85%] ${
-                    msg.type === "user" ? "ml-auto" : msg.type === "product-suggestions" || msg.type === "store-suggestions" ? "w-full" : "mr-auto"
+                  className={`mb-3 sm:mb-4 ${
+                    msg.type === "user" ? "ml-auto max-w-[80%] sm:max-w-[85%]" : 
+                    msg.type === "product-suggestions" || msg.type === "store-suggestions" ? "w-full" : 
+                    "mr-auto max-w-[80%] sm:max-w-[85%]"
                   } ${msg.isProactive ? "animate-pulse" : ""}`}
                 >
                   {msg.type === "typing" ? (
                     <TypingIndicator />
                   ) : msg.type === "product-suggestions" ? (
-                    <div className="bg-white rounded-2xl p-3 border border-gray-200 shadow-sm">
-                      <div className="flex gap-2 overflow-x-auto py-2 pb-3">
+                    <div className="bg-white rounded-xl sm:rounded-2xl p-2 sm:p-3 border border-gray-200 shadow-sm">
+                      <div className="flex gap-2 overflow-x-auto py-1 pb-2">
                         {msg.products.map(product => (
                           <motion.div 
                             key={product.id}
-                            className="flex-shrink-0 w-32 cursor-pointer bg-[#f8f6f0] rounded-lg p-2"
+                            className="flex-shrink-0 w-28 sm:w-32 cursor-pointer bg-[#f8f6f0] rounded-lg p-2"
                             whileHover={{ y: -4 }}
                             whileTap={{ scale: 0.98 }}
                             initial={{ opacity: 0, y: 10 }}
@@ -2514,7 +2565,7 @@ const UserDashboard = () => {
                             transition={{ duration: 0.3 }}
                             onClick={() => viewProductDetails(product)}
                           >
-                            <div className="h-24 w-full rounded-lg overflow-hidden mb-2">
+                            <div className="h-20 sm:h-24 w-full rounded-lg overflow-hidden mb-2">
                               <img src={product.image} alt={product.name} className="h-full w-full object-cover" />
                             </div>
                             <div className="text-xs font-medium truncate">{product.name}</div>
@@ -2528,7 +2579,7 @@ const UserDashboard = () => {
                       </div>
                     </div>
                   ) : msg.type === "store-suggestions" ? (
-                    <div className="bg-white rounded-2xl p-3 border border-gray-200 shadow-sm">
+                    <div className="bg-white rounded-xl sm:rounded-2xl p-2 sm:p-3 border border-gray-200 shadow-sm">
                       <div className="grid grid-cols-2 gap-2">
                         {msg.stores.map(store => (
                           <motion.div 
@@ -2541,10 +2592,10 @@ const UserDashboard = () => {
                             transition={{ duration: 0.3 }}
                             onClick={() => viewStoreDetails(store.id)}
                           >
-                            <img src={store.imageUrl} alt={store.name} className="w-8 h-8 mr-2" />
+                            <img src={store.imageUrl} alt={store.name} className="w-6 h-6 sm:w-8 sm:h-8 mr-1 sm:mr-2" />
                             <div>
-                              <div className="text-xs font-medium">{store.name}</div>
-                              <div className="text-[10px] text-gray-500">{store.distance}km • {store.rating}★</div>
+                              <div className="text-[10px] sm:text-xs font-medium">{store.name}</div>
+                              <div className="text-[8px] sm:text-[10px] text-gray-500">{store.distance}km • {store.rating}★</div>
                             </div>
                           </motion.div>
                         ))}
@@ -2556,22 +2607,22 @@ const UserDashboard = () => {
                         initial={{ scale: 0.96, opacity: 0 }}
                         animate={{ scale: 1, opacity: 1 }}
                         transition={{ duration: 0.2 }}
-                        className={`rounded-2xl p-3 ${
+                        className={`rounded-xl sm:rounded-2xl p-2 sm:p-3 ${
                           msg.type === "user"
                             ? "bg-[#2b3939] text-white"
                             : "bg-white text-[#2b3939] border border-gray-200"
                         } ${msg.isProactive ? "border-l-4 border-l-[#fdd6fd] shadow-md" : ""}`}
                       >
-                        <p className="whitespace-pre-line">{msg.text}</p>
+                        <p className="whitespace-pre-line text-xs sm:text-sm">{msg.text}</p>
                         
                         {/* Action buttons with improved layout */}
                         {(msg.actionable || msg.secondaryAction) && (
-                          <div className={`mt-3 flex ${msg.secondaryAction ? "space-x-2" : ""}`}>
+                          <div className={`mt-2 sm:mt-3 flex ${msg.secondaryAction ? "space-x-1 sm:space-x-2" : ""}`}>
                             {msg.actionable && (
                               <motion.button
                                 whileHover={{ scale: 1.03 }}
                                 whileTap={{ scale: 0.97 }}
-                                className={`py-1.5 px-3 ${msg.secondaryAction ? "flex-1" : "w-full"} bg-[#2b3939] hover:bg-[#3d4f4f] text-white rounded-xl text-sm font-medium text-center transition-colors shadow-sm`}
+                                className={`py-1 sm:py-1.5 px-2 sm:px-3 ${msg.secondaryAction ? "flex-1" : "w-full"} bg-[#2b3939] hover:bg-[#3d4f4f] text-white rounded-lg sm:rounded-xl text-xs sm:text-sm font-medium text-center transition-colors shadow-sm`}
                                 onClick={msg.action}
                               >
                                 {msg.actionText || "View Details"}
@@ -2582,7 +2633,7 @@ const UserDashboard = () => {
                               <motion.button
                                 whileHover={{ scale: 1.03 }}
                                 whileTap={{ scale: 0.97 }}
-                                className="flex-1 py-1.5 px-3 bg-[#f8f6f0] hover:bg-[#eeece6] text-[#2b3939] rounded-xl text-sm font-medium text-center transition-colors border border-gray-200"
+                                className="flex-1 py-1 sm:py-1.5 px-2 sm:px-3 bg-[#f8f6f0] hover:bg-[#eeece6] text-[#2b3939] rounded-lg sm:rounded-xl text-xs sm:text-sm font-medium text-center transition-colors border border-gray-200"
                                 onClick={msg.secondaryAction}
                               >
                                 {msg.secondaryActionText || "More Options"}
@@ -2592,7 +2643,7 @@ const UserDashboard = () => {
                         )}
                       </motion.div>
                       <div
-                        className={`text-xs mt-1 text-gray-500 ${
+                        className={`text-[10px] sm:text-xs mt-1 text-gray-500 ${
                           msg.type === "user" ? "text-right" : "text-left"
                         }`}
                       >
@@ -2612,8 +2663,8 @@ const UserDashboard = () => {
               )}
             </div>
 
-            <div className="p-2 border-t border-gray-200">
-              <div className="mb-2 flex flex-wrap gap-1">
+            <div className="p-2 sm:p-3 border-t border-gray-200">
+              <div className="mb-2 flex flex-wrap gap-1 sm:gap-2">
                 {/* Dynamic personalized chat suggestions */}
                 {(() => {
                   // Generate personalized suggestions based on user context
@@ -2654,7 +2705,7 @@ const UserDashboard = () => {
                       <motion.button
                         key={index}
                         onClick={() => handleSuggestionClick(suggestion)}
-                        className="bg-[#f8f6f0] text-[#2b3939] px-3 py-1 rounded-full text-xs hover:bg-[#eeece6] transition-colors"
+                        className="bg-[#f8f6f0] text-[#2b3939] px-2 sm:px-3 py-1 rounded-full text-xs hover:bg-[#eeece6] transition-colors text-[10px] sm:text-xs"
                         whileHover={{ scale: 1.05, backgroundColor: '#eeece6' }}
                         whileTap={{ scale: 0.95 }}
                         initial={{ opacity: 0, y: 10 }}
@@ -2666,21 +2717,23 @@ const UserDashboard = () => {
                     ));
                 })()}
               </div>
-              <form onSubmit={handleSendMessage} className="flex gap-2">
+              <form onSubmit={handleSendMessage} className="flex gap-1 sm:gap-2">
                 <input
                   type="text"
                   value={currentMessage}
                   onChange={(e) => setCurrentMessage(e.target.value)}
                   placeholder={`Ask Maya about anything${userPreferences.favoriteCategories.length > 0 ? ` (try asking about ${userPreferences.favoriteCategories[0]})` : ''}...`}
-                  className="flex-1 py-2 px-3 border border-gray-300 rounded-xl focus:outline-none focus:border-[#2b3939] focus:ring-1 focus:ring-[#2b3939]"
+                  className="flex-1 py-1.5 sm:py-2 px-2 sm:px-3 text-xs sm:text-sm border border-gray-300 rounded-lg sm:rounded-xl focus:outline-none focus:border-[#2b3939] focus:ring-1 focus:ring-[#2b3939]"
+                  aria-label="Chat message input"
                 />
                 <motion.button
                   whileHover={{ scale: 1.05, backgroundColor: '#364646' }}
                   whileTap={{ scale: 0.95 }}
                   type="submit"
-                  className="bg-[#2b3939] text-white p-2 rounded-xl flex items-center justify-center shadow-sm hover:bg-[#364646] transition-colors"
+                  className="bg-[#2b3939] text-white p-1.5 sm:p-2 rounded-lg sm:rounded-xl flex items-center justify-center shadow-sm hover:bg-[#364646] transition-colors"
+                  aria-label="Send message"
                 >
-                  <Send size={18} />
+                  <Send size={16} className="sm:w-[18px] sm:h-[18px]" />
                 </motion.button>
               </form>
             </div>
@@ -2734,9 +2787,9 @@ const UserDashboard = () => {
               {activeTab === tab.id && (
                 <motion.div
                   layoutId="mobile-tab-highlight"
-                  className="absolute -top-1 -left-1 -right-1 -bottom-1 bg-[#f8f6f0] rounded-lg -z-10 opacity-70"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 0.7 }}
+                  className="absolute -top-1 -left-1 -right-1 -bottom-1 bg-[#f8f6f0] rounded-lg -z-10"
+                  initial={{ scale: 0.95 }}
+                  animate={{ scale: 1 }}
                   transition={{ duration: 0.2 }}
                 />
               )}
@@ -2753,7 +2806,7 @@ const UserDashboard = () => {
 
     return (
       <div
-        className="fixed inset-0 z-50 flex items-start justify-end bg-black/30 backdrop-blur-sm"
+        className="fixed inset-0 z-50 flex items-start justify-end bg-[#333333]"
         onClick={() => setShowUserProfile(false)}
       >
         <motion.div
@@ -2855,6 +2908,7 @@ const UserDashboard = () => {
               icon={<X size={16} />}
               fullWidth
               className="py-3"
+              onClick={handleLogout}
             >
               Log Out
             </Button>
@@ -2870,7 +2924,7 @@ const UserDashboard = () => {
 
     return (
       <div
-        className="fixed inset-0 z-50 flex items-start justify-end bg-black/30 backdrop-blur-sm"
+        className="fixed inset-0 z-50 flex items-start justify-end bg-[#333333]"
         onClick={() => setShowNotifications(false)}
       >
         <motion.div
@@ -3143,49 +3197,111 @@ const UserDashboard = () => {
     return (
       <div>
         {userLocation && (
-          <div className="mt-4 mb-6 rounded-2xl overflow-hidden h-56 sm:h-64 border border-gray-200 shadow-md">
-            <MapContainer
-              center={[userLocation.latitude, userLocation.longitude]}
-              zoom={13}
-              className="h-56 sm:h-64 w-full"
-              style={{ background: "#f9f9f9" }}
-            >
-              <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
-              <Marker
-                position={[userLocation.latitude, userLocation.longitude]}
-              >
-                <Popup>Your location</Popup>
-              </Marker>
-              <Circle
+          <div className="mt-4 mb-6 rounded-2xl overflow-hidden h-48 sm:h-56 md:h-64 border border-gray-200 shadow-lg">
+            <div className="relative w-full h-full">
+              <MapContainer
                 center={[userLocation.latitude, userLocation.longitude]}
-                radius={10000}
-                pathOptions={{
-                  fillColor: "#bce5ff",
-                  fillOpacity: 0.1,
-                  weight: 1,
-                  color: "#2b3939",
-                }}
-              />
-              {nearbyStores.map((store) => (
+                zoom={13}
+                className="h-48 sm:h-56 md:h-64 w-full"
+                style={{ background: "#f9f9f9" }}
+                zoomControl={false}
+              >
+                <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
                 <Marker
-                  key={store.id}
-                  position={[store.location.latitude, store.location.longitude]}
-                  icon={createStoreIcon(store.storeType)}
+                  position={[userLocation.latitude, userLocation.longitude]}
                 >
-                  <Popup>
-                    <div className="font-medium">{store.name}</div>
-                    <div>{store.distance} km away</div>
-                    <div>Type: {store.storeType}</div>
-                    <div>Rating: {store.rating}⭐</div>
-                  </Popup>
+                  <Popup>Your location</Popup>
                 </Marker>
-              ))}
-            </MapContainer>
+                <Circle
+                  center={[userLocation.latitude, userLocation.longitude]}
+                  radius={10000}
+                  pathOptions={{
+                    fillColor: "#bce5ff",
+                    fillOpacity: 0.1,
+                    weight: 1,
+                    color: "#2b3939",
+                  }}
+                />
+                {nearbyStores.map((store) => (
+                  <Marker
+                    key={store.id}
+                    position={[store.location.latitude, store.location.longitude]}
+                    icon={createStoreIcon(store.storeType)}
+                  >
+                    <Popup>
+                      <div className="font-medium text-sm sm:text-base">{store.name}</div>
+                      <div className="text-xs sm:text-sm">{store.distance} km away</div>
+                      <div className="text-xs sm:text-sm">Type: {store.storeType}</div>
+                      <div className="text-xs sm:text-sm">Rating: {store.rating}⭐</div>
+                      <button 
+                        onClick={() => {
+                          // Open Google Maps directions in a new tab
+                          const destination = `${store.location.latitude},${store.location.longitude}`;
+                          const origin = `${userLocation.latitude},${userLocation.longitude}`;
+                          const url = `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${destination}&travelmode=driving`;
+                          window.open(url, '_blank');
+                        }}
+                        className="mt-2 w-full py-1.5 px-2 bg-[#2b3939] hover:bg-[#364646] text-white text-xs sm:text-sm rounded-md flex items-center justify-center gap-1.5 transition-colors"
+                      >
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-navigation">
+                          <polygon points="3 11 22 2 13 21 11 13 3 11"/>
+                        </svg>
+                        Get Directions
+                      </button>
+                    </Popup>
+                  </Marker>
+                ))}
+                <div className="leaflet-control-container">
+                  <div className="leaflet-top leaflet-right">
+                    <div className="leaflet-control leaflet-bar shadow-md">
+                      <a 
+                        href="#" 
+                        title="Zoom in" 
+                        className="flex items-center justify-center h-8 w-8 bg-white text-[#2b3939] rounded-t-sm hover:bg-gray-100"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          const map = e.target.closest('.leaflet-container')._leaflet_map;
+                          map.zoomIn();
+                        }}
+                      >
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                      </a>
+                      <a 
+                        href="#" 
+                        title="Zoom out" 
+                        className="flex items-center justify-center h-8 w-8 bg-white text-[#2b3939] rounded-b-sm hover:bg-gray-100"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          const map = e.target.closest('.leaflet-container')._leaflet_map;
+                          map.zoomOut();
+                        }}
+                      >
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                      </a>
+                    </div>
+                  </div>
+                  <div className="leaflet-bottom leaflet-right">
+                    <div className="leaflet-control mb-10 mr-2">
+                      <button 
+                        className="flex items-center justify-center h-10 w-10 rounded-full bg-[#2b3939] text-white shadow-md hover:bg-[#364646] transition-colors"
+                        title="Recenter map"
+                        onClick={(e) => {
+                          const map = e.target.closest('.leaflet-container')._leaflet_map;
+                          map.setView([userLocation.latitude, userLocation.longitude], 13);
+                        }}
+                      >
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="3"></circle></svg>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </MapContainer>
+            </div>
           </div>
         )}
 
         <div className="mb-6 grid grid-cols-1 md:grid-cols-3 gap-4">
-          <Card className="p-5 bg-[#fdd6fd] bg-opacity-30 col-span-1 relative overflow-hidden">
+          <Card className="p-5 bg-[#ffeefa] col-span-1 relative overflow-hidden">
             <div className="absolute top-0 right-0 w-20 h-20 bg-[#fdd6fd] rounded-full -mr-10 -mt-10"></div>
             <h3 className="text-lg font-semibold text-[#2b3939] mb-2 relative">
               Special Offers
@@ -3202,7 +3318,7 @@ const UserDashboard = () => {
             </Button>
           </Card>
 
-          <Card className="p-5 bg-[#bce5ff] bg-opacity-30 col-span-1 relative overflow-hidden">
+          <Card className="p-5 bg-[#e8f7ff] col-span-1 relative overflow-hidden">
             <div className="absolute top-0 right-0 w-20 h-20 bg-[#bce5ff] rounded-full -mr-10 -mt-10"></div>
             <h3 className="text-lg font-semibold text-[#2b3939] mb-2 relative">
               Quick Delivery
@@ -3220,7 +3336,7 @@ const UserDashboard = () => {
           </Card>
 
           <Card className="p-5 bg-[#f8f6f0] col-span-1 relative overflow-hidden">
-            <div className="absolute top-0 right-0 w-20 h-20 bg-[#2b3939] bg-opacity-10 rounded-full -mr-10 -mt-10"></div>
+            <div className="absolute top-0 right-0 w-20 h-20 bg-[#e0e0e0] rounded-full -mr-10 -mt-10"></div>
             <h3 className="text-lg font-semibold text-[#2b3939] mb-2 relative">
               Personal Assistant
             </h3>
@@ -3718,7 +3834,7 @@ const UserDashboard = () => {
   return (
     <div className="min-h-screen font-sans bg-[#f8f6f0]">
       {/* Header */}
-      <header className="sticky top-0 z-10 backdrop-blur-md px-4 py-3 border-b border-gray-200 bg-white/90">
+      <header className="sticky top-0 z-10 px-4 py-3 border-b border-gray-200 bg-white">
         <div className="container mx-auto max-w-7xl flex justify-between items-center">
           <div className="flex items-center">
             <button
@@ -3829,7 +3945,7 @@ const UserDashboard = () => {
       {/* Mobile Menu Drawer */}
       {isMobileMenuOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/50"
+          className="fixed inset-0 z-50 bg-[#333333]"
           onClick={() => setIsMobileMenuOpen(false)}
         >
           <motion.div
