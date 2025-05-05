@@ -691,6 +691,30 @@ const orderStatusData = [
   { name: "Cancelled", value: 8 },
 ];
 
+// Weekly sales data for charts
+const weeklySalesData = [
+  { day: "Mon", sales: 1200 },
+  { day: "Tue", sales: 1800 },
+  { day: "Wed", sales: 1400 },
+  { day: "Thu", sales: 2100 },
+  { day: "Fri", sales: 1900 },
+  { day: "Sat", sales: 2400 },
+  { day: "Sun", sales: 2200 },
+];
+
+// Daily sales data by hour
+const dailySalesData = [
+  { time: "6AM", sales: 450 },
+  { time: "8AM", sales: 650 },
+  { time: "10AM", sales: 850 },
+  { time: "12PM", sales: 1250 },
+  { time: "2PM", sales: 950 },
+  { time: "4PM", sales: 1100 },
+  { time: "6PM", sales: 1450 },
+  { time: "8PM", sales: 1300 },
+  { time: "10PM", sales: 900 },
+];
+
 // COLORS for pie charts
 const COLORS = [
   "#f97316", // orange-500
