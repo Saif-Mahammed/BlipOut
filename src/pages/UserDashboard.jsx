@@ -1,16 +1,13 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { getDistance } from "geolib";
-import { MapContainer, TileLayer, Marker, Popup, Circle } from "react-leaflet";
+import { MapContainer, TileLayer, Marker, Popup, Circle, useMap } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import { useClerk } from "@clerk/clerk-react";
 import { useNavigate } from "react-router-dom";
 
-// Custom TailwindCSS animation class for pulse effect
-// No external dependencies needed
-
-// Import Lucide icons
+// Improved iconography and UI elements
 import {
   Sun,
   Moon,
@@ -43,11 +40,26 @@ import {
   ChevronDown,
   Loader,
   Calendar as CalendarIcon,
+  PlusCircle,
+  Share,
+  Truck,
+  ShieldCheck,
+  Bookmark,
+  Check,
+  HelpCircle,
+  RefreshCw,
+  HeartPulse,
+  Coffee,
+  Shirt,
+  Cpu,
+  Smartphone,
+  ShoppingBasket,
 } from "lucide-react";
 
 // Fix for Leaflet marker icon issue
 import icon from "leaflet/dist/images/marker-icon.png";
 import iconShadow from "leaflet/dist/images/marker-shadow.png";
+import markerIcon2x from "leaflet/dist/images/marker-icon-2x.png";
 
 // Create a custom store marker icon
 const createStoreIcon = (storeType) => {
@@ -69,16 +81,32 @@ const createStoreIcon = (storeType) => {
   });
 };
 
+// Fix Leaflet default icon
 let DefaultIcon = L.icon({
   iconUrl: icon,
+  iconRetinaUrl: markerIcon2x,
   shadowUrl: iconShadow,
   iconSize: [25, 41],
   iconAnchor: [12, 41],
+  popupAnchor: [1, -34],
+  tooltipAnchor: [16, -28],
+  shadowSize: [41, 41],
 });
 
 L.Marker.prototype.options.icon = DefaultIcon;
 
-// Enhanced weather data for each store location
+// Leaflet map recenter component
+const SetViewOnChange = ({ center }) => {
+  const map = useMap();
+  useEffect(() => {
+    if (center) {
+      map.setView(center, map.getZoom(), { animate: true });
+    }
+  }, [center, map]);
+  return null;
+};
+
+// Enhanced weather data with real-time simulated conditions
 const weatherData = {
   cloudy: {
     condition: "Cloudy",
@@ -775,7 +803,7 @@ const storeListings = [
   },
 ];
 
-// Mocked chat suggestions based on user behavior
+// AI-generated personalized chat suggestions
 const chatSuggestions = [
   "Find grocery stores near me",
   "Show me deals on electronics",
@@ -784,9 +812,14 @@ const chatSuggestions = [
   "Show me high-rated stores",
   "Pharmacies open 24 hours",
   "Fashion stores with discounts",
+  "Best place for South Indian food",
+  "Find electronics stores with EMI",
+  "Compare prices for smartphones",
+  "Cosmetics stores near me",
+  "Health supplements available nearby",
 ];
 
-// User profile data
+// User profile data with enhanced metadata
 const userProfileData = {
   name: "Saif",
   email: "saif@example.com",
@@ -816,12 +849,16 @@ const userProfileData = {
     darkModePreferred: false,
     language: "English",
     currency: "INR",
+    dietaryPreferences: ["Vegetarian"],
+    searchRadius: 5,
   },
   statistics: {
     totalOrders: 15,
     totalSpent: "₹7,890",
     favoriteStore: "Fresh Basket Market",
     averageRating: 4.8,
+    topCategories: ["Groceries", "Electronics", "Restaurant"],
+    lastActive: "Today",
   },
   membershipTier: "Gold",
   membershipBenefits: ["Priority Orders", "10% Discount", "Free Delivery"],
@@ -840,9 +877,15 @@ const userProfileData = {
       status: "Scheduled",
     },
   ],
+  recentSearches: [
+    "organic vegetables",
+    "samsung phones",
+    "restaurants near me",
+    "face wash",
+  ],
 };
 
-// Sample notifications
+// Enhanced notifications with rich context
 const notifications = [
   {
     id: 1,
@@ -851,6 +894,9 @@ const notifications = [
     message: "Your order has been confirmed and is being processed",
     time: "10 mins ago",
     read: false,
+    actionable: true,
+    actionText: "Track Order",
+    orderId: "BZ-4567",
   },
   {
     id: 2,
@@ -859,6 +905,8 @@ const notifications = [
     message: "Get 15% off on all stores this weekend!",
     time: "2 hours ago",
     read: true,
+    actionable: true,
+    actionText: "View Offers",
   },
   {
     id: 3,
@@ -867,6 +915,7 @@ const notifications = [
     message: "Scheduled maintenance from 2AM-4AM tonight",
     time: "5 hours ago",
     read: true,
+    actionable: false,
   },
   {
     id: 4,
@@ -875,6 +924,7 @@ const notifications = [
     message: "Your account details have been updated successfully",
     time: "1 day ago",
     read: true,
+    actionable: false,
   },
   {
     id: 5,
@@ -883,6 +933,9 @@ const notifications = [
     message: "Try our new nearby store for your next purchase!",
     time: "2 days ago",
     read: true,
+    actionable: true,
+    actionText: "Explore Store",
+    storeId: 2,
   },
 ];
 
@@ -896,6 +949,14 @@ const scheduledOrders = [
     store: "Fashion Trends",
     status: "Confirmed",
     address: "456 Park Avenue, Tirupati",
+    storeId: 4,
+    items: [
+      { name: "Men's Casual Shirt", quantity: 1, price: "₹1,299" },
+      { name: "Designer Sunglasses", quantity: 1, price: "₹1,499" },
+    ],
+    totalAmount: "₹2,798",
+    paymentMethod: "Credit Card",
+    instructions: "Gift wrap the items please.",
   },
   {
     id: "BO-5678",
@@ -905,19 +966,34 @@ const scheduledOrders = [
     store: "Tech World Electronics",
     status: "Pending",
     address: "Tech Park, Renigunta Rd",
+    storeId: 2,
+    items: [
+      { name: "Sony WH-1000XM5 Headphones", quantity: 1, price: "₹24,990" },
+    ],
+    totalAmount: "₹24,990",
+    paymentMethod: "UPI",
+    instructions: "Call before delivery.",
   },
   {
     id: "BO-9012",
     date: "2025-04-25",
     time: "09:00-11:00",
     item: "Medicine Delivery",
-    store: "MediQuick Pharmacy",
+    store: "HealthFirst Pharmacy",
     status: "Confirmed",
     address: "123 Main St, Tirupati",
+    storeId: 6,
+    items: [
+      { name: "Multivitamin Tablets", quantity: 2, price: "₹450" },
+      { name: "First Aid Kit", quantity: 1, price: "₹650" },
+    ],
+    totalAmount: "₹1,550",
+    paymentMethod: "Cash on Delivery",
+    instructions: "Leave with security if not available.",
   },
 ];
 
-// Past orders
+// Past orders with complete details
 const pastOrders = [
   {
     id: "BO-1234",
@@ -927,6 +1003,16 @@ const pastOrders = [
     amount: "₹649",
     item: "Groceries",
     address: "123 Main St, Tirupati",
+    storeId: 1,
+    items: [
+      { name: "Fresh Organic Apples", quantity: 2, price: "₹180/kg" },
+      { name: "Premium Basmati Rice", quantity: 1, price: "₹110/kg" },
+      { name: "Farm Fresh Eggs", quantity: 1, price: "₹80/dozen" },
+    ],
+    deliveryPerson: "Ramesh K.",
+    deliveryRating: 5,
+    orderRating: 4.5,
+    feedback: "Great quality products, timely delivery!",
   },
   {
     id: "BO-0987",
@@ -936,6 +1022,16 @@ const pastOrders = [
     amount: "₹12,999",
     item: "Smartphone",
     address: "Tech Park, Renigunta Rd",
+    storeId: 2,
+    items: [
+      { name: "Anker PowerCore+ Power Bank", quantity: 1, price: "₹3,995" },
+      { name: "Logitech MX Master Mouse", quantity: 1, price: "₹6,495" },
+      { name: "Screen Protector", quantity: 2, price: "₹499" },
+    ],
+    deliveryPerson: "Sunil T.",
+    deliveryRating: 4,
+    orderRating: 5,
+    feedback: "Amazing products, exactly as described.",
   },
   {
     id: "BO-5678",
@@ -945,6 +1041,15 @@ const pastOrders = [
     amount: "₹2,499",
     item: "Clothing",
     address: "Event Center, Gandhi Rd",
+    storeId: 4,
+    items: [
+      { name: "Women's Floral Dress", quantity: 1, price: "₹1,799" },
+      { name: "Leather Belt", quantity: 1, price: "₹799" },
+    ],
+    deliveryPerson: "Kavita R.",
+    deliveryEta: "Today, 6:00 PM",
+    trackingNumber: "MB-TRK-12345",
+    orderNotes: "Gift wrapped as requested.",
   },
   {
     id: "BO-2468",
@@ -954,6 +1059,16 @@ const pastOrders = [
     amount: "₹749",
     item: "Food Delivery",
     address: "123 Main St, Tirupati",
+    storeId: 3,
+    items: [
+      { name: "Hyderabadi Chicken Biryani", quantity: 1, price: "₹280" },
+      { name: "Butter Chicken", quantity: 1, price: "₹320" },
+      { name: "Mango Lassi", quantity: 2, price: "₹70" },
+    ],
+    deliveryPerson: "Ahmed M.",
+    deliveryRating: 5,
+    orderRating: 5,
+    feedback: "Food was hot and fresh. Amazing taste!",
   },
   {
     id: "BO-1357",
@@ -963,16 +1078,25 @@ const pastOrders = [
     amount: "₹459",
     item: "Medicines",
     address: "Government Office, Main Rd",
+    storeId: 6,
+    items: [
+      { name: "Multivitamin Tablets", quantity: 1, price: "₹450" },
+      { name: "Hand Sanitizer", quantity: 1, price: "₹85" },
+    ],
+    deliveryPerson: "Priya S.",
+    deliveryRating: 4.5,
+    orderRating: 4,
+    feedback: "Quick delivery, products as described.",
   },
 ];
 
-// Enhanced UI Component
+// Enhanced UI Component with Performance Optimizations
 const UserDashboard = () => {
   const { signOut } = useClerk();
   const navigate = useNavigate();
-  
-  // Handle logout function
-  const handleLogout = async () => {
+
+  // Handle logout function with enhanced error handling and state management
+  const handleLogout = useCallback(async () => {
     try {
       // Show a logout message
       const logoutMessage = document.createElement("div");
@@ -985,15 +1109,22 @@ const UserDashboard = () => {
       localStorage.removeItem("userRole");
       localStorage.setItem("isSignedIn", "false");
 
+      // Clear any stored tokens or session data
+      sessionStorage.clear();
+
       // Use Clerk's signOut method
       await signOut();
 
       // Update the logout message
       logoutMessage.textContent = "Successfully logged out";
+      logoutMessage.className =
+        "fixed top-4 right-4 bg-emerald-100 text-emerald-800 px-5 py-3 rounded-xl border border-emerald-200 font-medium shadow-md z-50";
 
       // Remove the message after 3 seconds
       setTimeout(() => {
-        document.body.removeChild(logoutMessage);
+        if (document.body.contains(logoutMessage)) {
+          document.body.removeChild(logoutMessage);
+        }
       }, 3000);
 
       // Navigate to home page
@@ -1009,28 +1140,45 @@ const UserDashboard = () => {
 
       // Remove the error message after 3 seconds
       setTimeout(() => {
-        document.body.removeChild(errorMessage);
+        if (document.body.contains(errorMessage)) {
+          document.body.removeChild(errorMessage);
+        }
       }, 3000);
     }
-  };
-  // State variables
+  }, [signOut, navigate]);
+
+  // State variables with optimized organization
   const [username, setUsername] = useState(userProfileData.name);
+
+  // Location and map states
   const [userLocation, setUserLocation] = useState(null);
   const [nearbyStores, setNearbyStores] = useState([]);
   const [selectedStore, setSelectedStore] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [mapCenter, setMapCenter] = useState(null);
+
+  // UI states
   const [showUserProfile, setShowUserProfile] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [activeTab, setActiveTab] = useState("home");
+
+  // Search and filtering states
   const [searchTerm, setSearchTerm] = useState("");
   const [filteredProducts, setFilteredProducts] = useState([]);
   const [isSearching, setIsSearching] = useState(false);
+  const [categoryFilter, setCategoryFilter] = useState(null);
+  const [sortOption, setSortOption] = useState("relevance");
+  const [showFilters, setShowFilters] = useState(false);
+
+  // Product and store viewing states
   const [showProductView, setShowProductView] = useState(false);
   const [showProductModal, setShowProductModal] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [showStoreDetails, setShowStoreDetails] = useState(false);
   const [storeDetailsId, setStoreDetailsId] = useState(null);
+
+  // Chat states
   const [chatOpen, setChatOpen] = useState(false);
   const [chatMessages, setChatMessages] = useState([
     {
@@ -1043,21 +1191,21 @@ const UserDashboard = () => {
   const [currentMessage, setCurrentMessage] = useState("");
   const [isTyping, setIsTyping] = useState(false);
   const chatContainerRef = useRef(null);
-  
-  // Advanced chatbot personalization
+
+  // Advanced personalization states
   const [userPreferences, setUserPreferences] = useState({
     favoriteCategories: userProfileData.preferences.preferredStoreType ? [userProfileData.preferences.preferredStoreType] : [],
     recentSearches: [],
     viewedProducts: [],
     interactionHistory: [],
-    timeOfDay: new Date().getHours() < 12 ? "morning" : 
+    timeOfDay: new Date().getHours() < 12 ? "morning" :
                new Date().getHours() < 17 ? "afternoon" : "evening",
     mood: "neutral", // neutral, happy, busy
     responseStyle: "friendly", // friendly, professional, concise
     aiSuggestions: true
   });
-  
-  // Chat context tracking
+
+  // Chat context tracking for improved AI responses
   const [chatContext, setChatContext] = useState({
     currentTopic: null, // current conversation topic
     lastMentionedStore: null,
@@ -1072,60 +1220,82 @@ const UserDashboard = () => {
     }
   });
 
-  // Fetch user location and initialize data on component mount
+  // Performance-optimized fetch user location and initialize data
   useEffect(() => {
-    setTimeout(() => setLoading(false), 1000);
+    // Show loading state
+    setLoading(true);
 
-    if (!navigator.geolocation) {
+    // Function to handle geolocation success
+    const handleLocationSuccess = (position) => {
+      const userCoords = {
+        latitude: position.coords.latitude,
+        longitude: position.coords.longitude,
+      };
+
+      setUserLocation(userCoords);
+      setMapCenter([userCoords.latitude, userCoords.longitude]);
+
+      // Calculate distances and filter stores
+      const filteredStores = storeListings
+        .map((store) => ({
+          ...store,
+          distance: (getDistance(userCoords, store.location) / 1000).toFixed(1),
+        }))
+        // Filter to only nearby stores (within 10km)
+        .filter((store) => parseFloat(store.distance) <= 10)
+        // Sort by distance
+        .sort((a, b) => parseFloat(a.distance) - parseFloat(b.distance));
+
+      setNearbyStores(filteredStores);
       setLoading(false);
-      return;
+    };
+
+    // Function to handle geolocation errors
+    const handleLocationError = () => {
+      console.warn("Geolocation not available or permission denied");
+
+      // Fallback location for demo (Tirupati, Andhra Pradesh)
+      const fallbackLocation = {
+        latitude: 13.63,
+        longitude: 79.42,
+      };
+
+      setUserLocation(fallbackLocation);
+      setMapCenter([fallbackLocation.latitude, fallbackLocation.longitude]);
+
+      // Calculate distances using fallback location
+      const filteredStores = storeListings
+        .map((store) => ({
+          ...store,
+          distance: (
+            getDistance(fallbackLocation, store.location) / 1000
+          ).toFixed(1),
+        }))
+        .filter((store) => parseFloat(store.distance) <= 10)
+        .sort((a, b) => parseFloat(a.distance) - parseFloat(b.distance));
+
+      setNearbyStores(filteredStores);
+      setLoading(false);
+    };
+
+    // First check if geolocation is available
+    if (navigator.geolocation) {
+      // Get current position with options
+      navigator.geolocation.getCurrentPosition(
+        handleLocationSuccess,
+        handleLocationError,
+        {
+          enableHighAccuracy: true,
+          timeout: 10000,
+          maximumAge: 600000
+        }
+      );
+    } else {
+      // Geolocation not supported
+      handleLocationError();
     }
 
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        const userCoords = {
-          latitude: position.coords.latitude,
-          longitude: position.coords.longitude,
-        };
-        setUserLocation(userCoords);
-
-        const filteredStores = storeListings
-          .map((store) => ({
-            ...store,
-            distance: (getDistance(userCoords, store.location) / 1000).toFixed(
-              1
-            ),
-          }))
-          .filter((store) => store.distance <= 10);
-
-        setNearbyStores(filteredStores);
-        setLoading(false);
-      },
-      (err) => {
-        setLoading(false);
-
-        // Fallback location for demo
-        const fallbackLocation = {
-          latitude: 13.63,
-          longitude: 79.42,
-        };
-
-        setUserLocation(fallbackLocation);
-
-        const filteredStores = storeListings
-          .map((store) => ({
-            ...store,
-            distance: (
-              getDistance(fallbackLocation, store.location) / 1000
-            ).toFixed(1),
-          }))
-          .filter((store) => store.distance <= 10);
-
-        setNearbyStores(filteredStores);
-      }
-    );
-
-    // Listen for screen size changes
+    // Responsive design: Listen for screen size changes
     const handleResize = () => {
       if (window.innerWidth >= 768) {
         setIsMobileMenuOpen(false);
@@ -1133,10 +1303,45 @@ const UserDashboard = () => {
     };
 
     window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
+
+    // Apply any saved preferences from localStorage
+    const savedPreferences = localStorage.getItem('mayabazzar_preferences');
+    if (savedPreferences) {
+      try {
+        const parsedPreferences = JSON.parse(savedPreferences);
+        setUserPreferences(prevPrefs => ({
+          ...prevPrefs,
+          ...parsedPreferences
+        }));
+      } catch (e) {
+        console.error("Error parsing saved preferences:", e);
+      }
+    }
+
+    // Cleanup function
+    return () => {
+      window.removeEventListener("resize", handleResize);
+    };
   }, []);
 
-  // Chat scroll to bottom effect with smooth animation
+  // Save user preferences to localStorage whenever they change
+  useEffect(() => {
+    try {
+      localStorage.setItem('mayabazzar_preferences', JSON.stringify({
+        favoriteCategories: userPreferences.favoriteCategories,
+        aiSuggestions: userPreferences.aiSuggestions,
+        responseStyle: userPreferences.responseStyle
+      }));
+    } catch (e) {
+      console.error("Error saving preferences:", e);
+    }
+  }, [
+    userPreferences.favoriteCategories,
+    userPreferences.aiSuggestions,
+    userPreferences.responseStyle
+  ]);
+
+  // Custom useEffect for auto-scrolling chat with smooth animation
   useEffect(() => {
     if (chatContainerRef.current) {
       const scrollOptions = {
@@ -1147,8 +1352,8 @@ const UserDashboard = () => {
     }
   }, [chatMessages]);
 
-  // Enhanced search products across all stores with shop grouping
-  const handleSearch = (term) => {
+  // Enhanced search with shop grouping, categorization, and relevance scoring
+  const handleSearch = useCallback((term) => {
     setSearchTerm(term);
 
     if (!term.trim()) {
@@ -1159,28 +1364,71 @@ const UserDashboard = () => {
 
     setIsSearching(true);
 
-    // Search across all store products with better context awareness
+    // Track search in user preferences
+    if (term.trim().length > 2) {
+      setUserPreferences(prev => {
+        const newRecentSearches = [
+          term.trim(),
+          ...prev.recentSearches.filter(s => s !== term.trim())
+        ].slice(0, 5);
+
+        return {
+          ...prev,
+          recentSearches: newRecentSearches
+        };
+      });
+    }
+
+    // Comprehensive search across all store products with enhanced context
     const results = [];
     const storesWithMatchingProducts = new Map(); // Track stores with matching products
-    
-    // First pass: Find all matching products
+
+    // First pass: Find all matching products and calculate relevance scores
     storeListings.forEach((store) => {
       if (store.products) {
-        // Check if store name or type matches search term
+        // Check store matches
         const storeNameMatches = store.name.toLowerCase().includes(term.toLowerCase());
-        const storeTypeMatches = store.storeType.toLowerCase().includes(term.toLowerCase()) || 
-                                 store.specialization.toLowerCase().includes(term.toLowerCase());
-        
+        const storeTypeMatches = store.storeType.toLowerCase().includes(term.toLowerCase()) ||
+                               store.specialization.toLowerCase().includes(term.toLowerCase());
+
         // Track matching products for this store
         const matchingProducts = [];
-        
+
         store.products.forEach((product) => {
-          // Check if product matches the search term
-          const productMatches = 
-            product.name.toLowerCase().includes(term.toLowerCase()) ||
-            product.category.toLowerCase().includes(term.toLowerCase());
-            
-          if (productMatches || storeNameMatches || storeTypeMatches) {
+          // Multi-factor product matching with weighted relevance
+          let relevanceScore = 0;
+
+          // Exact product name match (highest relevance)
+          if (product.name.toLowerCase() === term.toLowerCase()) {
+            relevanceScore += 30;
+          }
+          // Product name contains search term
+          else if (product.name.toLowerCase().includes(term.toLowerCase())) {
+            relevanceScore += 20;
+          }
+
+          // Category match
+          if (product.category.toLowerCase().includes(term.toLowerCase())) {
+            relevanceScore += 15;
+          }
+
+          // Word-by-word matching for multi-word searches
+          const searchWords = term.toLowerCase().split(/\s+/).filter(w => w.length > 2);
+          searchWords.forEach(word => {
+            if (product.name.toLowerCase().includes(word)) {
+              relevanceScore += 5;
+            }
+            if (product.category.toLowerCase().includes(word)) {
+              relevanceScore += 3;
+            }
+          });
+
+          // Store matches also contribute to product relevance
+          if (storeNameMatches) relevanceScore += 10;
+          if (storeTypeMatches) relevanceScore += 8;
+
+          // Consider products with relevance > 0 as matches
+          if (relevanceScore > 0) {
             const enhancedProduct = {
               ...product,
               storeName: store.name,
@@ -1189,57 +1437,173 @@ const UserDashboard = () => {
               storeImage: store.imageUrl,
               storeDistance: store.distance,
               storeRating: store.rating,
-              // Add relevance score for sorting
-              relevanceScore: productMatches ? 10 : (storeNameMatches ? 5 : 3)
+              relevanceScore
             };
-            
+
             results.push(enhancedProduct);
             matchingProducts.push(enhancedProduct);
           }
         });
-        
+
         // If this store has matching products, add it to our Map
         if (matchingProducts.length > 0) {
+          // Calculate store's overall relevance based on best product match
+          const storeRelevanceScore = Math.max(
+            storeNameMatches ? 25 : 0,
+            storeTypeMatches ? 20 : 0,
+            ...matchingProducts.map(p => p.relevanceScore)
+          );
+
           storesWithMatchingProducts.set(store.id, {
             store,
             matchingProducts,
-            relevanceScore: storeNameMatches ? 10 : (storeTypeMatches ? 5 : 
-              Math.max(...matchingProducts.map(p => p.relevanceScore)))
+            relevanceScore: storeRelevanceScore
           });
         }
       }
     });
-    
-    // Sort results by relevance
+
+    // Sort results by relevance score (descending)
     results.sort((a, b) => b.relevanceScore - a.relevanceScore);
-    
+
     // Add store grouping metadata to the results
     const groupedResults = {
       allProducts: results,
       storeGroups: Array.from(storesWithMatchingProducts.values())
         .sort((a, b) => b.relevanceScore - a.relevanceScore)
     };
-    
+
     setFilteredProducts(groupedResults);
+  }, []);
+
+  // Filter search results by category
+  const getFilteredResults = useCallback(() => {
+    if (!filteredProducts.allProducts) return { allProducts: [], storeGroups: [] };
+
+    // Apply category filter
+    let filteredResults = filteredProducts.allProducts;
+    if (categoryFilter) {
+      filteredResults = filteredResults.filter(product =>
+        product.category.toLowerCase().includes(categoryFilter.toLowerCase()) ||
+        product.storeType === categoryFilter
+      );
+    }
+
+    // Apply sorting
+    switch(sortOption) {
+      case 'price-low':
+        filteredResults = [...filteredResults].sort((a, b) => {
+          const priceA = parsePriceString(a.price);
+          const priceB = parsePriceString(b.price);
+          return priceA - priceB;
+        });
+        break;
+      case 'price-high':
+        filteredResults = [...filteredResults].sort((a, b) => {
+          const priceA = parsePriceString(a.price);
+          const priceB = parsePriceString(b.price);
+          return priceB - priceA;
+        });
+        break;
+      case 'rating':
+        filteredResults = [...filteredResults].sort((a, b) =>
+          b.storeRating - a.storeRating
+        );
+        break;
+      case 'distance':
+        filteredResults = [...filteredResults].sort((a, b) =>
+          parseFloat(a.storeDistance) - parseFloat(b.storeDistance)
+        );
+        break;
+      case 'relevance':
+      default:
+        // Already sorted by relevance
+        break;
+    }
+
+    // Recalculate store groups based on filtered products
+    const storeMap = new Map();
+    filteredResults.forEach(product => {
+      if (!storeMap.has(product.storeId)) {
+        const store = storeListings.find(s => s.id === product.storeId);
+        storeMap.set(product.storeId, {
+          store,
+          matchingProducts: [],
+          relevanceScore: product.relevanceScore
+        });
+      }
+      storeMap.get(product.storeId).matchingProducts.push(product);
+    });
+
+    const updatedStoreGroups = Array.from(storeMap.values())
+      .sort((a, b) => b.relevanceScore - a.relevanceScore);
+
+    return {
+      allProducts: filteredResults,
+      storeGroups: updatedStoreGroups
+    };
+  }, [filteredProducts, categoryFilter, sortOption]);
+
+  // Helper function to parse price strings into comparable numbers
+  const parsePriceString = (priceStr) => {
+    if (!priceStr) return 0;
+    // Remove currency symbol, commas, and other non-numeric characters
+    const numericStr = priceStr.replace(/[^0-9.]/g, '');
+    return parseFloat(numericStr) || 0;
   };
 
-  const viewProductDetails = (product) => {
+  // Product details view handler
+  const viewProductDetails = useCallback((product) => {
     setSelectedProduct(product);
     setShowProductModal(true);
-  };
 
-  const viewStoreDetails = (storeId) => {
+    // Track for personalization
+    setUserPreferences(prev => {
+      const updatedViewedProducts = [
+        {
+          id: product.id,
+          name: product.name,
+          storeId: product.storeId,
+          category: product.category,
+          timestamp: new Date()
+        },
+        ...prev.viewedProducts.filter(p => p.id !== product.id)
+      ].slice(0, 10);
+
+      // Update favorite categories based on viewed products
+      let updatedCategories = [...prev.favoriteCategories];
+      const storeType = storeListings.find(s => s.id === product.storeId)?.storeType;
+
+      if (storeType && !updatedCategories.includes(storeType)) {
+        updatedCategories = [storeType, ...updatedCategories].slice(0, 3);
+      }
+
+      return {
+        ...prev,
+        viewedProducts: updatedViewedProducts,
+        favoriteCategories: updatedCategories
+      };
+    });
+  }, []);
+
+  // Store details view handler
+  const viewStoreDetails = useCallback((storeId) => {
     setStoreDetailsId(storeId);
     setShowStoreDetails(true);
-  };
+    // Update map center to store location
+    const store = storeListings.find(s => s.id === storeId);
+    if (store) {
+      setMapCenter([store.location.latitude, store.location.longitude]);
+    }
+  }, []);
 
-  // Enhanced personalized chat assistant
-  const handleSendMessage = (e) => {
-    e.preventDefault();
+  // Enhanced intelligent chatbot with personalization and context awareness
+  const handleSendMessage = useCallback((e) => {
+    if (e) e.preventDefault();
 
     if (!currentMessage.trim()) return;
 
-    // Track user's message for personalization
+    // Track user's message
     const userMsg = {
       id: chatMessages.length + 1,
       type: "user",
@@ -1247,56 +1611,56 @@ const UserDashboard = () => {
       timestamp: new Date(),
     };
 
-    setChatMessages([...chatMessages, userMsg]);
+    setChatMessages(prev => [...prev, userMsg]);
     setCurrentMessage("");
     setIsTyping(true);
-    
+
     // Add typing indicator immediately with realistic typing speed
     const typingIndicator = {
       id: 'typing-indicator',
       type: 'typing',
       timestamp: new Date(),
     };
-    
+
     setChatMessages(prev => [...prev, typingIndicator]);
 
     // Update chat context and user preferences based on message
     const updateChatContext = (msg) => {
       const msgLower = msg.toLowerCase();
       const newContext = {...chatContext};
-      
+
       // Update conversation stage
-      if (newContext.conversationStage === "greeting" && 
+      if (newContext.conversationStage === "greeting" &&
           !msgLower.includes("hello") && !msgLower.includes("hi") && !msgLower.includes("hey")) {
         newContext.conversationStage = "exploring";
       }
-      
+
       // Track consecutive queries for engagement level
       newContext.consecutiveQueries += 1;
-      
+
       // Detect intent with confidence scores
       if (msgLower.includes("buy") || msgLower.includes("purchase") || msgLower.includes("order")) {
         newContext.intentConfidence.buying = Math.min(1, newContext.intentConfidence.buying + 0.4);
       }
-      
+
       if (msgLower.includes("find") || msgLower.includes("search") || msgLower.includes("looking for")) {
         newContext.intentConfidence.searching = Math.min(1, newContext.intentConfidence.searching + 0.4);
       }
-      
+
       if (msgLower.includes("recommend") || msgLower.includes("suggest") || msgLower.includes("what's good")) {
         newContext.intentConfidence.exploring = Math.min(1, newContext.intentConfidence.exploring + 0.4);
       }
-      
+
       if (msgLower.includes("help") || msgLower.includes("confused") || msgLower.includes("don't understand")) {
         newContext.intentConfidence.needsHelp = Math.min(1, newContext.intentConfidence.needsHelp + 0.4);
       }
-      
+
       // Track mentioned products and stores to maintain conversation flow
       storeListings.forEach(store => {
         if (msgLower.includes(store.name.toLowerCase())) {
           newContext.lastMentionedStore = store.id;
         }
-        
+
         if (store.products) {
           store.products.forEach(product => {
             if (msgLower.includes(product.name.toLowerCase())) {
@@ -1308,48 +1672,48 @@ const UserDashboard = () => {
           });
         }
       });
-      
-      // Detect topic
+
+      // Detect topic with improved categorization
       const topics = {
-        'price': ['price', 'cost', 'expensive', 'cheap', 'discount', 'deal', 'offer', 'promotion'],
-        'availability': ['available', 'in stock', 'when', 'hours', 'open', 'closed', 'delivery'],
-        'comparison': ['better', 'best', 'difference', 'compare', 'versus', 'vs'],
-        'recommendations': ['recommend', 'suggest', 'best option', 'what should i', 'which one'],
-        'specifications': ['specs', 'details', 'features', 'quality', 'size', 'color', 'made of']
+        'price': ['price', 'cost', 'expensive', 'cheap', 'discount', 'deal', 'offer', 'promotion', 'affordable', 'budget'],
+        'availability': ['available', 'in stock', 'when', 'hours', 'open', 'closed', 'delivery', 'pickup', 'collection'],
+        'comparison': ['better', 'best', 'difference', 'compare', 'versus', 'vs', 'similar', 'alternative', 'recommendation'],
+        'recommendations': ['recommend', 'suggest', 'best option', 'what should i', 'which one', 'favorite', 'popular'],
+        'specifications': ['specs', 'details', 'features', 'quality', 'size', 'color', 'made of', 'material', 'ingredients', 'components']
       };
-      
+
       for (const [topic, keywords] of Object.entries(topics)) {
         if (keywords.some(keyword => msgLower.includes(keyword))) {
           newContext.currentTopic = topic;
           break;
         }
       }
-      
+
       setChatContext(newContext);
-      
-      // Update user preferences
+
+      // Update user preferences with enhanced mood detection
       const newPreferences = {...userPreferences};
-      
-      // Update mood based on message sentiment
-      const positiveWords = ['love', 'great', 'amazing', 'awesome', 'good', 'like', 'thanks', 'perfect'];
-      const negativeWords = ['bad', 'worst', 'hate', 'terrible', 'annoying', 'useless', 'disappointing'];
-      
+
+      // Update mood based on message sentiment with expanded keyword lists
+      const positiveWords = ['love', 'great', 'amazing', 'awesome', 'good', 'like', 'thanks', 'perfect', 'excellent', 'wonderful', 'fantastic', 'helpful', 'appreciate', 'nice', 'brilliant'];
+      const negativeWords = ['bad', 'worst', 'hate', 'terrible', 'annoying', 'useless', 'disappointing', 'not working', 'problem', 'issue', 'confused', 'difficult', 'frustrating', 'confusing', 'broken'];
+
       if (positiveWords.some(word => msgLower.includes(word))) {
         newPreferences.mood = "happy";
       } else if (negativeWords.some(word => msgLower.includes(word))) {
         newPreferences.mood = "frustrated";
       }
-      
-      // Track category interests
+
+      // Track category interests with expanded categorization
       for (const [category, keywords] of Object.entries({
-        'grocery': ['groceries', 'vegetable', 'fruit', 'food', 'fresh', 'organic'],
-        'electronics': ['phone', 'laptop', 'gadget', 'tech', 'electronic', 'computer'],
-        'restaurant': ['food', 'meal', 'dinner', 'lunch', 'breakfast', 'eat', 'restaurant'],
-        'fashion': ['clothes', 'dress', 'outfit', 'shirt', 'pant', 'jean', 'fashion'],
-        'beauty': ['makeup', 'cosmetic', 'beauty', 'skincare', 'lipstick', 'perfume'],
-        'health': ['medicine', 'healthcare', 'vitamin', 'pharmacy', 'medical', 'supplement']
+        'grocery': ['groceries', 'vegetable', 'fruit', 'food', 'fresh', 'organic', 'market', 'supermarket', 'produce', 'dairy', 'meat'],
+        'electronics': ['phone', 'laptop', 'gadget', 'tech', 'electronic', 'computer', 'digital', 'device', 'smart', 'camera', 'audio'],
+        'restaurant': ['food', 'meal', 'dinner', 'lunch', 'breakfast', 'eat', 'restaurant', 'dining', 'cuisine', 'takeout', 'delivery'],
+        'fashion': ['clothes', 'dress', 'outfit', 'shirt', 'pant', 'jean', 'fashion', 'apparel', 'wear', 'clothing', 'accessory', 'style'],
+        'beauty': ['makeup', 'cosmetic', 'beauty', 'skincare', 'lipstick', 'perfume', 'spa', 'salon', 'treatment', 'fragrance', 'facial'],
+        'health': ['medicine', 'healthcare', 'vitamin', 'pharmacy', 'medical', 'supplement', 'fitness', 'wellness', 'health', 'prescription', 'drug']
       })) {
-        if (keywords.some(keyword => msgLower.includes(keyword)) && 
+        if (keywords.some(keyword => msgLower.includes(keyword)) &&
             !newPreferences.favoriteCategories.includes(category)) {
           newPreferences.favoriteCategories.push(category);
           if (newPreferences.favoriteCategories.length > 3) {
@@ -1357,72 +1721,74 @@ const UserDashboard = () => {
           }
         }
       }
-      
+
       // Add to interaction history for better personalization
       newPreferences.interactionHistory.push({
         message: msg,
         timestamp: new Date(),
         context: {...newContext}
       });
-      
+
       if (newPreferences.interactionHistory.length > 20) {
         newPreferences.interactionHistory.shift(); // Keep only last 20 interactions
       }
-      
+
       setUserPreferences(newPreferences);
     };
-    
+
     // Process user message to build context
     updateChatContext(currentMessage);
 
-    // Calculate realistic response time based on message length and context
+    // Calculate realistic response time based on message length and complexity
     const baseResponseTime = 300; // base time in ms
     const wordsPerSecond = 5; // simulated AI thinking speed
     const messageWordCount = currentMessage.split(' ').length;
-    const thinkingTime = Math.min(1200, baseResponseTime + (messageWordCount / wordsPerSecond * 100));
-    
+    const messageComplexity = currentMessage.includes('?') ? 1.5 : 1; // Questions take longer to process
+    const thinkingTime = Math.min(1500, baseResponseTime + (messageWordCount / wordsPerSecond * 100 * messageComplexity));
+
     // Generate intelligent response with enhanced personalization
     setTimeout(() => {
       // Remove typing indicator before adding response
       setChatMessages(prev => prev.filter(msg => msg.id !== 'typing-indicator'));
-      
+
       const generatePersonalizedResponse = (msg) => {
         msg = msg.toLowerCase();
-        
+
         // Personalization factors
-        const timeGreeting = userPreferences.timeOfDay === "morning" ? "Good morning" : 
+        const timeGreeting = userPreferences.timeOfDay === "morning" ? "Good morning" :
                             userPreferences.timeOfDay === "afternoon" ? "Good afternoon" : "Good evening";
-        
-        const personalizedGreeting = chatContext.consecutiveQueries > 5 ? 
-                                    `${timeGreeting}, ${username}! It's nice to be chatting with you again.` : 
+
+        const personalizedGreeting = chatContext.consecutiveQueries > 5 ?
+                                    `${timeGreeting}, ${username}! It's nice to be chatting with you again.` :
                                     `${timeGreeting}, ${username}!`;
-        
+
         // Use user's mood to adjust tone
-        const moodAdjustment = userPreferences.mood === "happy" ? "I'm glad you're enjoying this! " : 
+        const moodAdjustment = userPreferences.mood === "happy" ? "I'm glad you're enjoying this! " :
                               userPreferences.mood === "frustrated" ? "I understand this might be frustrating. Let me help you better. " : "";
-        
+
         // Check for product search intent with expanded keywords
         const productKeywords = [
-          "find", "search", "looking for", "where", "need", "want", "show me", "get", "buy", "purchase", "interested in"
+          "find", "search", "looking for", "where", "need", "want", "show me", "get", "buy", "purchase",
+          "interested in", "recommend", "suggest", "best", "good", "available", "nearby"
         ];
-        
+
         const hasSearchIntent = productKeywords.some(keyword => msg.includes(keyword));
-        
+
         // Check specific store references
-        const storeMatches = storeListings.filter(store => 
+        const storeMatches = storeListings.filter(store =>
           msg.includes(store.name.toLowerCase())
         );
-        
-        // Enhanced product category detection
+
+        // Enhanced product category detection with weighted matching
         const productCategories = {
-          'grocery': ['groceries', 'vegetable', 'fruit', 'food item', 'fresh', 'organic', 'produce', 'dairy', 'meat', 'bakery', 'bread', 'snack'],
-          'electronics': ['phone', 'laptop', 'gadget', 'tech', 'electronic', 'computer', 'device', 'headphone', 'speaker', 'tv', 'television', 'camera', 'tablet', 'smart', 'wireless', 'bluetooth'],
-          'restaurant': ['food', 'meal', 'dinner', 'lunch', 'breakfast', 'eat', 'restaurant', 'hungry', 'cafe', 'biryani', 'dosa', 'thali', 'cuisine', 'dish', 'menu', 'order', 'delivery', 'takeout'],
-          'fashion': ['clothes', 'dress', 'outfit', 'shirt', 'pant', 'jean', 'fashion', 'wear', 'accessory', 'shoe', 'apparel', 'clothing', 'style', 'trend', 'collection', 'designer', 'casual', 'formal'],
-          'beauty': ['makeup', 'cosmetic', 'beauty', 'skincare', 'lipstick', 'perfume', 'fragrance', 'nail', 'facial', 'cream', 'lotion', 'hair', 'salon', 'spa', 'treatment', 'mask'],
-          'health': ['medicine', 'healthcare', 'vitamin', 'pharmacy', 'medical', 'supplement', 'drug', 'prescription', 'health', 'wellness', 'fitness', 'nutrition', 'organic', 'natural', 'remedy']
+          'grocery': ['groceries', 'vegetable', 'fruit', 'food', 'fresh', 'organic', 'produce', 'dairy', 'meat', 'bakery', 'bread', 'snack', 'supermarket', 'grocery'],
+          'electronics': ['phone', 'laptop', 'gadget', 'tech', 'electronic', 'computer', 'device', 'headphone', 'speaker', 'tv', 'television', 'camera', 'tablet', 'smart', 'wireless', 'bluetooth', 'digital'],
+          'restaurant': ['food', 'meal', 'dinner', 'lunch', 'breakfast', 'eat', 'restaurant', 'hungry', 'cafe', 'biryani', 'dosa', 'thali', 'cuisine', 'dish', 'menu', 'order', 'delivery', 'takeout', 'dining'],
+          'fashion': ['clothes', 'dress', 'outfit', 'shirt', 'pant', 'jean', 'fashion', 'wear', 'accessory', 'shoe', 'apparel', 'clothing', 'style', 'trend', 'collection', 'designer', 'casual', 'formal', 'attire'],
+          'beauty': ['makeup', 'cosmetic', 'beauty', 'skincare', 'lipstick', 'perfume', 'fragrance', 'nail', 'facial', 'cream', 'lotion', 'hair', 'salon', 'spa', 'treatment', 'mask', 'serum'],
+          'health': ['medicine', 'healthcare', 'vitamin', 'pharmacy', 'medical', 'supplement', 'drug', 'prescription', 'health', 'wellness', 'fitness', 'nutrition', 'organic', 'natural', 'remedy', 'medication']
         };
-        
+
         // Use weighted matching for category detection
         let categoryScores = {};
         for (const [category, keywords] of Object.entries(productCategories)) {
@@ -1430,7 +1796,7 @@ const UserDashboard = () => {
           keywords.forEach(keyword => {
             if (msg.includes(keyword)) {
               categoryScores[category] += 1;
-              
+
               // Extra weight if this is in user's favorites
               if (userPreferences.favoriteCategories.includes(category)) {
                 categoryScores[category] += 0.5;
@@ -1438,7 +1804,7 @@ const UserDashboard = () => {
             }
           });
         }
-        
+
         // Find the category with highest score
         let highestScore = 0;
         let categoryMatch = null;
@@ -1448,56 +1814,91 @@ const UserDashboard = () => {
             categoryMatch = category;
           }
         }
-        
+
         // Only consider it a match if score exceeds threshold
         if (highestScore < 0.5) {
           categoryMatch = null;
         }
-        
-        // Find stores by category
+
+        // Find stores by category with smart sorting
         let storesByCategory = [];
         if (categoryMatch) {
           storesByCategory = storeListings
             .filter(store => store.storeType === categoryMatch)
             .sort((a, b) => {
-              // Prioritize by distance and user preferences
-              let scoreA = parseFloat(a.distance) * -1; // Closer is better
-              let scoreB = parseFloat(b.distance) * -1;
-              
-              // Boost score for stores with higher ratings
-              scoreA += a.rating * 0.5;
-              scoreB += b.rating * 0.5;
-              
+              // Multi-factor ranking algorithm
+              // Start with distance (closer is better)
+              let scoreA = -parseFloat(a.distance);
+              let scoreB = -parseFloat(b.distance);
+
+              // Add rating weight (higher is better)
+              scoreA += a.rating * 0.8;
+              scoreB += b.rating * 0.8;
+
+              // Add open status weight (more open is better)
+              scoreA += (a.openStatus / 100) * 0.5;
+              scoreB += (b.openStatus / 100) * 0.5;
+
+              // Prefer stores with discounts if user mentioned deals
+              if (msg.includes('deal') || msg.includes('discount') || msg.includes('offer')) {
+                scoreA += (a.discounts?.length || 0) * 0.3;
+                scoreB += (b.discounts?.length || 0) * 0.3;
+              }
+
               return scoreB - scoreA;
             });
         }
-        
-        // Advanced product search with fuzzy matching
+
+        // Advanced product search with fuzzy matching and context awareness
         let potentialProducts = [];
         storeListings.forEach(store => {
           if (store.products) {
             store.products.forEach(product => {
               let matchScore = 0;
-              
+
               // Check for exact name inclusion
               if (msg.includes(product.name.toLowerCase())) {
-                matchScore += 3; 
+                matchScore += 5;
               }
-              
-              // Check for partial name match
-              const productWords = product.name.toLowerCase().split(' ');
-              productWords.forEach(word => {
-                if (word.length > 3 && msg.includes(word)) {
-                  matchScore += 1;
+
+              // Check for partial name match with word boundary awareness
+              const productWords = product.name.toLowerCase().split(/\s+/);
+              const msgWords = msg.toLowerCase().split(/\s+/);
+
+              productWords.forEach(pWord => {
+                if (pWord.length > 3 && msgWords.some(mWord => mWord === pWord || mWord.includes(pWord))) {
+                  matchScore += 2;
                 }
               });
-              
+
               // Check for category match
-              if (product.category.toLowerCase().includes(msg) || 
-                  msg.includes(product.category.toLowerCase())) {
+              if (product.category.toLowerCase().includes(msg) ||
+                  msgWords.some(word => product.category.toLowerCase().includes(word))) {
+                matchScore += 3;
+              }
+
+              // Context-based matches
+              if (categoryMatch && store.storeType === categoryMatch) {
+                matchScore += 1;
+              }
+
+              // Prioritize products from stores the user has interacted with
+              if (chatContext.lastMentionedStore === store.id) {
                 matchScore += 2;
               }
-              
+
+              // If the user has a preferred price range and mentions it
+              if ((msg.includes('cheap') || msg.includes('affordable')) &&
+                  product.price.includes('₹') && !product.price.includes('₹₹₹')) {
+                matchScore += 1.5;
+              }
+
+              // If looking for premium/high quality products
+              if ((msg.includes('premium') || msg.includes('high quality') || msg.includes('best')) &&
+                  product.price.includes('₹₹₹')) {
+                matchScore += 1.5;
+              }
+
               if (matchScore > 0) {
                 potentialProducts.push({
                   ...product,
@@ -1511,11 +1912,11 @@ const UserDashboard = () => {
             });
           }
         });
-        
+
         // Sort products by match score
         potentialProducts.sort((a, b) => b.matchScore - a.matchScore);
-        
-        // Context-sensitive greetings
+
+        // Context-sensitive greetings and basic interactions
         if (msg.includes("hello") || msg.includes("hi") || msg.includes("hey")) {
           return {
             text: `${personalizedGreeting} How can I assist your shopping today? I'm here to help you find exactly what you need.`,
@@ -1528,7 +1929,7 @@ const UserDashboard = () => {
             const category = userPreferences.favoriteCategories[0];
             suggestion = ` Based on your interests, would you like to explore more ${category} items?`;
           }
-          
+
           return {
             text: `You're welcome, ${username}! It's my pleasure to assist you.${suggestion} Is there anything else I can help with?`,
             actionable: userPreferences.favoriteCategories.length > 0,
@@ -1539,7 +1940,7 @@ const UserDashboard = () => {
                 viewStoreDetails(filteredStores[0].id);
               }
             },
-            actionText: userPreferences.favoriteCategories.length > 0 ? 
+            actionText: userPreferences.favoriteCategories.length > 0 ?
               `Explore ${userPreferences.favoriteCategories[0].charAt(0).toUpperCase() + userPreferences.favoriteCategories[0].slice(1)}` : ""
           };
         } else if (msg.includes("bye")) {
@@ -1565,17 +1966,17 @@ const UserDashboard = () => {
         } else if (potentialProducts.length > 0) {
           // Found specific products with context awareness
           const product = potentialProducts[0];
-          
+
           // Check if there are multiple similar products to suggest options
-          const similarProducts = potentialProducts.filter(p => 
+          const similarProducts = potentialProducts.filter(p =>
             p.category === product.category && p.storeId === product.storeId && p.id !== product.id
           ).slice(0, 2);
-          
+
           let additionalText = "";
           if (similarProducts.length > 0) {
             additionalText = ` I also found ${similarProducts.length} similar ${similarProducts.length === 1 ? 'product' : 'products'} that might interest you.`;
           }
-          
+
           // Update viewedProducts in preferences
           const updatedPreferences = {...userPreferences};
           if (!updatedPreferences.viewedProducts.some(p => p.id === product.id)) {
@@ -1585,15 +1986,28 @@ const UserDashboard = () => {
               storeId: product.storeId,
               timestamp: new Date()
             });
-            
+
             if (updatedPreferences.viewedProducts.length > 10) {
               updatedPreferences.viewedProducts.shift();
             }
           }
           setUserPreferences(updatedPreferences);
-          
+
+          // Get store details for more informed response
+          const store = storeListings.find(s => s.id === product.storeId);
+          let storeDetails = "";
+
+          if (store) {
+            // Mention any relevant store information based on user's context
+            if (chatContext.currentTopic === 'availability') {
+              storeDetails = ` The store is open ${store.openHours} and is ${store.distance}km away.`;
+            } else if (chatContext.currentTopic === 'price') {
+              storeDetails = ` The store offers ${store.discounts?.length > 0 ? `discounts like "${store.discounts[0]}"` : "various payment options"}.`;
+            }
+          }
+
           return {
-            text: `${moodAdjustment}I found "${product.name}" at ${product.storeName}! It's priced at ${product.price} and the store is just ${product.storeDistance}km away.${additionalText} Would you like to see more details?`,
+            text: `${moodAdjustment}I found "${product.name}" at ${product.storeName}! It's priced at ${product.price} and the store is just ${product.storeDistance}km away.${storeDetails}${additionalText} Would you like to see more details?`,
             actionable: true,
             action: () => viewProductDetails({
               ...product,
@@ -1607,7 +2021,7 @@ const UserDashboard = () => {
                 text: "Here are similar products you might like:",
                 timestamp: new Date()
               }]);
-              
+
               // Delay to simulate natural conversation
               setTimeout(() => {
                 setChatMessages(prev => [...prev, {
@@ -1626,27 +2040,40 @@ const UserDashboard = () => {
         } else if (storeMatches.length > 0) {
           // User mentioned a specific store with enhanced context
           const store = storeMatches[0];
-          
+
           // Check if we have user's favorite category
           let relevantProducts = [];
           if (userPreferences.favoriteCategories.length > 0 && store.products) {
             const favoriteCategory = userPreferences.favoriteCategories[0];
-            relevantProducts = store.products.filter(p => 
+            relevantProducts = store.products.filter(p =>
               p.category.toLowerCase().includes(favoriteCategory) ||
-              productCategories[favoriteCategory].some(keyword => 
-                p.name.toLowerCase().includes(keyword) || 
+              productCategories[favoriteCategory]?.some(keyword =>
+                p.name.toLowerCase().includes(keyword) ||
                 p.category.toLowerCase().includes(keyword)
               )
             ).slice(0, 3);
           }
-          
+
           let personalizedText = "";
           if (relevantProducts.length > 0) {
             personalizedText = ` Based on your interests, they have ${relevantProducts.length} ${userPreferences.favoriteCategories[0]} items that might interest you, like "${relevantProducts[0].name}".`;
           }
-          
+
+          // Check if there's a specific topic the user is asking about
+          let topicResponse = "";
+          if (chatContext.currentTopic === 'price') {
+            topicResponse = ` Their price range is ${store.priceRange} and they offer payment via ${store.paymentOptions}.`;
+            if (store.discounts && store.discounts.length > 0) {
+              topicResponse += ` They currently have discounts including "${store.discounts[0]}".`;
+            }
+          } else if (chatContext.currentTopic === 'availability') {
+            topicResponse = ` They're ${store.openHours} today with ${store.delivery} delivery options.`;
+          } else if (chatContext.currentTopic === 'specifications') {
+            topicResponse = ` This ${store.model} specializes in ${store.specialization} and has been in business for ${store.businessYears} years with maintenance rated as ${store.maintenanceStatus}.`;
+          }
+
           return {
-            text: `${moodAdjustment}${store.name} is ${store.distance}km away from you. They specialize in ${store.specialization} and are ${store.openHours} today.${personalizedText} Would you like to explore their products?`,
+            text: `${moodAdjustment}${store.name} is ${store.distance}km away from you. They specialize in ${store.specialization} and are rated ${store.rating}/5.${topicResponse}${personalizedText} Would you like to explore their products?`,
             actionable: true,
             action: () => viewStoreDetails(store.id),
             actionText: "View Store",
@@ -1664,39 +2091,45 @@ const UserDashboard = () => {
         } else if (categoryMatch && storesByCategory.length > 0) {
           // Found stores matching a category with user preferences in mind
           const topStore = storesByCategory[0];
-          
+
           // Find best time to visit based on weather and user's preferred times
           const currentHour = new Date().getHours();
           let bestTimeToVisit = "";
-          
+
           if (topStore.availableTimes && topStore.availableTimes.length > 0) {
             const availableTimeSlots = topStore.availableTimes.map(timeRange => {
               const [start, end] = timeRange.split('-').map(t => parseInt(t.split(':')[0]));
               return { start, end };
             });
-            
+
             // Find time slot that's not too crowded based on current time
             const idealTimeSlot = availableTimeSlots.find(slot => {
               // Avoid peak hours (lunch and dinner for restaurants, etc.)
               return slot.start <= currentHour && currentHour <= slot.end &&
-                     !(currentHour >= 12 && currentHour <= 14) && 
+                     !(currentHour >= 12 && currentHour <= 14) &&
                      !(currentHour >= 18 && currentHour <= 20);
             });
-            
+
             if (idealTimeSlot) {
               bestTimeToVisit = ` The best time to visit would be ${idealTimeSlot.start}:00-${idealTimeSlot.end}:00 to avoid crowds.`;
             }
           }
-          
+
           // Add weather information if available
           let weatherInfo = "";
           if (topStore.weatherCondition) {
             weatherInfo = ` The weather there is currently ${topStore.weatherCondition.condition.toLowerCase()} with ${topStore.weatherCondition.temperature}.`;
           }
-          
+
+          // Add popular products if available
+          let popularInfo = "";
+          if (topStore.popularFor) {
+            popularInfo = ` They're known for their ${topStore.popularFor}.`;
+          }
+
           return {
-            text: `For ${categoryMatch} items, I recommend ${topStore.name}. They're just ${topStore.distance}km away with a rating of ${topStore.rating}/5 and offer ${topStore.specialization}.${weatherInfo}${bestTimeToVisit} Would you like to check them out?`,
-            actionable: true, 
+            text: `For ${categoryMatch} items, I recommend ${topStore.name}. They're rated ${topStore.rating}/5 and just ${topStore.distance}km away.${popularInfo}${weatherInfo}${bestTimeToVisit} Would you like to check them out?`,
+            actionable: true,
             action: () => viewStoreDetails(topStore.id),
             actionText: "View Store",
             secondaryAction: () => {
@@ -1707,7 +2140,7 @@ const UserDashboard = () => {
                 text: `Here are all the ${categoryMatch} stores nearby:`,
                 timestamp: new Date()
               }]);
-              
+
               // Delay to simulate natural conversation
               setTimeout(() => {
                 setChatMessages(prev => [...prev, {
@@ -1723,7 +2156,7 @@ const UserDashboard = () => {
         } else if (hasSearchIntent) {
           // User wants to search but we don't know what for - offer personalized suggestions
           let suggestionText = "";
-          
+
           if (userPreferences.favoriteCategories.length > 0) {
             const topCategory = userPreferences.favoriteCategories[0];
             suggestionText = ` Based on your interests, would you like to explore ${topCategory} items?`;
@@ -1731,8 +2164,10 @@ const UserDashboard = () => {
             const recentProduct = userPreferences.viewedProducts[userPreferences.viewedProducts.length - 1];
             const productStore = storeListings.find(s => s.id === recentProduct.storeId);
             suggestionText = ` I noticed you were interested in ${recentProduct.name} earlier. Would you like to continue exploring ${productStore.name}?`;
+          } else if (userPreferences.recentSearches.length > 0) {
+            suggestionText = ` Recently, you've searched for "${userPreferences.recentSearches[0]}". Would you like to search for something similar?`;
           }
-          
+
           return {
             text: `${moodAdjustment}I'd be happy to help you find what you're looking for! Could you tell me more specifically what kind of product or store you're interested in?${suggestionText}`,
             actionable: suggestionText.length > 0,
@@ -1747,46 +2182,97 @@ const UserDashboard = () => {
                 const recentProduct = userPreferences.viewedProducts[userPreferences.viewedProducts.length - 1];
                 const store = storeListings.find(s => s.id === recentProduct.storeId);
                 viewStoreDetails(store.id);
+              } else if (userPreferences.recentSearches.length > 0) {
+                handleSearch(userPreferences.recentSearches[0]);
+                setIsSearching(true);
               }
             } : null,
-            actionText: userPreferences.favoriteCategories.length > 0 ? 
-              `Explore ${userPreferences.favoriteCategories[0]}` : 
+            actionText: userPreferences.favoriteCategories.length > 0 ?
+              `Explore ${userPreferences.favoriteCategories[0]}` :
               userPreferences.viewedProducts.length > 0 ?
-              "Continue Exploring" : null
+              "Continue Exploring" :
+              userPreferences.recentSearches.length > 0 ?
+              `Search for "${userPreferences.recentSearches[0]}"` : null
           };
         } else if (msg.includes("deal") || msg.includes("discount") || msg.includes("offer")) {
           // Personalized deals based on user preferences
           let personalizedDeals = "";
-          
+
           if (userPreferences.favoriteCategories.length > 0) {
             const favCategory = userPreferences.favoriteCategories[0];
             const relevantStores = storeListings.filter(s => s.storeType === favCategory);
-            
+
             if (relevantStores.length > 0) {
               const store = relevantStores[0];
               if (store.discounts && store.discounts.length > 0) {
                 personalizedDeals = ` Since you're interested in ${favCategory}, you might like this special offer from ${store.name}: "${store.discounts[0]}".`;
+              } else if (store.offers) {
+                personalizedDeals = ` Since you're interested in ${favCategory}, you might like this special offer from ${store.name}: "${store.offers}".`;
               }
             }
           }
-          
+
+          // Find stores with the best discounts across all categories
+          const storesWithDiscounts = storeListings
+            .filter(store => (store.discounts && store.discounts.length > 0) || store.offers)
+            .sort((a, b) => {
+              const aDiscountCount = a.discounts?.length || 0;
+              const bDiscountCount = b.discounts?.length || 0;
+              return bDiscountCount - aDiscountCount;
+            })
+            .slice(0, 3);
+
+          let dealsText = "";
+          if (storesWithDiscounts.length > 0) {
+            dealsText = " Here are some current deals: ";
+            storesWithDiscounts.forEach((store, index) => {
+              if (index > 0) dealsText += " ";
+              dealsText += `${store.name} has ${store.discounts ? `"${store.discounts[0]}"` : `"${store.offers}"`}${index < storesWithDiscounts.length - 1 ? "," : "."}`;
+            });
+          }
+
           return {
-            text: `${moodAdjustment}I found some great deals for you! Fashion Trends has a 'Buy 2 Get 1 Free' offer, Fresh Basket Market is offering 20% off on fruits, and Tech World Electronics has special EMI options.${personalizedDeals} Which one interests you?`,
-            actionable: personalizedDeals.length > 0,
-            action: personalizedDeals.length > 0 ? () => {
-              const category = userPreferences.favoriteCategories[0];
-              const stores = storeListings.filter(s => s.storeType === category);
-              if (stores.length > 0) {
-                viewStoreDetails(stores[0].id);
+            text: `${moodAdjustment}I found some great deals for you!${dealsText}${personalizedDeals} Which one interests you?`,
+            actionable: personalizedDeals.length > 0 || storesWithDiscounts.length > 0,
+            action: () => {
+              if (personalizedDeals.length > 0) {
+                const category = userPreferences.favoriteCategories[0];
+                const stores = storeListings.filter(s => s.storeType === category);
+                if (stores.length > 0) {
+                  viewStoreDetails(stores[0].id);
+                }
+              } else if (storesWithDiscounts.length > 0) {
+                viewStoreDetails(storesWithDiscounts[0].id);
               }
+            },
+            actionText: personalizedDeals.length > 0 ?
+              `View ${userPreferences.favoriteCategories[0].charAt(0).toUpperCase() + userPreferences.favoriteCategories[0].slice(1)} Deals` :
+              storesWithDiscounts.length > 0 ?
+              `View ${storesWithDiscounts[0].name} Deals` : "View All Deals",
+            secondaryAction: storesWithDiscounts.length > 1 ? () => {
+              setChatMessages(prev => [...prev, {
+                id: Date.now(),
+                type: "bot",
+                text: "Here are stores with current offers:",
+                timestamp: new Date()
+              }]);
+
+              setTimeout(() => {
+                setChatMessages(prev => [...prev, {
+                  id: Date.now() + 1,
+                  type: "store-suggestions",
+                  stores: storesWithDiscounts,
+                  timestamp: new Date()
+                }]);
+              }, 500);
             } : null,
-            actionText: personalizedDeals.length > 0 ? `View ${userPreferences.favoriteCategories[0].charAt(0).toUpperCase() + userPreferences.favoriteCategories[0].slice(1)} Deals` : null
+            secondaryActionText: storesWithDiscounts.length > 1 ? "See All Deals" : null
           };
         } else {
           // Truly intelligent personalized recommendation
           let recommendationText = "";
           let actionTarget = null;
-          
+
           // Analyze user's context to make the best recommendation
           if (chatContext.intentConfidence.buying > 0.5) {
             // User is in buying mode - recommend based on category interest
@@ -1805,25 +2291,61 @@ const UserDashboard = () => {
               const store = storeListings.find(s => s.id === p.storeId);
               return store ? store.storeType : null;
             }).filter(Boolean));
-            
-            // Find an unviewed category
+
+            // Find an unviewed category with sophisticated algorithm
             const allCategories = ['grocery', 'electronics', 'restaurant', 'fashion', 'beauty', 'health'];
             const unviewedCategories = allCategories.filter(c => !viewedCategories.has(c));
-            
+
             if (unviewedCategories.length > 0) {
-              const newCategory = unviewedCategories[0];
-              const stores = storeListings.filter(s => s.storeType === newCategory);
-              if (stores.length > 0) {
-                const store = stores[0];
-                recommendationText = `I think you might enjoy exploring something new! Have you considered checking out ${store.name}? They offer excellent ${newCategory} options with a rating of ${store.rating}/5.`;
-                actionTarget = store.id;
+              // Calculate category scores to find the best match
+              const categoryScores = {};
+
+              unviewedCategories.forEach(category => {
+                // Start with base score
+                let score = 1;
+
+                // Boost score for categories that match time of day
+                const currentHour = new Date().getHours();
+                if (category === 'restaurant' && (currentHour >= 11 && currentHour <= 14 || currentHour >= 18 && currentHour <= 21)) {
+                  score += 1;
+                }
+
+                // Boost score for categories that have high-rated stores nearby
+                const categoryStores = storeListings.filter(s => s.storeType === category);
+                if (categoryStores.some(s => parseFloat(s.distance) < 2 && s.rating >= 4.5)) {
+                  score += 0.8;
+                }
+
+                // Boost score for categories that have deals
+                if (categoryStores.some(s => s.discounts?.length > 0 || s.offers)) {
+                  score += 0.5;
+                }
+
+                categoryScores[category] = score;
+              });
+
+              // Pick the highest scoring category
+              const bestCategory = Object.entries(categoryScores)
+                .sort((a, b) => b[1] - a[1])
+                .map(entry => entry[0])[0];
+
+              if (bestCategory) {
+                const stores = storeListings
+                  .filter(s => s.storeType === bestCategory)
+                  .sort((a, b) => b.rating - a.rating);
+
+                if (stores.length > 0) {
+                  const store = stores[0];
+                  recommendationText = `I think you might enjoy exploring something new! Have you considered checking out ${store.name}? They offer excellent ${bestCategory} options with a rating of ${store.rating}/5.`;
+                  actionTarget = store.id;
+                }
               }
             }
           } else if (chatContext.consecutiveQueries > 3) {
             // User has been chatting for a while - offer smart recommendation based on time of day
             const currentHour = new Date().getHours();
             let contextualRecommendation = "";
-            
+
             if (currentHour >= 7 && currentHour < 11) {
               // Breakfast time
               const restaurants = storeListings.filter(s => s.storeType === 'restaurant');
@@ -1857,24 +2379,44 @@ const UserDashboard = () => {
                 actionTarget = store.id;
               }
             }
-            
+
             if (contextualRecommendation) {
               recommendationText = contextualRecommendation;
             }
           }
-          
+
           // If we still don't have a recommendation, fall back to user preferences
           if (!recommendationText) {
-            const userPreferredType = userPreferences.favoriteCategories.length > 0 ? 
-                                     userPreferences.favoriteCategories[0] : 
+            const userPreferredType = userPreferences.favoriteCategories.length > 0 ?
+                                     userPreferences.favoriteCategories[0] :
                                      userProfileData.preferences.preferredStoreType;
-                                     
-            const recommendedStores = storeListings.filter(store => 
+
+            const recommendedStores = storeListings.filter(store =>
               store.storeType === userPreferredType
             );
-            
+
             if (recommendedStores.length > 0) {
-              const store = recommendedStores[0];
+              // Use advanced ranking algorithm to find best store
+              const rankedStores = recommendedStores.map(store => {
+                // Calculate a composite score
+                let score = 0;
+
+                // Distance factor (closer is better, max 3 points)
+                score += Math.max(0, 3 - parseFloat(store.distance));
+
+                // Rating factor (0-5 points)
+                score += store.rating;
+
+                // Open status factor (0-1 point)
+                score += store.openStatus / 100;
+
+                // Discount/offers factor (0-1 point)
+                score += store.discounts?.length > 0 || store.offers ? 1 : 0;
+
+                return { store, score };
+              }).sort((a, b) => b.score - a.score);
+
+              const store = rankedStores[0].store;
               recommendationText = `Based on your preferences, I think you might like ${store.name}. They specialize in ${store.specialization} and are rated ${store.rating}/5. Would you like to see what they offer?`;
               actionTarget = store.id;
             } else {
@@ -1884,7 +2426,7 @@ const UserDashboard = () => {
               actionTarget = randomStore.id;
             }
           }
-          
+
           return {
             text: `${moodAdjustment}${recommendationText}`,
             actionable: actionTarget !== null,
@@ -1893,12 +2435,12 @@ const UserDashboard = () => {
           };
         }
       };
-      
+
       const response = generatePersonalizedResponse(currentMessage);
-      
+
       // Generate unique ID for message
       const msgId = Date.now();
-      
+
       const botMsg = {
         id: msgId,
         type: "bot",
@@ -1913,28 +2455,28 @@ const UserDashboard = () => {
 
       setChatMessages(prev => [...prev.filter(msg => msg.id !== 'typing-indicator'), botMsg]);
       setIsTyping(false);
-      
+
       // Proactive suggestion if user has been inactive for a while (simulated here)
       if (chatContext.consecutiveQueries > 5 && userPreferences.aiSuggestions) {
         setTimeout(() => {
           // Add typing indicator for natural feel
-          setChatMessages(prev => [...prev, { 
+          setChatMessages(prev => [...prev, {
             id: 'proactive-typing',
             type: 'typing',
             timestamp: new Date()
           }]);
-          
+
           // Then add proactive suggestion
           setTimeout(() => {
             setChatMessages(prev => {
               // Remove typing indicator
               const filtered = prev.filter(msg => msg.id !== 'proactive-typing');
-              
+
               // Generate personalized suggestion based on user preferences
               let suggestion = "";
               let action = null;
               let actionText = "";
-              
+
               if (userPreferences.favoriteCategories.length > 0) {
                 const category = userPreferences.favoriteCategories[0];
                 const stores = storeListings.filter(s => s.storeType === category);
@@ -1951,8 +2493,26 @@ const UserDashboard = () => {
                   action = () => viewStoreDetails(store.id);
                   actionText = "Continue Exploring";
                 }
+              } else {
+                // Time-based suggestion
+                const currentHour = new Date().getHours();
+                if (currentHour >= 11 && currentHour <= 14) {
+                  const restaurants = storeListings.filter(s => s.storeType === 'restaurant');
+                  if (restaurants.length > 0) {
+                    suggestion = `It's lunchtime! Would you like to check out some nearby restaurants like ${restaurants[0].name}?`;
+                    action = () => viewStoreDetails(restaurants[0].id);
+                    actionText = "View Restaurants";
+                  }
+                } else if (currentHour >= 17 && currentHour <= 21) {
+                  const restaurants = storeListings.filter(s => s.storeType === 'restaurant');
+                  if (restaurants.length > 0) {
+                    suggestion = `Dinner time is approaching! Would you like to explore some dining options like ${restaurants[0].name}?`;
+                    action = () => viewStoreDetails(restaurants[0].id);
+                    actionText = "View Restaurants";
+                  }
+                }
               }
-              
+
               if (suggestion) {
                 return [...filtered, {
                   id: Date.now() + 1000,
@@ -1965,16 +2525,16 @@ const UserDashboard = () => {
                   isProactive: true
                 }];
               }
-              
+
               return filtered;
             });
           }, 800);
         }, 5000); // Wait 5 seconds before proactive suggestion
       }
     }, thinkingTime);
-  };
+  }, [chatMessages, chatContext, currentMessage, username, userPreferences, storeListings, setChatMessages, viewStoreDetails, viewProductDetails, handleSearch]);
 
-  const handleSuggestionClick = (suggestion) => {
+  const handleSuggestionClick = useCallback((suggestion) => {
     setCurrentMessage(suggestion);
 
     // Auto-send after a short delay
@@ -1982,67 +2542,113 @@ const UserDashboard = () => {
       const fakeEvent = { preventDefault: () => {} };
       handleSendMessage(fakeEvent);
     }, 300);
-  };
+  }, [handleSendMessage]);
 
-  // Enhanced Card component
-  const Card = ({ children, className = "" }) => {
+  // Enhanced UI Components with Accessibility and Performance Optimizations
+
+  // Card component with enhanced variants
+  const Card = useCallback(({ children, className = "", variant = "default", onClick }) => {
+    const variantClasses = {
+      default: "bg-white border border-gray-100",
+      elevated: "bg-white border border-gray-100 shadow-md",
+      highlight: "bg-white border-2 border-[#2b3939]",
+      primary: "bg-[#f8f6f0] border border-gray-100",
+      secondary: "bg-[#ffeefa] border border-[#fdd6fd]/30",
+      accent: "bg-[#e8f7ff] border border-[#bce5ff]/30",
+    };
+
     return (
       <div
-        className={`rounded-2xl shadow-lg bg-white border border-gray-100 overflow-hidden ${className}`}
+        className={`rounded-2xl shadow-sm overflow-hidden transition-all duration-200 ${variantClasses[variant]} ${onClick ? "cursor-pointer hover:shadow-md" : ""} ${className}`}
+        onClick={onClick}
+        role={onClick ? "button" : undefined}
+        tabIndex={onClick ? 0 : undefined}
+        onKeyDown={onClick ? (e) => e.key === "Enter" && onClick() : undefined}
       >
         {children}
       </div>
     );
-  };
+  }, []);
 
-  // Chat typing indicator component
-  const TypingIndicator = () => (
+  // Chat typing indicator component with enhanced animation
+  const TypingIndicator = useCallback(() => (
     <div className="flex items-center space-x-1 py-2 px-3 rounded-2xl bg-gray-100 w-fit">
-      <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: "0ms" }}></div>
-      <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: "150ms" }}></div>
-      <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: "300ms" }}></div>
+      <motion.div
+        className="w-2 h-2 bg-gray-400 rounded-full"
+        animate={{ y: [0, -4, 0] }}
+        transition={{ duration: 0.6, repeat: Infinity, repeatType: "loop", delay: 0 }}
+      />
+      <motion.div
+        className="w-2 h-2 bg-gray-400 rounded-full"
+        animate={{ y: [0, -4, 0] }}
+        transition={{ duration: 0.6, repeat: Infinity, repeatType: "loop", delay: 0.15 }}
+      />
+      <motion.div
+        className="w-2 h-2 bg-gray-400 rounded-full"
+        animate={{ y: [0, -4, 0] }}
+        transition={{ duration: 0.6, repeat: Infinity, repeatType: "loop", delay: 0.3 }}
+      />
     </div>
-  );
+  ), []);
 
-  // Enhanced Button component
-  const Button = ({
+  // Enhanced Button component with variants and accessibility
+  const Button = useCallback(({
     children,
     onClick,
     variant = "primary",
     className = "",
     icon,
     fullWidth = false,
+    disabled = false,
+    size = "md",
+    type = "button",
+    ariaLabel
   }) => {
-    const baseClasses =
-      "rounded-2xl transition-all duration-150 flex items-center justify-center focus:outline-none";
+    const baseClasses = "rounded-2xl transition-all duration-150 flex items-center justify-center focus:outline-none focus:ring-2 focus:ring-offset-2";
 
     const variantClasses = {
-      primary: "bg-[#2b3939] hover:bg-[#364646] text-white shadow-sm",
-      secondary:
-        "bg-[#f8f6f0] hover:bg-[#eeece6] text-[#2b3939] border border-[#e0ddcf]",
-      success: "bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm",
-      outlined:
-        "bg-white hover:bg-[#f8f6f0] text-[#2b3939] border border-[#2b3939]",
+      primary: "bg-[#2b3939] hover:bg-[#364646] text-white shadow-sm focus:ring-[#2b3939]",
+      secondary: "bg-[#f8f6f0] hover:bg-[#eeece6] text-[#2b3939] border border-[#e0ddcf] focus:ring-[#e0ddcf]",
+      success: "bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm focus:ring-emerald-500",
+      outlined: "bg-white hover:bg-[#f8f6f0] text-[#2b3939] border border-[#2b3939] focus:ring-[#2b3939]",
+      danger: "bg-red-500 hover:bg-red-600 text-white shadow-sm focus:ring-red-500",
+      ghost: "bg-transparent hover:bg-gray-100 text-[#2b3939]",
+      accent1: "bg-[#fdd6fd] hover:bg-[#fcc6fc] text-[#2b3939] focus:ring-[#fdd6fd]",
+      accent2: "bg-[#bce5ff] hover:bg-[#a5dbff] text-[#2b3939] focus:ring-[#bce5ff]",
     };
+
+    const sizeClasses = {
+      sm: "px-2 py-1 text-xs",
+      md: "px-4 py-2 text-sm",
+      lg: "px-5 py-2.5 text-base",
+      xl: "px-6 py-3 text-lg"
+    };
+
+    const disabledClasses = disabled ? "opacity-50 cursor-not-allowed" : "hover:scale-[1.02] active:scale-[0.98]";
 
     return (
       <button
-        onClick={onClick}
-        className={`${baseClasses} ${variantClasses[variant]} ${fullWidth ? "w-full" : ""} ${className}`}
+        type={type}
+        onClick={disabled ? undefined : onClick}
+        disabled={disabled}
+        className={`${baseClasses} ${variantClasses[variant]} ${sizeClasses[size]} ${disabledClasses} ${fullWidth ? "w-full" : ""} ${className}`}
+        aria-label={ariaLabel || children}
       >
         {icon && <span className="mr-2">{icon}</span>}
         {children}
       </button>
     );
-  };
+  }, []);
 
-  // Badge component
-  const Badge = ({ text, variant = "primary", size = "small" }) => {
+  // Badge component with enhanced variants
+  const Badge = useCallback(({ text, variant = "primary", size = "small", icon, className = "" }) => {
     const variantColors = {
       primary: "bg-[#2b3939] text-white",
       secondary: "bg-[#f8f6f0] text-[#2b3939]",
       success: "bg-emerald-600 text-white",
       warning: "bg-amber-500 text-white",
+      danger: "bg-red-500 text-white",
+      info: "bg-blue-500 text-white",
       accent1: "bg-[#fdd6fd] text-[#2b3939]",
       accent2: "bg-[#bce5ff] text-[#2b3939]",
       grocery: "bg-[#bce5ff] text-[#2b3939]",
@@ -2051,6 +2657,7 @@ const UserDashboard = () => {
       fashion: "bg-[#ffd6bc] text-[#2b3939]",
       beauty: "bg-[#e5c6ff] text-[#2b3939]",
       health: "bg-[#c2f5e9] text-[#2b3939]",
+      outline: "bg-transparent border border-gray-300 text-gray-700",
     };
 
     const sizeClasses = {
@@ -2063,160 +2670,262 @@ const UserDashboard = () => {
       <span
         className={`${variantColors[variant] || variantColors.primary} ${
           sizeClasses[size]
-        } rounded-full flex items-center justify-center font-medium`}
+        } rounded-full flex items-center justify-center font-medium whitespace-nowrap ${className}`}
       >
+        {icon && <span className="mr-1">{icon}</span>}
         {text}
       </span>
     );
-  };
+  }, []);
 
-  // Store Card Component
-  const StoreCard = ({ store, onViewDetails }) => {
+  // Store Card Component with enhanced interactivity and loading states
+  const StoreCard = useCallback(({ store, onViewDetails, isLoading }) => {
+    if (isLoading) {
+      return (
+        <Card className="h-full animate-pulse">
+          <div className="p-4">
+            <div className="flex justify-between items-start">
+              <div className="flex items-center">
+                <div className="w-12 h-12 mr-3 rounded-xl bg-gray-200" />
+                <div>
+                  <div className="h-5 w-32 bg-gray-200 rounded mb-2" />
+                  <div className="h-4 w-24 bg-gray-200 rounded" />
+                </div>
+              </div>
+              <div className="h-6 w-16 bg-gray-200 rounded-full" />
+            </div>
+            <div className="mt-4 h-4 w-full bg-gray-200 rounded" />
+            <div className="mt-2 h-4 w-5/6 bg-gray-200 rounded" />
+            <div className="mt-4 grid grid-cols-3 gap-2">
+              {[...Array(3)].map((_, i) => (
+                <div key={i} className="h-24 w-full bg-gray-200 rounded-xl" />
+              ))}
+            </div>
+            <div className="mt-4 flex justify-between gap-2">
+              <div className="h-10 w-full bg-gray-200 rounded-xl" />
+              <div className="h-10 w-full bg-gray-200 rounded-xl" />
+            </div>
+          </div>
+        </Card>
+      );
+    }
+
     return (
-      <Card className="transition-transform hover:translate-y-[-4px] h-full">
-        <div className="p-4">
-          <div className="flex justify-between items-start">
-            <div className="flex items-center">
-              <img
-                src={store.imageUrl}
-                alt={store.name}
-                className="w-12 h-12 mr-3 rounded-xl p-1 bg-[#f8f6f0] shadow-sm"
-              />
-              <div>
-                <h3 className="text-lg font-semibold text-[#2b3939]">
-                  {store.name}
-                </h3>
-                <div className="flex items-center mt-1">
-                  <div className="flex items-center text-amber-500">
-                    <Star size={14} fill="currentColor" />
-                    <span className="ml-1 text-sm font-medium">
-                      {store.rating}
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.3 }}
+        whileHover={{ y: -4 }}
+      >
+        <Card className="h-full">
+          <div className="p-4">
+            <div className="flex justify-between items-start">
+              <div className="flex items-center">
+                <div className="relative">
+                  <img
+                    src={store.imageUrl}
+                    alt={store.name}
+                    className="w-12 h-12 mr-3 rounded-xl p-1 bg-[#f8f6f0] shadow-sm object-contain"
+                    loading="lazy"
+                  />
+                  <div
+                    className="absolute bottom-0 right-0 w-3 h-3 rounded-full"
+                    style={{
+                      backgroundColor: store.openStatus > 85 ? '#4ade80' :
+                                      store.openStatus > 70 ? '#facc15' : '#ef4444',
+                      border: '1px solid white'
+                    }}
+                    title={`${store.openStatus > 85 ? 'Open' :
+                            store.openStatus > 70 ? 'Closing Soon' : 'Limited Hours'}`}
+                  />
+                </div>
+                <div>
+                  <h3 className="text-lg font-semibold text-[#2b3939] line-clamp-1">
+                    {store.name}
+                  </h3>
+                  <div className="flex items-center mt-1">
+                    <div className="flex items-center text-amber-500">
+                      <Star size={14} fill="currentColor" />
+                      <span className="ml-1 text-sm font-medium">
+                        {store.rating}
+                      </span>
+                    </div>
+                    <span className="mx-2 text-gray-300">•</span>
+                    <span className="text-sm text-gray-600 flex items-center">
+                      <MapPin size={12} className="mr-1" />
+                      {store.distance} km
                     </span>
                   </div>
-                  <span className="mx-2 text-gray-300">•</span>
-                  <span className="text-sm text-gray-600">
-                    {store.distance} km
-                  </span>
                 </div>
               </div>
+              <Badge
+                text={store.storeType.charAt(0).toUpperCase() + store.storeType.slice(1)}
+                variant={store.storeType}
+                size="medium"
+              />
             </div>
-            <Badge
-              text={store.storeType}
-              variant={store.storeType}
-              size="medium"
-            />
-          </div>
 
-          <div className="flex items-center justify-between mt-4 text-sm text-gray-600">
-            <div className="flex items-center">
-              <Clock size={14} className="mr-1" />
-              <span>{store.openHours}</span>
+            <div className="flex items-center justify-between mt-4 text-sm text-gray-600">
+              <div className="flex items-center">
+                <Clock size={14} className="mr-1" />
+                <span>{store.openHours}</span>
+              </div>
+              <div className="flex items-center">
+                <Truck size={14} className="mr-1" />
+                <span>{store.delivery}</span>
+              </div>
             </div>
-            <div className="flex items-center">
-              <MapPin size={14} className="mr-1" />
-              <span>{store.eta}</span>
-            </div>
-          </div>
 
-          <p className="mt-3 text-sm text-gray-600 line-clamp-2">
-            {store.description}
-          </p>
+            <p className="mt-3 text-sm text-gray-600 line-clamp-2">
+              {store.description}
+            </p>
 
-          {store.products && (
-            <div className="mt-4">
-              <h4 className="text-sm font-medium text-[#2b3939] mb-2">
-                Popular Products
-              </h4>
-              <div className="flex space-x-2 overflow-x-auto pb-2 scrollbar-thin">
-                {store.products.slice(0, 3).map((product) => (
-                  <div
-                    key={product.id}
+            {store.products && (
+              <div className="mt-4">
+                <h4 className="text-sm font-medium text-[#2b3939] mb-2 flex items-center">
+                  <ShoppingBasket size={14} className="mr-1" />
+                  Popular Products
+                </h4>
+                <div className="flex space-x-2 overflow-x-auto pb-2 scrollbar-thin hide-scrollbar">
+                  {store.products.slice(0, 3).map((product) => (
+                    <motion.div
+                      key={product.id}
+                      className="flex-shrink-0 w-24 cursor-pointer"
+                      whileHover={{ scale: 1.05 }}
+                      whileTap={{ scale: 0.95 }}
+                      onClick={() =>
+                        viewProductDetails({
+                          ...product,
+                          storeName: store.name,
+                          storeId: store.id,
+                          storeImage: store.imageUrl,
+                        })
+                      }
+                    >
+                      <div className="h-24 w-24 rounded-xl bg-[#f8f6f0] flex items-center justify-center overflow-hidden">
+                        <img
+                          src={product.image}
+                          alt={product.name}
+                          className="h-full w-full object-cover"
+                          loading="lazy"
+                        />
+                      </div>
+                      <p className="text-xs text-[#2b3939] mt-1 truncate">
+                        {product.name}
+                      </p>
+                      <p className="text-xs font-medium text-[#2b3939]">
+                        {product.price}
+                      </p>
+                    </motion.div>
+                  ))}
+                  <motion.div
                     className="flex-shrink-0 w-24 cursor-pointer"
-                    onClick={() =>
-                      viewProductDetails({
-                        ...product,
-                        storeName: store.name,
-                        storeId: store.id,
-                        storeImage: store.imageUrl,
-                      })
-                    }
+                    whileHover={{ scale: 1.05 }}
+                    whileTap={{ scale: 0.95 }}
+                    onClick={() => onViewDetails(store.id)}
                   >
-                    <div className="h-24 w-24 rounded-xl bg-[#f8f6f0] flex items-center justify-center overflow-hidden">
-                      <img
-                        src={product.image}
-                        alt={product.name}
-                        className="h-full w-full object-cover"
-                      />
+                    <div className="h-24 w-24 rounded-xl bg-[#f8f6f0] flex items-center justify-center">
+                      <p className="text-[#2b3939] text-xs font-medium">
+                        View All
+                      </p>
                     </div>
-                    <p className="text-xs text-[#2b3939] mt-1 truncate">
-                      {product.name}
-                    </p>
-                    <p className="text-xs font-medium text-[#2b3939]">
-                      {product.price}
-                    </p>
-                  </div>
-                ))}
-                <div
-                  className="flex-shrink-0 w-24 cursor-pointer"
-                  onClick={() => onViewDetails(store.id)}
-                >
-                  <div className="h-24 w-24 rounded-xl bg-[#f8f6f0] flex items-center justify-center">
-                    <p className="text-[#2b3939] text-xs font-medium">
-                      View All
-                    </p>
-                  </div>
+                  </motion.div>
                 </div>
               </div>
-            </div>
-          )}
+            )}
 
-          <div className="mt-4 flex justify-between gap-2">
-            <Button
-              variant="outlined"
-              className="flex-1 py-2 text-sm"
-              onClick={() => onViewDetails(store.id)}
-            >
-              View Store
-            </Button>
-            <Button
-              variant="primary"
-              className="flex-1 py-2 text-sm"
-              icon={<MessageSquare size={14} />}
-              onClick={() => {
-                setChatOpen(true);
-                setCurrentMessage(`Tell me more about ${store.name}`);
-                setTimeout(() => {
-                  const fakeEvent = { preventDefault: () => {} };
-                  handleSendMessage(fakeEvent);
-                }, 300);
-              }}
-            >
-              Chat
-            </Button>
+            {store.discounts && store.discounts.length > 0 && (
+              <div className="mt-3 bg-[#f8f6f0] rounded-xl p-2 text-xs">
+                <div className="flex items-center font-medium text-[#2b3939] mb-1">
+                  <Zap size={12} className="mr-1 text-amber-500" />
+                  Special Offers
+                </div>
+                <p className="text-gray-600 truncate">{store.discounts[0]}</p>
+              </div>
+            )}
+
+            <div className="mt-4 flex justify-between gap-2">
+              <Button
+                variant="outlined"
+                className="flex-1 py-2 text-sm"
+                onClick={() => onViewDetails(store.id)}
+                icon={<Eye size={14} />}
+              >
+                View Store
+              </Button>
+              <Button
+                variant="primary"
+                className="flex-1 py-2 text-sm"
+                icon={<MessageSquare size={14} />}
+                onClick={() => {
+                  setChatOpen(true);
+                  setCurrentMessage(`Tell me more about ${store.name}`);
+                  setTimeout(() => {
+                    const fakeEvent = { preventDefault: () => {} };
+                    handleSendMessage(fakeEvent);
+                  }, 300);
+                }}
+              >
+                Chat
+              </Button>
+            </div>
+          </div>
+        </Card>
+      </motion.div>
+    );
+  }, [viewProductDetails, handleSendMessage]);
+
+  // Product Card Component with enhanced animation and loading state
+  const ProductCard = useCallback(({ product, onClick, isLoading }) => {
+    if (isLoading) {
+      return (
+        <div className="rounded-2xl bg-white shadow-md overflow-hidden border border-gray-100 animate-pulse">
+          <div className="h-48 bg-gray-200"></div>
+          <div className="p-3">
+            <div className="flex justify-between items-start">
+              <div>
+                <div className="h-5 w-32 bg-gray-200 rounded mb-2"></div>
+                <div className="h-4 w-24 bg-gray-200 rounded"></div>
+              </div>
+              <div className="h-5 w-16 bg-gray-200 rounded"></div>
+            </div>
+            <div className="flex items-center mt-2">
+              <div className="w-5 h-5 rounded-full bg-gray-200 mr-1"></div>
+              <div className="h-3 w-20 bg-gray-200 rounded"></div>
+            </div>
           </div>
         </div>
-      </Card>
-    );
-  };
+      );
+    }
 
-  // Product Card Component
-  const ProductCard = ({ product, onClick }) => {
     return (
-      <div
-        className="rounded-2xl bg-white shadow-md overflow-hidden border border-gray-100 cursor-pointer transition-all hover:shadow-lg hover:translate-y-[-2px]"
+      <motion.div
+        className="rounded-2xl bg-white shadow-md overflow-hidden border border-gray-100 cursor-pointer transition-all hover:shadow-lg"
         onClick={() => onClick(product)}
-      >
-        <div className="h-48 overflow-hidden">
+        whileHover={{ y: -4, boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.1)' }}
+        whileTap={{ scale: 0.98 }}
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.2 }}
+        >
+        <div className="group h-48 overflow-hidden relative">
           <img
             src={product.image}
             alt={product.name}
-            className="h-full w-full object-cover"
+            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
+            loading="lazy"
           />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
+          <div className="absolute bottom-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
+            <button className="p-1.5 bg-white rounded-full shadow-md text-[#2b3939]">
+              <Eye size={16} />
+            </button>
+          </div>
         </div>
         <div className="p-3">
           <div className="flex justify-between items-start">
             <div>
-              <h3 className="font-medium text-[#2b3939]">{product.name}</h3>
+              <h3 className="font-medium text-[#2b3939] line-clamp-1">{product.name}</h3>
               <p className="text-sm text-gray-600">{product.category}</p>
             </div>
             <p className="font-semibold text-[#2b3939]">{product.price}</p>
@@ -2226,36 +2935,74 @@ const UserDashboard = () => {
               src={product.storeImage}
               alt={product.storeName}
               className="w-5 h-5 rounded-full mr-1"
+              loading="lazy"
             />
-            <span className="text-xs text-gray-500">{product.storeName}</span>
+            <span className="text-xs text-gray-500 truncate">{product.storeName}</span>
           </div>
         </div>
-      </div>
+      </motion.div>
     );
-  };
+  }, []);
 
-  // Product Modal Component
-  const ProductModal = ({ product, onClose }) => {
+  // Product Modal Component with enhanced UX and animations
+  const ProductModal = useCallback(({ product, onClose }) => {
     if (!product) return null;
 
     const store = storeListings.find((s) => s.id === product.storeId);
+    const [quantity, setQuantity] = useState(1);
+
+    // Find similar products
+    const similarProducts = useMemo(() => {
+      if (!store || !store.products) return [];
+
+      return store.products
+        .filter(p =>
+          p.id !== product.id &&
+          (p.category === product.category ||
+           p.name.toLowerCase().includes(product.name.toLowerCase().split(' ')[0])))
+        .slice(0, 4);
+    }, [product, store]);
 
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#333333]">
-        <div className="relative w-full max-w-2xl max-h-[90vh] overflow-auto bg-white rounded-2xl shadow-xl">
+      <motion.div
+        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        onClick={onClose}
+      >
+        <motion.div
+          className="relative w-full max-w-2xl max-h-[90vh] overflow-auto bg-white rounded-2xl shadow-xl"
+          initial={{ scale: 0.9, y: 20 }}
+          animate={{ scale: 1, y: 0 }}
+          exit={{ scale: 0.9, opacity: 0 }}
+          transition={{ type: "spring", damping: 25 }}
+          onClick={(e) => e.stopPropagation()}
+        >
           <button
-            className="absolute top-4 right-4 z-10 p-2 rounded-full bg-white text-gray-800 hover:bg-gray-200"
+            className="absolute top-4 right-4 z-10 p-2 rounded-full bg-white text-gray-800 hover:bg-gray-200 shadow-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500"
             onClick={onClose}
+            aria-label="Close dialog"
           >
             <X size={20} />
           </button>
 
-          <div className="h-64 overflow-hidden">
+          <div className="h-64 md:h-80 overflow-hidden relative">
             <img
               src={product.image}
               alt={product.name}
               className="w-full h-full object-cover"
             />
+            <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/70 to-transparent h-24 pointer-events-none">
+              <div className="absolute bottom-4 left-4">
+                <Badge
+                  text={product.category}
+                  variant="primary"
+                  size="medium"
+                  className="shadow-md"
+                />
+              </div>
+            </div>
           </div>
 
           <div className="p-6">
@@ -2265,8 +3012,8 @@ const UserDashboard = () => {
                   {product.name}
                 </h2>
                 <div className="flex items-center mt-1">
-                  <Badge text={product.category} variant="secondary" />
-                  <span className="text-gray-500 text-sm ml-2">
+                  <span className="text-gray-500 text-sm flex items-center">
+                    <Store size={14} className="mr-1" />
                     from {product.storeName}
                   </span>
                 </div>
@@ -2278,46 +3025,125 @@ const UserDashboard = () => {
 
             <div className="mt-6 space-y-6">
               <div>
-                <h3 className="text-lg font-medium text-[#2b3939] mb-2">
+                <h3 className="text-lg font-medium text-[#2b3939] mb-2 flex items-center">
+                  <FileText size={18} className="mr-2" />
                   Product Details
                 </h3>
                 <p className="text-gray-600">
                   This premium quality {product.name.toLowerCase()} is available
                   at {product.storeName}, located just {store?.distance}km away.
+                  {store?.offers && ` Special offer: ${store.offers}`}
                 </p>
+
+                <div className="mt-4 flex items-center">
+                  <div className="flex items-center space-x-2 mr-4">
+                    <button
+                      className="w-8 h-8 rounded-full flex items-center justify-center border border-gray-300 text-gray-600 hover:bg-gray-100"
+                      onClick={() => setQuantity(q => Math.max(1, q - 1))}
+                      aria-label="Decrease quantity"
+                    >
+                      <ChevronLeft size={16} />
+                    </button>
+                    <span className="w-8 text-center font-medium">{quantity}</span>
+                    <button
+                      className="w-8 h-8 rounded-full flex items-center justify-center border border-gray-300 text-gray-600 hover:bg-gray-100"
+                      onClick={() => setQuantity(q => q + 1)}
+                      aria-label="Increase quantity"
+                    >
+                      <ChevronRight size={16} />
+                    </button>
+                  </div>
+                  <div className="font-medium">
+                    Total: {product.price.includes('/') ?
+                      product.price :
+                      `₹${(parsePriceString(product.price) * quantity).toLocaleString('en-IN')}`
+                    }
+                  </div>
+                </div>
               </div>
 
               <div>
-                <h3 className="text-lg font-medium text-[#2b3939] mb-2">
+                <h3 className="text-lg font-medium text-[#2b3939] mb-2 flex items-center">
+                  <Store size={18} className="mr-2" />
                   Store Information
                 </h3>
-                <div className="flex items-center">
+                <div className="flex items-center bg-[#f8f6f0] rounded-xl p-3">
                   <img
                     src={product.storeImage}
                     alt={product.storeName}
-                    className="w-10 h-10 rounded-xl mr-3"
+                    className="w-12 h-12 rounded-xl mr-4 p-1 bg-white shadow-sm"
                   />
-                  <div>
-                    <p className="font-medium text-[#2b3939]">
-                      {product.storeName}
-                    </p>
-                    <div className="flex items-center mt-1 text-sm text-gray-600">
-                      <Star
-                        size={14}
-                        className="text-amber-500"
-                        fill="currentColor"
-                      />
-                      <span className="ml-1">{store?.rating} • </span>
-                      <span className="ml-1">{store?.distance}km • </span>
-                      <span className="ml-1">{store?.eta}</span>
+                  <div className="flex-1">
+                    <div className="flex justify-between">
+                      <p className="font-medium text-[#2b3939]">
+                        {product.storeName}
+                      </p>
+                      <div className="flex items-center text-amber-500">
+                        <Star size={14} fill="currentColor" />
+                        <span className="ml-1">{store?.rating}</span>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-2 mt-2 text-xs text-gray-600">
+                      <span className="flex items-center">
+                        <MapPin size={12} className="mr-1" />
+                        {store?.distance}km
+                      </span>
+                      <span className="flex items-center">
+                        <Clock size={12} className="mr-1" />
+                        {store?.openHours}
+                      </span>
+                      <span className="flex items-center">
+                        <Truck size={12} className="mr-1" />
+                        {store?.delivery}
+                      </span>
                     </div>
                   </div>
                 </div>
               </div>
 
+              {similarProducts.length > 0 && (
+                <div>
+                  <h3 className="text-lg font-medium text-[#2b3939] mb-2 flex items-center">
+                    <ShoppingBag size={18} className="mr-2" />
+                    Similar Products
+                  </h3>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    {similarProducts.map(p => (
+                      <motion.div
+                        key={p.id}
+                        className="rounded-xl overflow-hidden border border-gray-100 cursor-pointer"
+                        whileHover={{ y: -2, boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}
+                        onClick={() => {
+                          setSelectedProduct({
+                            ...p,
+                            storeName: store.name,
+                            storeId: store.id,
+                            storeImage: store.imageUrl,
+                          });
+                        }}
+                      >
+                        <div className="h-24 overflow-hidden">
+                          <img
+                            src={p.image}
+                            alt={p.name}
+                            className="w-full h-full object-cover"
+                            loading="lazy"
+                          />
+                        </div>
+                        <div className="p-2">
+                          <p className="text-xs font-medium line-clamp-1">{p.name}</p>
+                          <p className="text-xs text-gray-600">{p.price}</p>
+                        </div>
+                      </motion.div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {store?.offers && (
-                <div className="bg-[#f8f6f0] rounded-xl p-4">
-                  <h3 className="text-sm font-medium text-[#2b3939] mb-1">
+                <div className="bg-[#ffeefa] rounded-xl p-4">
+                  <h3 className="text-sm font-medium text-[#2b3939] mb-1 flex items-center">
+                    <Zap size={16} className="mr-1 text-pink-500" />
                     Special Offer
                   </h3>
                   <p className="text-sm text-gray-600">{store.offers}</p>
@@ -2332,6 +3158,7 @@ const UserDashboard = () => {
                     onClose();
                     viewStoreDetails(product.storeId);
                   }}
+                  icon={<Store size={18} />}
                 >
                   View Store
                 </Button>
@@ -2356,125 +3183,611 @@ const UserDashboard = () => {
               </div>
             </div>
           </div>
-        </div>
-      </div>
+        </motion.div>
+      </motion.div>
     );
-  };
+  }, [storeListings, handleSendMessage, viewStoreDetails, parsePriceString]);
 
-  // Store Details Modal Component
-  const StoreDetailsModal = ({ onClose }) => {
+  // Store Details Modal Component with enhanced UI and interactions
+  const StoreDetailsModal = useCallback(({ onClose }) => {
     const store = storeListings.find((d) => d.id === storeDetailsId);
+    const [activeTab, setActiveTab] = useState('products');
+    const [productCategoryFilter, setProductCategoryFilter] = useState('all');
+    const [sortProductsBy, setSortProductsBy] = useState('popularity');
+
     if (!store) return null;
 
+    // Get all unique product categories
+    const categories = useMemo(() => {
+      if (!store.products) return [];
+
+      const uniqueCategories = Array.from(
+        new Set(store.products.map(p => p.category))
+      ).sort();
+
+      return ['all', ...uniqueCategories];
+    }, [store]);
+
+    // Filter and sort products
+    const filteredProducts = useMemo(() => {
+      if (!store.products) return [];
+
+      let filtered = store.products;
+
+      // Apply category filter
+      if (productCategoryFilter !== 'all') {
+        filtered = filtered.filter(p => p.category === productCategoryFilter);
+      }
+
+      // Apply sorting
+      if (sortProductsBy === 'price-low') {
+        filtered = [...filtered].sort((a, b) => parsePriceString(a.price) - parsePriceString(b.price));
+      } else if (sortProductsBy === 'price-high') {
+        filtered = [...filtered].sort((a, b) => parsePriceString(b.price) - parsePriceString(a.price));
+      } else if (sortProductsBy === 'name') {
+        filtered = [...filtered].sort((a, b) => a.name.localeCompare(b.name));
+      }
+      // Default is 'popularity' which is the original order
+
+      return filtered;
+    }, [store, productCategoryFilter, sortProductsBy]);
+
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#333333]">
-        <div className="relative w-full max-w-4xl max-h-[90vh] overflow-auto bg-white rounded-2xl shadow-xl">
+      <motion.div
+        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        onClick={onClose}
+      >
+        <motion.div
+          className="relative w-full max-w-4xl max-h-[90vh] overflow-auto bg-white rounded-2xl shadow-xl"
+          initial={{ scale: 0.9, y: 20 }}
+          animate={{ scale: 1, y: 0 }}
+          exit={{ scale: 0.9, opacity: 0 }}
+          transition={{ type: "spring", damping: 25 }}
+          onClick={(e) => e.stopPropagation()}
+        >
           <button
-            className="absolute top-4 right-4 z-10 p-2 rounded-full bg-white text-gray-800 hover:bg-gray-200"
+            className="absolute top-4 right-4 z-10 p-2 rounded-full bg-white text-gray-800 hover:bg-gray-200 shadow-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500"
             onClick={onClose}
+            aria-label="Close dialog"
           >
             <X size={20} />
           </button>
 
-          <div className="h-48 bg-[#f8f6f0] flex items-center justify-center">
-            <div className="flex flex-col items-center">
-              <img
-                src={store.imageUrl}
-                alt={store.name}
-                className="w-24 h-24 p-2 bg-white rounded-2xl shadow-md mb-3"
-              />
-              <h1 className="text-2xl font-bold text-[#2b3939]">
+          <div className="h-64 bg-[#f8f6f0] relative overflow-hidden">
+            {/* Decorative pattern */}
+            <div className="absolute inset-0 opacity-10">
+              <div className="absolute -top-16 -left-16 w-64 h-64 rounded-full bg-[#fdd6fd]"></div>
+              <div className="absolute -bottom-16 -right-16 w-96 h-96 rounded-full bg-[#bce5ff]"></div>
+            </div>
+
+            <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+              <div className="bg-white rounded-2xl shadow-lg p-4 w-24 h-24 mb-3 flex items-center justify-center">
+                <img
+                  src={store.imageUrl}
+                  alt={store.name}
+                  className="w-16 h-16 object-contain"
+                />
+              </div>
+              <h1 className="text-3xl font-bold text-[#2b3939] px-4">
                 {store.name}
               </h1>
+              <div className="flex items-center mt-2">
+                <Badge
+                  text={store.storeType.charAt(0).toUpperCase() + store.storeType.slice(1)}
+                  variant={store.storeType}
+                  size="medium"
+                  className="mr-2"
+                />
+                <div className="flex items-center text-amber-500 bg-white px-2 py-1 rounded-full shadow-sm">
+                  <Star size={14} fill="currentColor" />
+                  <span className="ml-1 font-medium text-sm">{store.rating}</span>
+                </div>
+              </div>
             </div>
           </div>
 
+          <div className="px-6 py-4 border-b border-gray-200 flex items-center overflow-x-auto hide-scrollbar">
+            <button
+              className={`px-4 py-2 whitespace-nowrap transition-colors ${activeTab === 'products' ? 'text-[#2b3939] font-medium border-b-2 border-[#2b3939]' : 'text-gray-500 hover:text-[#2b3939]'}`}
+              onClick={() => setActiveTab('products')}
+            >
+              <ShoppingBag size={18} className="inline mr-2" />
+              Products
+            </button>
+            <button
+              className={`px-4 py-2 whitespace-nowrap transition-colors ${activeTab === 'info' ? 'text-[#2b3939] font-medium border-b-2 border-[#2b3939]' : 'text-gray-500 hover:text-[#2b3939]'}`}
+              onClick={() => setActiveTab('info')}
+            >
+              <Info size={18} className="inline mr-2" />
+              Store Info
+            </button>
+            <button
+              className={`px-4 py-2 whitespace-nowrap transition-colors ${activeTab === 'reviews' ? 'text-[#2b3939] font-medium border-b-2 border-[#2b3939]' : 'text-gray-500 hover:text-[#2b3939]'}`}
+              onClick={() => setActiveTab('reviews')}
+            >
+              <Star size={18} className="inline mr-2" />
+              Reviews
+            </button>
+            <button
+              className={`px-4 py-2 whitespace-nowrap transition-colors ${activeTab === 'location' ? 'text-[#2b3939] font-medium border-b-2 border-[#2b3939]' : 'text-gray-500 hover:text-[#2b3939]'}`}
+              onClick={() => setActiveTab('location')}
+            >
+              <MapPin size={18} className="inline mr-2" />
+              Location
+            </button>
+          </div>
+
           <div className="p-6">
-            <div className="flex flex-wrap items-center gap-2 mb-4">
-              <Badge
-                text={store.storeType}
-                variant={store.storeType}
-                size="medium"
-              />
-              <div className="flex items-center text-sm text-gray-600">
-                <MapPin size={14} className="mr-1" />
-                <span>{store.distance} km away</span>
-              </div>
-              <div className="flex items-center text-sm text-gray-600">
-                <Clock size={14} className="mr-1" />
-                <span>{store.openHours}</span>
-              </div>
-              <div className="flex items-center text-sm text-gray-600">
-                <Star
-                  size={14}
-                  className="mr-1 text-amber-500"
-                  fill="currentColor"
-                />
-                <span>{store.rating}</span>
-              </div>
-            </div>
+            {activeTab === 'products' && (
+              <>
+                <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
+                  <div>
+                    <h2 className="text-xl font-semibold text-[#2b3939] mb-1">
+                      Available Products
+                    </h2>
+                    <p className="text-gray-600 text-sm">
+                      {store.products ? `${store.products.length} products available` : 'No products available'}
+                    </p>
+                  </div>
 
-            <p className="text-gray-600 mb-6">{store.description}</p>
+                  <div className="flex flex-wrap gap-2">
+                    <div className="relative">
+                      <select
+                        className="appearance-none bg-[#f8f6f0] border border-[#e0ddcf] rounded-xl py-2 pl-4 pr-10 text-sm focus:outline-none focus:ring-2 focus:ring-[#2b3939] focus:border-[#2b3939]"
+                        value={productCategoryFilter}
+                        onChange={(e) => setProductCategoryFilter(e.target.value)}
+                        aria-label="Filter by category"
+                      >
+                        {categories.map(category => (
+                          <option key={category} value={category}>
+                            {category === 'all' ? 'All Categories' : category}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown size={14} className="absolute right-3 top-1/2 transform -translate-y-1/2 pointer-events-none text-gray-500" />
+                    </div>
 
-            <div className="mb-8">
-              <h2 className="text-xl font-semibold text-[#2b3939] mb-4">
-                Available Products
-              </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-                {store.products &&
-                  store.products.map((product) => (
-                    <ProductCard
-                      key={product.id}
-                      product={{
-                        ...product,
-                        storeName: store.name,
-                        storeId: store.id,
-                        storeImage: store.imageUrl,
-                      }}
-                      onClick={(p) => {
-                        setSelectedProduct(p);
-                        setShowProductModal(true);
-                      }}
-                    />
-                  ))}
-              </div>
-            </div>
+                    <div className="relative">
+                      <select
+                        className="appearance-none bg-[#f8f6f0] border border-[#e0ddcf] rounded-xl py-2 pl-4 pr-10 text-sm focus:outline-none focus:ring-2 focus:ring-[#2b3939] focus:border-[#2b3939]"
+                        value={sortProductsBy}
+                        onChange={(e) => setSortProductsBy(e.target.value)}
+                        aria-label="Sort products"
+                      >
+                        <option value="popularity">Sort by: Popularity</option>
+                        <option value="price-low">Sort by: Price (Low to High)</option>
+                        <option value="price-high">Sort by: Price (High to Low)</option>
+                        <option value="name">Sort by: Name</option>
+                      </select>
+                      <ChevronDown size={14} className="absolute right-3 top-1/2 transform -translate-y-1/2 pointer-events-none text-gray-500" />
+                    </div>
+                  </div>
+                </div>
 
-            {store.offers && (
-              <div className="bg-[#f8f6f0] rounded-xl p-4 mb-6">
-                <h3 className="font-medium text-[#2b3939] mb-1">
-                  Special Offers
-                </h3>
-                <p className="text-gray-600">{store.offers}</p>
+                {store.products && store.products.length > 0 ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                    {filteredProducts.map((product) => (
+                      <ProductCard
+                        key={product.id}
+                        product={{
+                          ...product,
+                          storeName: store.name,
+                          storeId: store.id,
+                          storeImage: store.imageUrl,
+                        }}
+                        onClick={(p) => {
+                          setSelectedProduct(p);
+                          setShowProductModal(true);
+                        }}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-center py-12">
+                    <ShoppingBag size={48} className="mx-auto mb-4 text-gray-300" />
+                    <h3 className="text-lg font-medium text-[#2b3939] mb-1">No products available</h3>
+                    <p className="text-gray-500">This store hasn't added any products yet.</p>
+                  </div>
+                )}
+              </>
+            )}
+
+            {activeTab === 'info' && (
+              <div className="space-y-6">
+                <div>
+                  <h2 className="text-xl font-semibold text-[#2b3939] mb-4">
+                    About {store.name}
+                  </h2>
+                  <p className="text-gray-600 mb-4">{store.description}</p>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <Card className="p-4">
+                      <h3 className="font-medium text-[#2b3939] mb-3 flex items-center">
+                        <Info size={16} className="mr-2" />
+                        Store Details
+                      </h3>
+                      <div className="space-y-2 text-sm">
+                        <div className="flex justify-between">
+                          <span className="text-gray-600">Store Type:</span>
+                          <span className="font-medium text-[#2b3939]">{store.model}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-gray-600">Specialization:</span>
+                          <span className="font-medium text-[#2b3939]">{store.specialization}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-gray-600">Years in Business:</span>
+                          <span className="font-medium text-[#2b3939]">{store.businessYears} years</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-gray-600">Owner:</span>
+                          <span className="font-medium text-[#2b3939]">{store.owner}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-gray-600">Maintenance Status:</span>
+                          <span className="font-medium text-[#2b3939]">{store.maintenanceStatus}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-gray-600">Popular For:</span>
+                          <span className="font-medium text-[#2b3939]">{store.popularFor}</span>
+                        </div>
+                      </div>
+                    </Card>
+
+                    <Card className="p-4">
+                      <h3 className="font-medium text-[#2b3939] mb-3 flex items-center">
+                        <Clock size={16} className="mr-2" />
+                        Business Hours & Services
+                      </h3>
+                      <div className="space-y-2 text-sm">
+                        <div className="flex justify-between">
+                          <span className="text-gray-600">Opening Hours:</span>
+                          <span className="font-medium text-[#2b3939]">{store.openHours}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-gray-600">Delivery:</span>
+                          <span className="font-medium text-[#2b3939]">{store.delivery}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-gray-600">Payment Options:</span>
+                          <span className="font-medium text-[#2b3939]">{store.paymentOptions}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-gray-600">Price Range:</span>
+                          <span className="font-medium text-[#2b3939]">{store.priceRange}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-gray-600">Distance:</span>
+                          <span className="font-medium text-[#2b3939]">{store.distance} km</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-gray-600">ETA:</span>
+                          <span className="font-medium text-[#2b3939]">{store.eta}</span>
+                        </div>
+                      </div>
+                    </Card>
+                  </div>
+                </div>
+
+                {store.offers && (
+                  <Card variant="secondary" className="p-4">
+                    <h3 className="font-medium text-[#2b3939] mb-2 flex items-center">
+                      <Zap size={16} className="mr-2 text-pink-500" />
+                      Special Offers
+                    </h3>
+                    <p className="text-gray-700">{store.offers}</p>
+
+                    {store.discounts && store.discounts.length > 0 && (
+                      <div className="mt-3 space-y-2">
+                        {store.discounts.map((discount, index) => (
+                          <div
+                            key={index}
+                            className="flex items-center bg-white rounded-lg p-2 border border-pink-100"
+                          >
+                            <div className="mr-2 text-pink-500">
+                              <Sparkles size={16} />
+                            </div>
+                            <p className="text-sm">{discount}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </Card>
+                )}
+
+                {store.weatherCondition && (
+                  <Card variant="accent" className="p-4">
+                    <h3 className="font-medium text-[#2b3939] mb-2 flex items-center">
+                      <Sun size={16} className="mr-2 text-blue-500" />
+                      Current Weather at Store
+                    </h3>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
+                      <div className="bg-white rounded-lg p-3 text-center">
+                        <p className="text-gray-500 mb-1">Condition</p>
+                        <p className="font-medium text-[#2b3939]">{store.weatherCondition.condition}</p>
+                      </div>
+                      <div className="bg-white rounded-lg p-3 text-center">
+                        <p className="text-gray-500 mb-1">Temperature</p>
+                        <p className="font-medium text-[#2b3939]">{store.weatherCondition.temperature}</p>
+                      </div>
+                      <div className="bg-white rounded-lg p-3 text-center">
+                        <p className="text-gray-500 mb-1">Wind Speed</p>
+                        <p className="font-medium text-[#2b3939]">{store.weatherCondition.windSpeed}</p>
+                      </div>
+                      <div className="bg-white rounded-lg p-3 text-center">
+                        <p className="text-gray-500 mb-1">Visibility</p>
+                        <p className="font-medium text-[#2b3939]">{store.weatherCondition.visibility}</p>
+                      </div>
+                    </div>
+                  </Card>
+                )}
               </div>
             )}
 
-            <div className="mb-6">
-              <h3 className="font-medium text-[#2b3939] mb-2">Reviews</h3>
-              <div className="space-y-3">
-                {store.reviews.map((review, index) => (
-                  <div
-                    key={index}
-                    className="border border-gray-100 rounded-xl p-3"
+            {activeTab === 'reviews' && (
+              <div>
+                <div className="flex justify-between items-center mb-4">
+                  <h2 className="text-xl font-semibold text-[#2b3939]">
+                    Customer Reviews
+                  </h2>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    icon={<PlusCircle size={14} />}
                   >
-                    <div className="flex justify-between">
-                      <div className="font-medium text-[#2b3939]">
-                        {review.user}
+                    Write a Review
+                  </Button>
+                </div>
+
+                <div className="bg-[#f8f6f0] rounded-xl p-4 mb-6">
+                  <div className="flex items-center">
+                    <div className="mr-4 text-center">
+                      <div className="text-3xl font-bold text-[#2b3939]">{store.rating}</div>
+                      <div className="flex text-amber-500 justify-center mt-1">
+                        {Array(5).fill(0).map((_, i) => (
+                          <Star
+                            key={i}
+                            size={16}
+                            fill={i < Math.floor(store.rating) ? "currentColor" : "none"}
+                            className={i < Math.floor(store.rating) ? "text-amber-500" : "text-gray-300"}
+                          />
+                        ))}
                       </div>
-                      <div className="flex items-center text-amber-500">
-                        <Star size={14} fill="currentColor" />
-                        <span className="ml-1 text-sm">{review.rating}</span>
+                      <div className="text-sm text-gray-500 mt-1">
+                        {store.reviews?.length || 0} reviews
                       </div>
                     </div>
-                    <p className="text-sm text-gray-600 mt-1">
-                      {review.comment}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            </div>
 
-            <div className="flex gap-3 pt-2">
+                    <div className="flex-1">
+                      <div className="space-y-1">
+                        {[5, 4, 3, 2, 1].map(rating => {
+                          const reviewsWithRating = store.reviews?.filter(r => r.rating === rating).length || 0;
+                          const percentage = store.reviews?.length ?
+                            (reviewsWithRating / store.reviews.length) * 100 : 0;
+
+                          return (
+                            <div key={rating} className="flex items-center text-sm">
+                              <div className="w-12 text-right mr-2">{rating} stars</div>
+                              <div className="flex-1 h-2 bg-gray-200 rounded-full overflow-hidden">
+                                <div
+                                  className="h-full bg-amber-500 rounded-full"
+                                  style={{ width: `${percentage}%` }}
+                                ></div>
+                              </div>
+                              <div className="w-12 text-right ml-2 text-gray-500">
+                                {reviewsWithRating}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-4">
+                  {store.reviews?.length > 0 ? (
+                    store.reviews.map((review, index) => (
+                      <Card key={index} className="p-4">
+                        <div className="flex justify-between">
+                          <div className="font-medium text-[#2b3939] flex items-center">
+                            <User size={16} className="mr-2 text-gray-500" />
+                            {review.user}
+                          </div>
+                          <div className="flex items-center text-amber-500">
+                            {Array(5).fill(0).map((_, i) => (
+                              <Star
+                                key={i}
+                                size={14}
+                                fill={i < review.rating ? "currentColor" : "none"}
+                                className={i < review.rating ? "text-amber-500" : "text-gray-300"}
+                              />
+                            ))}
+                          </div>
+                        </div>
+                        <p className="text-sm text-gray-600 mt-2">{review.comment}</p>
+                        <div className="flex justify-between items-center mt-3 pt-3 border-t border-gray-100 text-xs text-gray-500">
+                          <span>2 weeks ago</span>
+                          <div className="flex space-x-2">
+                            <button className="flex items-center hover:text-[#2b3939]">
+                              <ThumbsUp size={12} className="mr-1" />
+                              Helpful
+                            </button>
+                            <button className="flex items-center hover:text-[#2b3939]">
+                              <Share size={12} className="mr-1" />
+                              Share
+                            </button>
+                          </div>
+                        </div>
+                      </Card>
+                    ))
+                  ) : (
+                    <div className="text-center py-8">
+                      <Star size={36} className="mx-auto mb-3 text-gray-300" />
+                      <h3 className="text-lg font-medium text-[#2b3939] mb-1">No reviews yet</h3>
+                      <p className="text-gray-500 mb-4">Be the first to share your experience!</p>
+                      <Button
+                        variant="primary"
+                        icon={<PlusCircle size={16} />}
+                      >
+                        Write a Review
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {activeTab === 'location' && (
+              <div>
+                <h2 className="text-xl font-semibold text-[#2b3939] mb-4">
+                  Store Location
+                </h2>
+
+                <div className="rounded-2xl overflow-hidden h-64 mb-6 border border-gray-200 shadow-lg">
+                  <MapContainer
+                    center={[store.location.latitude, store.location.longitude]}
+                    zoom={15}
+                    className="h-64 w-full"
+                    style={{ background: "#f9f9f9" }}
+                  >
+                    <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+                    <Marker
+                      position={[store.location.latitude, store.location.longitude]}
+                      icon={createStoreIcon(store.storeType)}
+                    >
+                      <Popup>
+                        <div className="font-medium">{store.name}</div>
+                        <div className="text-sm">{store.specialization}</div>
+                        <div className="text-sm">{store.openHours}</div>
+                      </Popup>
+                    </Marker>
+                    {userLocation && (
+                      <>
+                        <Marker
+                          position={[userLocation.latitude, userLocation.longitude]}
+                        >
+                          <Popup>Your location</Popup>
+                        </Marker>
+                        <Circle
+                          center={[userLocation.latitude, userLocation.longitude]}
+                          radius={1000}
+                          pathOptions={{
+                            fillColor: "#bce5ff",
+                            fillOpacity: 0.1,
+                            weight: 1,
+                            color: "#2b3939",
+                          }}
+                        />
+                      </>
+                    )}
+                  </MapContainer>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+                  <Card className="p-4">
+                    <h3 className="font-medium text-[#2b3939] mb-2 flex items-center">
+                      <MapPin size={16} className="mr-2 text-red-500" />
+                      Distance & Travel
+                    </h3>
+                    <div className="space-y-2 text-sm">
+                      <div className="flex justify-between">
+                        <span className="text-gray-600">Distance from You:</span>
+                        <span className="font-medium text-[#2b3939]">{store.distance} km</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-gray-600">Estimated Time:</span>
+                        <span className="font-medium text-[#2b3939]">{store.eta}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-gray-600">Location:</span>
+                        <span className="font-medium text-[#2b3939]">
+                          {store.location.latitude.toFixed(4)}, {store.location.longitude.toFixed(4)}
+                        </span>
+                      </div>
+                    </div>
+                    <Button
+                      variant="primary"
+                      className="w-full mt-3 py-2"
+                      icon={<Navigation size={14} />}
+                      onClick={() => {
+                        if (userLocation) {
+                          const destination = `${store.location.latitude},${store.location.longitude}`;
+                          const origin = `${userLocation.latitude},${userLocation.longitude}`;
+                          const url = `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${destination}&travelmode=driving`;
+                          window.open(url, '_blank');
+                        }
+                      }}
+                    >
+                      Get Directions
+                    </Button>
+                  </Card>
+
+                  <Card className="p-4">
+                    <h3 className="font-medium text-[#2b3939] mb-2 flex items-center">
+                      <Share size={16} className="mr-2 text-blue-500" />
+                      Share & Save
+                    </h3>
+                    <p className="text-sm text-gray-600 mb-3">
+                      Share this store with friends or save it to your favorites for quick access.
+                    </p>
+                    <div className="flex space-x-2">
+                      <Button
+                        variant="secondary"
+                        className="flex-1"
+                        size="sm"
+                        icon={<Share size={14} />}
+                        onClick={() => {
+                          navigator.clipboard.writeText(window.location.href);
+                          // Show toast notification
+                          alert("Store link copied to clipboard!");
+                        }}
+                      >
+                        Share
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        className="flex-1"
+                        size="sm"
+                        icon={<Heart size={14} />}
+                      >
+                        Save
+                      </Button>
+                    </div>
+                  </Card>
+                </div>
+
+                {store.weatherCondition && (
+                  <Card variant="accent" className="p-4 mb-6">
+                    <h3 className="font-medium text-[#2b3939] mb-2 flex items-center">
+                      <Sun size={16} className="mr-2 text-yellow-500" />
+                      Weather at Store Location
+                    </h3>
+                    <div className="flex items-center">
+                      <div className="mr-4 text-center">
+                        <div className="text-2xl font-bold text-[#2b3939]">{store.weatherCondition.temperature}</div>
+                        <div className="text-sm text-gray-600">{store.weatherCondition.condition}</div>
+                      </div>
+                      <div className="flex-1 grid grid-cols-2 gap-4 text-sm">
+                        <div>
+                          <div className="text-gray-500">Wind Speed</div>
+                          <div className="font-medium">{store.weatherCondition.windSpeed}</div>
+                        </div>
+                        <div>
+                          <div className="text-gray-500">Visibility</div>
+                          <div className="font-medium">{store.weatherCondition.visibility}</div>
+                        </div>
+                      </div>
+                    </div>
+                  </Card>
+                )}
+              </div>
+            )}
+
+            <div className="flex gap-3 pt-6 mt-6 border-t border-gray-100">
               <Button
                 variant="secondary"
                 className="flex-1 py-3"
@@ -2501,27 +3814,88 @@ const UserDashboard = () => {
               </Button>
             </div>
           </div>
-        </div>
-      </div>
+        </motion.div>
+      </motion.div>
     );
-  };
+  }, [
+    storeDetailsId,
+    storeListings,
+    createStoreIcon,
+    handleSendMessage,
+    parsePriceString,
+    userLocation,
+    ProductCard
+  ]);
 
-  // ChatWidget Component
-  const ChatWidget = () => {
+  // ChatWidget Component with enhanced UX and performance
+  const ChatWidget = useCallback(() => {
+    // Get chat suggestions based on user preferences and context
+    const getChatSuggestions = () => {
+      // Base suggestions
+      const baseSuggestions = chatSuggestions.slice(0, 2);
+
+      // Personalized suggestions based on preferences
+      const personalizedSuggestions = [];
+
+      // Add category-based suggestions
+      if (userPreferences.favoriteCategories.length > 0) {
+        const category = userPreferences.favoriteCategories[0];
+        personalizedSuggestions.push(`Find best ${category} items nearby`);
+      }
+
+      // Add time-based suggestions
+      const currentHour = new Date().getHours();
+      if (currentHour >= 7 && currentHour < 11) {
+        personalizedSuggestions.push("Where can I get breakfast?");
+      } else if (currentHour >= 11 && currentHour < 15) {
+        personalizedSuggestions.push("Show lunch options nearby");
+      } else if (currentHour >= 17 && currentHour < 22) {
+        personalizedSuggestions.push("Find dinner places");
+      }
+
+      // Add recently viewed product suggestion
+      if (userPreferences.viewedProducts.length > 0) {
+        const recentProduct = userPreferences.viewedProducts[userPreferences.viewedProducts.length - 1];
+        personalizedSuggestions.push(`Similar to ${recentProduct.name}`);
+      }
+
+      // Add previous search term suggestions
+      if (userPreferences.recentSearches.length > 0) {
+        personalizedSuggestions.push(`Search for ${userPreferences.recentSearches[0]}`);
+      }
+
+      // Combine suggestions, prioritizing personalized ones
+      const combinedSuggestions = [...personalizedSuggestions, ...baseSuggestions];
+
+      // Return unique suggestions
+      return Array.from(new Set(combinedSuggestions)).slice(0, 3);
+    };
+
     return (
-      <div
+      <motion.div
         className={`fixed bottom-0 ${chatOpen ? "right-0 left-0 sm:left-auto" : "right-4"} z-[100] transition-all duration-300`}
+        initial={chatOpen ? { opacity: 0, y: 20 } : { opacity: 0, scale: 0.9 }}
+        animate={chatOpen ? { opacity: 1, y: 0 } : { opacity: 1, scale: 1 }}
+        transition={{ type: "spring", damping: 25 }}
       >
         {!chatOpen ? (
-          <button
+          <motion.button
             onClick={() => setChatOpen(true)}
-            className="mb-4 p-3 sm:p-4 rounded-full bg-[#2b3939] text-white shadow-lg hover:bg-[#364646] transition-all"
+            className="mb-4 p-3 sm:p-4 rounded-full bg-[#2b3939] text-white shadow-lg hover:bg-[#364646] transition-all focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#2b3939]"
             aria-label="Open chat"
+            whileHover={{ scale: 1.1 }}
+            whileTap={{ scale: 0.9 }}
           >
             <MessageSquare size={20} className="sm:w-6 sm:h-6" />
-          </button>
+          </motion.button>
         ) : (
-          <div className="bg-white rounded-t-2xl shadow-xl w-full sm:w-96 overflow-hidden border border-gray-200 flex flex-col h-[80vh] sm:h-[520px] max-h-[80vh]">
+          <motion.div
+            className="bg-white rounded-t-2xl shadow-xl w-full sm:w-96 overflow-hidden border border-gray-200 flex flex-col h-[80vh] sm:h-[520px] max-h-[80vh]"
+            initial={{ y: 20, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: 20, opacity: 0 }}
+            transition={{ type: "spring", damping: 25 }}
+          >
             <div className="bg-[#2b3939] text-white p-3 sm:p-4 flex justify-between items-center">
               <div className="flex items-center">
                 <Sparkles size={18} className="mr-2 sm:w-5 sm:h-5" />
@@ -2541,21 +3915,24 @@ const UserDashboard = () => {
               className="flex-1 p-3 sm:p-4 overflow-y-auto bg-[#f8f6f0]"
             >
               {chatMessages.map((msg) => (
-                <div
+                <motion.div
                   key={msg.id}
                   className={`mb-3 sm:mb-4 ${
-                    msg.type === "user" ? "ml-auto max-w-[80%] sm:max-w-[85%]" : 
-                    msg.type === "product-suggestions" || msg.type === "store-suggestions" ? "w-full" : 
+                    msg.type === "user" ? "ml-auto max-w-[80%] sm:max-w-[85%]" :
+                    msg.type === "product-suggestions" || msg.type === "store-suggestions" ? "w-full" :
                     "mr-auto max-w-[80%] sm:max-w-[85%]"
                   } ${msg.isProactive ? "animate-pulse" : ""}`}
+                  initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  transition={{ duration: 0.2 }}
                 >
                   {msg.type === "typing" ? (
                     <TypingIndicator />
                   ) : msg.type === "product-suggestions" ? (
                     <div className="bg-white rounded-xl sm:rounded-2xl p-2 sm:p-3 border border-gray-200 shadow-sm">
-                      <div className="flex gap-2 overflow-x-auto py-1 pb-2">
+                      <div className="flex gap-2 overflow-x-auto py-1 pb-2 hide-scrollbar">
                         {msg.products.map(product => (
-                          <motion.div 
+                          <motion.div
                             key={product.id}
                             className="flex-shrink-0 w-28 sm:w-32 cursor-pointer bg-[#f8f6f0] rounded-lg p-2"
                             whileHover={{ y: -4 }}
@@ -2566,12 +3943,12 @@ const UserDashboard = () => {
                             onClick={() => viewProductDetails(product)}
                           >
                             <div className="h-20 sm:h-24 w-full rounded-lg overflow-hidden mb-2">
-                              <img src={product.image} alt={product.name} className="h-full w-full object-cover" />
+                              <img src={product.image} alt={product.name} className="h-full w-full object-cover" loading="lazy" />
                             </div>
                             <div className="text-xs font-medium truncate">{product.name}</div>
                             <div className="text-xs">{product.price}</div>
                             <div className="mt-1 flex items-center">
-                              <img src={product.storeImage} alt={product.storeName} className="w-3 h-3 mr-1" />
+                              <img src={product.storeImage} alt={product.storeName} className="w-3 h-3 mr-1" loading="lazy" />
                               <span className="text-[10px] text-gray-500 truncate">{product.storeName}</span>
                             </div>
                           </motion.div>
@@ -2582,7 +3959,7 @@ const UserDashboard = () => {
                     <div className="bg-white rounded-xl sm:rounded-2xl p-2 sm:p-3 border border-gray-200 shadow-sm">
                       <div className="grid grid-cols-2 gap-2">
                         {msg.stores.map(store => (
-                          <motion.div 
+                          <motion.div
                             key={store.id}
                             className="cursor-pointer bg-[#f8f6f0] rounded-lg p-2 flex items-center"
                             whileHover={{ y: -2 }}
@@ -2592,9 +3969,9 @@ const UserDashboard = () => {
                             transition={{ duration: 0.3 }}
                             onClick={() => viewStoreDetails(store.id)}
                           >
-                            <img src={store.imageUrl} alt={store.name} className="w-6 h-6 sm:w-8 sm:h-8 mr-1 sm:mr-2" />
+                            <img src={store.imageUrl} alt={store.name} className="w-6 h-6 sm:w-8 sm:h-8 mr-1 sm:mr-2" loading="lazy" />
                             <div>
-                              <div className="text-[10px] sm:text-xs font-medium">{store.name}</div>
+                              <div className="text-[10px] sm:text-xs font-medium truncate">{store.name}</div>
                               <div className="text-[8px] sm:text-[10px] text-gray-500">{store.distance}km • {store.rating}★</div>
                             </div>
                           </motion.div>
@@ -2614,7 +3991,7 @@ const UserDashboard = () => {
                         } ${msg.isProactive ? "border-l-4 border-l-[#fdd6fd] shadow-md" : ""}`}
                       >
                         <p className="whitespace-pre-line text-xs sm:text-sm">{msg.text}</p>
-                        
+
                         {/* Action buttons with improved layout */}
                         {(msg.actionable || msg.secondaryAction) && (
                           <div className={`mt-2 sm:mt-3 flex ${msg.secondaryAction ? "space-x-1 sm:space-x-2" : ""}`}>
@@ -2622,18 +3999,18 @@ const UserDashboard = () => {
                               <motion.button
                                 whileHover={{ scale: 1.03 }}
                                 whileTap={{ scale: 0.97 }}
-                                className={`py-1 sm:py-1.5 px-2 sm:px-3 ${msg.secondaryAction ? "flex-1" : "w-full"} bg-[#2b3939] hover:bg-[#3d4f4f] text-white rounded-lg sm:rounded-xl text-xs sm:text-sm font-medium text-center transition-colors shadow-sm`}
+                                className={`py-1 sm:py-1.5 px-2 sm:px-3 ${msg.secondaryAction ? "flex-1" : "w-full"} bg-[#2b3939] hover:bg-[#3d4f4f] text-white rounded-lg sm:rounded-xl text-xs sm:text-sm font-medium text-center transition-colors shadow-sm focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-[#2b3939]`}
                                 onClick={msg.action}
                               >
                                 {msg.actionText || "View Details"}
                               </motion.button>
                             )}
-                            
+
                             {msg.secondaryAction && (
                               <motion.button
                                 whileHover={{ scale: 1.03 }}
                                 whileTap={{ scale: 0.97 }}
-                                className="flex-1 py-1 sm:py-1.5 px-2 sm:px-3 bg-[#f8f6f0] hover:bg-[#eeece6] text-[#2b3939] rounded-lg sm:rounded-xl text-xs sm:text-sm font-medium text-center transition-colors border border-gray-200"
+                                className="flex-1 py-1 sm:py-1.5 px-2 sm:px-3 bg-[#f8f6f0] hover:bg-[#eeece6] text-[#2b3939] rounded-lg sm:rounded-xl text-xs sm:text-sm font-medium text-center transition-colors border border-gray-200 focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-gray-300"
                                 onClick={msg.secondaryAction}
                               >
                                 {msg.secondaryActionText || "More Options"}
@@ -2654,7 +4031,7 @@ const UserDashboard = () => {
                       </div>
                     </>
                   )}
-                </div>
+                </motion.div>
               ))}
               {isTyping && (
                 <div className="max-w-[85%] mr-auto">
@@ -2663,59 +4040,23 @@ const UserDashboard = () => {
               )}
             </div>
 
-            <div className="p-2 sm:p-3 border-t border-gray-200">
+            <div className="p-2 sm:p-3 border-t border-gray-200 bg-white">
               <div className="mb-2 flex flex-wrap gap-1 sm:gap-2">
                 {/* Dynamic personalized chat suggestions */}
-                {(() => {
-                  // Generate personalized suggestions based on user context
-                  const personalizedSuggestions = [];
-                  
-                  // Base suggestions
-                  const baseSuggestions = chatSuggestions.slice(0, 2);
-                  
-                  // Add personalized suggestions based on preference
-                  if (userPreferences.favoriteCategories.length > 0) {
-                    const category = userPreferences.favoriteCategories[0];
-                    personalizedSuggestions.push(`Find best ${category} items nearby`);
-                  }
-                  
-                  // Add time-based suggestions
-                  const currentHour = new Date().getHours();
-                  if (currentHour >= 7 && currentHour < 11) {
-                    personalizedSuggestions.push("Where can I get breakfast?");
-                  } else if (currentHour >= 11 && currentHour < 15) {
-                    personalizedSuggestions.push("Show lunch options nearby");
-                  } else if (currentHour >= 17 && currentHour < 22) {
-                    personalizedSuggestions.push("Find dinner places");
-                  }
-                  
-                  // Add recently viewed product suggestion
-                  if (userPreferences.viewedProducts.length > 0) {
-                    const recentProduct = userPreferences.viewedProducts[userPreferences.viewedProducts.length - 1];
-                    personalizedSuggestions.push(`Similar to ${recentProduct.name}`);
-                  }
-                  
-                  // Combine suggestions, prioritizing personalized ones
-                  const combinedSuggestions = [...personalizedSuggestions, ...baseSuggestions];
-                  
-                  // Return the first 3 unique suggestions
-                  return Array.from(new Set(combinedSuggestions))
-                    .slice(0, 3)
-                    .map((suggestion, index) => (
-                      <motion.button
-                        key={index}
-                        onClick={() => handleSuggestionClick(suggestion)}
-                        className="bg-[#f8f6f0] text-[#2b3939] px-2 sm:px-3 py-1 rounded-full text-xs hover:bg-[#eeece6] transition-colors text-[10px] sm:text-xs"
-                        whileHover={{ scale: 1.05, backgroundColor: '#eeece6' }}
-                        whileTap={{ scale: 0.95 }}
-                        initial={{ opacity: 0, y: 10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.3, delay: index * 0.1 }}
-                      >
-                        {suggestion}
-                      </motion.button>
-                    ));
-                })()}
+                {getChatSuggestions().map((suggestion, index) => (
+                  <motion.button
+                    key={index}
+                    onClick={() => handleSuggestionClick(suggestion)}
+                    className="bg-[#f8f6f0] text-[#2b3939] px-2 sm:px-3 py-1 rounded-full text-xs hover:bg-[#eeece6] transition-colors text-[10px] sm:text-xs focus:outline-none focus:ring-2 focus:ring-[#2b3939] focus:ring-offset-1"
+                    whileHover={{ scale: 1.05, backgroundColor: '#eeece6' }}
+                    whileTap={{ scale: 0.95 }}
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.3, delay: index * 0.1 }}
+                  >
+                    {suggestion}
+                  </motion.button>
+                ))}
               </div>
               <form onSubmit={handleSendMessage} className="flex gap-1 sm:gap-2">
                 <input
@@ -2723,28 +4064,40 @@ const UserDashboard = () => {
                   value={currentMessage}
                   onChange={(e) => setCurrentMessage(e.target.value)}
                   placeholder={`Ask Maya about anything${userPreferences.favoriteCategories.length > 0 ? ` (try asking about ${userPreferences.favoriteCategories[0]})` : ''}...`}
-                  className="flex-1 py-1.5 sm:py-2 px-2 sm:px-3 text-xs sm:text-sm border border-gray-300 rounded-lg sm:rounded-xl focus:outline-none focus:border-[#2b3939] focus:ring-1 focus:ring-[#2b3939]"
+                  className="flex-1 py-1.5 sm:py-2 px-2 sm:px-3 text-xs sm:text-sm border border-gray-300 rounded-lg sm:rounded-xl focus:outline-none focus:border-[#2b3939] focus:ring-1 focus:ring-[#2b3939] transition-colors"
                   aria-label="Chat message input"
                 />
                 <motion.button
                   whileHover={{ scale: 1.05, backgroundColor: '#364646' }}
                   whileTap={{ scale: 0.95 }}
                   type="submit"
-                  className="bg-[#2b3939] text-white p-1.5 sm:p-2 rounded-lg sm:rounded-xl flex items-center justify-center shadow-sm hover:bg-[#364646] transition-colors"
+                  className="bg-[#2b3939] text-white p-1.5 sm:p-2 rounded-lg sm:rounded-xl flex items-center justify-center shadow-sm hover:bg-[#364646] transition-colors focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-[#2b3939]"
                   aria-label="Send message"
+                  disabled={!currentMessage.trim()}
                 >
                   <Send size={16} className="sm:w-[18px] sm:h-[18px]" />
                 </motion.button>
               </form>
             </div>
-          </div>
+          </motion.div>
         )}
-      </div>
+      </motion.div>
     );
-  };
+  }, [
+    chatOpen,
+    chatMessages,
+    currentMessage,
+    isTyping,
+    userPreferences,
+    handleSendMessage,
+    handleSuggestionClick,
+    viewProductDetails,
+    viewStoreDetails,
+    TypingIndicator
+  ]);
 
-  // Mobile Navigation Component
-  const MobileNavigation = () => {
+  // Mobile Navigation Component with enhanced animations
+  const MobileNavigation = useCallback(() => {
     const tabs = [
       { id: "home", label: "Home", icon: <Home size={20} /> },
       { id: "stores", label: "Stores", icon: <Store size={20} /> },
@@ -2763,6 +4116,8 @@ const UserDashboard = () => {
               className={`flex flex-col items-center py-3 px-4 w-1/5 transition-all relative ${
                 activeTab === tab.id ? "text-[#2b3939]" : "text-gray-500"
               }`}
+              aria-label={tab.label}
+              aria-current={activeTab === tab.id ? "page" : undefined}
             >
               <motion.div
                 initial={{ scale: 1 }}
@@ -2773,7 +4128,7 @@ const UserDashboard = () => {
                 {tab.icon}
                 <span className="text-xs mt-1">{tab.label}</span>
               </motion.div>
-              
+
               {activeTab === tab.id && (
                 <motion.div
                   layoutId="mobile-tab-indicator"
@@ -2783,7 +4138,7 @@ const UserDashboard = () => {
                   transition={{ duration: 0.3 }}
                 />
               )}
-              
+
               {activeTab === tab.id && (
                 <motion.div
                   layoutId="mobile-tab-highlight"
@@ -2798,15 +4153,18 @@ const UserDashboard = () => {
         </div>
       </div>
     );
-  };
+  }, [activeTab]);
 
-  // User Profile Menu Component
-  const UserProfileMenu = () => {
+  // User Profile Menu Component with enhanced animation and content
+  const UserProfileMenu = useCallback(() => {
     if (!showUserProfile) return null;
 
     return (
-      <div
-        className="fixed inset-0 z-50 flex items-start justify-end bg-[#333333]"
+      <motion.div
+        className="fixed inset-0 z-50 flex items-start justify-end bg-black/60 backdrop-blur-sm"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
         onClick={() => setShowUserProfile(false)}
       >
         <motion.div
@@ -2821,65 +4179,83 @@ const UserDashboard = () => {
             <h2 className="text-xl font-semibold text-[#2b3939]">Profile</h2>
             <button
               onClick={() => setShowUserProfile(false)}
-              className="p-2 rounded-full transition-colors hover:bg-gray-100"
+              className="p-2 rounded-full transition-colors hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500"
+              aria-label="Close profile menu"
             >
               <X size={20} />
             </button>
           </div>
 
           <div className="mb-6 text-center">
-            <div className="w-20 h-20 rounded-full bg-[#f8f6f0] flex items-center justify-center mx-auto mb-2 border-2 border-[#2b3939]">
+            <div className="w-20 h-20 rounded-full bg-[#f8f6f0] flex items-center justify-center mx-auto mb-2 border-2 border-[#2b3939] relative">
               <User size={32} className="text-[#2b3939]" />
+              <div className="absolute bottom-0 right-0 bg-[#2b3939] text-white w-6 h-6 rounded-full flex items-center justify-center transform translate-x-2 translate-y-1 cursor-pointer" title="Upload photo">
+                <PlusCircle size={14} />
+              </div>
             </div>
             <h3 className="text-xl font-medium text-[#2b3939]">
               {userProfileData.name}
             </h3>
             <p className="text-gray-600">{userProfileData.email}</p>
             <div className="mt-2 flex justify-center items-center">
-              <Badge text={userProfileData.membershipTier} variant="accent1" />
+              <Badge
+                text={userProfileData.membershipTier}
+                variant="accent1"
+                icon={<Sparkles size={12} />}
+              />
             </div>
           </div>
 
-          <div className="p-4 rounded-2xl mb-4 bg-[#f8f6f0] border border-gray-200">
-            <h4 className="font-medium mb-2 text-[#2b3939]">
+          <Card className="p-4 rounded-2xl mb-4 bg-[#f8f6f0] border border-gray-200">
+            <h4 className="font-medium mb-2 text-[#2b3939] flex items-center">
+              <FileText size={16} className="mr-2" />
               Account Information
             </h4>
-            <div className="grid grid-cols-2 gap-2 text-gray-700">
-              <div>Phone:</div>
-              <div>{userProfileData.phone}</div>
-              <div>Joined:</div>
-              <div>{userProfileData.joinedDate}</div>
-              <div>Total Orders:</div>
-              <div>{userProfileData.statistics.totalOrders}</div>
-              <div>Total Spent:</div>
-              <div>{userProfileData.statistics.totalSpent}</div>
+            <div className="grid grid-cols-2 gap-2 text-sm">
+              <div className="text-gray-700">Phone:</div>
+              <div className="text-[#2b3939] font-medium">{userProfileData.phone}</div>
+              <div className="text-gray-700">Joined:</div>
+              <div className="text-[#2b3939] font-medium">{userProfileData.joinedDate}</div>
+              <div className="text-gray-700">Total Orders:</div>
+              <div className="text-[#2b3939] font-medium">{userProfileData.statistics.totalOrders}</div>
+              <div className="text-gray-700">Total Spent:</div>
+              <div className="text-[#2b3939] font-medium">{userProfileData.statistics.totalSpent}</div>
+              <div className="text-gray-700">Favorite Store:</div>
+              <div className="text-[#2b3939] font-medium">{userProfileData.statistics.favoriteStore}</div>
             </div>
-          </div>
+          </Card>
 
-          <div className="p-4 rounded-2xl mb-4 bg-[#f8f6f0] border border-gray-200">
+          <Card className="p-4 rounded-2xl mb-4 bg-[#f8f6f0] border border-gray-200">
             <h4 className="font-medium mb-2 text-[#2b3939] flex items-center">
               <Heart size={16} className="mr-2 text-pink-500" />
               Saved Locations
             </h4>
             <div className="space-y-2 text-gray-700">
               {userProfileData.savedLocations.map((location, index) => (
-                <div
+                <motion.div
                   key={index}
                   className="flex items-center p-2 rounded-lg hover:bg-white transition-colors"
+                  whileHover={{ x: 5 }}
                 >
-                  <MapPin size={16} className="mr-2 flex-shrink-0" />
+                  <div className="w-8 h-8 rounded-full bg-white flex items-center justify-center mr-2 shadow-sm">
+                    <MapPin size={16} className="text-[#2b3939]" />
+                  </div>
                   <div>
-                    <div className="font-medium">{location.name}</div>
-                    <div className="text-xs truncate max-w-full">
+                    <div className="font-medium text-[#2b3939]">{location.name}</div>
+                    <div className="text-xs truncate max-w-full text-gray-500">
                       {location.address}
                     </div>
                   </div>
-                </div>
+                </motion.div>
               ))}
+              <button className="w-full mt-2 p-2 rounded-lg border border-dashed border-gray-300 text-gray-500 hover:bg-white hover:text-[#2b3939] transition-colors flex items-center justify-center">
+                <PlusCircle size={14} className="mr-2" />
+                Add New Location
+              </button>
             </div>
-          </div>
+          </Card>
 
-          <div className="p-4 rounded-2xl mb-4 bg-[#f8f6f0] border border-gray-200">
+          <Card className="p-4 rounded-2xl mb-4 bg-[#f8f6f0] border border-gray-200">
             <h4 className="font-medium mb-2 text-[#2b3939] flex items-center">
               <Star size={16} className="mr-2 text-amber-500" />
               Membership Benefits
@@ -2892,7 +4268,45 @@ const UserDashboard = () => {
                 </li>
               ))}
             </ul>
-          </div>
+            <Button
+              variant="accent1"
+              size="sm"
+              className="w-full mt-3"
+              icon={<Sparkles size={14} />}
+            >
+              Upgrade Membership
+            </Button>
+          </Card>
+
+          <Card className="p-4 rounded-2xl mb-4 bg-[#f8f6f0] border border-gray-200">
+            <h4 className="font-medium mb-2 text-[#2b3939] flex items-center">
+              <Bell size={16} className="mr-2 text-blue-500" />
+              Notifications
+            </h4>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-gray-700">Order Updates</span>
+                <label className="relative inline-flex items-center cursor-pointer">
+                  <input type="checkbox" className="sr-only peer" defaultChecked />
+                  <div className="w-9 h-5 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#2b3939]"></div>
+                </label>
+              </div>
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-gray-700">Promotions & Deals</span>
+                <label className="relative inline-flex items-center cursor-pointer">
+                  <input type="checkbox" className="sr-only peer" defaultChecked />
+                  <div className="w-9 h-5 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#2b3939]"></div>
+                </label>
+              </div>
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-gray-700">Store Recommendations</span>
+                <label className="relative inline-flex items-center cursor-pointer">
+                  <input type="checkbox" className="sr-only peer" />
+                  <div className="w-9 h-5 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#2b3939]"></div>
+                </label>
+              </div>
+            </div>
+          </Card>
 
           <div className="mt-6 flex justify-between gap-2">
             <Button
@@ -2914,17 +4328,20 @@ const UserDashboard = () => {
             </Button>
           </div>
         </motion.div>
-      </div>
+      </motion.div>
     );
-  };
+  }, [showUserProfile, userProfileData, handleLogout, Card, Button, Badge]);
 
-  // Notifications Panel Component
-  const NotificationsPanel = () => {
+  // Notifications Panel Component with enhanced UI and animations
+  const NotificationsPanel = useCallback(() => {
     if (!showNotifications) return null;
 
     return (
-      <div
-        className="fixed inset-0 z-50 flex items-start justify-end bg-[#333333]"
+      <motion.div
+        className="fixed inset-0 z-50 flex items-start justify-end bg-black/60 backdrop-blur-sm"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
         onClick={() => setShowNotifications(false)}
       >
         <motion.div
@@ -2942,9 +4359,20 @@ const UserDashboard = () => {
             </h2>
             <button
               onClick={() => setShowNotifications(false)}
-              className="p-2 rounded-full transition-colors hover:bg-gray-100"
+              className="p-2 rounded-full transition-colors hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500"
+              aria-label="Close notifications"
             >
               <X size={20} />
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between mb-4">
+            <div className="text-sm text-gray-600">
+              {notifications.filter(n => !n.read).length} unread
+            </div>
+            <button className="text-sm text-[#2b3939] hover:underline flex items-center">
+              <Check size={14} className="mr-1" />
+              Mark all as read
             </button>
           </div>
 
@@ -2957,32 +4385,48 @@ const UserDashboard = () => {
                 transition={{ duration: 0.2 }}
                 className={`p-3 rounded-2xl border-l-4 ${
                   notification.read
-                    ? "bg-[#f8f6f0] hover:bg-[#eeece6]"
-                    : "bg-white hover:bg-[#f8f6f0] border-[#2b3939]"
+                    ? "bg-[#f8f6f0] hover:bg-[#eeece6] border-l-gray-300"
+                    : "bg-white hover:bg-[#f8f6f0] border-l-[#2b3939] shadow-md"
                 } transition-colors`}
               >
                 <div className="flex">
                   <div className="mr-3 mt-1">
                     {notification.type === "order" ? (
-                      <ShoppingBag size={18} className="text-[#2b3939]" />
+                      <div className="w-8 h-8 bg-[#ffeefa] rounded-full flex items-center justify-center">
+                        <ShoppingBag size={16} className="text-pink-500" />
+                      </div>
                     ) : notification.type === "promotion" ? (
-                      <Zap size={18} className="text-emerald-600" />
+                      <div className="w-8 h-8 bg-[#f0f9ff] rounded-full flex items-center justify-center">
+                        <Zap size={16} className="text-blue-500" />
+                      </div>
                     ) : notification.type === "system" ? (
-                      <Settings size={18} className="text-amber-500" />
+                      <div className="w-8 h-8 bg-[#fff7ed] rounded-full flex items-center justify-center">
+                        <Settings size={16} className="text-amber-500" />
+                      </div>
                     ) : (
-                      <User size={18} className="text-[#bce5ff]" />
+                      <div className="w-8 h-8 bg-[#f0fdf4] rounded-full flex items-center justify-center">
+                        <User size={16} className="text-emerald-500" />
+                      </div>
                     )}
                   </div>
-                  <div>
-                    <h4 className="font-medium text-[#2b3939]">
-                      {notification.title}
-                    </h4>
-                    <p className="text-sm text-gray-600">
+                  <div className="flex-1">
+                    <div className="flex justify-between">
+                      <h4 className="font-medium text-[#2b3939]">
+                        {notification.title}
+                      </h4>
+                      <span className="text-xs text-gray-500">
+                        {notification.time}
+                      </span>
+                    </div>
+                    <p className="text-sm text-gray-600 mt-1">
                       {notification.message}
                     </p>
-                    <p className="text-xs mt-1 text-gray-500">
-                      {notification.time}
-                    </p>
+                    {notification.actionable && (
+                      <button className="mt-2 text-xs font-medium text-[#2b3939] hover:underline flex items-center">
+                        {notification.actionText}
+                        <ChevronRight size={12} className="ml-1" />
+                      </button>
+                    )}
                   </div>
                 </div>
               </motion.div>
@@ -2990,40 +4434,103 @@ const UserDashboard = () => {
           </div>
 
           <div className="mt-6 flex justify-center">
-            <Button variant="secondary" size="small" className="px-4 py-2">
+            <Button variant="secondary" size="sm" className="px-4 py-2" icon={<Check size={14} />}>
               Mark all as read
             </Button>
           </div>
         </motion.div>
-      </div>
+      </motion.div>
     );
-  };
+  }, [showNotifications, notifications, Button]);
 
-  // Main Content Component
-  const MainContent = () => {
+  // Main Content Component with sub-components for each tab
+  const MainContent = useCallback(() => {
     if (loading) {
       return (
         <div className="flex flex-col items-center justify-center h-64">
-          <div className="h-12 w-12 rounded-full border-4 border-t-transparent border-[#2b3939] animate-spin"></div>
-          <p className="mt-4 text-gray-600">Finding nearby stores...</p>
+          <svg className="animate-spin h-12 w-12 text-[#2b3939]" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+          </svg>
+          <p className="mt-4 text-gray-600 animate-pulse">Finding nearby stores...</p>
         </div>
       );
     }
 
     // Show enhanced search results grouped by shops
     if (isSearching && searchTerm) {
+      const filteredResults = getFilteredResults();
+
       return (
         <div>
           <div className="mb-6">
-            <h2 className="text-2xl font-semibold text-[#2b3939] mb-2">
-              Search Results for "{searchTerm}"
-            </h2>
-            {filteredProducts.allProducts && (
+            <div className="flex justify-between items-center">
+              <h2 className="text-2xl font-semibold text-[#2b3939] mb-2">
+                Search Results for "{searchTerm}"
+              </h2>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="flex items-center"
+                onClick={() => {
+                  setSearchTerm("");
+                  setIsSearching(false);
+                  setCategoryFilter(null);
+                  setSortOption("relevance");
+                }}
+                icon={<X size={16} />}
+              >
+                Clear
+              </Button>
+            </div>
+
+            {filteredResults.allProducts && (
               <p className="text-gray-600">
-                {filteredProducts.allProducts.length} products found across{" "}
-                {filteredProducts.storeGroups?.length || 0} stores
+                {filteredResults.allProducts.length} products found across{" "}
+                {filteredResults.storeGroups?.length || 0} stores
               </p>
             )}
+
+            {/* Enhanced search filters */}
+            <div className="flex items-center mt-4 space-x-2 overflow-x-auto pb-2 hide-scrollbar">
+              <button
+                className={`text-sm px-3 py-1.5 rounded-full border flex items-center ${showFilters ? 'bg-[#2b3939] text-white border-[#2b3939]' : 'bg-white text-[#2b3939] border-gray-200 hover:border-[#2b3939]'}`}
+                onClick={() => setShowFilters(!showFilters)}
+              >
+                <Filter size={14} className="mr-1.5" />
+                Filters
+              </button>
+
+              <div className="flex items-center text-sm px-3 py-1.5 rounded-full bg-white border border-gray-200">
+                <Star size={14} className="mr-1.5 text-amber-500" />
+                <select
+                  className="appearance-none bg-transparent pr-6 focus:outline-none"
+                  value={sortOption}
+                  onChange={(e) => setSortOption(e.target.value)}
+                  aria-label="Sort by"
+                >
+                  <option value="relevance">Relevance</option>
+                  <option value="rating">Highest Rated</option>
+                  <option value="distance">Nearest First</option>
+                  <option value="price-low">Price: Low to High</option>
+                  <option value="price-high">Price: High to Low</option>
+                </select>
+                <ChevronDown size={14} className="ml-1 text-gray-500" />
+              </div>
+
+              {categoryFilter && (
+                <div className="flex items-center text-sm px-3 py-1.5 rounded-full bg-[#f8f6f0] border border-[#e0ddcf]">
+                  <ShoppingBag size={14} className="mr-1.5" />
+                  {categoryFilter}
+                  <button
+                    onClick={() => setCategoryFilter(null)}
+                    className="ml-1.5 text-gray-500 hover:text-[#2b3939]"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              )}
+            </div>
 
             {/* Search tabs */}
             <div className="mt-4 flex border-b border-gray-200">
@@ -3035,6 +4542,7 @@ const UserDashboard = () => {
                 } transition-colors`}
                 onClick={() => setShowProductView(false)}
               >
+                <Store size={18} className="inline-block mr-1 mb-0.5" />
                 Shops
               </button>
               <button
@@ -3045,12 +4553,96 @@ const UserDashboard = () => {
                 } transition-colors`}
                 onClick={() => setShowProductView(true)}
               >
+                <ShoppingBag size={18} className="inline-block mr-1 mb-0.5" />
                 Products
               </button>
             </div>
+
+            {/* Advanced filters panel */}
+            {showFilters && (
+              <motion.div
+                className="mt-4 p-4 bg-[#f8f6f0] rounded-xl border border-gray-200"
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                transition={{ duration: 0.2 }}
+              >
+                <h3 className="font-medium text-[#2b3939] mb-3">Filter Results</h3>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Category
+                    </label>
+                    <select
+                      className="w-full p-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2b3939] focus:border-[#2b3939]"
+                      value={categoryFilter || ""}
+                      onChange={(e) => setCategoryFilter(e.target.value || null)}
+                    >
+                      <option value="">All Categories</option>
+                      {Array.from(new Set(filteredResults.allProducts.map(p => p.category))).map(cat => (
+                        <option key={cat} value={cat}>{cat}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Store Type
+                    </label>
+                    <select
+                      className="w-full p-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2b3939] focus:border-[#2b3939]"
+                      value={categoryFilter || ""}
+                      onChange={(e) => setCategoryFilter(e.target.value || null)}
+                    >
+                      <option value="">All Types</option>
+                      {Array.from(new Set(filteredResults.allProducts.map(p => p.storeType))).map(type => (
+                        <option key={type} value={type}>{type.charAt(0).toUpperCase() + type.slice(1)}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Distance
+                    </label>
+                    <select
+                      className="w-full p-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2b3939] focus:border-[#2b3939]"
+                    >
+                      <option value="any">Any Distance</option>
+                      <option value="1">Within 1 km</option>
+                      <option value="2">Within 2 km</option>
+                      <option value="5">Within 5 km</option>
+                      <option value="10">Within 10 km</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="flex justify-end mt-4 space-x-2">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setCategoryFilter(null);
+                      setSortOption("relevance");
+                      setShowFilters(false);
+                    }}
+                  >
+                    Reset
+                  </Button>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => setShowFilters(false)}
+                  >
+                    Apply Filters
+                  </Button>
+                </div>
+              </motion.div>
+            )}
           </div>
 
-          {filteredProducts.allProducts?.length > 0 ? (
+          {filteredResults.allProducts?.length > 0 ? (
             <AnimatePresence mode="wait">
               {showProductView ? (
                 // Product view
@@ -3062,7 +4654,7 @@ const UserDashboard = () => {
                   transition={{ duration: 0.2 }}
                 >
                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-                    {filteredProducts.allProducts.map((product) => (
+                    {filteredResults.allProducts.map((product) => (
                       <ProductCard
                         key={product.id}
                         product={product}
@@ -3081,20 +4673,32 @@ const UserDashboard = () => {
                   transition={{ duration: 0.2 }}
                 >
                   <div className="space-y-8">
-                    {filteredProducts.storeGroups?.map(({ store, matchingProducts }) => (
+                    {filteredResults.storeGroups?.map(({ store, matchingProducts }) => (
                       <div key={store.id}>
                         <div className="flex justify-between items-start mb-4">
                           <div className="flex items-center">
-                            <img
-                              src={store.imageUrl}
-                              alt={store.name}
-                              className="w-12 h-12 mr-3 rounded-xl p-1 bg-[#f8f6f0] shadow-sm"
-                            />
+                            <div className="relative">
+                              <img
+                                src={store.imageUrl}
+                                alt={store.name}
+                                className="w-12 h-12 mr-3 rounded-xl p-1 bg-[#f8f6f0] shadow-sm"
+                              />
+                              <div
+                                className="absolute bottom-0 right-0 w-3 h-3 rounded-full"
+                                style={{
+                                  backgroundColor: store.openStatus > 85 ? '#4ade80' :
+                                                  store.openStatus > 70 ? '#facc15' : '#ef4444',
+                                  border: '1px solid white'
+                                }}
+                                title={`${store.openStatus > 85 ? 'Open' :
+                                        store.openStatus > 70 ? 'Closing Soon' : 'Limited Hours'}`}
+                              />
+                            </div>
                             <div>
                               <h3 className="text-lg font-semibold text-[#2b3939]">
                                 {store.name}
                               </h3>
-                              <div className="flex items-center mt-1">
+                              <div className="flex items-center mt-1 flex-wrap">
                                 <div className="flex items-center text-amber-500">
                                   <Star size={14} fill="currentColor" />
                                   <span className="ml-1 text-sm font-medium">
@@ -3107,7 +4711,7 @@ const UserDashboard = () => {
                                 </span>
                                 <span className="mx-2 text-gray-300">•</span>
                                 <Badge
-                                  text={store.storeType}
+                                  text={store.storeType.charAt(0).toUpperCase() + store.storeType.slice(1)}
                                   variant={store.storeType}
                                   size="small"
                                 />
@@ -3122,23 +4726,27 @@ const UserDashboard = () => {
                             View Store
                           </Button>
                         </div>
-                        
+
                         <div className="pl-2 border-l-2 border-gray-100">
-                          <h4 className="text-sm font-medium text-[#2b3939] mb-2">
+                          <h4 className="text-sm font-medium text-[#2b3939] mb-2 flex items-center">
+                            <ShoppingBag size={14} className="mr-1" />
                             {matchingProducts.length} matching products
                           </h4>
                           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
                             {matchingProducts.slice(0, 5).map((product) => (
-                              <div
+                              <motion.div
                                 key={product.id}
                                 className="cursor-pointer transition-transform hover:scale-105"
                                 onClick={() => viewProductDetails(product)}
+                                whileHover={{ y: -4 }}
+                                whileTap={{ scale: 0.95 }}
                               >
                                 <div className="h-24 w-full rounded-lg bg-[#f8f6f0] flex items-center justify-center overflow-hidden">
                                   <img
                                     src={product.image}
                                     alt={product.name}
                                     className="h-full w-full object-cover"
+                                    loading="lazy"
                                   />
                                 </div>
                                 <p className="text-xs text-[#2b3939] mt-1 truncate">
@@ -3147,17 +4755,19 @@ const UserDashboard = () => {
                                 <p className="text-xs font-medium text-[#2b3939]">
                                   {product.price}
                                 </p>
-                              </div>
+                              </motion.div>
                             ))}
                             {matchingProducts.length > 5 && (
-                              <div
+                              <motion.div
                                 className="cursor-pointer h-24 w-full rounded-lg bg-[#f8f6f0] flex items-center justify-center"
                                 onClick={() => viewStoreDetails(store.id)}
+                                whileHover={{ y: -4 }}
+                                whileTap={{ scale: 0.95 }}
                               >
                                 <p className="text-[#2b3939] text-xs font-medium text-center px-2">
                                   +{matchingProducts.length - 5} more products
                                 </p>
-                              </div>
+                              </motion.div>
                             )}
                           </div>
                         </div>
@@ -3168,7 +4778,12 @@ const UserDashboard = () => {
               )}
             </AnimatePresence>
           ) : (
-            <div className="bg-[#f8f6f0] rounded-2xl p-8 text-center">
+            <motion.div
+              className="bg-[#f8f6f0] rounded-2xl p-8 text-center"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.3 }}
+            >
               <Search size={40} className="mx-auto mb-4 text-gray-400" />
               <h3 className="text-xl font-medium text-[#2b3939] mb-2">
                 No products found
@@ -3183,11 +4798,12 @@ const UserDashboard = () => {
                 onClick={() => {
                   setSearchTerm("");
                   setIsSearching(false);
+                  setCategoryFilter(null);
                 }}
               >
                 Browse All Stores
               </Button>
-            </div>
+            </motion.div>
           )}
         </div>
       );
@@ -3197,7 +4813,7 @@ const UserDashboard = () => {
     return (
       <div>
         {userLocation && (
-          <div className="mt-4 mb-6 rounded-2xl overflow-hidden h-48 sm:h-56 md:h-64 border border-gray-200 shadow-lg">
+          <Card className="mb-6 rounded-2xl overflow-hidden h-48 sm:h-56 md:h-64 shadow-lg">
             <div className="relative w-full h-full">
               <MapContainer
                 center={[userLocation.latitude, userLocation.longitude]}
@@ -3206,7 +4822,10 @@ const UserDashboard = () => {
                 style={{ background: "#f9f9f9" }}
                 zoomControl={false}
               >
-                <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+                <TileLayer
+                  url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                  attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+                />
                 <Marker
                   position={[userLocation.latitude, userLocation.longitude]}
                 >
@@ -3227,13 +4846,18 @@ const UserDashboard = () => {
                     key={store.id}
                     position={[store.location.latitude, store.location.longitude]}
                     icon={createStoreIcon(store.storeType)}
+                    eventHandlers={{
+                      click: () => {
+                        setSelectedStore(store);
+                      },
+                    }}
                   >
                     <Popup>
                       <div className="font-medium text-sm sm:text-base">{store.name}</div>
                       <div className="text-xs sm:text-sm">{store.distance} km away</div>
                       <div className="text-xs sm:text-sm">Type: {store.storeType}</div>
                       <div className="text-xs sm:text-sm">Rating: {store.rating}⭐</div>
-                      <button 
+                      <button
                         onClick={() => {
                           // Open Google Maps directions in a new tab
                           const destination = `${store.location.latitude},${store.location.longitude}`;
@@ -3243,20 +4867,19 @@ const UserDashboard = () => {
                         }}
                         className="mt-2 w-full py-1.5 px-2 bg-[#2b3939] hover:bg-[#364646] text-white text-xs sm:text-sm rounded-md flex items-center justify-center gap-1.5 transition-colors"
                       >
-                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-navigation">
-                          <polygon points="3 11 22 2 13 21 11 13 3 11"/>
-                        </svg>
+                        <MapPin size={14} />
                         Get Directions
                       </button>
                     </Popup>
                   </Marker>
                 ))}
+                {mapCenter && <SetViewOnChange center={mapCenter} />}
                 <div className="leaflet-control-container">
                   <div className="leaflet-top leaflet-right">
                     <div className="leaflet-control leaflet-bar shadow-md">
-                      <a 
-                        href="#" 
-                        title="Zoom in" 
+                      <a
+                        href="#"
+                        title="Zoom in"
                         className="flex items-center justify-center h-8 w-8 bg-white text-[#2b3939] rounded-t-sm hover:bg-gray-100"
                         onClick={(e) => {
                           e.preventDefault();
@@ -3266,9 +4889,9 @@ const UserDashboard = () => {
                       >
                         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
                       </a>
-                      <a 
-                        href="#" 
-                        title="Zoom out" 
+                      <a
+                        href="#"
+                        title="Zoom out"
                         className="flex items-center justify-center h-8 w-8 bg-white text-[#2b3939] rounded-b-sm hover:bg-gray-100"
                         onClick={(e) => {
                           e.preventDefault();
@@ -3282,10 +4905,11 @@ const UserDashboard = () => {
                   </div>
                   <div className="leaflet-bottom leaflet-right">
                     <div className="leaflet-control mb-10 mr-2">
-                      <button 
+                      <button
                         className="flex items-center justify-center h-10 w-10 rounded-full bg-[#2b3939] text-white shadow-md hover:bg-[#364646] transition-colors"
                         title="Recenter map"
                         onClick={(e) => {
+                          e.stopPropagation();
                           const map = e.target.closest('.leaflet-container')._leaflet_map;
                           map.setView([userLocation.latitude, userLocation.longitude], 13);
                         }}
@@ -3297,11 +4921,11 @@ const UserDashboard = () => {
                 </div>
               </MapContainer>
             </div>
-          </div>
+          </Card>
         )}
 
         <div className="mb-6 grid grid-cols-1 md:grid-cols-3 gap-4">
-          <Card className="p-5 bg-[#ffeefa] col-span-1 relative overflow-hidden">
+          <Card variant="secondary" className="p-5 col-span-1 relative overflow-hidden">
             <div className="absolute top-0 right-0 w-20 h-20 bg-[#fdd6fd] rounded-full -mr-10 -mt-10"></div>
             <h3 className="text-lg font-semibold text-[#2b3939] mb-2 relative">
               Special Offers
@@ -3318,7 +4942,7 @@ const UserDashboard = () => {
             </Button>
           </Card>
 
-          <Card className="p-5 bg-[#e8f7ff] col-span-1 relative overflow-hidden">
+          <Card variant="accent" className="p-5 col-span-1 relative overflow-hidden">
             <div className="absolute top-0 right-0 w-20 h-20 bg-[#bce5ff] rounded-full -mr-10 -mt-10"></div>
             <h3 className="text-lg font-semibold text-[#2b3939] mb-2 relative">
               Quick Delivery
@@ -3335,7 +4959,7 @@ const UserDashboard = () => {
             </Button>
           </Card>
 
-          <Card className="p-5 bg-[#f8f6f0] col-span-1 relative overflow-hidden">
+          <Card variant="primary" className="p-5 col-span-1 relative overflow-hidden">
             <div className="absolute top-0 right-0 w-20 h-20 bg-[#e0e0e0] rounded-full -mr-10 -mt-10"></div>
             <h3 className="text-lg font-semibold text-[#2b3939] mb-2 relative">
               Personal Assistant
@@ -3363,6 +4987,7 @@ const UserDashboard = () => {
                 variant="secondary"
                 className="px-3 py-2 text-sm hidden md:flex"
                 icon={<Filter size={16} />}
+                onClick={() => setShowFilters(!showFilters)}
               >
                 Filter
               </Button>
@@ -3370,6 +4995,11 @@ const UserDashboard = () => {
                 variant="primary"
                 className="px-3 py-2 text-sm hidden md:flex"
                 icon={<MapPin size={16} />}
+                onClick={() => {
+                  if (mapCenter) {
+                    setMapCenter([userLocation.latitude, userLocation.longitude]);
+                  }
+                }}
               >
                 Map View
               </Button>
@@ -3389,6 +5019,7 @@ const UserDashboard = () => {
                 variant="secondary"
                 className="py-3"
                 icon={<ArrowRight size={18} />}
+                onClick={() => setActiveTab("stores")}
               >
                 See All {nearbyStores.length} Stores
               </Button>
@@ -3427,41 +5058,47 @@ const UserDashboard = () => {
                 icon: <ShoppingCart size={24} />,
                 color: "bg-[#bce5ff]",
                 type: "grocery",
+                accentIcon: <ShoppingBasket size={16} />
               },
               {
                 name: "Restaurant",
                 icon: <ShoppingBag size={24} />,
                 color: "bg-[#fdd6fd]",
                 type: "restaurant",
+                accentIcon: <Coffee size={16} />
               },
               {
                 name: "Electronics",
                 icon: <Zap size={24} />,
                 color: "bg-[#d1f5d3]",
                 type: "electronics",
+                accentIcon: <Smartphone size={16} />
               },
               {
                 name: "Fashion",
                 icon: <User size={24} />,
                 color: "bg-[#ffd6bc]",
                 type: "fashion",
+                accentIcon: <Shirt size={16} />
               },
               {
                 name: "Beauty",
                 icon: <User size={24} />,
                 color: "bg-[#e5c6ff]",
                 type: "beauty",
+                accentIcon: <Sparkles size={16} />
               },
               {
                 name: "Health",
                 icon: <Zap size={24} />,
                 color: "bg-[#c2f5e9]",
                 type: "health",
+                accentIcon: <HeartPulse size={16} />
               },
             ].map((category, index) => (
-              <div
+              <motion.div
                 key={index}
-                className="flex flex-col items-center justify-center p-4 rounded-2xl border border-gray-100 shadow-sm hover:shadow-md transition-all cursor-pointer"
+                className="flex flex-col items-center justify-center p-4 rounded-2xl border border-gray-100 shadow-sm hover:shadow-md transition-all cursor-pointer relative overflow-hidden group"
                 onClick={() => {
                   setChatOpen(true);
                   setCurrentMessage(
@@ -3472,16 +5109,27 @@ const UserDashboard = () => {
                     handleSendMessage(fakeEvent);
                   }, 300);
                 }}
+                whileHover={{ y: -5 }}
+                whileTap={{ scale: 0.95 }}
               >
+                <div className="absolute -right-4 -top-4 w-10 h-10 rounded-full opacity-20 group-hover:opacity-40 transition-opacity" style={{ backgroundColor: category.color.replace('bg-', '').replace('[', '').replace(']', '') }}></div>
                 <div
-                  className={`w-12 h-12 ${category.color} rounded-full flex items-center justify-center mb-2`}
+                  className={`w-12 h-12 ${category.color} rounded-full flex items-center justify-center mb-2 shadow-sm group-hover:scale-110 transition-transform`}
                 >
                   {category.icon}
+                  <motion.div
+                    className="absolute top-0 right-0 bg-white rounded-full shadow-sm w-6 h-6 flex items-center justify-center transform translate-x-2 translate-y-0"
+                    initial={{ opacity: 0, scale: 0.8 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    transition={{ delay: 0.1 }}
+                  >
+                    {category.accentIcon}
+                  </motion.div>
                 </div>
-                <span className="text-sm font-medium text-[#2b3939]">
+                <span className="text-sm font-medium text-[#2b3939] group-hover:font-semibold transition-all">
                   {category.name}
                 </span>
-              </div>
+              </motion.div>
             ))}
           </div>
         </div>
@@ -3503,10 +5151,13 @@ const UserDashboard = () => {
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {pastOrders.slice(0, 3).map((order) => (
-              <Card key={order.id} className="p-4">
+              <Card key={order.id} className="p-4 hover:shadow-md transition-shadow">
                 <div className="flex justify-between items-start mb-3">
                   <div>
-                    <h3 className="font-medium text-[#2b3939]">{order.item}</h3>
+                    <h3 className="font-medium text-[#2b3939] flex items-center">
+                      {order.item}
+                      <span className="ml-2 text-xs text-gray-500">{order.id}</span>
+                    </h3>
                     <p className="text-sm text-gray-500">{order.store}</p>
                   </div>
                   <Badge
@@ -3522,13 +5173,16 @@ const UserDashboard = () => {
                     {order.amount}
                   </div>
                 </div>
-                <Button
-                  variant="secondary"
-                  className="w-full mt-3 py-2 text-sm"
-                  icon={<Eye size={14} />}
-                >
-                  View Details
-                </Button>
+                <div className="mt-3 pt-3 border-t border-gray-100 flex justify-between items-center">
+                  <div className="text-xs text-gray-500">{order.address}</div>
+                  <Button
+                    variant="secondary"
+                    className="py-1 px-3 text-xs"
+                    icon={<Eye size={12} />}
+                  >
+                    Details
+                  </Button>
+                </div>
               </Card>
             ))}
           </div>
@@ -3546,10 +5200,37 @@ const UserDashboard = () => {
         </div>
       </div>
     );
-  };
+  }, [
+    loading,
+    isSearching,
+    searchTerm,
+    userLocation,
+    nearbyStores,
+    pastOrders,
+    getFilteredResults,
+    showFilters,
+    categoryFilter,
+    sortOption,
+    showProductView,
+    setChatOpen,
+    viewStoreDetails,
+    handleSendMessage,
+    viewProductDetails,
+    setCategoryFilter,
+    setSortOption,
+    setShowFilters,
+    setActiveTab,
+    mapCenter,
+    createStoreIcon,
+    ProductCard,
+    StoreCard,
+    Card,
+    Button,
+    Badge
+  ]);
 
   // Mobile, Orders, and Schedule tabs
-  const renderActiveTabContent = () => {
+  const renderActiveTabContent = useCallback(() => {
     switch (activeTab) {
       case "home":
         return <MainContent />;
@@ -3559,6 +5240,28 @@ const UserDashboard = () => {
             <h2 className="text-2xl font-semibold text-[#2b3939] mb-6">
               All Nearby Stores
             </h2>
+            <div className="flex items-center space-x-2 mb-6 overflow-x-auto pb-2 hide-scrollbar">
+              <button className="px-3 py-1.5 rounded-full bg-[#2b3939] text-white text-sm flex items-center">
+                <MapPin size={14} className="mr-1" />
+                Near Me
+              </button>
+              <button className="px-3 py-1.5 rounded-full bg-white border border-gray-200 text-[#2b3939] text-sm flex items-center">
+                <Star size={14} className="mr-1" />
+                Top Rated
+              </button>
+              <button className="px-3 py-1.5 rounded-full bg-white border border-gray-200 text-[#2b3939] text-sm flex items-center">
+                <Filter size={14} className="mr-1" />
+                Filter
+              </button>
+              {['grocery', 'restaurant', 'electronics', 'fashion', 'beauty', 'health'].map(category => (
+                <button
+                  key={category}
+                  className="px-3 py-1.5 rounded-full bg-white border border-gray-200 text-[#2b3939] text-sm whitespace-nowrap"
+                >
+                  {category.charAt(0).toUpperCase() + category.slice(1)}
+                </button>
+              ))}
+            </div>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {nearbyStores.map((store) => (
                 <StoreCard
@@ -3576,9 +5279,20 @@ const UserDashboard = () => {
             <h2 className="text-2xl font-semibold text-[#2b3939] mb-6">
               Your Orders
             </h2>
+            <div className="flex items-center mb-6 border-b border-gray-200">
+              <button className="px-4 py-2 border-b-2 border-[#2b3939] text-[#2b3939] font-medium">
+                All Orders
+              </button>
+              <button className="px-4 py-2 border-b-2 border-transparent text-gray-500 hover:text-[#2b3939]">
+                Active
+              </button>
+              <button className="px-4 py-2 border-b-2 border-transparent text-gray-500 hover:text-[#2b3939]">
+                Completed
+              </button>
+            </div>
             <div className="space-y-4">
               {pastOrders.map((order) => (
-                <Card key={order.id} className="p-4">
+                <Card key={order.id} className="p-4 hover:shadow-md transition-shadow">
                   <div className="flex justify-between items-start">
                     <div>
                       <div className="flex items-center">
@@ -3597,7 +5311,8 @@ const UserDashboard = () => {
                     <Badge
                       text={order.status}
                       variant={
-                        order.status === "Delivered" ? "accent2" : "accent1"
+                        order.status === "Delivered" ? "accent2" :
+                        order.status === "In Transit" ? "accent1" : "warning"
                       }
                     />
                   </div>
@@ -3608,14 +5323,28 @@ const UserDashboard = () => {
                     </div>
                   </div>
                   <div className="mt-3 pt-3 border-t border-gray-100 flex justify-between items-center">
-                    <p className="text-sm text-gray-500">{order.address}</p>
-                    <Button
-                      variant="outlined"
-                      className="px-3 py-1 text-sm"
-                      icon={<Eye size={14} />}
-                    >
-                      Details
-                    </Button>
+                    <p className="text-sm text-gray-500 flex items-center">
+                      <MapPin size={14} className="mr-1" />
+                      {order.address}
+                    </p>
+                    <div className="flex gap-2">
+                      {order.status === "In Transit" && (
+                        <Button
+                          variant="accent1"
+                          className="px-3 py-1 text-sm"
+                          icon={<MapPin size={14} />}
+                        >
+                          Track
+                        </Button>
+                      )}
+                      <Button
+                        variant="secondary"
+                        className="px-3 py-1 text-sm"
+                        icon={<Eye size={14} />}
+                      >
+                        Details
+                      </Button>
+                    </div>
                   </div>
                 </Card>
               ))}
@@ -3630,7 +5359,7 @@ const UserDashboard = () => {
             </h2>
             <div className="space-y-4">
               {scheduledOrders.map((order) => (
-                <Card key={order.id} className="p-4">
+                <Card key={order.id} className="p-4 hover:shadow-md transition-shadow">
                   <div className="flex justify-between items-start">
                     <div>
                       <h3 className="font-medium text-[#2b3939]">
@@ -3660,21 +5389,67 @@ const UserDashboard = () => {
                       <span>{order.address}</span>
                     </div>
                   </div>
+                  <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2 bg-[#f8f6f0] rounded-xl p-3">
+                    <div>
+                      <h4 className="text-xs font-medium text-[#2b3939] mb-1 flex items-center">
+                        <Package size={12} className="mr-1" />
+                        Order Items
+                      </h4>
+                      <ul className="text-xs space-y-1">
+                        {order.items.map((item, idx) => (
+                          <li key={idx} className="flex justify-between">
+                            <span>{item.name} x{item.quantity}</span>
+                            <span>{item.price}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                    <div>
+                      <h4 className="text-xs font-medium text-[#2b3939] mb-1 flex items-center">
+                        <FileText size={12} className="mr-1" />
+                        Order Details
+                      </h4>
+                      <div className="text-xs space-y-1">
+                        <div className="flex justify-between">
+                          <span className="text-gray-600">Total:</span>
+                          <span className="font-medium">{order.totalAmount}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-gray-600">Payment:</span>
+                          <span>{order.paymentMethod}</span>
+                        </div>
+                        {order.instructions && (
+                          <div className="text-gray-600 italic">{order.instructions}</div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
                   <div className="mt-4 flex gap-2">
                     <Button
                       variant="secondary"
                       className="flex-1 py-2 text-sm"
                       icon={<Eye size={14} />}
+                      onClick={() => viewStoreDetails(order.storeId)}
                     >
-                      Details
+                      View Store
                     </Button>
-                    <Button
-                      variant="outlined"
-                      className="flex-1 py-2 text-sm"
-                      icon={<X size={14} />}
-                    >
-                      Cancel
-                    </Button>
+                    {order.status === "Pending" ? (
+                      <Button
+                        variant="accent1"
+                        className="flex-1 py-2 text-sm"
+                        icon={<Check size={14} />}
+                      >
+                        Confirm
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="outlined"
+                        className="flex-1 py-2 text-sm"
+                        icon={<X size={14} />}
+                      >
+                        Cancel
+                      </Button>
+                    )}
                   </div>
                 </Card>
               ))}
@@ -3698,30 +5473,40 @@ const UserDashboard = () => {
             </h2>
             <Card className="p-6 mb-6">
               <div className="flex items-start">
-                <div className="w-16 h-16 rounded-full bg-[#f8f6f0] flex items-center justify-center mr-4 border-2 border-[#2b3939]">
-                  <User size={24} className="text-[#2b3939]" />
+                <div className="relative">
+                  <div className="w-16 h-16 rounded-full bg-[#f8f6f0] flex items-center justify-center mr-4 border-2 border-[#2b3939]">
+                    <User size={24} className="text-[#2b3939]" />
+                  </div>
+                  <div className="absolute bottom-0 right-0 bg-[#2b3939] text-white w-6 h-6 rounded-full flex items-center justify-center transform translate-x-1 translate-y-1">
+                    <PlusCircle size={14} />
+                  </div>
                 </div>
-                <div>
-                  <h3 className="text-xl font-semibold text-[#2b3939]">
-                    {userProfileData.name}
-                  </h3>
-                  <p className="text-gray-600">{userProfileData.email}</p>
-                  <div className="flex items-center mt-2">
+                <div className="flex-1">
+                  <div className="flex justify-between items-start">
+                    <div>
+                      <h3 className="text-xl font-semibold text-[#2b3939]">
+                        {userProfileData.name}
+                      </h3>
+                      <p className="text-gray-600">{userProfileData.email}</p>
+                    </div>
                     <Badge
                       text={userProfileData.membershipTier}
                       variant="accent1"
+                      icon={<Sparkles size={12} />}
                     />
-                    <span className="ml-2 text-sm text-gray-500">
-                      Member since {userProfileData.joinedDate}
-                    </span>
+                  </div>
+                  <div className="mt-2 flex items-center text-sm text-gray-600">
+                    <span>Member since {userProfileData.joinedDate}</span>
+                    <span className="mx-2">•</span>
+                    <span>{userProfileData.statistics.totalOrders} orders</span>
                   </div>
                 </div>
               </div>
             </Card>
-
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
               <Card className="p-4">
-                <h3 className="font-medium text-[#2b3939] mb-3">
+                <h3 className="font-medium text-[#2b3939] mb-3 flex items-center">
+                  <FileText size={16} className="mr-2" />
                   Account Information
                 </h3>
                 <div className="space-y-2">
@@ -3747,13 +5532,15 @@ const UserDashboard = () => {
                 <Button
                   variant="secondary"
                   className="w-full py-2 mt-4 text-sm"
+                  icon={<Settings size={14} />}
                 >
                   Edit Details
                 </Button>
               </Card>
 
               <Card className="p-4">
-                <h3 className="font-medium text-[#2b3939] mb-3">
+                <h3 className="font-medium text-[#2b3939] mb-3 flex items-center">
+                  <Sparkles size={16} className="mr-2 text-pink-500" />
                   Membership Benefits
                 </h3>
                 <ul className="space-y-2">
@@ -3771,14 +5558,15 @@ const UserDashboard = () => {
             </div>
 
             <Card className="p-4 mb-6">
-              <h3 className="font-medium text-[#2b3939] mb-3">
+              <h3 className="font-medium text-[#2b3939] mb-3 flex items-center">
+                <MapPin size={16} className="mr-2 text-red-500" />
                 Saved Locations
               </h3>
               <div className="space-y-3">
                 {userProfileData.savedLocations.map((location, index) => (
                   <div
                     key={index}
-                    className="flex justify-between items-center p-3 border border-gray-100 rounded-xl"
+                    className="flex justify-between items-center p-3 border border-gray-100 rounded-xl hover:bg-[#f8f6f0] transition-colors"
                   >
                     <div className="flex items-center">
                       <div className="w-8 h-8 rounded-full bg-[#f8f6f0] flex items-center justify-center mr-3">
@@ -3793,16 +5581,21 @@ const UserDashboard = () => {
                         </p>
                       </div>
                     </div>
-                    <Button variant="secondary" className="px-3 py-1 text-xs">
-                      Edit
-                    </Button>
+                    <div className="flex space-x-1">
+                      <button className="p-2 rounded-lg hover:bg-white text-gray-500">
+                        <PencilIcon size={14} />
+                      </button>
+                      <button className="p-2 rounded-lg hover:bg-white text-gray-500">
+                        <TrashIcon size={14} />
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
               <Button
                 variant="outlined"
                 className="w-full py-2 mt-4 text-sm"
-                icon={<MapPin size={14} />}
+                icon={<PlusCircle size={14} />}
               >
                 Add New Location
               </Button>
@@ -3813,6 +5606,7 @@ const UserDashboard = () => {
                 variant="secondary"
                 className="py-3"
                 icon={<Bell size={18} />}
+                onClick={() => setShowNotifications(true)}
               >
                 Notification Settings
               </Button>
@@ -3824,22 +5618,99 @@ const UserDashboard = () => {
                 Account Settings
               </Button>
             </div>
+
+            <Card className="p-4 mb-6 bg-[#f8f6f0]">
+              <h3 className="font-medium text-[#2b3939] mb-3 flex items-center">
+                <HelpCircle size={16} className="mr-2 text-blue-500" />
+                Need Help?
+              </h3>
+              <p className="text-sm text-gray-600 mb-3">
+                Our support team is available 24/7 to assist you with any questions or issues.
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  variant="outlined"
+                  size="sm"
+                  className="py-2"
+                  icon={<MessageSquare size={14} />}
+                  onClick={() => {
+                    setChatOpen(true);
+                    setCurrentMessage("I need help with my account");
+                    setTimeout(() => {
+                      const fakeEvent = { preventDefault: () => {} };
+                      handleSendMessage(fakeEvent);
+                    }, 300);
+                  }}
+                >
+                  Chat Support
+                </Button>
+                <Button
+                  variant="outlined"
+                  size="sm"
+                  className="py-2"
+                  icon={<Mail size={14} />}
+                >
+                  Email Support
+                </Button>
+              </div>
+            </Card>
+
+            <Button
+              variant="danger"
+              className="py-3 mb-6 w-full"
+              icon={<LogOut size={18} />}
+              onClick={handleLogout}
+            >
+              Log Out
+            </Button>
           </div>
         );
       default:
         return <MainContent />;
     }
-  };
+  }, [
+    activeTab,
+    MainContent,
+    nearbyStores,
+    pastOrders,
+    scheduledOrders,
+    userProfileData,
+    viewStoreDetails,
+    handleLogout,
+    setChatOpen,
+    setCurrentMessage,
+    handleSendMessage,
+    setShowNotifications,
+    Card,
+    Button,
+    Badge
+  ]);
+
+  // Use an effect to update the document title based on the active tab
+  useEffect(() => {
+    const tabNames = {
+      home: "Home",
+      stores: "Stores",
+      orders: "Orders",
+      schedule: "Scheduled Deliveries",
+      profile: "Profile"
+    };
+
+    document.title = `MayaBazzar - ${tabNames[activeTab] || "Home"} | ${username}`;
+  }, [activeTab, username]);
 
   return (
     <div className="min-h-screen font-sans bg-[#f8f6f0]">
-      {/* Header */}
+      {/* Header with enhanced accessibility and mobile responsiveness */}
       <header className="sticky top-0 z-10 px-4 py-3 border-b border-gray-200 bg-white">
         <div className="container mx-auto max-w-7xl flex justify-between items-center">
           <div className="flex items-center">
             <button
-              className="md:hidden mr-3"
+              className="md:hidden mr-3 p-2 rounded-lg hover:bg-[#f8f6f0] transition-colors focus:outline-none focus:ring-2 focus:ring-[#2b3939] focus:ring-offset-2"
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+              aria-label="Toggle mobile menu"
+              aria-expanded={isMobileMenuOpen}
+              aria-controls="mobile-menu"
             >
               <Menu size={24} className="text-[#2b3939]" />
             </button>
@@ -3855,12 +5726,13 @@ const UserDashboard = () => {
             {["home", "stores", "orders", "schedule"].map((tab) => (
               <div key={tab} className="relative">
                 <button
-                  className={`px-3 py-2 rounded-2xl transition-all duration-300 ${
+                  className={`px-3 py-2 rounded-2xl transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-[#2b3939] focus:ring-offset-2 ${
                     activeTab === tab
                       ? "text-[#2b3939] font-medium"
                       : "text-gray-600 hover:text-[#2b3939]"
                   }`}
                   onClick={() => setActiveTab(tab)}
+                  aria-current={activeTab === tab ? "page" : undefined}
                 >
                   {tab.charAt(0).toUpperCase() + tab.slice(1)}
                   {activeTab === tab && (
@@ -3894,6 +5766,7 @@ const UserDashboard = () => {
                 value={searchTerm}
                 onChange={(e) => handleSearch(e.target.value)}
                 className="w-full py-2 pl-10 pr-4 rounded-2xl border border-gray-200 focus:outline-none focus:border-[#2b3939] focus:ring-1 focus:ring-[#2b3939] transition-colors"
+                aria-label="Search"
               />
               <Search
                 size={18}
@@ -3901,23 +5774,34 @@ const UserDashboard = () => {
               />
             </div>
             <button
-              className="p-2 rounded-full transition-colors hover:bg-[#f8f6f0] relative md:hidden"
+              className="p-2 rounded-full transition-colors hover:bg-[#f8f6f0] relative md:hidden focus:outline-none focus:ring-2 focus:ring-[#2b3939] focus:ring-offset-2"
               onClick={() => handleSearch(searchTerm || " ")}
+              aria-label="Search"
             >
               <Search size={20} className="text-[#2b3939]" />
             </button>
             <button
-              className="p-2 rounded-full transition-colors hover:bg-[#f8f6f0] relative"
+              className="p-2 rounded-full transition-colors hover:bg-[#f8f6f0] relative focus:outline-none focus:ring-2 focus:ring-[#2b3939] focus:ring-offset-2"
               onClick={() => setShowNotifications((prev) => !prev)}
+              aria-label="Notifications"
+              aria-expanded={showNotifications}
+              aria-haspopup="true"
+              aria-controls="notifications-menu"
             >
               <Bell size={20} className="text-[#2b3939]" />
-              <span className="absolute -top-1 -right-1 w-5 h-5 bg-[#fdd6fd] rounded-full text-[#2b3939] text-xs flex items-center justify-center">
-                2
-              </span>
+              {notifications.filter(n => !n.read).length > 0 && (
+                <span className="absolute -top-1 -right-1 w-5 h-5 bg-[#fdd6fd] rounded-full text-[#2b3939] text-xs flex items-center justify-center">
+                  {notifications.filter(n => !n.read).length}
+                </span>
+              )}
             </button>
             <button
-              className="p-2 rounded-full transition-colors hover:bg-[#f8f6f0]"
+              className="p-2 rounded-full transition-colors hover:bg-[#f8f6f0] focus:outline-none focus:ring-2 focus:ring-[#2b3939] focus:ring-offset-2"
               onClick={() => setShowUserProfile((prev) => !prev)}
+              aria-label="User profile"
+              aria-expanded={showUserProfile}
+              aria-haspopup="true"
+              aria-controls="user-menu"
             >
               <User size={20} className="text-[#2b3939]" />
             </button>
@@ -3925,7 +5809,7 @@ const UserDashboard = () => {
         </div>
       </header>
 
-      {/* Mobile Search Bar (shown on small screens) */}
+      {/* Enhanced Mobile Search Bar (shown on small screens) */}
       <div className="px-4 py-3 border-b border-gray-200 bg-white md:hidden">
         <div className="relative">
           <input
@@ -3934,120 +5818,93 @@ const UserDashboard = () => {
             value={searchTerm}
             onChange={(e) => handleSearch(e.target.value)}
             className="w-full py-2 pl-10 pr-4 rounded-2xl border border-gray-200 focus:outline-none focus:border-[#2b3939] focus:ring-1 focus:ring-[#2b3939] transition-colors"
+            aria-label="Search mobile"
           />
           <Search
             size={18}
             className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"
           />
+          {searchTerm && (
+            <button
+              className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-700"
+              onClick={() => {
+                setSearchTerm("");
+                setIsSearching(false);
+              }}
+              aria-label="Clear search"
+            >
+              <X size={16} />
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Mobile Menu Drawer */}
-      {isMobileMenuOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-[#333333]"
-          onClick={() => setIsMobileMenuOpen(false)}
-        >
+      {/* Mobile Menu Drawer with improved animation and accessibility */}
+      <AnimatePresence>
+        {isMobileMenuOpen && (
           <motion.div
-            initial={{ x: -300 }}
-            animate={{ x: 0 }}
-            exit={{ x: -300 }}
-            className="fixed left-0 top-0 h-full w-3/4 max-w-xs z-50 bg-white shadow-xl p-5"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setIsMobileMenuOpen(false)}
+            id="mobile-menu"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Mobile menu"
           >
-            <div className="flex justify-between items-center mb-6">
-              <div className="flex items-center">
-                <Store size={24} className="mr-2 text-[#2b3939]" />
-                <h2 className="text-xl font-bold text-[#2b3939]">MayaBazzar</h2>
+            <motion.div
+              initial={{ x: -300 }}
+              animate={{ x: 0 }}
+              exit={{ x: -300 }}
+              transition={{ type: "spring", damping: 25 }}
+              className="fixed left-0 top-0 h-full w-3/4 max-w-xs z-50 bg-white shadow-xl p-5 overflow-y-auto"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex justify-between items-center mb-6">
+                <div className="flex items-center">
+                  <Store size={24} className="mr-2 text-[#2b3939]" />
+                  <h2 className="text-xl font-bold text-[#2b3939]">MayaBazzar</h2>
+                </div>
+                <button
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  className="p-2 rounded-full hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-[#2b3939] focus:ring-offset-2"
+                  aria-label="Close menu"
+                >
+                  <X size={20} />
+                </button>
               </div>
-              <button
-                onClick={() => setIsMobileMenuOpen(false)}
-                className="p-2 rounded-full hover:bg-gray-100"
-              >
-                <X size={20} />
-              </button>
-            </div>
 
-            <div className="space-y-1">
-              <button
-                className={`w-full text-left p-3 rounded-2xl flex items-center ${
-                  activeTab === "home"
-                    ? "bg-[#f8f6f0] text-[#2b3939]"
-                    : "text-gray-600 hover:bg-[#f8f6f0]"
-                }`}
-                onClick={() => {
-                  setActiveTab("home");
-                  setIsMobileMenuOpen(false);
-                }}
-              >
-                <Home size={20} className="mr-3" />
-                Home
-              </button>
-
-              <button
-                className={`w-full text-left p-3 rounded-2xl flex items-center ${
-                  activeTab === "stores"
-                    ? "bg-[#f8f6f0] text-[#2b3939]"
-                    : "text-gray-600 hover:bg-[#f8f6f0]"
-                }`}
-                onClick={() => {
-                  setActiveTab("stores");
-                  setIsMobileMenuOpen(false);
-                }}
-              >
-                <Store size={20} className="mr-3" />
-                Stores
-              </button>
-
-              <button
-                className={`w-full text-left p-3 rounded-2xl flex items-center ${
-                  activeTab === "orders"
-                    ? "bg-[#f8f6f0] text-[#2b3939]"
-                    : "text-gray-600 hover:bg-[#f8f6f0]"
-                }`}
-                onClick={() => {
-                  setActiveTab("orders");
-                  setIsMobileMenuOpen(false);
-                }}
-              >
-                <Package size={20} className="mr-3" />
-                Orders
-              </button>
-
-              <button
-                className={`w-full text-left p-3 rounded-2xl flex items-center ${
-                  activeTab === "schedule"
-                    ? "bg-[#f8f6f0] text-[#2b3939]"
-                    : "text-gray-600 hover:bg-[#f8f6f0]"
-                }`}
-                onClick={() => {
-                  setActiveTab("schedule");
-                  setIsMobileMenuOpen(false);
-                }}
-              >
-                <CalendarIcon size={20} className="mr-3" />
-                Schedule
-              </button>
-
-              <button
-                className={`w-full text-left p-3 rounded-2xl flex items-center ${
-                  activeTab === "profile"
-                    ? "bg-[#f8f6f0] text-[#2b3939]"
-                    : "text-gray-600 hover:bg-[#f8f6f0]"
-                }`}
-                onClick={() => {
-                  setActiveTab("profile");
-                  setShowUserProfile(false);
-                  setIsMobileMenuOpen(false);
-                }}
-              >
-                <User size={20} className="mr-3" />
-                Profile
-              </button>
+              <div className="space-y-1">
+                {[
+                  { id: "home", label: "Home", icon: <Home size={20} /> },
+                  { id: "stores", label: "Stores", icon: <Store size={20} /> },
+                  { id: "orders", label: "Orders", icon: <Package size={20} /> },
+                  { id: "schedule", label: "Schedule", icon: <CalendarIcon size={20} /> },
+                  { id: "profile", label: "Profile", icon: <User size={20} /> }
+                ].map((item) => (
+                  <button
+                    key={item.id}
+                    className={`w-full text-left p-3 rounded-2xl flex items-center focus:outline-none focus:ring-2 focus:ring-[#2b3939] ${
+                      activeTab === item.id
+                        ? "bg-[#f8f6f0] text-[#2b3939]"
+                        : "text-gray-600 hover:bg-[#f8f6f0]"
+                    }`}
+                    onClick={() => {
+                      setActiveTab(item.id);
+                      setIsMobileMenuOpen(false);
+                    }}
+                    aria-current={activeTab === item.id ? "page" : undefined}
+                  >
+                    <span className="mr-3">{item.icon}</span>
+                    {item.label}
+                  </button>
+                ))}
+              </div>
 
               <div className="pt-4 mt-4 border-t border-gray-100">
                 <button
-                  className="w-full text-left p-3 rounded-2xl flex items-center text-gray-600 hover:bg-[#f8f6f0]"
+                  className="w-full text-left p-3 rounded-2xl flex items-center text-gray-600 hover:bg-[#f8f6f0] focus:outline-none focus:ring-2 focus:ring-[#2b3939]"
                   onClick={() => {
                     setChatOpen(true);
                     setIsMobileMenuOpen(false);
@@ -4058,7 +5915,7 @@ const UserDashboard = () => {
                 </button>
 
                 <button
-                  className="w-full text-left p-3 rounded-2xl flex items-center text-gray-600 hover:bg-[#f8f6f0]"
+                  className="w-full text-left p-3 rounded-2xl flex items-center text-gray-600 hover:bg-[#f8f6f0] focus:outline-none focus:ring-2 focus:ring-[#2b3939]"
                   onClick={() => {
                     setShowNotifications(true);
                     setIsMobileMenuOpen(false);
@@ -4066,39 +5923,51 @@ const UserDashboard = () => {
                 >
                   <Bell size={20} className="mr-3" />
                   Notifications
-                  <span className="ml-2 bg-[#fdd6fd] text-[#2b3939] text-xs rounded-full w-5 h-5 flex items-center justify-center">
-                    2
-                  </span>
+                  {notifications.filter(n => !n.read).length > 0 && (
+                    <span className="ml-2 bg-[#fdd6fd] text-[#2b3939] text-xs rounded-full w-5 h-5 flex items-center justify-center">
+                      {notifications.filter(n => !n.read).length}
+                    </span>
+                  )}
                 </button>
 
-                <button className="w-full text-left p-3 rounded-2xl flex items-center text-gray-600 hover:bg-[#f8f6f0]">
+                <button
+                  className="w-full text-left p-3 rounded-2xl flex items-center text-gray-600 hover:bg-[#f8f6f0] focus:outline-none focus:ring-2 focus:ring-[#2b3939]"
+                >
                   <Settings size={20} className="mr-3" />
                   Settings
                 </button>
+
+                <button
+                  className="w-full text-left p-3 rounded-2xl flex items-center text-red-500 hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-500 mt-4"
+                  onClick={handleLogout}
+                >
+                  <LogOut size={20} className="mr-3" />
+                  Log Out
+                </button>
               </div>
-            </div>
 
-            <div className="absolute bottom-6 left-0 right-0 px-5">
-              <Button
-                variant="primary"
-                icon={<MessageSquare size={16} />}
-                fullWidth
-                className="py-3"
-                onClick={() => {
-                  setChatOpen(true);
-                  setIsMobileMenuOpen(false);
-                }}
-              >
-                Ask Maya Assistant
-              </Button>
-            </div>
+              <div className="absolute bottom-6 left-0 right-0 px-5">
+                <Button
+                  variant="primary"
+                  icon={<MessageSquare size={16} />}
+                  fullWidth
+                  className="py-3"
+                  onClick={() => {
+                    setChatOpen(true);
+                    setIsMobileMenuOpen(false);
+                  }}
+                >
+                  Ask Maya Assistant
+                </Button>
+              </div>
+            </motion.div>
           </motion.div>
-        </div>
-      )}
+        )}
+      </AnimatePresence>
 
-      {/* Main Content */}
+      {/* Main Content with improved layout */}
       <main className="container mx-auto max-w-7xl px-4 py-6 pb-24 md:pb-6">
-        {/* Welcome Section */}
+        {/* Welcome Section with personalized greeting */}
         <div className="flex flex-col gap-4 mb-8">
           <div>
             <h1 className="text-3xl font-bold text-[#2b3939]">
@@ -4129,7 +5998,7 @@ const UserDashboard = () => {
 
       {/* Chat Widget with Settings */}
       <ChatWidget />
-      
+
       {/* Floating personalization button for Maya */}
       <div className="fixed bottom-24 right-4 z-30">
         <motion.button
@@ -4139,38 +6008,48 @@ const UserDashboard = () => {
             const newPrefs = {...userPreferences};
             newPrefs.aiSuggestions = !newPrefs.aiSuggestions;
             setUserPreferences(newPrefs);
-            
+
             // Show confirmation message
             setChatMessages(prev => [...prev, {
               id: Date.now(),
               type: "bot",
-              text: newPrefs.aiSuggestions ? 
-                "I've turned on proactive suggestions. I'll occasionally suggest things based on your preferences!" : 
+              text: newPrefs.aiSuggestions ?
+                "I've turned on proactive suggestions. I'll occasionally suggest things based on your preferences!" :
                 "I've turned off proactive suggestions. I'll only respond when you ask me something.",
               timestamp: new Date(),
               isProactive: true
             }]);
           }}
-          className="bg-[#fdd6fd] p-2.5 rounded-full shadow-lg text-[#2b3939] flex items-center justify-center"
+          className="bg-[#fdd6fd] p-2.5 rounded-full shadow-lg text-[#2b3939] flex items-center justify-center focus:outline-none focus:ring-2 focus:ring-[#2b3939] focus:ring-offset-2"
+          aria-label="Toggle AI suggestions"
         >
           <Sparkles size={18} />
         </motion.button>
       </div>
 
       {/* Modals and Panels */}
-      <UserProfileMenu />
-      <NotificationsPanel />
+      <AnimatePresence>
+        {showUserProfile && <UserProfileMenu />}
+      </AnimatePresence>
 
-      {showProductModal && (
-        <ProductModal
-          product={selectedProduct}
-          onClose={() => setShowProductModal(false)}
-        />
-      )}
+      <AnimatePresence>
+        {showNotifications && <NotificationsPanel />}
+      </AnimatePresence>
 
-      {showStoreDetails && (
-        <StoreDetailsModal onClose={() => setShowStoreDetails(false)} />
-      )}
+      <AnimatePresence>
+        {showProductModal && (
+          <ProductModal
+            product={selectedProduct}
+            onClose={() => setShowProductModal(false)}
+          />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {showStoreDetails && (
+          <StoreDetailsModal onClose={() => setShowStoreDetails(false)} />
+        )}
+      </AnimatePresence>
 
       {/* Enhanced Footer */}
       <footer className="mt-auto px-4 py-6 border-t border-gray-200 bg-white text-gray-600">
@@ -4186,19 +6065,19 @@ const UserDashboard = () => {
             <div className="flex gap-4 flex-wrap justify-center">
               <a
                 href="#"
-                className="text-gray-600 hover:text-[#2b3939] transition-colors"
+                className="text-gray-600 hover:text-[#2b3939] transition-colors focus:outline-none focus:underline"
               >
                 Privacy
               </a>
               <a
                 href="#"
-                className="text-gray-600 hover:text-[#2b3939] transition-colors"
+                className="text-gray-600 hover:text-[#2b3939] transition-colors focus:outline-none focus:underline"
               >
                 Terms
               </a>
               <a
                 href="#"
-                className="text-gray-600 hover:text-[#2b3939] transition-colors"
+                className="text-gray-600 hover:text-[#2b3939] transition-colors focus:outline-none focus:underline"
               >
                 Support
               </a>

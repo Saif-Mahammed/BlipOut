@@ -73,7 +73,7 @@ ReactDOM.createRoot(document.getElementById("root")).render(
           />
 
           {/* Signup */}
-          <Route path="/signup" element={<AuthRoute element={<Signup />} />} />
+          <Route path="/signup" element={<Signup />} />
 
           {/* User Dashboard - Protected for customers */}
           <Route

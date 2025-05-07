@@ -1,7 +1,7 @@
-🛍️ BAZZARO – Local Store Discovery Platform
+🛍️ MayaBazzar – Local Store Discovery Platform
 
 Built by Nocturnix Technologies Pvt. Ltd.
-Bazzaro is a vibrant, modern web application that empowers users to discover local stores around them in real-time. Store owners can list their shops, manage their profile, and interact with nearby customers. Powered by a clean React architecture, location-aware intelligence, and a warm marketplace-inspired UI — this is your gateway to the hyperlocal economy.
+MayaBazzar is a vibrant, modern web application that empowers users to discover local stores around them in real-time. Store owners can list their shops, manage their profile, and interact with nearby customers. Powered by a clean React architecture, location-aware intelligence, and a warm marketplace-inspired UI — this is your gateway to the hyperlocal economy.
 🚀 Features
 👥 User Role:
 
@@ -22,24 +22,24 @@ Bazzaro is a vibrant, modern web application that empowers users to discover loc
 Tech Use Case
 React + Vite Frontend architecture & bundling
 Clerk Authentication + Role Management
-Tailwind CSS Styling with custom Bazzaro palette
+Tailwind CSS Styling with custom MayaBazzar palette
 Zustand Lightweight global state management
 Lucide Icons Iconography (store/location-related)
 Geolocation API Detect user/store coordinates
-🌈 Bazzaro Theme & Design System
+🌈 MayaBazzar Theme & Design System
 
 Element Color Hex
 Primary Orange #f97316
 Accent Green #16a34a
 Highlight Amber #facc15
 Background Light Neutral #fff7ed
-The UI is designed to reflect warmth, friendliness, and energy — aligning with Bazzaro’s community-first mission.
+The UI is designed to reflect warmth, friendliness, and energy — aligning with MayaBazzar’s community-first mission.
 🛠️ Setup Instructions
 
 # 1. Clone the repo
 
-git clone https://github.com/nocturnix/bazzaro.git
-cd bazzaro
+git clone https://github.com/nocturnix/MayaBazzar.git
+cd MayaBazzar
 
 # 2. Install dependencies
 
@@ -55,7 +55,7 @@ cp .env.example .env
 
 npm run dev
 ⚙️ Folder Structure (Simplified)
-bazzaro/
+MayaBazzar/
 │
 ├── src/
 │ ├── components/ # UI & shared components
@@ -74,7 +74,7 @@ Ratings & Reviews
 Notifications
 Progressive Web App (PWA) support
 🤝 Contributing
-We welcome PRs, discussions, and ideas to make Bazzaro even better.
+We welcome PRs, discussions, and ideas to make MayaBazzar even better.
 If you have feedback or want to build modules, please reach out at nocturnixtech@gmail.com
 
 🔐 License
