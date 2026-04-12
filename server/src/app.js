@@ -11,12 +11,38 @@ import { env } from "./config/env.js";
 
 const app = express();
 
-app.use(
-  cors({
-    origin: [env.appUrl, "http://localhost:5173"],
-    credentials: true,
-  })
-);
+const allowedOrigins = [
+  env.appUrl,
+  "https://www.blipout.com",
+  "https://blipout.com",
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+].filter(Boolean);
+
+const corsOptions = {
+  origin(origin, callback) {
+    if (!origin) return callback(null, true);
+
+    if (allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+
+    return callback(new Error(`CORS blocked for origin: ${origin}`));
+  },
+  credentials: true,
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  allowedHeaders: [
+    "Content-Type",
+    "Authorization",
+    "x-dev-role",
+    "x-dev-user",
+    "x-dev-auth",
+    "x-requested-with",
+  ],
+};
+
+app.use(cors(corsOptions));
+app.options("*", cors(corsOptions));
 app.use(helmet());
 app.use(express.json({ limit: "2mb" }));
 app.use(express.urlencoded({ extended: true }));
@@ -25,7 +51,7 @@ app.use(
   "/uploads",
   express.static(path.resolve("server/uploads"), {
     maxAge: "1d",
-  })
+  }),
 );
 
 app.get("/api/health", (req, res) => {
