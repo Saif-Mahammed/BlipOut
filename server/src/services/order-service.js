@@ -17,7 +17,7 @@ import {
 import { createPaymentRecord } from "./payment-service.js";
 import { validateDeliveryCompletion } from "./proof-service.js";
 import { calculateProductTax, calculateServiceTax } from "./tax-service.js";
-import { debitWallet } from "./wallet-service.js";
+import { creditWallet, debitWallet } from "./wallet-service.js";
 import { writeAuditLog } from "../utils/audit-log.js";
 import { AppError, assertCondition } from "../utils/app-error.js";
 
@@ -30,9 +30,10 @@ function buildOrderNumber() {
 }
 
 async function loadStore(client, storeId) {
-  const result = await client.query("select * from stores where id = $1 and deleted_at is null", [
-    storeId,
-  ]);
+  const result = await client.query(
+    "select * from stores where id = $1 and deleted_at is null",
+    [storeId],
+  );
 
   if (!result.rowCount) {
     throw new AppError("Store not found.", 404, "STORE_NOT_FOUND");
@@ -51,7 +52,7 @@ async function loadProductsForCheckout(client, items) {
         and deleted_at is null
       for update
     `,
-    [productIds]
+    [productIds],
   );
 
   return result.rows;
@@ -61,20 +62,27 @@ export async function placeOrder(client, { actor, input }) {
   const businessConfig = await loadBusinessConfig(client);
   const store = await loadStore(client, input.storeId);
   const mergedItems = Array.from(
-    input.items.reduce((accumulator, item) => {
-      const current = accumulator.get(item.productId) || {
-        productId: item.productId,
-        quantity: 0,
-      };
-      current.quantity += Number(item.quantity);
-      accumulator.set(item.productId, current);
-      return accumulator;
-    }, new Map()).values()
+    input.items
+      .reduce((accumulator, item) => {
+        const current = accumulator.get(item.productId) || {
+          productId: item.productId,
+          quantity: 0,
+        };
+        current.quantity += Number(item.quantity);
+        accumulator.set(item.productId, current);
+        return accumulator;
+      }, new Map())
+      .values(),
   );
   const products = await loadProductsForCheckout(client, mergedItems);
   const storeVisible = canStoreBePublic({ businessConfig, store });
 
-  assertCondition(storeVisible, "This store is not currently available for ordering.", 409, "STORE_NOT_VISIBLE");
+  assertCondition(
+    storeVisible,
+    "This store is not currently available for ordering.",
+    409,
+    "STORE_NOT_VISIBLE",
+  );
 
   const productMap = new Map(products.map((product) => [product.id, product]));
   const orderItems = [];
@@ -86,21 +94,25 @@ export async function placeOrder(client, { actor, input }) {
     const product = productMap.get(item.productId);
 
     if (!product) {
-      throw new AppError(`Product ${item.productId} not found.`, 404, "PRODUCT_NOT_FOUND");
+      throw new AppError(
+        `Product ${item.productId} not found.`,
+        404,
+        "PRODUCT_NOT_FOUND",
+      );
     }
 
     assertCondition(
       canProductBePublic({ businessConfig, storeVisible, product }),
       `${product.name} is not available for checkout.`,
       409,
-      "PRODUCT_NOT_AVAILABLE"
+      "PRODUCT_NOT_AVAILABLE",
     );
 
     assertCondition(
       Number(product.stock_qty) >= Number(item.quantity),
       `Insufficient stock for ${product.name}.`,
       409,
-      "OUT_OF_STOCK"
+      "OUT_OF_STOCK",
     );
 
     const taxBreakdown = calculateProductTax({
@@ -111,7 +123,9 @@ export async function placeOrder(client, { actor, input }) {
       gstMode: product.gst_mode,
     });
 
-    const lineSubtotal = roundMoney(Number(product.price) * Number(item.quantity));
+    const lineSubtotal = roundMoney(
+      Number(product.price) * Number(item.quantity),
+    );
     subtotal = roundMoney(subtotal + lineSubtotal);
     productTaxTotal = roundMoney(productTaxTotal + taxBreakdown.taxAmount);
 
@@ -143,17 +157,28 @@ export async function placeOrder(client, { actor, input }) {
 
   const discountTotal = roundMoney(input.discountTotal ?? 0);
   const grandTotal = roundMoney(
-    subtotal + productTaxTotal + deliveryFee + platformFee + platformFeeTax - discountTotal
+    subtotal +
+      productTaxTotal +
+      deliveryFee +
+      platformFee +
+      platformFeeTax -
+      discountTotal,
   );
 
-  let walletAmount = roundMoney(Math.min(Number(input.walletAmount || 0), grandTotal));
+  let walletAmount = roundMoney(
+    Math.min(Number(input.walletAmount || 0), grandTotal),
+  );
   if (!businessConfig.featureFlags[FEATURE_FLAGS.WALLET_ENABLED]) {
     walletAmount = 0;
   }
 
   const gatewayAmount = roundMoney(grandTotal - walletAmount);
-  const platformDeliveryMargin = roundMoney(deliveryFee - deliveryPartnerPayout);
-  const platformRevenueAmount = roundMoney(platformFee + platformDeliveryMargin);
+  const platformDeliveryMargin = roundMoney(
+    deliveryFee - deliveryPartnerPayout,
+  );
+  const platformRevenueAmount = roundMoney(
+    platformFee + platformDeliveryMargin,
+  );
   const storePayoutAmount = roundMoney(subtotal + productTaxTotal);
 
   const orderResult = await client.query(
@@ -206,7 +231,7 @@ export async function placeOrder(client, { actor, input }) {
       storePayoutAmount,
       deliveryPartnerPayout,
       platformRevenueAmount,
-    ]
+    ],
   );
 
   const order = orderResult.rows[0];
@@ -237,7 +262,7 @@ export async function placeOrder(client, { actor, input }) {
         item.product.gst_mode,
         item.taxBreakdown.taxAmount,
         item.taxBreakdown.lineTotal,
-      ]
+      ],
     );
 
     await client.query(
@@ -246,7 +271,7 @@ export async function placeOrder(client, { actor, input }) {
         set stock_qty = stock_qty - $2, updated_at = now()
         where id = $1
       `,
-      [item.product.id, item.quantity]
+      [item.product.id, item.quantity],
     );
   }
 
@@ -255,7 +280,12 @@ export async function placeOrder(client, { actor, input }) {
       insert into order_status_history (order_id, status, note, changed_by)
       values ($1, $2, $3, $4)
     `,
-    [order.id, ORDER_STATUS.PENDING, "Order placed by customer.", actor.profile.id]
+    [
+      order.id,
+      ORDER_STATUS.PENDING,
+      "Order placed by customer.",
+      actor.profile.id,
+    ],
   );
 
   if (walletAmount > 0) {
@@ -282,6 +312,15 @@ export async function placeOrder(client, { actor, input }) {
       referenceType: "order",
       referenceId: order.id,
       metadataJson: { source: "wallet" },
+    });
+
+    await creditWallet(client, {
+      userId: store.owner_user_id,
+      amount: order.store_payout_amount,
+      transactionType: WALLET_TRANSACTION_TYPE.PAYMENT,
+      referenceType: "order",
+      referenceId: order.id,
+      note: `Store payout captured for order ${order.order_number}`,
     });
   }
 
@@ -325,7 +364,7 @@ export async function listOrders(client, { filters = {} }) {
         and ($3::text is null or status = $3)
       order by created_at desc
     `,
-    [filters.userId ?? null, filters.storeId ?? null, filters.status ?? null]
+    [filters.userId ?? null, filters.storeId ?? null, filters.status ?? null],
   );
 
   return result.rows;
@@ -338,18 +377,23 @@ export async function addOrderComment(client, { actor, orderId, message }) {
       values ($1, $2, $3)
       returning *
     `,
-    [orderId, actor.profile.id, message]
+    [orderId, actor.profile.id, message],
   );
 
   return result.rows[0];
 }
 
-export async function updateOrderStatus(client, { actor, orderId, status, note }) {
+export async function updateOrderStatus(
+  client,
+  { actor, orderId, status, note },
+) {
   if (status === ORDER_STATUS.DELIVERED) {
     await validateDeliveryCompletion(client, orderId);
   }
 
-  const existing = await client.query("select * from orders where id = $1", [orderId]);
+  const existing = await client.query("select * from orders where id = $1", [
+    orderId,
+  ]);
   if (!existing.rowCount) {
     throw new AppError("Order not found.", 404, "ORDER_NOT_FOUND");
   }
@@ -364,7 +408,7 @@ export async function updateOrderStatus(client, { actor, orderId, status, note }
       where id = $1
       returning *
     `,
-    [orderId, status]
+    [orderId, status],
   );
 
   await client.query(
@@ -372,7 +416,7 @@ export async function updateOrderStatus(client, { actor, orderId, status, note }
       insert into order_status_history (order_id, status, note, changed_by)
       values ($1, $2, $3, $4)
     `,
-    [orderId, status, note ?? null, actor.profile.id]
+    [orderId, status, note ?? null, actor.profile.id],
   );
 
   return result.rows[0];
