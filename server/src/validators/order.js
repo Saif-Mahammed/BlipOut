@@ -1,0 +1,41 @@
+import { z } from "zod";
+
+export const placeOrderSchema = z.object({
+  storeId: z.string().uuid(),
+  addressId: z.string().uuid(),
+  paymentMethod: z.enum(["wallet", "gateway", "cash_on_delivery"]),
+  walletAmount: z.number().nonnegative().optional(),
+  discountTotal: z.number().nonnegative().optional(),
+  distanceKm: z.number().nonnegative().optional(),
+  items: z
+    .array(
+      z.object({
+        productId: z.string().uuid(),
+        quantity: z.number().int().positive(),
+      })
+    )
+    .min(1),
+});
+
+export const updateOrderStatusSchema = z.object({
+  status: z.enum([
+    "pending",
+    "confirmed",
+    "preparing",
+    "ready_for_pickup",
+    "out_for_delivery",
+    "delivered",
+    "cancelled",
+    "disputed",
+  ]),
+  note: z.string().max(500).optional(),
+});
+
+export const addOrderCommentSchema = z.object({
+  message: z.string().min(1).max(1000),
+});
+
+export const addOrderProofSchema = z.object({
+  proofType: z.enum(["pickup_photo", "package_photo", "handover_photo"]),
+  note: z.string().max(500).optional(),
+});

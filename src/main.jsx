@@ -1,104 +1,143 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import { ClerkProvider, SignedIn, SignedOut } from "@clerk/clerk-react";
-import {
-  BrowserRouter as Router,
-  Routes,
-  Route,
-  Navigate,
-} from "react-router-dom";
+import { BrowserRouter as Router, Navigate, Route, Routes } from "react-router-dom";
 import App from "./App";
 import StoreOwnerDashboard from "./pages/StoreOwnerDashboard";
 import UserDashboard from "./pages/UserDashboard";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
+import AuthCallback from "./pages/AuthCallback";
 import "./index.css";
+import { AuthProvider, useAuth } from "@/lib/auth";
+import {
+  ROUTES,
+  STORAGE_KEYS,
+  USER_ROLES,
+  getDashboardRoute,
+  normalizeRole,
+} from "@/lib/app-config";
 
-// Protected route component
+const RouteLoader = () => (
+  <div className="flex min-h-screen items-center justify-center bg-[#f8f2ea] px-6">
+    <div className="rounded-[2rem] border border-[#191412]/8 bg-[linear-gradient(180deg,rgba(255,252,248,0.96),rgba(252,244,236,0.9))] px-8 py-10 text-center shadow-[0_24px_60px_rgba(39,24,18,0.08)]">
+      <p className="text-sm font-semibold uppercase tracking-[0.3em] text-[#a06954]">
+        BlipOut
+      </p>
+      <h1 className="mt-3 text-2xl font-semibold tracking-[-0.04em] text-[#191412]">
+        Preparing your route
+      </h1>
+      <p className="mt-3 text-sm leading-7 text-[#65564d]">
+        We&apos;re checking your session and taking you to the right screen.
+      </p>
+    </div>
+  </div>
+);
+
 const ProtectedRoute = ({ children, requiredRole }) => {
-  // Get user role from localStorage for simplicity
-  const userRole = localStorage.getItem("userRole") || "user";
+  const { isLoaded, isSignedIn } = useAuth();
+  const userRole = normalizeRole(localStorage.getItem(STORAGE_KEYS.USER_ROLE));
 
-  if (userRole !== requiredRole) {
-    // Redirect to appropriate dashboard if wrong role
-    return (
-      <Navigate
-        to={userRole === "store_owner" ? "/store-dashboard" : "/user-dashboard"}
-        replace
-      />
-    );
+  if (!isLoaded) {
+    return <RouteLoader />;
+  }
+
+  if (!isSignedIn) {
+    const loginRoute =
+      normalizeRole(requiredRole) === USER_ROLES.STORE_OWNER
+        ? ROUTES.LOGIN_STORE
+        : ROUTES.LOGIN_CUSTOMER;
+    return <Navigate to={loginRoute} replace />;
+  }
+
+  if (requiredRole && userRole !== normalizeRole(requiredRole)) {
+    return <Navigate to={getDashboardRoute(userRole)} replace />;
   }
 
   return children;
 };
 
-// Route that redirects to appropriate dashboard when signed in
 const AuthRoute = ({ element }) => {
-  // Check if user is signed in via localStorage flag
-  const isSignedIn = localStorage.getItem("isSignedIn") === "true";
+  const { isLoaded, isSignedIn } = useAuth();
+
+  if (!isLoaded) {
+    return <RouteLoader />;
+  }
 
   if (isSignedIn) {
-    const userRole = localStorage.getItem("userRole") || "user";
-    return (
-      <Navigate
-        to={userRole === "store_owner" ? "/store-dashboard" : "/user-dashboard"}
-        replace
-      />
-    );
+    const userRole = normalizeRole(localStorage.getItem(STORAGE_KEYS.USER_ROLE));
+    return <Navigate to={getDashboardRoute(userRole)} replace />;
   }
 
   return element;
 };
 
-// Get Clerk publish key from env
-const clerkKey =
-  import.meta.env.VITE_CLERK_PUBLISHABLE_KEY || "pk_test_demo_key";
+const LegacyDashboardRedirect = () => {
+  const userRole = normalizeRole(localStorage.getItem(STORAGE_KEYS.USER_ROLE));
+  return <Navigate to={getDashboardRoute(userRole)} replace />;
+};
 
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
-    <Router>
-      <ClerkProvider publishableKey={clerkKey}>
+    <AuthProvider>
+      <Router>
         <Routes>
-          {/* Home */}
-          <Route path="/" element={<App />} />
+          <Route path={ROUTES.HOME} element={<App />} />
+          <Route path={ROUTES.CALLBACK} element={<AuthCallback />} />
 
-          {/* Login Pages */}
           <Route
-            path="/login-customer"
-            element={<AuthRoute element={<Login role="user" />} />}
+            path={ROUTES.LOGIN_CUSTOMER}
+            element={<AuthRoute element={<Login role={USER_ROLES.CUSTOMER} />} />}
           />
           <Route
-            path="/login-store"
-            element={<AuthRoute element={<Login role="store_owner" />} />}
-          />
-
-          {/* Signup */}
-          <Route path="/signup" element={<Signup />} />
-
-          {/* User Dashboard - Protected for customers */}
-          <Route
-            path="/user-dashboard"
+            path={ROUTES.LOGIN_STORE}
             element={
-              <ProtectedRoute requiredRole="user">
+              <AuthRoute element={<Login role={USER_ROLES.STORE_OWNER} />} />
+            }
+          />
+          <Route
+            path={ROUTES.SIGNUP}
+            element={<AuthRoute element={<Signup />} />}
+          />
+
+          <Route
+            path={ROUTES.USER_DASHBOARD}
+            element={
+              <ProtectedRoute requiredRole={USER_ROLES.CUSTOMER}>
                 <UserDashboard />
               </ProtectedRoute>
             }
           />
 
-          {/* Store Owner Dashboard - Protected for store owners */}
           <Route
-            path="/store-dashboard"
+            path={ROUTES.STORE_DASHBOARD}
             element={
-              <ProtectedRoute requiredRole="store_owner">
+              <ProtectedRoute requiredRole={USER_ROLES.STORE_OWNER}>
                 <StoreOwnerDashboard />
               </ProtectedRoute>
             }
           />
 
-          {/* Catch-All Redirect */}
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path={ROUTES.DASHBOARD} element={<LegacyDashboardRedirect />} />
+          <Route
+            path={ROUTES.LOGIN}
+            element={<Navigate to={ROUTES.LOGIN_CUSTOMER} replace />}
+          />
+          <Route
+            path={ROUTES.PROFILE}
+            element={<LegacyDashboardRedirect />}
+          />
+          <Route
+            path={ROUTES.SETTINGS}
+            element={<LegacyDashboardRedirect />}
+          />
+          <Route
+            path={ROUTES.SUPPORT}
+            element={<Navigate to={ROUTES.HOME} replace />}
+          />
+
+          <Route path="*" element={<Navigate to={ROUTES.HOME} replace />} />
         </Routes>
-      </ClerkProvider>
-    </Router>
+      </Router>
+    </AuthProvider>
   </React.StrictMode>
 );

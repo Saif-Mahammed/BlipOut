@@ -1,0 +1,50 @@
+import { query } from "../db/pool.js";
+import { withTransaction } from "../db/transaction.js";
+import {
+  activateStoreVisibility,
+  createStore,
+  listPublicStores,
+} from "../services/store-service.js";
+
+export async function registerStore(req, res) {
+  const data = await withTransaction((client) =>
+    createStore(client, { actor: req.auth, input: req.body })
+  );
+
+  res.status(201).json({ success: true, data });
+}
+
+export async function getPublicStores(req, res) {
+  const data = await withTransaction((client) =>
+    listPublicStores(client, { localityId: req.query.localityId })
+  );
+
+  res.json({ success: true, data });
+}
+
+export async function payStoreVisibility(req, res) {
+  const data = await withTransaction((client) =>
+    activateStoreVisibility(client, {
+      actor: req.auth,
+      storeId: req.params.storeId,
+    })
+  );
+
+  res.json({ success: true, data });
+}
+
+export async function getMyStores(req, res) {
+  const result = await query(
+    `
+      select s.*
+      from stores s
+      join store_memberships sm on sm.store_id = s.id
+      where sm.user_id = $1
+        and s.deleted_at is null
+      order by s.created_at desc
+    `,
+    [req.auth.profile.id]
+  );
+
+  res.json({ success: true, data: result.rows });
+}

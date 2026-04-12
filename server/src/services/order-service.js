@@ -1,0 +1,379 @@
+import crypto from "crypto";
+import {
+  FEATURE_FLAGS,
+  ORDER_STATUS,
+  PAYMENT_PURPOSE,
+  PAYMENT_STATUS,
+  WALLET_TRANSACTION_TYPE,
+} from "../config/constants.js";
+import { loadBusinessConfig } from "./config-service.js";
+import {
+  calculateDeliveryFee,
+  calculateDeliveryPartnerPayout,
+  calculatePlatformFee,
+  canProductBePublic,
+  canStoreBePublic,
+} from "./fee-service.js";
+import { createPaymentRecord } from "./payment-service.js";
+import { validateDeliveryCompletion } from "./proof-service.js";
+import { calculateProductTax, calculateServiceTax } from "./tax-service.js";
+import { debitWallet } from "./wallet-service.js";
+import { writeAuditLog } from "../utils/audit-log.js";
+import { AppError, assertCondition } from "../utils/app-error.js";
+
+function roundMoney(amount) {
+  return Math.round((Number(amount) + Number.EPSILON) * 100) / 100;
+}
+
+function buildOrderNumber() {
+  return `BO-${Date.now()}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+}
+
+async function loadStore(client, storeId) {
+  const result = await client.query("select * from stores where id = $1 and deleted_at is null", [
+    storeId,
+  ]);
+
+  if (!result.rowCount) {
+    throw new AppError("Store not found.", 404, "STORE_NOT_FOUND");
+  }
+
+  return result.rows[0];
+}
+
+async function loadProductsForCheckout(client, items) {
+  const productIds = items.map((item) => item.productId);
+  const result = await client.query(
+    `
+      select *
+      from products
+      where id = any($1::uuid[])
+        and deleted_at is null
+      for update
+    `,
+    [productIds]
+  );
+
+  return result.rows;
+}
+
+export async function placeOrder(client, { actor, input }) {
+  const businessConfig = await loadBusinessConfig(client);
+  const store = await loadStore(client, input.storeId);
+  const mergedItems = Array.from(
+    input.items.reduce((accumulator, item) => {
+      const current = accumulator.get(item.productId) || {
+        productId: item.productId,
+        quantity: 0,
+      };
+      current.quantity += Number(item.quantity);
+      accumulator.set(item.productId, current);
+      return accumulator;
+    }, new Map()).values()
+  );
+  const products = await loadProductsForCheckout(client, mergedItems);
+  const storeVisible = canStoreBePublic({ businessConfig, store });
+
+  assertCondition(storeVisible, "This store is not currently available for ordering.", 409, "STORE_NOT_VISIBLE");
+
+  const productMap = new Map(products.map((product) => [product.id, product]));
+  const orderItems = [];
+
+  let subtotal = 0;
+  let productTaxTotal = 0;
+
+  for (const item of mergedItems) {
+    const product = productMap.get(item.productId);
+
+    if (!product) {
+      throw new AppError(`Product ${item.productId} not found.`, 404, "PRODUCT_NOT_FOUND");
+    }
+
+    assertCondition(
+      canProductBePublic({ businessConfig, storeVisible, product }),
+      `${product.name} is not available for checkout.`,
+      409,
+      "PRODUCT_NOT_AVAILABLE"
+    );
+
+    assertCondition(
+      Number(product.stock_qty) >= Number(item.quantity),
+      `Insufficient stock for ${product.name}.`,
+      409,
+      "OUT_OF_STOCK"
+    );
+
+    const taxBreakdown = calculateProductTax({
+      storeGstRegistered: store.gst_registered,
+      unitPrice: product.price,
+      quantity: item.quantity,
+      gstRate: product.gst_rate,
+      gstMode: product.gst_mode,
+    });
+
+    const lineSubtotal = roundMoney(Number(product.price) * Number(item.quantity));
+    subtotal = roundMoney(subtotal + lineSubtotal);
+    productTaxTotal = roundMoney(productTaxTotal + taxBreakdown.taxAmount);
+
+    orderItems.push({
+      product,
+      quantity: Number(item.quantity),
+      taxBreakdown,
+      lineSubtotal,
+    });
+  }
+
+  const deliveryFee = calculateDeliveryFee({
+    businessConfig,
+    distanceKm: input.distanceKm ?? 0,
+  });
+  const deliveryPartnerPayout = calculateDeliveryPartnerPayout({
+    businessConfig,
+    deliveryFee,
+  });
+  const platformFee = calculatePlatformFee({
+    businessConfig,
+    subtotal,
+  });
+  const platformFeeTax = calculateServiceTax({
+    amount: platformFee,
+    isEnabled: businessConfig.featureFlags[FEATURE_FLAGS.GST_ON_PLATFORM_FEES],
+    rate: businessConfig.taxConfigurations.platform_fee_gst?.rate ?? 0,
+  }).taxAmount;
+
+  const discountTotal = roundMoney(input.discountTotal ?? 0);
+  const grandTotal = roundMoney(
+    subtotal + productTaxTotal + deliveryFee + platformFee + platformFeeTax - discountTotal
+  );
+
+  let walletAmount = roundMoney(Math.min(Number(input.walletAmount || 0), grandTotal));
+  if (!businessConfig.featureFlags[FEATURE_FLAGS.WALLET_ENABLED]) {
+    walletAmount = 0;
+  }
+
+  const gatewayAmount = roundMoney(grandTotal - walletAmount);
+  const platformDeliveryMargin = roundMoney(deliveryFee - deliveryPartnerPayout);
+  const platformRevenueAmount = roundMoney(platformFee + platformDeliveryMargin);
+  const storePayoutAmount = roundMoney(subtotal + productTaxTotal);
+
+  const orderResult = await client.query(
+    `
+      insert into orders (
+        order_number,
+        user_id,
+        store_id,
+        address_id,
+        status,
+        subtotal,
+        product_tax_total,
+        delivery_fee,
+        platform_fee,
+        platform_fee_tax,
+        discount_total,
+        grand_total,
+        payment_status,
+        payment_method,
+        paid_via_wallet_amount,
+        paid_via_gateway_amount,
+        store_payout_amount,
+        delivery_partner_payout_amount,
+        platform_revenue_amount,
+        placed_at
+      )
+      values (
+        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
+        $11, $12, $13, $14, $15, $16, $17, $18, $19, now()
+      )
+      returning *
+    `,
+    [
+      buildOrderNumber(),
+      actor.profile.id,
+      input.storeId,
+      input.addressId,
+      ORDER_STATUS.PENDING,
+      subtotal,
+      productTaxTotal,
+      deliveryFee,
+      platformFee,
+      platformFeeTax,
+      discountTotal,
+      grandTotal,
+      gatewayAmount > 0 ? PAYMENT_STATUS.PENDING : PAYMENT_STATUS.PAID,
+      input.paymentMethod,
+      walletAmount,
+      gatewayAmount,
+      storePayoutAmount,
+      deliveryPartnerPayout,
+      platformRevenueAmount,
+    ]
+  );
+
+  const order = orderResult.rows[0];
+
+  for (const item of orderItems) {
+    await client.query(
+      `
+        insert into order_items (
+          order_id,
+          product_id,
+          product_name_snapshot,
+          unit_price,
+          quantity,
+          gst_rate_snapshot,
+          gst_mode_snapshot,
+          tax_amount,
+          total_amount
+        )
+        values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+      `,
+      [
+        order.id,
+        item.product.id,
+        item.product.name,
+        item.product.price,
+        item.quantity,
+        item.product.gst_rate,
+        item.product.gst_mode,
+        item.taxBreakdown.taxAmount,
+        item.taxBreakdown.lineTotal,
+      ]
+    );
+
+    await client.query(
+      `
+        update products
+        set stock_qty = stock_qty - $2, updated_at = now()
+        where id = $1
+      `,
+      [item.product.id, item.quantity]
+    );
+  }
+
+  await client.query(
+    `
+      insert into order_status_history (order_id, status, note, changed_by)
+      values ($1, $2, $3, $4)
+    `,
+    [order.id, ORDER_STATUS.PENDING, "Order placed by customer.", actor.profile.id]
+  );
+
+  if (walletAmount > 0) {
+    await debitWallet(client, {
+      userId: actor.profile.id,
+      amount: walletAmount,
+      transactionType: WALLET_TRANSACTION_TYPE.PAYMENT,
+      referenceType: "order",
+      referenceId: order.id,
+      note: `Wallet payment for order ${order.order_number}`,
+    });
+
+    await createPaymentRecord(client, {
+      orderId: order.id,
+      userId: actor.profile.id,
+      storeId: input.storeId,
+      paymentPurpose: PAYMENT_PURPOSE.ORDER_PAYMENT,
+      gatewayProvider: "wallet",
+      amount: walletAmount,
+      taxAmount: 0,
+      totalAmount: walletAmount,
+      status: PAYMENT_STATUS.PAID,
+      paidAt: new Date(),
+      referenceType: "order",
+      referenceId: order.id,
+      metadataJson: { source: "wallet" },
+    });
+  }
+
+  if (gatewayAmount > 0) {
+    await createPaymentRecord(client, {
+      orderId: order.id,
+      userId: actor.profile.id,
+      storeId: input.storeId,
+      paymentPurpose: PAYMENT_PURPOSE.ORDER_PAYMENT,
+      gatewayProvider: input.paymentMethod,
+      amount: gatewayAmount,
+      taxAmount: 0,
+      totalAmount: gatewayAmount,
+      status: PAYMENT_STATUS.PENDING,
+      referenceType: "order",
+      referenceId: order.id,
+      metadataJson: { source: "gateway" },
+    });
+  }
+
+  await writeAuditLog(client, {
+    actorUserId: actor.profile.id,
+    entityType: "order",
+    entityId: order.id,
+    action: "order.placed",
+    before: null,
+    after: order,
+  });
+
+  return order;
+}
+
+export async function listOrders(client, { filters = {} }) {
+  const result = await client.query(
+    `
+      select *
+      from orders
+      where deleted_at is null
+        and ($1::uuid is null or user_id = $1)
+        and ($2::uuid is null or store_id = $2)
+        and ($3::text is null or status = $3)
+      order by created_at desc
+    `,
+    [filters.userId ?? null, filters.storeId ?? null, filters.status ?? null]
+  );
+
+  return result.rows;
+}
+
+export async function addOrderComment(client, { actor, orderId, message }) {
+  const result = await client.query(
+    `
+      insert into order_comments (order_id, author_user_id, message)
+      values ($1, $2, $3)
+      returning *
+    `,
+    [orderId, actor.profile.id, message]
+  );
+
+  return result.rows[0];
+}
+
+export async function updateOrderStatus(client, { actor, orderId, status, note }) {
+  if (status === ORDER_STATUS.DELIVERED) {
+    await validateDeliveryCompletion(client, orderId);
+  }
+
+  const existing = await client.query("select * from orders where id = $1", [orderId]);
+  if (!existing.rowCount) {
+    throw new AppError("Order not found.", 404, "ORDER_NOT_FOUND");
+  }
+
+  const result = await client.query(
+    `
+      update orders
+      set
+        status = $2,
+        delivered_at = case when $2 = 'delivered' then now() else delivered_at end,
+        updated_at = now()
+      where id = $1
+      returning *
+    `,
+    [orderId, status]
+  );
+
+  await client.query(
+    `
+      insert into order_status_history (order_id, status, note, changed_by)
+      values ($1, $2, $3, $4)
+    `,
+    [orderId, status, note ?? null, actor.profile.id]
+  );
+
+  return result.rows[0];
+}

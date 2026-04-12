@@ -1,41 +1,168 @@
 @import "tailwindcss";
 
-/* Note: Satoshi is already imported in index.html */
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 :root {
-  --bg-color: #f8f6f0;
-  --text-color: #060808;
-  --accent-dark: #2b3939;
-  --accent-pink: #fdd6fd;
-  --accent-blue: #bce5ff;
-  --font-family: 'Satoshi', sans-serif;
+  --brand-cream: #f7f3ec;
+  --brand-cream-strong: #e6dccd;
+  --brand-surface: rgba(255, 252, 247, 0.92);
+  --brand-surface-strong: #fffaf4;
+  --brand-charcoal: #171b1a;
+  --brand-charcoal-soft: #5f625f;
+  --brand-border: rgba(23, 27, 26, 0.08);
+  --brand-coral: #a5633f;
+  --brand-coral-soft: #c28a6a;
+  --brand-coral-muted: #efe0d2;
+  --brand-shadow: 0 24px 80px rgba(24, 25, 24, 0.07);
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 body {
-  font-family: var(--font-family);
-  background-color: var(--bg-color);
-  color: var(--text-color);
-  @apply antialiased;
+  margin: 0;
+  min-width: 320px;
+  font-family: "Plus Jakarta Sans", sans-serif;
+  background:
+    radial-gradient(circle at top left, rgba(165, 99, 63, 0.14), transparent 20%),
+    radial-gradient(circle at 88% 12%, rgba(122, 145, 118, 0.12), transparent 22%),
+    radial-gradient(circle at 76% 80%, rgba(194, 138, 106, 0.1), transparent 18%),
+    linear-gradient(180deg, #fbf8f3 0%, #f5efe6 48%, #eee4d7 100%);
+  color: var(--brand-charcoal);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
-/* Glass morphism effects */
-.glass-card {
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+.font-display {
+  font-family: "Sora", "Plus Jakarta Sans", sans-serif;
+}
+
+.premium-panel {
+  border-radius: 1.75rem;
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  background: linear-gradient(180deg, rgba(255, 252, 247, 0.94), rgba(249, 244, 238, 0.9));
+  box-shadow: var(--brand-shadow);
+  backdrop-filter: blur(18px);
+}
+
+.paper-panel {
+  position: relative;
+  border-radius: 1.8rem;
+  border: 1px solid rgba(23, 27, 26, 0.08);
+  background: linear-gradient(180deg, rgba(255, 252, 248, 0.98), rgba(248, 243, 237, 0.92));
+  box-shadow: 0 24px 58px rgba(34, 23, 18, 0.08);
+}
+
+.paper-panel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at top right, rgba(122, 145, 118, 0.08), transparent 28%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.14), transparent 42%);
+}
+
+.premium-outline {
+  border: 1px solid var(--brand-border);
   background: rgba(255, 255, 255, 0.7);
-  backdrop-filter: blur(10px);
-  border: 1px solid rgba(43, 57, 57, 0.2);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
-  @apply rounded-2xl;
+  box-shadow: 0 16px 38px rgba(34, 24, 20, 0.06);
+  backdrop-filter: blur(14px);
 }
 
-/* Gradient text */
-.gradient-text {
-  @apply bg-clip-text text-transparent bg-gradient-to-r from-[#fdd6fd] to-[#bce5ff];
+.mesh-card {
+  position: relative;
+  overflow: hidden;
 }
 
-/* Hide scrollbars but allow scrolling */
+.mesh-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at top right, rgba(122, 145, 118, 0.16), transparent 30%),
+    radial-gradient(circle at bottom left, rgba(244, 232, 215, 0.78), transparent 42%);
+  pointer-events: none;
+}
+
+.section-shell {
+  position: relative;
+  border-radius: 2rem;
+  border: 1px solid rgba(25, 20, 18, 0.08);
+  background: rgba(255, 251, 246, 0.8);
+  box-shadow: 0 22px 60px rgba(36, 23, 19, 0.06);
+  backdrop-filter: blur(14px);
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+.leaflet-container {
+  z-index: 0;
+}
+
+.leaflet-pane,
+.leaflet-top,
+.leaflet-bottom,
+.leaflet-control {
+  z-index: 10 !important;
+}
+
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -10px, 0);
+  }
+}
+
+@keyframes driftSide {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(10px, -12px, 0) scale(1.03);
+  }
+}
+
+@keyframes pulseGlow {
+  0%, 100% {
+    opacity: 0.5;
+    filter: blur(42px);
+  }
+  50% {
+    opacity: 0.8;
+    filter: blur(54px);
+  }
+}
+
+.float-slow {
+  animation: floatSlow 8s ease-in-out infinite;
+}
+
+.float-slower {
+  animation: driftSide 11s ease-in-out infinite;
+}
+
+.pulse-glow {
+  animation: pulseGlow 7s ease-in-out infinite;
+}
+
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
@@ -43,82 +170,4 @@ body {
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
-}
-
-/* Subtle animations */
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes slideUp {
-  from {
-    transform: translateY(20px);
-    opacity: 0;
-  }
-  to {
-    transform: translateY(0);
-    opacity: 1;
-  }
-}
-
-.animate-fade-in {
-  animation: fadeIn 0.5s ease-in-out;
-}
-
-.animate-slide-up {
-  animation: slideUp 0.5s ease-out;
-}
-
-/* Loading spinner */
-.loading-spinner {
-  @apply h-6 w-6 rounded-full border-2 border-t-transparent animate-spin;
-}
-
-/* Button styles */
-.btn {
-  @apply px-4 py-2 rounded-xl transition-all duration-150 font-medium;
-}
-
-.btn-primary {
-  @apply bg-[#fdd6fd] hover:bg-[#f8c5f8] text-[#060808];
-}
-
-.btn-secondary {
-  @apply bg-[#bce5ff] hover:bg-[#a5d8ff] text-[#060808];
-}
-
-.btn-accent {
-  @apply bg-[#2b3939] hover:bg-[#374848] text-white;
-}
-
-/* Card styles */
-.card {
-  @apply bg-white/90 backdrop-blur-sm rounded-xl shadow-md border border-gray-200;
-}
-
-.card-header {
-  @apply p-4 border-b border-gray-200 font-medium text-lg;
-}
-
-.card-body {
-  @apply p-4;
-}
-
-/* Form elements */
-.input {
-  @apply w-full p-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-[#fdd6fd]/30;
-}
-
-.select {
-  @apply w-full p-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-[#fdd6fd]/30;
-}
-
-/* Focus states */
-.focus-ring {
-  @apply focus:outline-none focus:ring-2 focus:ring-[#fdd6fd]/50;
 }

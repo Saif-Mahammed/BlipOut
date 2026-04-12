@@ -1,0 +1,85 @@
+import { query } from "../db/pool.js";
+import { withTransaction } from "../db/transaction.js";
+import {
+  addDisputeMessage,
+  createDispute,
+  resolveDispute,
+} from "../services/dispute-service.js";
+
+export async function openDispute(req, res) {
+  const data = await withTransaction((client) =>
+    createDispute(client, { actor: req.auth, input: req.body })
+  );
+
+  res.status(201).json({ success: true, data });
+}
+
+export async function getDisputes(req, res) {
+  const isAdmin = req.auth.profile.default_role === "admin";
+  const result = await query(
+    `
+      select *
+      from disputes
+      where deleted_at is null
+        and ($1::boolean = true or raised_by_user_id = $2)
+      order by created_at desc
+    `,
+    [isAdmin, req.auth.profile.id]
+  );
+
+  res.json({ success: true, data: result.rows });
+}
+
+export async function getDisputeDetails(req, res) {
+  const [disputeResult, messagesResult, proofsResult] = await Promise.all([
+    query("select * from disputes where id = $1", [req.params.disputeId]),
+    query(
+      "select * from dispute_messages where dispute_id = $1 order by created_at asc",
+      [req.params.disputeId]
+    ),
+    query(
+      `
+        select op.*
+        from order_proofs op
+        join disputes d on d.order_id = op.order_id
+        where d.id = $1
+        order by op.created_at asc
+      `,
+      [req.params.disputeId]
+    ),
+  ]);
+
+  res.json({
+    success: true,
+    data: {
+      dispute: disputeResult.rows[0] ?? null,
+      messages: messagesResult.rows,
+      proofs: proofsResult.rows,
+    },
+  });
+}
+
+export async function postDisputeMessage(req, res) {
+  const data = await withTransaction((client) =>
+    addDisputeMessage(client, {
+      actor: req.auth,
+      disputeId: req.params.disputeId,
+      message: req.body.message,
+      attachmentUrl: req.body.attachmentUrl,
+    })
+  );
+
+  res.status(201).json({ success: true, data });
+}
+
+export async function closeDispute(req, res) {
+  const data = await withTransaction((client) =>
+    resolveDispute(client, {
+      actor: req.auth,
+      disputeId: req.params.disputeId,
+      input: req.body,
+    })
+  );
+
+  res.json({ success: true, data });
+}

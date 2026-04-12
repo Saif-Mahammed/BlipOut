@@ -1,5 +1,7 @@
+import tailwindAnimate from "tailwind-animate";
+
 /** @type {import('tailwindcss').Config} */
-module.exports = {
+const config = {
   content: ["./index.html", "./src/**/*.{js,jsx}"],
   theme: {
     extend: {
@@ -19,5 +21,7 @@ module.exports = {
       },
     },
   },
-  plugins: [require("tailwind-animate")],
+  plugins: [tailwindAnimate],
 };
+
+export default config;

@@ -1,0 +1,136 @@
+import { query } from "../db/pool.js";
+import { ROLES } from "../config/constants.js";
+import { AppError } from "../utils/app-error.js";
+
+export async function ensureProfileFromClaims(claims) {
+  const resolvedRole = claims.role || ROLES.CUSTOMER;
+  const fullName =
+    claims.name ||
+    [claims.given_name, claims.family_name].filter(Boolean).join(" ").trim() ||
+    claims.email ||
+    "BlipOut User";
+
+  const result = await query(
+    `
+      insert into profiles (
+        kinde_user_id,
+        email,
+        full_name,
+        default_role
+      )
+      values ($1, $2, $3, $4)
+      on conflict (kinde_user_id)
+      do update set
+        email = excluded.email,
+        full_name = excluded.full_name,
+        updated_at = now()
+      returning *
+    `,
+    [claims.sub, claims.email, fullName, resolvedRole]
+  );
+
+  const profile = result.rows[0];
+
+  await query(
+    `
+      insert into user_roles (user_id, role_id)
+      select $1, r.id
+      from roles r
+      where r.key = $2
+      on conflict (user_id, role_id) do nothing
+    `,
+    [profile.id, resolvedRole]
+  );
+
+  const rolesResult = await query(
+    `
+      select r.key
+      from user_roles ur
+      join roles r on r.id = ur.role_id
+      where ur.user_id = $1
+      order by r.key asc
+    `,
+    [profile.id]
+  );
+
+  return {
+    ...profile,
+    roles: rolesResult.rows.map((row) => row.key),
+  };
+}
+
+export async function updateProfile(profileId, input) {
+  const fields = [];
+  const values = [];
+
+  if (typeof input.fullName !== "undefined") {
+    values.push(input.fullName);
+    fields.push(`full_name = $${values.length}`);
+  }
+
+  if (typeof input.email !== "undefined") {
+    values.push(input.email);
+    fields.push(`email = $${values.length}`);
+  }
+
+  if (typeof input.phone !== "undefined") {
+    values.push(input.phone);
+    fields.push(`phone = $${values.length}`);
+  }
+
+  if (!fields.length) {
+    const existing = await query(
+      `
+        select p.*, coalesce(array_agg(r.key) filter (where r.key is not null), '{}') as roles
+        from profiles p
+        left join user_roles ur on ur.user_id = p.id
+        left join roles r on r.id = ur.role_id
+        where p.id = $1
+        group by p.id
+      `,
+      [profileId]
+    );
+    return existing.rows[0];
+  }
+
+  values.push(profileId);
+
+  try {
+    const result = await query(
+      `
+        update profiles
+        set ${fields.join(", ")}, updated_at = now()
+        where id = $${values.length}
+        returning *
+      `,
+      values
+    );
+
+    const profile = result.rows[0];
+    const rolesResult = await query(
+      `
+        select r.key
+        from user_roles ur
+        join roles r on r.id = ur.role_id
+        where ur.user_id = $1
+        order by r.key asc
+      `,
+      [profileId]
+    );
+
+    return {
+      ...profile,
+      roles: rolesResult.rows.map((row) => row.key),
+    };
+  } catch (error) {
+    if (error?.code === "23505") {
+      throw new AppError(
+        "That email address is already in use.",
+        409,
+        "PROFILE_EMAIL_TAKEN"
+      );
+    }
+
+    throw error;
+  }
+}

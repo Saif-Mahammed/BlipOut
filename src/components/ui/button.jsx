@@ -5,27 +5,27 @@ import { cva } from "class-variance-authority";
 import { cn } from "@/lib/utils"
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full text-sm font-semibold transition-all duration-300 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-visible:ring-[3px] focus-visible:ring-[#e46c52]/20 [text-rendering:geometricPrecision] [-webkit-font-smoothing:antialiased] [text-shadow:0_1px_0_rgba(0,0,0,0.08)]",
   {
     variants: {
       variant: {
         default:
-          "bg-primary text-primary-foreground shadow-xs hover:bg-primary/90",
+          "bg-[#1f2b27] !text-[#fffaf5] shadow-[0_18px_40px_rgba(31,43,39,0.22)] hover:-translate-y-0.5 hover:bg-[#2a3834]",
         destructive:
-          "bg-destructive text-white shadow-xs hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/60",
+          "bg-[#c94d37] text-white shadow-[0_12px_28px_rgba(201,77,55,0.22)] hover:-translate-y-0.5 hover:bg-[#b9412c]",
         outline:
-          "border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/50",
+          "border border-[#191412]/10 bg-white/78 text-[#191412] shadow-sm hover:-translate-y-0.5 hover:bg-white",
         secondary:
-          "bg-secondary text-secondary-foreground shadow-xs hover:bg-secondary/80",
+          "bg-[#a5633f] text-[#fff7f1] shadow-[0_16px_34px_rgba(165,99,63,0.2)] hover:-translate-y-0.5 hover:bg-[#925635]",
         ghost:
-          "hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50",
-        link: "text-primary underline-offset-4 hover:underline",
+          "text-[#65564d] hover:bg-white/70 hover:text-[#191412]",
+        link: "text-[#191412] underline-offset-4 hover:text-[#b55d45] hover:underline",
       },
       size: {
-        default: "h-9 px-4 py-2 has-[>svg]:px-3",
-        sm: "h-8 rounded-md gap-1.5 px-3 has-[>svg]:px-2.5",
-        lg: "h-10 rounded-md px-6 has-[>svg]:px-4",
-        icon: "size-9",
+        default: "h-11 px-5 py-2.5 has-[>svg]:px-4",
+        sm: "h-9 gap-1.5 px-4 text-xs has-[>svg]:px-3.5",
+        lg: "h-12 px-6 text-sm has-[>svg]:px-5",
+        icon: "size-11",
       },
     },
     defaultVariants: {

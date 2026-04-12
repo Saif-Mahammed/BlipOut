@@ -1,0 +1,218 @@
+import {
+  APP_SETTINGS,
+  FEE_CODES,
+  PAYMENT_PURPOSE,
+  PAYMENT_STATUS,
+  ROLES,
+} from "../config/constants.js";
+import { loadBusinessConfig } from "./config-service.js";
+import { calculateOperationalFee, canStoreBePublic } from "./fee-service.js";
+import { createPaymentRecord } from "./payment-service.js";
+import { writeAuditLog } from "../utils/audit-log.js";
+import { AppError } from "../utils/app-error.js";
+
+export async function createStore(client, { actor, input }) {
+  const businessConfig = await loadBusinessConfig(client);
+  const autoApproval = Boolean(
+    businessConfig.appSettings[APP_SETTINGS.STORE_AUTO_APPROVAL]
+  );
+
+  const storeResult = await client.query(
+    `
+      insert into stores (
+        owner_user_id,
+        business_name,
+        legal_name,
+        description,
+        phone,
+        email,
+        locality_id,
+        address_line_1,
+        address_line_2,
+        locality_name,
+        city,
+        state,
+        pincode,
+        latitude,
+        longitude,
+        gst_registered,
+        gstin,
+        billing_address,
+        is_active,
+        visibility_active,
+        onboarding_status
+      )
+      values (
+        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
+        $11, $12, $13, $14, $15, $16, $17, $18,
+        true, false, $19
+      )
+      returning *
+    `,
+    [
+      actor.profile.id,
+      input.businessName,
+      input.legalName,
+      input.description ?? null,
+      input.phone,
+      input.email,
+      input.localityId ?? null,
+      input.addressLine1,
+      input.addressLine2 ?? null,
+      input.locality,
+      input.city,
+      input.state,
+      input.pincode,
+      input.latitude ?? null,
+      input.longitude ?? null,
+      input.gstRegistered,
+      input.gstin ?? null,
+      input.billingAddress,
+      autoApproval ? "approved" : "pending",
+    ]
+  );
+
+  const store = storeResult.rows[0];
+
+  await client.query(
+    `
+      insert into store_memberships (store_id, user_id, membership_role)
+      values ($1, $2, 'owner')
+    `,
+    [store.id, actor.profile.id]
+  );
+
+  await client.query(
+    `
+      insert into user_roles (user_id, role_id)
+      select $1, roles.id
+      from roles
+      where roles.key = $2
+      on conflict (user_id, role_id) do nothing
+    `,
+    [actor.profile.id, ROLES.STORE_OWNER]
+  );
+
+  const onboardingFee = calculateOperationalFee({
+    businessConfig,
+    code: FEE_CODES.STORE_ONBOARDING,
+  });
+
+  let payment = null;
+
+  if (onboardingFee > 0) {
+    payment = await createPaymentRecord(client, {
+      userId: actor.profile.id,
+      storeId: store.id,
+      paymentPurpose: PAYMENT_PURPOSE.STORE_ONBOARDING_FEE,
+      gatewayProvider: "manual",
+      amount: onboardingFee,
+      taxAmount: 0,
+      totalAmount: onboardingFee,
+      status: PAYMENT_STATUS.PENDING,
+      referenceType: "store",
+      referenceId: store.id,
+      metadataJson: { autoApproval },
+    });
+  }
+
+  await writeAuditLog(client, {
+    actorUserId: actor.profile.id,
+    entityType: "store",
+    entityId: store.id,
+    action: "store.created",
+    before: null,
+    after: store,
+  });
+
+  return { store, onboardingPayment: payment };
+}
+
+export async function listPublicStores(client, filters = {}) {
+  const businessConfig = await loadBusinessConfig(client);
+  const result = await client.query(
+    `
+      select s.*
+      from stores s
+      where s.deleted_at is null
+      and ($1::uuid is null or s.locality_id = $1)
+      order by s.created_at desc
+    `,
+    [filters.localityId ?? null]
+  );
+
+  return result.rows.filter((store) =>
+    canStoreBePublic({ businessConfig, store })
+  );
+}
+
+export async function updateStoreVisibility(client, { actor, storeId, visibilityActive, startsAt, endsAt }) {
+  const existing = await client.query("select * from stores where id = $1", [storeId]);
+
+  if (!existing.rowCount) {
+    throw new AppError("Store not found.", 404, "STORE_NOT_FOUND");
+  }
+
+  const result = await client.query(
+    `
+      update stores
+      set
+        visibility_active = $2,
+        visibility_start_at = $3,
+        visibility_end_at = $4,
+        updated_at = now()
+      where id = $1
+      returning *
+    `,
+    [storeId, visibilityActive, startsAt ?? null, endsAt ?? null]
+  );
+
+  await writeAuditLog(client, {
+    actorUserId: actor.profile.id,
+    entityType: "store",
+    entityId: storeId,
+    action: "store.visibility_updated",
+    before: existing.rows[0],
+    after: result.rows[0],
+  });
+
+  return result.rows[0];
+}
+
+export async function activateStoreVisibility(client, { actor, storeId }) {
+  const businessConfig = await loadBusinessConfig(client);
+  const durationDays = Number(
+    businessConfig.appSettings[APP_SETTINGS.STORE_VISIBILITY_DURATION_DAYS] || 30
+  );
+  const amount = calculateOperationalFee({
+    businessConfig,
+    code: FEE_CODES.STORE_VISIBILITY,
+  });
+
+  const payment = await createPaymentRecord(client, {
+    userId: actor.profile.id,
+    storeId,
+    paymentPurpose: PAYMENT_PURPOSE.STORE_VISIBILITY_FEE,
+    gatewayProvider: "manual",
+    amount,
+    taxAmount: 0,
+    totalAmount: amount,
+    status: PAYMENT_STATUS.PAID,
+    paidAt: new Date(),
+    referenceType: "store",
+    referenceId: storeId,
+  });
+
+  const startsAt = new Date();
+  const endsAt = new Date(startsAt.getTime() + durationDays * 86400000);
+
+  const store = await updateStoreVisibility(client, {
+    actor,
+    storeId,
+    visibilityActive: true,
+    startsAt,
+    endsAt,
+  });
+
+  return { payment, store };
+}

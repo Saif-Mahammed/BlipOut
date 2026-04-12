@@ -1,81 +1,96 @@
-🛍️ MayaBazzar – Local Store Discovery Platform
+# BlipOut
 
-Built by Nocturnix Technologies Pvt. Ltd.
-MayaBazzar is a vibrant, modern web application that empowers users to discover local stores around them in real-time. Store owners can list their shops, manage their profile, and interact with nearby customers. Powered by a clean React architecture, location-aware intelligence, and a warm marketplace-inspired UI — this is your gateway to the hyperlocal economy.
-🚀 Features
-👥 User Role:
+BlipOut is a hyperlocal commerce demo and product foundation for nearby-store discovery, wallet-assisted checkout, order coordination, store-owner operations, and investor-ready local logistics walkthroughs.
 
-🔐 Sign up / Log in via Clerk authentication
-📍 Detect and use current location
-🏪 View nearby stores in real-time
-🔍 Browse store info, images, and contact details
-❤️ Save favorite stores (coming soon)
-🧑‍💼 Store Owner Role:
+## Current Stack
 
-🔐 Role-based login as "Store Owner"
-🛒 Add or update store profile (name, description, image, location)
-📸 Upload/store preview image (if configured)
-🧭 View customers near your store
-📊 Dashboard with insights (coming soon)
-🎨 Tech Stack
+- Frontend: React, Vite, Tailwind CSS, shadcn/ui, Framer Motion
+- Backend: Express
+- Database: Postgres / Supabase-backed schema and services
+- Auth: Kinde on the frontend, local dev auth bypass for local backend demos
+- Maps: Leaflet / OpenStreetMap
 
-Tech Use Case
-React + Vite Frontend architecture & bundling
-Clerk Authentication + Role Management
-Tailwind CSS Styling with custom MayaBazzar palette
-Zustand Lightweight global state management
-Lucide Icons Iconography (store/location-related)
-Geolocation API Detect user/store coordinates
-🌈 MayaBazzar Theme & Design System
+## Current Demo Behavior
 
-Element Color Hex
-Primary Orange #f97316
-Accent Green #16a34a
-Highlight Amber #facc15
-Background Light Neutral #fff7ed
-The UI is designed to reflect warmth, friendliness, and energy — aligning with MayaBazzar’s community-first mission.
-🛠️ Setup Instructions
+- Customer dashboard and store-owner dashboard are both active
+- Demo wallet starts at `₹1000`
+- `Fresh Basket Market` is the linked investor demo store
+- Wallet orders placed at `Fresh Basket Market` are visible on the store-owner side
+- Store-owner settings and inventory are mirrored into the customer-facing Fresh Basket view through shared demo sync state
+- Owner-added products support either:
+  - real image URLs
+  - emoji fallbacks
 
-# 1. Clone the repo
+## Local Run
 
-git clone https://github.com/nocturnix/MayaBazzar.git
-cd MayaBazzar
+Install dependencies:
 
-# 2. Install dependencies
-
+```bash
 npm install
+```
 
-# 3. Add your environment variables
+Run frontend:
 
-cp .env.example .env
-
-# Set Clerk API keys and base URL
-
-# 4. Run the app
-
+```bash
 npm run dev
-⚙️ Folder Structure (Simplified)
-MayaBazzar/
-│
-├── src/
-│ ├── components/ # UI & shared components
-│ ├── pages/ # Routes for User & Store dashboards
-│ ├── context/ # Zustand store for global state
-│ ├── hooks/ # Custom hooks (e.g. useLocation)
-│ ├── assets/ # Store icons, svgs
-│ └── utils/ # Reusable utilities
-│
-└── public/ # Static assets & favicon
-📦 Roadmap
-Dual-role login (User / Store Owner)
-Store creation & location tracking
-Real-time discovery UI for users
-Ratings & Reviews
-Notifications
-Progressive Web App (PWA) support
-🤝 Contributing
-We welcome PRs, discussions, and ideas to make MayaBazzar even better.
-If you have feedback or want to build modules, please reach out at nocturnixtech@gmail.com
+```
 
-🔐 License
-MIT © Saif – Nocturnix Technologies Pvt. Ltd.
+Run backend:
+
+```bash
+npm run server
+```
+
+Run backend migrations:
+
+```bash
+npm run server:migrate
+```
+
+## Important Local URLs
+
+- Frontend: `http://localhost:5173`
+- Backend health: `http://localhost:4000/api/health`
+
+## Environment
+
+Frontend uses:
+
+- `VITE_KINDE_DOMAIN`
+- `VITE_KINDE_CLIENT_ID`
+- `VITE_KINDE_REDIRECT_URI`
+- `VITE_KINDE_LOGOUT_URI`
+- `VITE_SUPABASE_URL`
+- `VITE_SUPABASE_PUBLISHABLE_KEY`
+- `VITE_API_URL`
+
+Backend uses:
+
+- `DATABASE_URL`
+- `PORT`
+- local dev auth settings for demo mode
+
+See:
+
+- [/Users/saifm/Developer/MayaBazzar/.env.example](/Users/saifm/Developer/MayaBazzar/.env.example)
+- [/Users/saifm/Developer/MayaBazzar/server/.env](/Users/saifm/Developer/MayaBazzar/server/.env)
+
+## Deployment Notes
+
+- The static frontend can be uploaded from [/Users/saifm/Developer/MayaBazzar/dist](/Users/saifm/Developer/MayaBazzar/dist)
+- The build includes Apache SPA rewrite support through [.htaccess](/Users/saifm/Developer/MayaBazzar/public/.htaccess)
+- If deploying to GoDaddy shared hosting, upload the **contents** of `dist` into `public_html`
+- The Express backend needs a real Node-capable host if you want live backend APIs in production
+
+## Project Docs
+
+- [/Users/saifm/Developer/MayaBazzar/AGENT.md](/Users/saifm/Developer/MayaBazzar/AGENT.md)
+- [/Users/saifm/Developer/MayaBazzar/context.md](/Users/saifm/Developer/MayaBazzar/context.md)
+- [/Users/saifm/Developer/MayaBazzar/ui.md](/Users/saifm/Developer/MayaBazzar/ui.md)
+- [/Users/saifm/Developer/MayaBazzar/backend.md](/Users/saifm/Developer/MayaBazzar/backend.md)
+- [/Users/saifm/Developer/MayaBazzar/functionality.md](/Users/saifm/Developer/MayaBazzar/functionality.md)
+- [/Users/saifm/Developer/MayaBazzar/features.md](/Users/saifm/Developer/MayaBazzar/features.md)
+
+## Current Truth
+
+This repo is now closer to an investor-demo-ready product foundation than a pure prototype, but some flows still use a demo sync bridge while full backend CRUD is being completed. The critical linked-store wallet/order flow and the owner-to-customer Fresh Basket sync are the main supported demo paths right now.
