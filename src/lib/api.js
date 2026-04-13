@@ -2,7 +2,12 @@ import { env } from "@/lib/env";
 import { STORAGE_KEYS, USER_ROLES, normalizeRole } from "@/lib/app-config";
 
 function isLocalApiUrl() {
-  return /localhost|127\.0\.0\.1/i.test(env.apiUrl);
+  // Also treat as "local" when the explicit dev bypass flag is set,
+  // so production deployments that run in demo/bypass mode still work.
+  return (
+    /localhost|127\.0\.0\.1/i.test(env.apiUrl) ||
+    import.meta.env.VITE_ENABLE_DEV_AUTH_BYPASS === "true"
+  );
 }
 
 function readSnapshot() {

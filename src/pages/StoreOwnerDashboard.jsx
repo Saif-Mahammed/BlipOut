@@ -2720,6 +2720,13 @@ const StoreOwnerDashboard = () => {
     setOwnerChatInput("");
     setOwnerChatLoading(true);
 
+    const pendingOrderCount = orders.filter(
+      (o) => o.status === "pending" || o.status === "Pending"
+    ).length;
+    const lowStockCount = inventory.filter(
+      (p) => p.stockLevel === 0 || p.status === "Out of Stock" || p.status === "Low Stock"
+    ).length;
+
     try {
       const response = await sendAssistantChat(
         {
@@ -2728,6 +2735,14 @@ const StoreOwnerDashboard = () => {
           context: {
             activeTab,
             storeName,
+            userName: ownerDisplayName,
+            walletBalance: ownerWalletBalance,
+            pendingOrderCount,
+            totalOrderCount: orders.length,
+            earnings,
+            inventoryCount: inventory.length,
+            lowStockCount,
+            availableProductCount: availableProducts,
           },
         },
         "store_owner"
@@ -2759,7 +2774,7 @@ const StoreOwnerDashboard = () => {
     } finally {
       setOwnerChatLoading(false);
     }
-  }, [activeTab, ownerChatInput, ownerChatLoading, storeName]);
+  }, [activeTab, availableProducts, earnings, inventory, orders, ownerChatInput, ownerChatLoading, ownerDisplayName, ownerWalletBalance, storeName]);
 
   // Handle password form changes
   const handlePasswordChange = (e) => {

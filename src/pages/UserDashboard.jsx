@@ -3416,6 +3416,9 @@ const UserDashboard = () => {
     setCurrentMessage("");
     setIsTyping(true);
 
+    const cartTotal = cartItems.reduce((sum, i) => sum + i.price * i.qty, 0);
+    const recentOrder = pastOrdersState[pastOrdersState.length - 1] ?? null;
+
     try {
       const response = await sendAssistantChat(
         {
@@ -3425,6 +3428,16 @@ const UserDashboard = () => {
             activeTab,
             productName: selectedProduct?.name,
             storeName: currentStoreName,
+            userName: currentUserProfile?.name,
+            walletBalance: demoWalletBalance,
+            cartItemCount: cartItems.reduce((sum, i) => sum + i.qty, 0),
+            cartTotal: cartTotal > 0 ? cartTotal : undefined,
+            scheduledOrderCount: scheduledOrdersState.length,
+            pastOrderCount: pastOrdersState.length,
+            nearbyStoreCount: nearbyStores.length,
+            recentOrderName: recentOrder?.storeName ?? recentOrder?.name ?? undefined,
+            recentOrderTotal: recentOrder?.total ?? recentOrder?.orderTotal ?? undefined,
+            recentOrderStatus: recentOrder?.status ?? undefined,
           },
         },
         "customer"
@@ -3456,7 +3469,7 @@ const UserDashboard = () => {
     } finally {
       setIsTyping(false);
     }
-  }, [activeTab, currentMessage, isTyping, selectedProduct, storeDetailsId, storeListings]);
+  }, [activeTab, cartItems, currentMessage, currentUserProfile, demoWalletBalance, isTyping, nearbyStores, pastOrdersState, scheduledOrdersState, selectedProduct, storeDetailsId, storeListings]);
 
   const handleSuggestionClick = useCallback((suggestion) => {
     setCurrentMessage(suggestion);
