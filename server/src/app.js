@@ -58,6 +58,30 @@ app.use(
   }),
 );
 
+app.get("/", (req, res) => {
+  res.json({
+    success: true,
+    data: {
+      service: "BlipOut API",
+      status: "online",
+      health: "/api/health",
+      version: "v1",
+    },
+  });
+});
+
+app.get("/api", (req, res) => {
+  res.json({
+    success: true,
+    data: {
+      service: "BlipOut API",
+      health: "/api/health",
+      publicBase: "/api/v1/public",
+      protectedBase: "/api/v1",
+    },
+  });
+});
+
 app.get("/api/health", (req, res) => {
   res.json({ success: true, data: { status: "ok" } });
 });
