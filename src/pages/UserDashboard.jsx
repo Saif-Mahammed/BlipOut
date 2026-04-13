@@ -21,6 +21,7 @@ import {
   getSessionProfile,
   getSessionBootstrap,
   getWalletSummary,
+  isLocalApiUrl,
   createFavorite,
   createDispute,
   createOrder as createBackendOrder,
@@ -1314,6 +1315,8 @@ const UserDashboard = () => {
     getDemoStoreInventory([])
   );
   const isSyncingBackendRef = useRef(false);
+  const isSyncingEngagementRef = useRef(false);
+  const lastBackendSyncAtRef = useRef(0);
   const previousOrderStatusMapRef = useRef(new Map());
   const orderStatusAudioRef = useRef(null);
 
@@ -1348,6 +1351,7 @@ const UserDashboard = () => {
     () => currentUserProfile.name?.trim()?.charAt(0)?.toUpperCase() || "C",
     [currentUserProfile.name]
   );
+  const useDemoFallback = isLocalApiUrl();
 
   const buildEmojiPlaceholderImage = useCallback((emoji) => {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600"><rect width="600" height="600" rx="60" fill="#f5ede3"/><text x="50%" y="53%" dominant-baseline="middle" text-anchor="middle" font-size="240">${emoji || "📦"}</text></svg>`;
@@ -1589,8 +1593,6 @@ const UserDashboard = () => {
       productsResult,
       ordersResult,
       walletResult,
-      favoritesResult,
-      reviewsResult,
     ] =
       await Promise.allSettled([
         getBackendHealth(),
@@ -1600,8 +1602,6 @@ const UserDashboard = () => {
         getPublicProducts(),
         getBackendOrders({}, "customer"),
         getWalletSummary("customer"),
-        getFavorites("customer"),
-        getReviews({}, "customer"),
       ]);
 
     const healthResponse = healthResult.status === "fulfilled" ? healthResult.value : null;
@@ -1611,8 +1611,6 @@ const UserDashboard = () => {
     const productsResponse = productsResult.status === "fulfilled" ? productsResult.value : null;
     const ordersResponse = ordersResult.status === "fulfilled" ? ordersResult.value : null;
     const walletResponse = walletResult.status === "fulfilled" ? walletResult.value : null;
-    const favoritesResponse = favoritesResult.status === "fulfilled" ? favoritesResult.value : null;
-    const reviewsResponse = reviewsResult.status === "fulfilled" ? reviewsResult.value : null;
 
     const backendStores = storesResponse?.data || [];
     const storesById = Object.fromEntries(
@@ -1642,11 +1640,8 @@ const UserDashboard = () => {
         NaN
     );
     const demoLocalBalance = getDemoWalletBalance();
-    // If the backend shows a HIGHER balance than the local demo state, it means
-    // a demo-path order deducted from local state but never hit the backend.
-    // Preserve the lower local balance so demo deductions are not overwritten.
     const nextWalletBalance = Number.isFinite(backendWalletBalance)
-      ? (backendWalletBalance > demoLocalBalance ? demoLocalBalance : backendWalletBalance)
+      ? backendWalletBalance
       : demoLocalBalance;
 
     setBackendOnline(Boolean(healthResponse?.success));
@@ -1662,61 +1657,10 @@ const UserDashboard = () => {
     });
 
     setDemoWalletBalanceState(nextWalletBalance);
-    setDemoWalletBalance(nextWalletBalance);
+    if (useDemoFallback) {
+      setDemoWalletBalance(nextWalletBalance);
+    }
     setWalletTransactions(walletResponse?.data?.transactions || bootstrapResponse?.data?.wallet?.transactions || []);
-
-    const resolveFrontendStoreId = (backendStoreId) => {
-      if (!backendStoreId) {
-        return null;
-      }
-
-      const backendStore = backendStores.find(
-        (store) => String(store.id) === String(backendStoreId)
-      );
-      if (!backendStore) {
-        return null;
-      }
-
-      if (backendStore.business_name === "Fresh Basket Market") {
-        return DEMO_LINKED_STORE_ID;
-      }
-
-      const matchingStaticStore = baseStoreListings.find(
-        (store) =>
-          String(store.name || "").trim().toLowerCase() ===
-          String(backendStore.business_name || "").trim().toLowerCase()
-      );
-
-      return matchingStaticStore?.id ?? null;
-    };
-
-    const backendFavorites = favoritesResponse?.data || [];
-    setBackendFavoriteRecords(backendFavorites);
-    setBackendFavoriteStoreIds(
-      backendFavorites
-        .map((favorite) => resolveFrontendStoreId(favorite.store_id))
-        .filter(Boolean)
-    );
-
-    const nextBackendReviewMap = {};
-    (reviewsResponse?.data || []).forEach((review) => {
-      const frontendStoreId = resolveFrontendStoreId(review.store_id);
-      if (!frontendStoreId) {
-        return;
-      }
-
-      if (!nextBackendReviewMap[frontendStoreId]) {
-        nextBackendReviewMap[frontendStoreId] = [];
-      }
-
-      nextBackendReviewMap[frontendStoreId].push({
-        user: review.user_name || review.author_name || "BlipOut customer",
-        rating: Number(review.rating || 0),
-        comment: review.comment || "Shared after a completed order.",
-        createdAt: review.created_at,
-      });
-    });
-    setBackendStoreReviewsMap(nextBackendReviewMap);
 
     const primaryAddress = bootstrapResponse?.data?.addresses?.[0];
     const resolvedAddress = primaryAddress
@@ -1759,12 +1703,90 @@ const UserDashboard = () => {
 
     setScheduledOrdersState(mappedOrders.scheduled);
     setPastOrdersState(mappedOrders.past);
-    setDemoScheduledOrders(mappedOrders.scheduled);
-    setDemoPastOrders(mappedOrders.past);
+    if (useDemoFallback) {
+      setDemoScheduledOrders(mappedOrders.scheduled);
+      setDemoPastOrders(mappedOrders.past);
+    }
+    lastBackendSyncAtRef.current = Date.now();
     } finally {
       isSyncingBackendRef.current = false;
     }
-  }, [mapBackendOrdersToDashboard, toCatalogKey]);
+  }, [mapBackendOrdersToDashboard, toCatalogKey, useDemoFallback]);
+
+  const syncEngagementData = useCallback(async () => {
+    if (isSyncingEngagementRef.current) {
+      return;
+    }
+
+    isSyncingEngagementRef.current = true;
+
+    try {
+      const [storesResult, favoritesResult, reviewsResult] = await Promise.allSettled([
+        getPublicStores(),
+        getFavorites("customer"),
+        getReviews({}, "customer"),
+      ]);
+
+      const backendStores = storesResult.status === "fulfilled" ? storesResult.value?.data || [] : [];
+      const backendFavorites = favoritesResult.status === "fulfilled" ? favoritesResult.value?.data || [] : [];
+      const backendReviews = reviewsResult.status === "fulfilled" ? reviewsResult.value?.data || [] : [];
+
+      const resolveFrontendStoreId = (backendStoreId) => {
+        if (!backendStoreId) {
+          return null;
+        }
+
+        const backendStore = backendStores.find(
+          (store) => String(store.id) === String(backendStoreId)
+        );
+        if (!backendStore) {
+          return null;
+        }
+
+        if (backendStore.business_name === "Fresh Basket Market") {
+          return DEMO_LINKED_STORE_ID;
+        }
+
+        const matchingStaticStore = baseStoreListings.find(
+          (store) =>
+            String(store.name || "").trim().toLowerCase() ===
+            String(backendStore.business_name || "").trim().toLowerCase()
+        );
+
+        return matchingStaticStore?.id ?? null;
+      };
+
+      setBackendFavoriteRecords(backendFavorites);
+      setBackendFavoriteStoreIds(
+        backendFavorites
+          .map((favorite) => resolveFrontendStoreId(favorite.store_id))
+          .filter(Boolean)
+      );
+
+      const nextBackendReviewMap = {};
+      backendReviews.forEach((review) => {
+        const frontendStoreId = resolveFrontendStoreId(review.store_id);
+        if (!frontendStoreId) {
+          return;
+        }
+
+        if (!nextBackendReviewMap[frontendStoreId]) {
+          nextBackendReviewMap[frontendStoreId] = [];
+        }
+
+        nextBackendReviewMap[frontendStoreId].push({
+          user: review.user_name || review.author_name || "BlipOut customer",
+          rating: Number(review.rating || 0),
+          comment: review.comment || "Shared after a completed order.",
+          createdAt: review.created_at,
+        });
+      });
+
+      setBackendStoreReviewsMap(nextBackendReviewMap);
+    } finally {
+      isSyncingEngagementRef.current = false;
+    }
+  }, []);
 
   // Location and map states
   const [userLocation, setUserLocation] = useState(null);
@@ -1882,14 +1904,19 @@ const UserDashboard = () => {
     }
 
     syncBackendSession();
+    syncEngagementData().catch(() => {});
 
     return () => {
       isMounted = false;
     };
-  }, [syncBackendData]);
+  }, [syncBackendData, syncEngagementData]);
 
   useEffect(() => {
     const refreshFromBackend = () => {
+      if (Date.now() - lastBackendSyncAtRef.current < 10000) {
+        return;
+      }
+
       if (
         showProductModal ||
         showStoreDetails ||
@@ -2001,10 +2028,10 @@ const UserDashboard = () => {
             },
             "customer"
           );
-          // Pre-update demo localStorage so the min-based sync logic
-          // accepts the backend increase (not treat it as unsynced deduction)
-          const expectedBalance = getDemoWalletBalance() + amount;
-          setDemoWalletBalance(expectedBalance);
+          const expectedBalance = demoWalletBalance + amount;
+          if (useDemoFallback) {
+            setDemoWalletBalance(expectedBalance);
+          }
           setDemoWalletBalanceState(expectedBalance);
           await syncBackendData();
           showDemoToast(`₹${amount.toLocaleString("en-IN")} added to your wallet.`);
@@ -2026,10 +2053,12 @@ const UserDashboard = () => {
       setDemoWalletBalance(nextBalance);
       setDemoWalletBalanceState(nextBalance);
       setWalletTransactions((prev) => [localTransaction, ...prev].slice(0, 12));
-      emitDemoSync();
+      if (useDemoFallback) {
+        emitDemoSync();
+      }
       showDemoToast(`₹${amount.toLocaleString("en-IN")} added to your wallet.`, "info");
     },
-    [backendOnline, demoWalletBalance, showDemoToast, syncBackendData]
+    [backendOnline, demoWalletBalance, showDemoToast, syncBackendData, useDemoFallback]
   );
 
   const pushLocalDebitTransaction = useCallback((amount, note) => {
@@ -2211,7 +2240,7 @@ const UserDashboard = () => {
       } else if (!isAlreadyFavorite) {
         await createFavorite({ storeId: store.backendStoreId }, "customer");
       }
-      await syncBackendData();
+      await syncEngagementData();
     } catch (error) {
       console.error("Could not sync favorite with backend.", error);
       showDemoToast(
@@ -2225,7 +2254,7 @@ const UserDashboard = () => {
     mergedFavoriteStoreIds,
     resolvedStoreListings,
     showDemoToast,
-    syncBackendData,
+    syncEngagementData,
   ]);
 
   const submitStoreReview = useCallback(async (storeId, rating, comment) => {
@@ -2263,7 +2292,7 @@ const UserDashboard = () => {
           },
           "customer"
         );
-        await syncBackendData();
+        await syncEngagementData();
       } catch (error) {
         console.error("Could not sync review with backend.", error);
         showDemoToast(
@@ -2280,7 +2309,7 @@ const UserDashboard = () => {
     currentUserProfile.name,
     resolvedStoreListings,
     showDemoToast,
-    syncBackendData,
+    syncEngagementData,
   ]);
 
   const handleSubmitOrderComment = useCallback(async () => {
@@ -3008,6 +3037,11 @@ const UserDashboard = () => {
 
     if (backendOnline && backendCatalog.addressId && backendProduct) {
       try {
+        const optimisticWalletBalance = Math.max(0, demoWalletBalance - orderTotal);
+        if (useDemoFallback) {
+          setDemoWalletBalance(optimisticWalletBalance);
+        }
+        setDemoWalletBalanceState(optimisticWalletBalance);
         await createBackendOrder(
           {
             storeId: backendProduct.storeId,
@@ -3028,6 +3062,10 @@ const UserDashboard = () => {
         );
         return true;
       } catch (error) {
+        if (useDemoFallback) {
+          setDemoWalletBalance(demoWalletBalance);
+        }
+        setDemoWalletBalanceState(demoWalletBalance);
         console.error(
           "Backend wallet order failed, falling back to local demo sync.",
           error
@@ -3188,6 +3226,11 @@ const UserDashboard = () => {
       )
     ) {
       try {
+        const optimisticWalletBalance = Math.max(0, demoWalletBalance - cartSubtotal);
+        if (useDemoFallback) {
+          setDemoWalletBalance(optimisticWalletBalance);
+        }
+        setDemoWalletBalanceState(optimisticWalletBalance);
         for (const group of backendCartGroups) {
           await createBackendOrder(
             {
@@ -3213,6 +3256,10 @@ const UserDashboard = () => {
         );
         return true;
       } catch (error) {
+        if (useDemoFallback) {
+          setDemoWalletBalance(demoWalletBalance);
+        }
+        setDemoWalletBalanceState(demoWalletBalance);
         console.error("Backend cart order failed, falling back to local demo sync.", error);
       }
     }
