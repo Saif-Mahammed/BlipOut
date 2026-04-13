@@ -109,7 +109,6 @@ import {
   getSessionProfile,
   getStoreProducts as getBackendStoreProducts,
   sendAssistantChat,
-  getWalletSummary,
   resolveDispute,
   uploadOrderProof,
   updateStore as updateBackendStore,
@@ -1159,11 +1158,10 @@ const StoreOwnerDashboard = () => {
   );
 
   const syncOwnerBackendData = useCallback(async () => {
-    const [healthResponse, profileResponse, bootstrapResponse, walletResponse] = await Promise.all([
+    const [healthResponse, profileResponse, bootstrapResponse] = await Promise.all([
       getBackendHealth(),
       getSessionProfile("store_owner"),
       getSessionBootstrap("store_owner"),
-      getWalletSummary("store_owner").catch(() => null),
     ]);
 
     const ownerStore = bootstrapResponse?.data?.stores?.[0] || null;
@@ -1173,16 +1171,7 @@ const StoreOwnerDashboard = () => {
     setBackendProfile(profileResponse?.data?.profile || null);
     setBackendStoreId(ownerStore?.id || null);
 
-    const backendWalletBalance = Number(
-      walletResponse?.data?.wallet?.current_balance ?? NaN
-    );
-    if (Number.isFinite(backendWalletBalance)) {
-      setOwnerWalletBalance(backendWalletBalance);
-      // Keep demo localStorage in sync so offline fallback is accurate
-      setDemoOwnerWalletBalance(backendWalletBalance);
-    } else {
-      setOwnerWalletBalance(getDemoOwnerWalletBalance());
-    }
+    setOwnerWalletBalance(getDemoOwnerWalletBalance());
 
     const mergedSettings = {
       ...(ownerStore
@@ -1238,11 +1227,18 @@ const StoreOwnerDashboard = () => {
           nextOrders.filter((order) => ACTIVE_OWNER_STATUSES.includes(order.status)).length
         );
         setEarnings(getDisplayEarnings(nextCompletedOrders));
+        const payoutSummary = getStoreOwnerEarnings(backendOrders);
+        const nextOwnerWalletBalance = payoutSummary.captured + payoutSummary.settled;
+        setOwnerWalletBalance(nextOwnerWalletBalance);
+        setDemoOwnerWalletBalance(nextOwnerWalletBalance);
 
         if (backendOrders.some((order) => order.status === "Pending")) {
           setActiveTab("orders");
           setOrdersTab("pending");
         }
+      } else {
+        setOwnerWalletBalance(0);
+        setDemoOwnerWalletBalance(0);
       }
 
       if (backendInventory.length > 0) {

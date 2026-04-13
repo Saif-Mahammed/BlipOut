@@ -3042,6 +3042,8 @@ const UserDashboard = () => {
           setDemoWalletBalance(optimisticWalletBalance);
         }
         setDemoWalletBalanceState(optimisticWalletBalance);
+        setShowProductModal(false);
+        setSelectedProduct(null);
         await createBackendOrder(
           {
             storeId: backendProduct.storeId,
@@ -3055,8 +3057,6 @@ const UserDashboard = () => {
         );
 
         await syncBackendData();
-        setShowProductModal(false);
-        setSelectedProduct(null);
         showDemoToast(
           `${product.name} ordered successfully through the live local backend.`
         );
@@ -3066,6 +3066,8 @@ const UserDashboard = () => {
           setDemoWalletBalance(demoWalletBalance);
         }
         setDemoWalletBalanceState(demoWalletBalance);
+        setShowProductModal(true);
+        setSelectedProduct(product);
         console.error(
           "Backend wallet order failed, falling back to local demo sync.",
           error
