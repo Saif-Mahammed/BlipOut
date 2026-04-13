@@ -238,9 +238,22 @@ export function updateStoreProduct(productId, payload, role) {
 }
 
 export function sendAssistantChat(payload, role) {
+  const cleanedContext = payload?.context
+    ? Object.fromEntries(
+        Object.entries(payload.context).filter(
+          ([, value]) => typeof value === "string" && value.trim().length > 0
+        )
+      )
+    : undefined;
+
   return apiRequest("/api/v1/ai/chat", {
     method: "POST",
-    body: payload,
+    body: {
+      ...payload,
+      ...(cleanedContext && Object.keys(cleanedContext).length > 0
+        ? { context: cleanedContext }
+        : {}),
+    },
     role,
   });
 }

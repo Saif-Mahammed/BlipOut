@@ -5,9 +5,9 @@ export const chatRequestSchema = z.object({
   role: z.enum(["customer", "store_owner"]).optional(),
   context: z
     .object({
-      storeName: z.string().optional(),
-      productName: z.string().optional(),
-      activeTab: z.string().optional(),
+      storeName: z.string().nullable().optional(),
+      productName: z.string().nullable().optional(),
+      activeTab: z.string().nullable().optional(),
     })
     .optional(),
 });

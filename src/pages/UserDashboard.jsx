@@ -1875,6 +1875,7 @@ const UserDashboard = () => {
       if (
         showProductModal ||
         showStoreDetails ||
+        showCartSheet ||
         showUserProfile ||
         showNotifications ||
         chatOpen
@@ -1900,6 +1901,7 @@ const UserDashboard = () => {
     };
   }, [
     chatOpen,
+    showCartSheet,
     showNotifications,
     showProductModal,
     showStoreDetails,
@@ -2939,7 +2941,11 @@ const UserDashboard = () => {
       ];
     });
 
-    setShowCartSheet(true);
+    setShowProductModal(false);
+    setSelectedProduct(null);
+    setTimeout(() => {
+      setShowCartSheet(true);
+    }, 0);
     showDemoToast(`${product.name} added to cart.`);
   }, [showDemoToast]);
 
