@@ -31,7 +31,11 @@ function getDevClaims(req) {
   ).trim().toLowerCase();
 
   const normalizedRole =
-    requestedRole === ROLES.STORE_OWNER ? ROLES.STORE_OWNER : ROLES.CUSTOMER;
+    requestedRole === ROLES.STORE_OWNER
+      ? ROLES.STORE_OWNER
+      : requestedRole === ROLES.LOCAL_MOBILITY_PROVIDER
+        ? ROLES.LOCAL_MOBILITY_PROVIDER
+        : ROLES.CUSTOMER;
 
   const defaultIdentityByRole = {
     [ROLES.CUSTOMER]: {
@@ -45,6 +49,12 @@ function getDevClaims(req) {
       email: "owner@blipout.local",
       name: "Fresh Basket Owner",
       role: ROLES.STORE_OWNER,
+    },
+    [ROLES.LOCAL_MOBILITY_PROVIDER]: {
+      sub: "local-delivery_partner",
+      email: "partner@blipout.local",
+      name: "BlipOut Rider",
+      role: ROLES.LOCAL_MOBILITY_PROVIDER,
     },
   };
 

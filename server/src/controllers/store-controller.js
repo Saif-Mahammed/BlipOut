@@ -4,6 +4,7 @@ import {
   activateStoreVisibility,
   createStore,
   listPublicStores,
+  updateStoreDetails,
 } from "../services/store-service.js";
 
 export async function registerStore(req, res) {
@@ -47,4 +48,16 @@ export async function getMyStores(req, res) {
   );
 
   res.json({ success: true, data: result.rows });
+}
+
+export async function updateMyStore(req, res) {
+  const data = await withTransaction((client) =>
+    updateStoreDetails(client, {
+      actor: req.auth,
+      storeId: req.params.storeId,
+      input: req.body,
+    })
+  );
+
+  res.json({ success: true, data });
 }

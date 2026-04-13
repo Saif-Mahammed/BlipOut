@@ -36,6 +36,10 @@ export const env = {
   enableDevAuthBypass: process.env.ENABLE_DEV_AUTH_BYPASS === "true",
   supabaseUrl: process.env.SUPABASE_URL || "",
   supabaseServiceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY || "",
+  geminiApiKey: process.env.GEMINI_API_KEY || "",
+  geminiModel: process.env.GEMINI_MODEL || "gemini-2.0-flash",
+  groqApiKey: process.env.GROQ_API_KEY || "",
+  groqModel: process.env.GROQ_MODEL || "llama-3.1-8b-instant",
   maxProofFileSizeMb: Number(process.env.MAX_PROOF_FILE_SIZE_MB || 8),
 };
 

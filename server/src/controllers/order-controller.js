@@ -19,6 +19,8 @@ export async function createOrder(req, res) {
 export async function getOrders(req, res) {
   const isAdmin = req.auth.profile.default_role === "admin";
   const isStoreOwner = req.auth.profile.default_role === "store_owner";
+  const isDeliveryPartner =
+    req.auth.profile.default_role === "local_mobility_provider";
   const data = await withTransaction((client) =>
     listOrders(client, {
       actor: req.auth,
@@ -28,9 +30,13 @@ export async function getOrders(req, res) {
             ? req.query.userId ?? null
             : isStoreOwner && req.query.storeId
               ? null
+              : isDeliveryPartner
+                ? null
               : req.auth.profile.id,
         storeId: req.query.storeId,
         status: req.query.status,
+        scope: req.query.scope,
+        deliveryPartnerUserId: isDeliveryPartner ? req.auth.profile.id : null,
       },
     })
   );

@@ -8,33 +8,72 @@ import { useClerk, useUser } from "@/lib/auth";
 import { useNavigate } from "react-router-dom";
 import { APP_NAME, ROUTES, STORAGE_KEYS } from "@/lib/app-config";
 import {
+  addOrderComment,
   getBackendHealth,
+  getDisputes,
+  getDisputeDetails,
   getOrders as getBackendOrders,
+  getFavorites,
+  getOrderDetails,
   getPublicProducts,
   getPublicStores,
+  getReviews,
   getSessionProfile,
   getSessionBootstrap,
   getWalletSummary,
+  createFavorite,
+  createDispute,
   createOrder as createBackendOrder,
+  createReview,
+  deleteFavorite,
+  sendAssistantChat,
+  topupWallet,
   updateSessionProfile,
 } from "@/lib/api";
 import {
   DEMO_LINKED_STORE_ID,
   DEMO_SYNC_EVENT,
+  emitDemoSync,
   getDemoPastOrders,
   getDemoScheduledOrders,
   getDemoStoreInventory,
   getDemoStoreSettings,
   getDemoStoreOrders,
   getDemoUserProfile,
+  getDemoOwnerWalletBalance,
   getDemoWalletBalance,
   initializeInvestorDemoState,
   setDemoPastOrders,
+  setDemoOwnerWalletBalance,
   setDemoScheduledOrders,
   setDemoStoreOrders,
   setDemoUserProfile,
   setDemoWalletBalance,
 } from "@/lib/demo-state";
+import BazaarPulse from "@/components/features/BazaarPulse";
+import ShaamKiChai from "@/components/features/ShaamKiChai";
+import ParachuteDrops from "@/components/features/ParachuteDrops";
+import DukaanDiary from "@/components/features/DukaanDiary";
+import ThelaTracker from "@/components/features/ThelaTracker";
+import WishItGetIt from "@/components/features/WishItGetIt";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
 
 // Improved iconography and UI elements
 import {
@@ -142,19 +181,16 @@ const SetViewOnChange = ({ center }) => {
 };
 
 const getSeededPlaceholderImage = (seed, width = 900, height = 700) =>
-  `https://picsum.photos/seed/${encodeURIComponent(seed)}/${width}/${height}`;
+  `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><defs><linearGradient id="g" x1="0%" x2="100%" y1="0%" y2="100%"><stop offset="0%" stop-color="#fff7ef"/><stop offset="100%" stop-color="#f0e0cf"/></linearGradient></defs><rect width="${width}" height="${height}" rx="36" fill="url(#g)"/><text x="50%" y="48%" dominant-baseline="middle" text-anchor="middle" font-size="72" fill="#8f553b" font-family="Plus Jakarta Sans, Arial, sans-serif">${String(seed || "BlipOut").slice(0, 18)}</text><text x="50%" y="62%" dominant-baseline="middle" text-anchor="middle" font-size="34" fill="#6c5b52" font-family="Plus Jakarta Sans, Arial, sans-serif">BlipOut local</text></svg>`
+  )}`;
 
 const withUnsplashParams = (url) => {
   if (!url) {
     return url;
   }
 
-  if (!url.includes("images.unsplash.com")) {
-    return url;
-  }
-
-  const fallbackSeed = url.split("/photo-")[1]?.split("?")[0] || url;
-  return getSeededPlaceholderImage(fallbackSeed, 1200, 900);
+  return url;
 };
 
 const handleCardImageError = (event, seed) => {
@@ -1255,6 +1291,7 @@ const UserDashboard = () => {
   const [demoWalletBalance, setDemoWalletBalanceState] = useState(() =>
     getDemoWalletBalance()
   );
+  const [walletTransactions, setWalletTransactions] = useState([]);
   const [scheduledOrdersState, setScheduledOrdersState] = useState(() =>
     getDemoScheduledOrders(scheduledOrders)
   );
@@ -1264,15 +1301,21 @@ const UserDashboard = () => {
   const [favoriteStoreIds, setFavoriteStoreIds] = useState(() =>
     readStoredJson(STORAGE_KEYS.DEMO_FAVORITE_STORES, [])
   );
+  const [backendFavoriteStoreIds, setBackendFavoriteStoreIds] = useState([]);
+  const [backendFavoriteRecords, setBackendFavoriteRecords] = useState([]);
   const [storeReviewsMap, setStoreReviewsMap] = useState(() =>
     readStoredJson(STORAGE_KEYS.DEMO_STORE_REVIEWS, {})
   );
+  const [backendStoreReviewsMap, setBackendStoreReviewsMap] = useState({});
   const [demoStoreSettingsState, setDemoStoreSettingsState] = useState(() =>
     getDemoStoreSettings(null)
   );
   const [demoStoreInventoryState, setDemoStoreInventoryState] = useState(() =>
     getDemoStoreInventory([])
   );
+  const isSyncingBackendRef = useRef(false);
+  const previousOrderStatusMapRef = useRef(new Map());
+  const orderStatusAudioRef = useRef(null);
 
   const currentUserProfile = useMemo(
     () => ({
@@ -1313,24 +1356,31 @@ const UserDashboard = () => {
 
   const resolvedStoreListings = useMemo(() => {
     const freshBasketStaticStore = baseStoreListings.find((store) => store.id === DEMO_LINKED_STORE_ID);
-    const freshBasketBackendStore = backendCatalog.publicStores.find(
-      (store) => store.business_name === "Fresh Basket Market"
-    );
     const demoStoreSettings = demoStoreSettingsState;
     const demoStoreInventory = demoStoreInventoryState;
+    const linkedBackendStoreId = demoStoreSettings?.backendStoreId || null;
+    const freshBasketBackendStore = backendCatalog.publicStores.find((store) =>
+      linkedBackendStoreId
+        ? String(store.id) === String(linkedBackendStoreId)
+        : store.business_name === "Fresh Basket Market"
+    );
 
     if (!freshBasketStaticStore) {
       return baseStoreListings;
     }
 
     const backendProducts = backendCatalog.publicProducts
-      .filter((product) => product.store_name === "Fresh Basket Market")
+      .filter((product) =>
+        linkedBackendStoreId
+          ? String(product.store_id) === String(linkedBackendStoreId)
+          : product.store_name === "Fresh Basket Market"
+      )
       .map((product) => ({
         id: `${product.id}`,
         name: product.name,
         price: `₹${Number(product.price || 0).toLocaleString("en-IN")}`,
         category: product.category_name || "Groceries",
-        image: product.image_url,
+        image: product.image_url || buildEmojiPlaceholderImage("📦"),
         description: product.description,
         storeId: DEMO_LINKED_STORE_ID,
       }));
@@ -1371,10 +1421,14 @@ const UserDashboard = () => {
             ...store,
             name: syncedStoreName,
             description:
-              freshBasketBackendStore?.description || store.description,
+              demoStoreSettings?.description ||
+              freshBasketBackendStore?.description ||
+              store.description,
             address: syncedAddress,
             phone: syncedPhone,
             email: syncedEmail,
+            backendStoreId:
+              freshBasketBackendStore?.id || linkedBackendStoreId || null,
             openHours: syncedOpenHours,
             offers: demoStoreSettings?.offers || store.offers,
             discounts: demoStoreSettings?.discounts || store.discounts,
@@ -1399,6 +1453,50 @@ const UserDashboard = () => {
   ]);
 
   const storeListings = resolvedStoreListings;
+
+  const getFrontendStoreIdFromBackend = useCallback(
+    (backendStoreId, backendStores = backendCatalog.publicStores) => {
+      if (!backendStoreId) {
+        return null;
+      }
+
+      const directStore = resolvedStoreListings.find(
+        (store) => String(store.backendStoreId || "") === String(backendStoreId)
+      );
+      if (directStore) {
+        return directStore.id;
+      }
+
+      const backendStore = backendStores.find(
+        (store) => String(store.id) === String(backendStoreId)
+      );
+      if (!backendStore) {
+        return null;
+      }
+
+      const nameMatch = resolvedStoreListings.find(
+        (store) =>
+          String(store.name || "").trim().toLowerCase() ===
+          String(backendStore.business_name || "").trim().toLowerCase()
+      );
+
+      return nameMatch?.id ?? null;
+    },
+    [backendCatalog.publicStores, resolvedStoreListings]
+  );
+
+  const mergedFavoriteStoreIds = useMemo(
+    () => Array.from(new Set([...favoriteStoreIds, ...backendFavoriteStoreIds])),
+    [backendFavoriteStoreIds, favoriteStoreIds]
+  );
+
+  const mergedStoreReviewsMap = useMemo(() => {
+    const next = { ...backendStoreReviewsMap };
+    Object.entries(storeReviewsMap).forEach(([storeId, reviews]) => {
+      next[storeId] = [...(reviews || []), ...(next[storeId] || [])];
+    });
+    return next;
+  }, [backendStoreReviewsMap, storeReviewsMap]);
 
   const toCatalogKey = useCallback(
     (storeName, productName) =>
@@ -1476,7 +1574,24 @@ const UserDashboard = () => {
   );
 
   const syncBackendData = useCallback(async () => {
-    const [healthResponse, profileResponse, bootstrapResponse, storesResponse, productsResponse, ordersResponse] =
+    if (isSyncingBackendRef.current) {
+      return;
+    }
+
+    isSyncingBackendRef.current = true;
+
+    try {
+    const [
+      healthResponse,
+      profileResponse,
+      bootstrapResponse,
+      storesResponse,
+      productsResponse,
+      ordersResponse,
+      walletResponse,
+      favoritesResponse,
+      reviewsResponse,
+    ] =
       await Promise.all([
         getBackendHealth(),
         getSessionProfile("customer"),
@@ -1484,6 +1599,9 @@ const UserDashboard = () => {
         getPublicStores(),
         getPublicProducts(),
         getBackendOrders({}, "customer"),
+        getWalletSummary("customer"),
+        getFavorites("customer"),
+        getReviews({}, "customer"),
       ]);
 
     const backendStores = storesResponse?.data || [];
@@ -1509,7 +1627,8 @@ const UserDashboard = () => {
     });
 
     const walletBalance = Number(
-      bootstrapResponse?.data?.wallet?.wallet?.current_balance ??
+      walletResponse?.data?.wallet?.current_balance ??
+        bootstrapResponse?.data?.wallet?.wallet?.current_balance ??
         getDemoWalletBalance()
     );
     const nextWalletBalance = Number.isFinite(walletBalance)
@@ -1530,6 +1649,60 @@ const UserDashboard = () => {
 
     setDemoWalletBalanceState(nextWalletBalance);
     setDemoWalletBalance(nextWalletBalance);
+    setWalletTransactions(walletResponse?.data?.transactions || bootstrapResponse?.data?.wallet?.transactions || []);
+
+    const resolveFrontendStoreId = (backendStoreId) => {
+      if (!backendStoreId) {
+        return null;
+      }
+
+      const backendStore = backendStores.find(
+        (store) => String(store.id) === String(backendStoreId)
+      );
+      if (!backendStore) {
+        return null;
+      }
+
+      if (backendStore.business_name === "Fresh Basket Market") {
+        return DEMO_LINKED_STORE_ID;
+      }
+
+      const matchingStaticStore = baseStoreListings.find(
+        (store) =>
+          String(store.name || "").trim().toLowerCase() ===
+          String(backendStore.business_name || "").trim().toLowerCase()
+      );
+
+      return matchingStaticStore?.id ?? null;
+    };
+
+    const backendFavorites = favoritesResponse?.data || [];
+    setBackendFavoriteRecords(backendFavorites);
+    setBackendFavoriteStoreIds(
+      backendFavorites
+        .map((favorite) => resolveFrontendStoreId(favorite.store_id))
+        .filter(Boolean)
+    );
+
+    const nextBackendReviewMap = {};
+    (reviewsResponse?.data || []).forEach((review) => {
+      const frontendStoreId = resolveFrontendStoreId(review.store_id);
+      if (!frontendStoreId) {
+        return;
+      }
+
+      if (!nextBackendReviewMap[frontendStoreId]) {
+        nextBackendReviewMap[frontendStoreId] = [];
+      }
+
+      nextBackendReviewMap[frontendStoreId].push({
+        user: review.user_name || review.author_name || "BlipOut customer",
+        rating: Number(review.rating || 0),
+        comment: review.comment || "Shared after a completed order.",
+        createdAt: review.created_at,
+      });
+    });
+    setBackendStoreReviewsMap(nextBackendReviewMap);
 
     const primaryAddress = bootstrapResponse?.data?.addresses?.[0];
     const resolvedAddress = primaryAddress
@@ -1574,6 +1747,9 @@ const UserDashboard = () => {
     setPastOrdersState(mappedOrders.past);
     setDemoScheduledOrders(mappedOrders.scheduled);
     setDemoPastOrders(mappedOrders.past);
+    } finally {
+      isSyncingBackendRef.current = false;
+    }
   }, [mapBackendOrdersToDashboard, toCatalogKey]);
 
   // Location and map states
@@ -1586,6 +1762,7 @@ const UserDashboard = () => {
   // UI states
   const [showUserProfile, setShowUserProfile] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
+  const [notificationItems, setNotificationItems] = useState(notifications);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [activeTab, setActiveTab] = useState("home");
 
@@ -1596,6 +1773,7 @@ const UserDashboard = () => {
   const [categoryFilter, setCategoryFilter] = useState(null);
   const [sortOption, setSortOption] = useState("relevance");
   const [showFilters, setShowFilters] = useState(false);
+  const [orderViewFilter, setOrderViewFilter] = useState("all");
 
   // Product and store viewing states
   const [showProductView, setShowProductView] = useState(false);
@@ -1603,6 +1781,24 @@ const UserDashboard = () => {
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [showStoreDetails, setShowStoreDetails] = useState(false);
   const [storeDetailsId, setStoreDetailsId] = useState(null);
+  const [showCartSheet, setShowCartSheet] = useState(false);
+  const [showCustomerOrderDetails, setShowCustomerOrderDetails] = useState(false);
+  const [selectedCustomerOrder, setSelectedCustomerOrder] = useState(null);
+  const [customerOrderDetailState, setCustomerOrderDetailState] = useState({
+    items: [],
+    comments: [],
+    proofs: [],
+    dispute: null,
+    disputeMessages: [],
+  });
+  const [orderCommentDraft, setOrderCommentDraft] = useState("");
+  const [orderDisputeDraft, setOrderDisputeDraft] = useState("");
+  const [isOrderDetailLoading, setIsOrderDetailLoading] = useState(false);
+  const [isSubmittingOrderComment, setIsSubmittingOrderComment] = useState(false);
+  const [isSubmittingOrderDispute, setIsSubmittingOrderDispute] = useState(false);
+  const [cartItems, setCartItems] = useState(() =>
+    readStoredJson(STORAGE_KEYS.DEMO_CART, [])
+  );
 
   // Chat states
   const [chatOpen, setChatOpen] = useState(false);
@@ -1617,6 +1813,7 @@ const UserDashboard = () => {
   const [currentMessage, setCurrentMessage] = useState("");
   const [isTyping, setIsTyping] = useState(false);
   const chatContainerRef = useRef(null);
+  const chatMessageIdRef = useRef(2);
 
   // Advanced personalization states
   const [userPreferences, setUserPreferences] = useState({
@@ -1675,6 +1872,16 @@ const UserDashboard = () => {
 
   useEffect(() => {
     const refreshFromBackend = () => {
+      if (
+        showProductModal ||
+        showStoreDetails ||
+        showUserProfile ||
+        showNotifications ||
+        chatOpen
+      ) {
+        return;
+      }
+
       syncBackendData().catch(() => {});
     };
 
@@ -1691,7 +1898,14 @@ const UserDashboard = () => {
       window.removeEventListener("focus", refreshFromBackend);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [syncBackendData]);
+  }, [
+    chatOpen,
+    showNotifications,
+    showProductModal,
+    showStoreDetails,
+    showUserProfile,
+    syncBackendData,
+  ]);
 
   useEffect(() => {
     const syncDemoState = () => {
@@ -1710,6 +1924,7 @@ const UserDashboard = () => {
       setPastOrdersState(getDemoPastOrders(pastOrders));
     };
 
+    syncDemoState();
     window.addEventListener(DEMO_SYNC_EVENT, syncDemoState);
     window.addEventListener("storage", syncDemoState);
 
@@ -1717,7 +1932,7 @@ const UserDashboard = () => {
       window.removeEventListener(DEMO_SYNC_EVENT, syncDemoState);
       window.removeEventListener("storage", syncDemoState);
     };
-  }, [backendOnline, resolvedStoreListings]);
+  }, [backendOnline, pastOrders, scheduledOrders]);
 
   useEffect(() => {
     if (showProductModal || showStoreDetails) {
@@ -1725,6 +1940,10 @@ const UserDashboard = () => {
       setShowNotifications(false);
     }
   }, [showProductModal, showStoreDetails]);
+
+  useEffect(() => {
+    writeStoredJson(STORAGE_KEYS.DEMO_CART, cartItems);
+  }, [cartItems]);
 
   const showDemoToast = useCallback((message, tone = "success") => {
     const toast = document.createElement("div");
@@ -1746,6 +1965,101 @@ const UserDashboard = () => {
     }, 2800);
   }, [resolvedStoreListings]);
 
+  const handleWalletTopup = useCallback(
+    async (amount) => {
+      if (!Number.isFinite(amount) || amount <= 0) {
+        return;
+      }
+
+      if (backendOnline) {
+        try {
+          await topupWallet(
+            {
+              amount,
+              gatewayProvider: "manual",
+              note: "Demo wallet top-up",
+            },
+            "customer"
+          );
+          await syncBackendData();
+          showDemoToast(`₹${amount.toLocaleString("en-IN")} added to your wallet.`);
+          return;
+        } catch (error) {
+          console.error("Could not top up wallet through backend.", error);
+        }
+      }
+
+      const nextBalance = demoWalletBalance + amount;
+      const localTransaction = {
+        id: `demo-topup-${Date.now()}`,
+        transaction_type: "topup",
+        direction: "credit",
+        amount,
+        note: "Demo wallet top-up",
+        created_at: new Date().toISOString(),
+      };
+      setDemoWalletBalance(nextBalance);
+      setDemoWalletBalanceState(nextBalance);
+      setWalletTransactions((prev) => [localTransaction, ...prev].slice(0, 12));
+      emitDemoSync();
+      showDemoToast(`₹${amount.toLocaleString("en-IN")} added to your wallet.`, "info");
+    },
+    [backendOnline, demoWalletBalance, showDemoToast, syncBackendData]
+  );
+
+  const pushLocalDebitTransaction = useCallback((amount, note) => {
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return;
+    }
+
+    setWalletTransactions((prev) => [
+      {
+        id: `demo-debit-${Date.now()}-${Math.round(amount)}`,
+        transaction_type: "purchase",
+        direction: "debit",
+        amount,
+        note,
+        created_at: new Date().toISOString(),
+      },
+      ...prev,
+    ].slice(0, 20));
+  }, []);
+
+  const markNotificationRead = useCallback((notificationId) => {
+    setNotificationItems((prev) =>
+      prev.map((item) =>
+        item.id === notificationId ? { ...item, read: true } : item
+      )
+    );
+  }, []);
+
+  const markAllNotificationsRead = useCallback(() => {
+    setNotificationItems((prev) => prev.map((item) => ({ ...item, read: true })));
+    showDemoToast("All notifications marked as read.");
+  }, [showDemoToast]);
+
+  const handleNotificationAction = useCallback((notification) => {
+    markNotificationRead(notification.id);
+
+    if (notification.orderId) {
+      setActiveTab("orders");
+      setShowNotifications(false);
+      showDemoToast("Opened your orders for tracking.");
+      return;
+    }
+
+    if (notification.storeId) {
+      setActiveTab("stores");
+      setShowNotifications(false);
+      setStoreDetailsId(notification.storeId);
+      setShowStoreDetails(true);
+      return;
+    }
+
+    setShowNotifications(false);
+    showDemoToast(notification.actionText || "Notification opened.");
+  }, [markNotificationRead, showDemoToast]);
+
   const openOrdersTab = useCallback(() => {
     setShowProductModal(false);
     setSelectedProduct(null);
@@ -1754,34 +2068,142 @@ const UserDashboard = () => {
     setActiveTab("orders");
   }, []);
 
-  const handleOpenOrderDetails = useCallback(
-    (order) => {
-      openOrdersTab();
-      showDemoToast(
-        `${order.item} is available in the Orders tab for tracking and status updates.`,
-        "info"
-      );
-    },
-    [openOrdersTab, showDemoToast]
+  const buildLocalOrderDetailState = useCallback(
+    (order) => ({
+      items: order.items || [],
+      comments: [
+        {
+          id: `local-order-comment-${order.id}`,
+          message:
+            order.instructions ||
+            order.specialInstructions ||
+            "No special instructions were added for this order.",
+          created_at: order.createdAt || new Date().toISOString(),
+          sender_name: currentUserProfile.name,
+          sender_role: "customer",
+        },
+      ],
+      proofs: [],
+      dispute: null,
+      disputeMessages: [],
+    }),
+    [currentUserProfile.name]
   );
 
-  const toggleFavoriteStore = useCallback((storeId) => {
+  const handleOpenOrderDetails = useCallback(
+    async (order) => {
+      openOrdersTab();
+      setSelectedCustomerOrder(order);
+      setShowCustomerOrderDetails(true);
+      setOrderCommentDraft("");
+      setOrderDisputeDraft("");
+      setIsOrderDetailLoading(true);
+
+      if (!order.backendOrderId) {
+        setCustomerOrderDetailState(buildLocalOrderDetailState(order));
+        setIsOrderDetailLoading(false);
+        return;
+      }
+
+      try {
+        const detailsResponse = await getOrderDetails(order.backendOrderId, "customer");
+        const orderDetails = detailsResponse?.data || {};
+
+        let disputeBundle = { dispute: null, messages: [] };
+        try {
+          const disputeListResponse = await getDisputes("customer");
+          const linkedDispute = (disputeListResponse?.data || []).find(
+            (dispute) => String(dispute.order_id) === String(order.backendOrderId)
+          );
+
+          if (linkedDispute?.id) {
+            const disputeDetailResponse = await getDisputeDetails(
+              linkedDispute.id,
+              "customer"
+            );
+            disputeBundle = disputeDetailResponse?.data
+              ? {
+                  dispute: disputeDetailResponse.data.dispute || null,
+                  messages: disputeDetailResponse.data.messages || [],
+                }
+              : disputeBundle;
+          }
+        } catch {
+          // No dispute attached yet for this order.
+        }
+
+        setCustomerOrderDetailState({
+          items: orderDetails.items || order.items || [],
+          comments: orderDetails.comments || [],
+          proofs: orderDetails.proofs || [],
+          dispute: disputeBundle.dispute,
+          disputeMessages: disputeBundle.messages,
+        });
+      } catch (error) {
+        console.error("Could not load live order details.", error);
+        setCustomerOrderDetailState(buildLocalOrderDetailState(order));
+        showDemoToast(
+          "Live order details could not be loaded, so we showed the local order view instead.",
+          "info"
+        );
+      } finally {
+        setIsOrderDetailLoading(false);
+      }
+    },
+    [buildLocalOrderDetailState, openOrdersTab, showDemoToast]
+  );
+
+  const toggleFavoriteStore = useCallback(async (storeId) => {
+    const store = resolvedStoreListings.find((entry) => entry.id === storeId);
+    const existingBackendFavorite = backendFavoriteRecords.find(
+      (favorite) =>
+        String(favorite.store_id || "") === String(store?.backendStoreId || "")
+    );
+    const isAlreadyFavorite = mergedFavoriteStoreIds.includes(storeId);
+
     setFavoriteStoreIds((prev) => {
       const next = prev.includes(storeId)
         ? prev.filter((id) => id !== storeId)
         : [...prev, storeId];
       writeStoredJson(STORAGE_KEYS.DEMO_FAVORITE_STORES, next);
       window.dispatchEvent(new Event(DEMO_SYNC_EVENT));
-      showDemoToast(
-        prev.includes(storeId)
-          ? "Store removed from favorites."
-          : "Store saved to favorites."
-      );
       return next;
     });
-  }, [showDemoToast]);
 
-  const submitStoreReview = useCallback((storeId, rating, comment) => {
+    showDemoToast(
+      isAlreadyFavorite
+        ? "Store removed from favorites."
+        : "Store saved to favorites."
+    );
+
+    if (!backendOnline || !store?.backendStoreId) {
+      return;
+    }
+
+    try {
+      if (isAlreadyFavorite && existingBackendFavorite?.id) {
+        await deleteFavorite(existingBackendFavorite.id, "customer");
+      } else if (!isAlreadyFavorite) {
+        await createFavorite({ storeId: store.backendStoreId }, "customer");
+      }
+      await syncBackendData();
+    } catch (error) {
+      console.error("Could not sync favorite with backend.", error);
+      showDemoToast(
+        "Favorite was saved locally, but backend sync needs another try.",
+        "info"
+      );
+    }
+  }, [
+    backendFavoriteRecords,
+    backendOnline,
+    mergedFavoriteStoreIds,
+    resolvedStoreListings,
+    showDemoToast,
+    syncBackendData,
+  ]);
+
+  const submitStoreReview = useCallback(async (storeId, rating, comment) => {
     const trimmedComment = comment.trim();
     if (!trimmedComment) {
       showDemoToast("Add a short review before submitting.", "error");
@@ -1804,9 +2226,147 @@ const UserDashboard = () => {
       window.dispatchEvent(new Event(DEMO_SYNC_EVENT));
       return next;
     });
+
+    const store = resolvedStoreListings.find((entry) => entry.id === storeId);
+    if (backendOnline && store?.backendStoreId) {
+      try {
+        await createReview(
+          {
+            storeId: store.backendStoreId,
+            rating,
+            comment: trimmedComment,
+          },
+          "customer"
+        );
+        await syncBackendData();
+      } catch (error) {
+        console.error("Could not sync review with backend.", error);
+        showDemoToast(
+          "Review was saved locally, but backend sync needs another try.",
+          "info"
+        );
+      }
+    }
+
     showDemoToast("Review submitted.");
     return true;
-  }, [currentUserProfile.name, showDemoToast]);
+  }, [
+    backendOnline,
+    currentUserProfile.name,
+    resolvedStoreListings,
+    showDemoToast,
+    syncBackendData,
+  ]);
+
+  const handleSubmitOrderComment = useCallback(async () => {
+    const trimmedMessage = orderCommentDraft.trim();
+    if (!trimmedMessage || !selectedCustomerOrder) {
+      return;
+    }
+
+    setIsSubmittingOrderComment(true);
+    try {
+      if (selectedCustomerOrder.backendOrderId) {
+        await addOrderComment(
+          selectedCustomerOrder.backendOrderId,
+          { message: trimmedMessage },
+          "customer"
+        );
+      }
+
+      setCustomerOrderDetailState((prev) => ({
+        ...prev,
+        comments: [
+          ...prev.comments,
+          {
+            id: `customer-comment-${Date.now()}`,
+            message: trimmedMessage,
+            created_at: new Date().toISOString(),
+            sender_name: currentUserProfile.name,
+            sender_role: "customer",
+          },
+        ],
+      }));
+      setOrderCommentDraft("");
+      showDemoToast("Order note sent successfully.");
+    } catch (error) {
+      console.error("Could not send order comment.", error);
+      showDemoToast("We couldn't send that note right now.", "error");
+    } finally {
+      setIsSubmittingOrderComment(false);
+    }
+  }, [currentUserProfile.name, orderCommentDraft, selectedCustomerOrder, showDemoToast]);
+
+  const handleSubmitOrderDispute = useCallback(async () => {
+    const trimmedDescription = orderDisputeDraft.trim();
+    if (!trimmedDescription || !selectedCustomerOrder) {
+      return;
+    }
+
+    if (!selectedCustomerOrder.backendOrderId) {
+      setCustomerOrderDetailState((prev) => ({
+        ...prev,
+        dispute: {
+          id: `demo-dispute-${Date.now()}`,
+          status: "opened",
+          description: trimmedDescription,
+          dispute_type: "delivery_issue",
+          created_at: new Date().toISOString(),
+        },
+        disputeMessages: [
+          {
+            id: `demo-dispute-message-${Date.now()}`,
+            message: trimmedDescription,
+            created_at: new Date().toISOString(),
+            sender_name: currentUserProfile.name,
+          },
+        ],
+      }));
+      setOrderDisputeDraft("");
+      showDemoToast("Demo dispute raised for this order.");
+      return;
+    }
+
+    setIsSubmittingOrderDispute(true);
+    try {
+      const disputeResponse = await createDispute(
+        {
+          orderId: selectedCustomerOrder.backendOrderId,
+          disputeType: "delivery_issue",
+          description: trimmedDescription,
+        },
+        "customer"
+      );
+      const dispute = disputeResponse?.data || null;
+      let disputeMessages = [];
+
+      if (dispute?.id) {
+        const disputeDetailResponse = await getDisputeDetails(dispute.id, "customer");
+        disputeMessages = disputeDetailResponse?.data?.messages || [];
+      }
+
+      setCustomerOrderDetailState((prev) => ({
+        ...prev,
+        dispute,
+        disputeMessages,
+      }));
+      setOrderDisputeDraft("");
+      await syncBackendData();
+      showDemoToast("Dispute raised successfully.");
+    } catch (error) {
+      console.error("Could not raise dispute.", error);
+      showDemoToast("We couldn't raise the dispute right now.", "error");
+    } finally {
+      setIsSubmittingOrderDispute(false);
+    }
+  }, [
+    currentUserProfile.name,
+    getDisputeDetails,
+    orderDisputeDraft,
+    selectedCustomerOrder,
+    showDemoToast,
+    syncBackendData,
+  ]);
 
   const openProfileEditor = useCallback(() => {
     setProfileDraft({
@@ -1868,6 +2428,109 @@ const UserDashboard = () => {
     profileOverrides,
     showDemoToast,
   ]);
+
+  const handleAddSavedLocation = useCallback(() => {
+    setProfileOverrides((prev) => {
+      const existingLocations = prev.savedLocations || currentUserProfile.savedLocations || [];
+      const nextLocation = {
+        name: `Saved Place ${existingLocations.length + 1}`,
+        address:
+          currentUserProfile.address ||
+          existingLocations[0]?.address ||
+          "Add your address from profile details",
+        coords: existingLocations[0]?.coords || {
+          lat: 13.6288,
+          lng: 79.4192,
+        },
+      };
+      const nextProfile = {
+        ...prev,
+        savedLocations: [...existingLocations, nextLocation],
+      };
+      setDemoUserProfile(nextProfile);
+      return nextProfile;
+    });
+    showDemoToast("Saved a new location for quick checkout.");
+  }, [currentUserProfile.address, currentUserProfile.savedLocations, showDemoToast]);
+
+  const handleEditSavedLocation = useCallback((index) => {
+    setProfileOverrides((prev) => {
+      const existingLocations = [...(prev.savedLocations || currentUserProfile.savedLocations || [])];
+      if (!existingLocations[index]) {
+        return prev;
+      }
+
+      const currentLocation = existingLocations[index];
+      existingLocations[index] = {
+        ...currentLocation,
+        name: currentLocation.name.includes("Updated")
+          ? currentLocation.name
+          : `${currentLocation.name} Updated`,
+      };
+
+      const nextProfile = {
+        ...prev,
+        savedLocations: existingLocations,
+      };
+      setDemoUserProfile(nextProfile);
+      return nextProfile;
+    });
+    showDemoToast("Location label updated.");
+  }, [currentUserProfile.savedLocations, showDemoToast]);
+
+  const handleDeleteSavedLocation = useCallback((index) => {
+    setProfileOverrides((prev) => {
+      const existingLocations = [...(prev.savedLocations || currentUserProfile.savedLocations || [])];
+      if (existingLocations.length <= 1) {
+        showDemoToast("Keep at least one saved location for deliveries.", "error");
+        return prev;
+      }
+
+      existingLocations.splice(index, 1);
+      const nextProfile = {
+        ...prev,
+        savedLocations: existingLocations,
+        address: existingLocations[0]?.address || prev.address,
+      };
+      setDemoUserProfile(nextProfile);
+      return nextProfile;
+    });
+    showDemoToast("Location removed.");
+  }, [currentUserProfile.savedLocations, showDemoToast]);
+
+  const handleUpgradeMembership = useCallback(() => {
+    showDemoToast("Membership upgrades will open in the next release. Your current perks stay active.");
+  }, [showDemoToast]);
+
+  const handleEmailSupport = useCallback(() => {
+    window.location.href = "mailto:support@blipout.com?subject=BlipOut%20Support";
+  }, []);
+
+  const handleShareReview = useCallback(async (review) => {
+    const shareText = `Check out this review for ${review.storeName || "this store"} on BlipOut: ${review.comment}`;
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: "BlipOut review",
+          text: shareText,
+        });
+        return;
+      } catch {
+        // Fall through to clipboard copy.
+      }
+    }
+
+    try {
+      await navigator.clipboard.writeText(shareText);
+      showDemoToast("Review copied to your clipboard.");
+    } catch {
+      showDemoToast("We couldn't share that review right now.", "error");
+    }
+  }, [showDemoToast]);
+
+  const handleReviewHelpful = useCallback(() => {
+    showDemoToast("Thanks — that review was marked as helpful.");
+  }, [showDemoToast]);
 
   // Performance-optimized fetch user location and initialize data
   useEffect(() => {
@@ -2201,6 +2864,103 @@ const UserDashboard = () => {
     return parseFloat(numericStr) || 0;
   };
 
+  const cartItemCount = useMemo(
+    () => cartItems.reduce((sum, item) => sum + Number(item.quantity || 0), 0),
+    [cartItems]
+  );
+
+  const cartSubtotal = useMemo(
+    () =>
+      cartItems.reduce(
+        (sum, item) => sum + parsePriceString(item.price) * Number(item.quantity || 0),
+        0
+      ),
+    [cartItems]
+  );
+
+  const cartGroups = useMemo(() => {
+    const groups = new Map();
+
+    cartItems.forEach((item) => {
+      const storeId = item.storeId || "unknown-store";
+      const existing = groups.get(storeId) || {
+        storeId,
+        storeName: item.storeName || "Local store",
+        storeDistance: item.storeDistance || null,
+        items: [],
+        subtotal: 0,
+        itemCount: 0,
+      };
+
+      existing.items.push(item);
+      existing.subtotal += parsePriceString(item.price) * Number(item.quantity || 0);
+      existing.itemCount += Number(item.quantity || 0);
+      groups.set(storeId, existing);
+    });
+
+    return Array.from(groups.values());
+  }, [cartItems]);
+
+  const addToCart = useCallback((product, quantity = 1) => {
+    if (!product?.storeId) {
+      showDemoToast("This product cannot be added to cart right now.", "error");
+      return;
+    }
+
+    setCartItems((prev) => {
+      const cartKey = `${product.storeId}:${product.id}`;
+      const existingIndex = prev.findIndex(
+        (item) => (item.cartKey || `${item.storeId}:${item.productId}`) === cartKey
+      );
+      if (existingIndex >= 0) {
+        const next = [...prev];
+        next[existingIndex] = {
+          ...next[existingIndex],
+          quantity: next[existingIndex].quantity + quantity,
+        };
+        return next;
+      }
+
+      return [
+        ...prev,
+        {
+          cartKey,
+          productId: product.id,
+          name: product.name,
+          price: product.price,
+          quantity,
+          emoji: product.emoji || "🛍️",
+          image: product.image,
+          storeId: product.storeId,
+          storeName: product.storeName,
+          category: product.category,
+          storeDistance: product.storeDistance,
+        },
+      ];
+    });
+
+    setShowCartSheet(true);
+    showDemoToast(`${product.name} added to cart.`);
+  }, [showDemoToast]);
+
+  const updateCartItemQuantity = useCallback((productId, nextQuantity) => {
+    setCartItems((prev) =>
+      prev
+        .map((item) =>
+          (item.cartKey || `${item.storeId}:${item.productId}`) === productId
+            ? { ...item, quantity: Math.max(0, nextQuantity) }
+            : item
+        )
+        .filter((item) => item.quantity > 0)
+    );
+  }, []);
+
+  const removeCartItem = useCallback((productId) => {
+    setCartItems((prev) =>
+      prev.filter((item) => (item.cartKey || `${item.storeId}:${item.productId}`) !== productId)
+    );
+  }, []);
+
   const placeWalletOrder = useCallback(async (product, quantity = 1) => {
     const orderTotal = parsePriceString(product.price) * quantity;
 
@@ -2271,6 +3031,7 @@ const UserDashboard = () => {
         },
       ],
       totalAmount: `₹${orderTotal.toLocaleString("en-IN")}`,
+      storePayoutAmount: orderTotal,
       paymentMethod: "Wallet",
       instructions: "Placed through BlipOut demo wallet.",
       isDemo: true,
@@ -2298,6 +3059,7 @@ const UserDashboard = () => {
       storeName: product.storeName,
       item: product.name,
       items: customerOrder.items,
+      storePayoutAmount: orderTotal,
       paymentMethod: "Wallet",
       totalAmount: customerOrder.totalAmount,
       payoutStatus: "Wallet captured from customer",
@@ -2312,6 +3074,13 @@ const UserDashboard = () => {
 
     setDemoWalletBalance(walletBalanceNext);
     setDemoWalletBalanceState(walletBalanceNext);
+    if (product.storeId === DEMO_LINKED_STORE_ID) {
+      setDemoOwnerWalletBalance(getDemoOwnerWalletBalance() + orderTotal);
+    }
+    pushLocalDebitTransaction(
+      orderTotal,
+      `${product.name} ordered from ${product.storeName}`
+    );
     setScheduledOrdersState(nextScheduledOrders);
     setDemoScheduledOrders(nextScheduledOrders);
     if (product.storeId === DEMO_LINKED_STORE_ID) {
@@ -2340,6 +3109,195 @@ const UserDashboard = () => {
     syncBackendData,
     toCatalogKey,
     storeListings,
+    userLocation,
+  ]);
+
+  const placeCartOrder = useCallback(async () => {
+    if (!cartItems.length) {
+      showDemoToast("Your cart is empty right now.", "error");
+      return false;
+    }
+
+    if (cartSubtotal <= 0) {
+      showDemoToast("Your cart total is not valid yet.", "error");
+      return false;
+    }
+
+    if (demoWalletBalance < cartSubtotal) {
+      showDemoToast(
+        `You need ₹${(cartSubtotal - demoWalletBalance).toLocaleString("en-IN")} more to place this order.`,
+        "error"
+      );
+      return false;
+    }
+
+    const backendCartGroups = cartGroups.map((group) => ({
+      ...group,
+      backendItems: group.items
+        .map((item) => {
+          const backendProduct =
+            backendCatalog.productsByKey[toCatalogKey(item.storeName, item.name)];
+
+          return backendProduct
+            ? {
+                productId: backendProduct.productId,
+                quantity: item.quantity,
+                storeId: backendProduct.storeId,
+              }
+            : null;
+        })
+        .filter(Boolean),
+    }));
+
+    if (
+      backendOnline &&
+      backendCatalog.addressId &&
+      backendCartGroups.every(
+        (group) =>
+          group.backendItems.length === group.items.length &&
+          group.backendItems.every((item) => item.storeId === group.backendItems[0].storeId)
+      )
+    ) {
+      try {
+        for (const group of backendCartGroups) {
+          await createBackendOrder(
+            {
+              storeId: group.backendItems[0].storeId,
+              addressId: backendCatalog.addressId,
+              paymentMethod: "wallet",
+              walletAmount: Number(group.subtotal || 0),
+              distanceKm: Number(group.storeDistance || 1.4),
+              items: group.backendItems.map(({ productId, quantity }) => ({
+                productId,
+                quantity,
+              })),
+            },
+            "customer"
+          );
+        }
+
+        await syncBackendData();
+        setCartItems([]);
+        setShowCartSheet(false);
+        showDemoToast(
+          `Cart checkout placed ${backendCartGroups.length} ${backendCartGroups.length === 1 ? "order" : "orders"} through the live backend.`
+        );
+        return true;
+      } catch (error) {
+        console.error("Backend cart order failed, falling back to local demo sync.", error);
+      }
+    }
+
+    const savedAddress =
+      currentUserProfile.savedLocations?.[0]?.address || currentUserProfile.address;
+    const walletBalanceNext = Math.max(0, demoWalletBalance - cartSubtotal);
+    const localCustomerOrders = [];
+    const linkedStoreOrders = [];
+
+    cartGroups.forEach((group, index) => {
+      const orderId = `BO-${Date.now().toString().slice(-6)}${index}`;
+      const store = resolvedStoreListings.find((entry) => entry.id === group.storeId);
+      const priority =
+        group.subtotal >= 700 ? "High" : group.subtotal >= 300 ? "Medium" : "Low";
+      const orderItems = group.items.map((item) => ({
+        name: item.name,
+        quantity: item.quantity,
+        price: item.price,
+      }));
+      const orderLabel =
+        group.items.length === 1
+          ? group.items[0].name
+          : `${group.items[0].name} + ${group.items.length - 1} more`;
+
+      localCustomerOrders.push({
+        id: orderId,
+        date: new Date().toISOString().slice(0, 10),
+        time: "Within 30-45 mins",
+        item: orderLabel,
+        store: group.storeName,
+        status: "Pending",
+        address: savedAddress,
+        storeId: group.storeId,
+        items: orderItems,
+        totalAmount: `₹${Number(group.subtotal).toLocaleString("en-IN")}`,
+        storePayoutAmount: Number(group.subtotal),
+        paymentMethod: "Wallet",
+        instructions: "Placed through BlipOut multi-store wallet cart.",
+        isDemo: true,
+        ownerDashboardLinked: group.storeId === DEMO_LINKED_STORE_ID,
+      });
+
+      if (group.storeId === DEMO_LINKED_STORE_ID) {
+        linkedStoreOrders.push({
+          id: orderId,
+          customer: currentUserProfile.name,
+          location: userLocation
+            ? [userLocation.latitude, userLocation.longitude]
+            : [13.6347, 79.4212],
+          status: "Pending",
+          distance: `${store?.distance || group.storeDistance || 1.4} km`,
+          price: Number(group.subtotal),
+          priority,
+          type: group.items[0]?.category,
+          quantity: `${group.itemCount} item${group.itemCount > 1 ? "s" : ""}`,
+          createdAt: new Date().toISOString(),
+          eta: "25 min",
+          customerPhone: currentUserProfile.phone,
+          address: savedAddress,
+          specialInstructions: "Paid via demo wallet cart",
+          storeId: group.storeId,
+          storeName: group.storeName,
+          item: orderLabel,
+          items: orderItems,
+          storePayoutAmount: Number(group.subtotal),
+          paymentMethod: "Wallet",
+          totalAmount: `₹${Number(group.subtotal).toLocaleString("en-IN")}`,
+          payoutStatus: "Wallet captured from customer",
+          isDemo: true,
+        });
+      }
+    });
+
+    const nextScheduledOrders = [...localCustomerOrders, ...scheduledOrdersState];
+    if (linkedStoreOrders.length) {
+      setDemoStoreOrders([...linkedStoreOrders, ...getDemoStoreOrders([])]);
+      setDemoOwnerWalletBalance(
+        getDemoOwnerWalletBalance() +
+          linkedStoreOrders.reduce(
+            (sum, order) => sum + Number(order.storePayoutAmount || 0),
+            0
+          )
+      );
+    }
+    setDemoWalletBalance(walletBalanceNext);
+    setDemoWalletBalanceState(walletBalanceNext);
+    pushLocalDebitTransaction(cartSubtotal, "Multi-store cart checkout placed");
+    setScheduledOrdersState(nextScheduledOrders);
+    setDemoScheduledOrders(nextScheduledOrders);
+    setCartItems([]);
+    setShowCartSheet(false);
+    showDemoToast(
+      `Cart checkout placed ${cartGroups.length} ${cartGroups.length === 1 ? "order" : "orders"}. Wallet balance is now ₹${walletBalanceNext.toLocaleString("en-IN")}.`
+    );
+    return true;
+  }, [
+    backendCatalog.addressId,
+    backendCatalog.productsByKey,
+    backendOnline,
+    cartGroups,
+    cartItems,
+    cartSubtotal,
+    currentUserProfile.address,
+    currentUserProfile.name,
+    currentUserProfile.phone,
+    currentUserProfile.savedLocations,
+    demoWalletBalance,
+    resolvedStoreListings,
+    scheduledOrdersState,
+    showDemoToast,
+    pushLocalDebitTransaction,
+    syncBackendData,
+    toCatalogKey,
     userLocation,
   ]);
 
@@ -2398,952 +3356,78 @@ const UserDashboard = () => {
     }
   }, []);
 
-  // Enhanced intelligent chatbot with personalization and context awareness
-  const handleSendMessage = useCallback((e) => {
+  // Clean backend-driven chat flow
+  const handleSendMessage = useCallback(async (e) => {
     if (e) e.preventDefault();
 
-    if (!currentMessage.trim()) return;
+    const message = currentMessage.trim();
+    if (!message || isTyping) return;
 
-    // Track user's message
-    const userMsg = {
-      id: chatMessages.length + 1,
-      type: "user",
-      text: currentMessage,
-      timestamp: new Date(),
-    };
+    const currentStoreName =
+      storeListings.find((store) => store.id === storeDetailsId)?.name ||
+      selectedProduct?.storeName ||
+      null;
 
-    setChatMessages(prev => [...prev, userMsg]);
+    const userMessageId = `user-${chatMessageIdRef.current++}`;
+    const botMessageId = `bot-${chatMessageIdRef.current++}`;
+
+    setChatMessages((prev) => [
+      ...prev,
+      {
+        id: userMessageId,
+        type: "user",
+        text: message,
+        timestamp: new Date(),
+      },
+    ].slice(-40));
     setCurrentMessage("");
     setIsTyping(true);
 
-    // Add typing indicator immediately with realistic typing speed
-    const typingIndicator = {
-      id: 'typing-indicator',
-      type: 'typing',
-      timestamp: new Date(),
-    };
-
-    setChatMessages(prev => [...prev, typingIndicator]);
-
-    // Update chat context and user preferences based on message
-    const updateChatContext = (msg) => {
-      const msgLower = msg.toLowerCase();
-      const newContext = {...chatContext};
-
-      // Update conversation stage
-      if (newContext.conversationStage === "greeting" &&
-          !msgLower.includes("hello") && !msgLower.includes("hi") && !msgLower.includes("hey")) {
-        newContext.conversationStage = "exploring";
-      }
-
-      // Track consecutive queries for engagement level
-      newContext.consecutiveQueries += 1;
-
-      // Detect intent with confidence scores
-      if (msgLower.includes("buy") || msgLower.includes("purchase") || msgLower.includes("order")) {
-        newContext.intentConfidence.buying = Math.min(1, newContext.intentConfidence.buying + 0.4);
-      }
-
-      if (msgLower.includes("find") || msgLower.includes("search") || msgLower.includes("looking for")) {
-        newContext.intentConfidence.searching = Math.min(1, newContext.intentConfidence.searching + 0.4);
-      }
-
-      if (msgLower.includes("recommend") || msgLower.includes("suggest") || msgLower.includes("what's good")) {
-        newContext.intentConfidence.exploring = Math.min(1, newContext.intentConfidence.exploring + 0.4);
-      }
-
-      if (msgLower.includes("help") || msgLower.includes("confused") || msgLower.includes("don't understand")) {
-        newContext.intentConfidence.needsHelp = Math.min(1, newContext.intentConfidence.needsHelp + 0.4);
-      }
-
-      // Track mentioned products and stores to maintain conversation flow
-      storeListings.forEach(store => {
-        if (msgLower.includes(store.name.toLowerCase())) {
-          newContext.lastMentionedStore = store.id;
-        }
-
-        if (store.products) {
-          store.products.forEach(product => {
-            if (msgLower.includes(product.name.toLowerCase())) {
-              newContext.lastMentionedProduct = {
-                productId: product.id,
-                storeId: store.id
-              };
-            }
-          });
-        }
-      });
-
-      // Detect topic with improved categorization
-      const topics = {
-        'price': ['price', 'cost', 'expensive', 'cheap', 'discount', 'deal', 'offer', 'promotion', 'affordable', 'budget'],
-        'availability': ['available', 'in stock', 'when', 'hours', 'open', 'closed', 'delivery', 'pickup', 'collection'],
-        'comparison': ['better', 'best', 'difference', 'compare', 'versus', 'vs', 'similar', 'alternative', 'recommendation'],
-        'recommendations': ['recommend', 'suggest', 'best option', 'what should i', 'which one', 'favorite', 'popular'],
-        'specifications': ['specs', 'details', 'features', 'quality', 'size', 'color', 'made of', 'material', 'ingredients', 'components']
-      };
-
-      for (const [topic, keywords] of Object.entries(topics)) {
-        if (keywords.some(keyword => msgLower.includes(keyword))) {
-          newContext.currentTopic = topic;
-          break;
-        }
-      }
-
-      setChatContext(newContext);
-
-      // Update user preferences with enhanced mood detection
-      const newPreferences = {...userPreferences};
-
-      // Update mood based on message sentiment with expanded keyword lists
-      const positiveWords = ['love', 'great', 'amazing', 'awesome', 'good', 'like', 'thanks', 'perfect', 'excellent', 'wonderful', 'fantastic', 'helpful', 'appreciate', 'nice', 'brilliant'];
-      const negativeWords = ['bad', 'worst', 'hate', 'terrible', 'annoying', 'useless', 'disappointing', 'not working', 'problem', 'issue', 'confused', 'difficult', 'frustrating', 'confusing', 'broken'];
-
-      if (positiveWords.some(word => msgLower.includes(word))) {
-        newPreferences.mood = "happy";
-      } else if (negativeWords.some(word => msgLower.includes(word))) {
-        newPreferences.mood = "frustrated";
-      }
-
-      // Track category interests with expanded categorization
-      for (const [category, keywords] of Object.entries({
-        'grocery': ['groceries', 'vegetable', 'fruit', 'food', 'fresh', 'organic', 'market', 'supermarket', 'produce', 'dairy', 'meat'],
-        'electronics': ['phone', 'laptop', 'gadget', 'tech', 'electronic', 'computer', 'digital', 'device', 'smart', 'camera', 'audio'],
-        'restaurant': ['food', 'meal', 'dinner', 'lunch', 'breakfast', 'eat', 'restaurant', 'dining', 'cuisine', 'takeout', 'delivery'],
-        'fashion': ['clothes', 'dress', 'outfit', 'shirt', 'pant', 'jean', 'fashion', 'apparel', 'wear', 'clothing', 'accessory', 'style'],
-        'beauty': ['makeup', 'cosmetic', 'beauty', 'skincare', 'lipstick', 'perfume', 'spa', 'salon', 'treatment', 'fragrance', 'facial'],
-        'health': ['medicine', 'healthcare', 'vitamin', 'pharmacy', 'medical', 'supplement', 'fitness', 'wellness', 'health', 'prescription', 'drug']
-      })) {
-        if (keywords.some(keyword => msgLower.includes(keyword)) &&
-            !newPreferences.favoriteCategories.includes(category)) {
-          newPreferences.favoriteCategories.push(category);
-          if (newPreferences.favoriteCategories.length > 3) {
-            newPreferences.favoriteCategories.shift(); // Keep only 3 most recent interests
-          }
-        }
-      }
-
-      // Add to interaction history for better personalization
-      newPreferences.interactionHistory.push({
-        message: msg,
-        timestamp: new Date(),
-        context: {...newContext}
-      });
-
-      if (newPreferences.interactionHistory.length > 20) {
-        newPreferences.interactionHistory.shift(); // Keep only last 20 interactions
-      }
-
-      setUserPreferences(newPreferences);
-    };
-
-    // Process user message to build context
-    updateChatContext(currentMessage);
-
-    // Calculate realistic response time based on message length and complexity
-    const baseResponseTime = 300; // base time in ms
-    const wordsPerSecond = 5; // simulated AI thinking speed
-    const messageWordCount = currentMessage.split(' ').length;
-    const messageComplexity = currentMessage.includes('?') ? 1.5 : 1; // Questions take longer to process
-    const thinkingTime = Math.min(1500, baseResponseTime + (messageWordCount / wordsPerSecond * 100 * messageComplexity));
-
-    // Generate intelligent response with enhanced personalization
-    setTimeout(() => {
-      // Remove typing indicator before adding response
-      setChatMessages(prev => prev.filter(msg => msg.id !== 'typing-indicator'));
-
-      const generatePersonalizedResponse = (msg) => {
-        msg = msg.toLowerCase();
-
-        // Personalization factors
-        const timeGreeting = userPreferences.timeOfDay === "morning" ? "Good morning" :
-                            userPreferences.timeOfDay === "afternoon" ? "Good afternoon" : "Good evening";
-
-        const personalizedGreeting = chatContext.consecutiveQueries > 5 ?
-                                    `${timeGreeting}, ${username}! It's nice to be chatting with you again.` :
-                                    `${timeGreeting}, ${username}!`;
-
-        // Use user's mood to adjust tone
-        const moodAdjustment = userPreferences.mood === "happy" ? "I'm glad you're enjoying this! " :
-                              userPreferences.mood === "frustrated" ? "I understand this might be frustrating. Let me help you better. " : "";
-
-        // Check for product search intent with expanded keywords
-        const productKeywords = [
-          "find", "search", "looking for", "where", "need", "want", "show me", "get", "buy", "purchase",
-          "interested in", "recommend", "suggest", "best", "good", "available", "nearby"
-        ];
-
-        const hasSearchIntent = productKeywords.some(keyword => msg.includes(keyword));
-
-        // Check specific store references
-        const storeMatches = storeListings.filter(store =>
-          msg.includes(store.name.toLowerCase())
-        );
-
-        // Enhanced product category detection with weighted matching
-        const productCategories = {
-          'grocery': ['groceries', 'vegetable', 'fruit', 'food', 'fresh', 'organic', 'produce', 'dairy', 'meat', 'bakery', 'bread', 'snack', 'supermarket', 'grocery'],
-          'electronics': ['phone', 'laptop', 'gadget', 'tech', 'electronic', 'computer', 'device', 'headphone', 'speaker', 'tv', 'television', 'camera', 'tablet', 'smart', 'wireless', 'bluetooth', 'digital'],
-          'restaurant': ['food', 'meal', 'dinner', 'lunch', 'breakfast', 'eat', 'restaurant', 'hungry', 'cafe', 'biryani', 'dosa', 'thali', 'cuisine', 'dish', 'menu', 'order', 'delivery', 'takeout', 'dining'],
-          'fashion': ['clothes', 'dress', 'outfit', 'shirt', 'pant', 'jean', 'fashion', 'wear', 'accessory', 'shoe', 'apparel', 'clothing', 'style', 'trend', 'collection', 'designer', 'casual', 'formal', 'attire'],
-          'beauty': ['makeup', 'cosmetic', 'beauty', 'skincare', 'lipstick', 'perfume', 'fragrance', 'nail', 'facial', 'cream', 'lotion', 'hair', 'salon', 'spa', 'treatment', 'mask', 'serum'],
-          'health': ['medicine', 'healthcare', 'vitamin', 'pharmacy', 'medical', 'supplement', 'drug', 'prescription', 'health', 'wellness', 'fitness', 'nutrition', 'organic', 'natural', 'remedy', 'medication']
-        };
-
-        // Use weighted matching for category detection
-        let categoryScores = {};
-        for (const [category, keywords] of Object.entries(productCategories)) {
-          categoryScores[category] = 0;
-          keywords.forEach(keyword => {
-            if (msg.includes(keyword)) {
-              categoryScores[category] += 1;
-
-              // Extra weight if this is in user's favorites
-              if (userPreferences.favoriteCategories.includes(category)) {
-                categoryScores[category] += 0.5;
-              }
-            }
-          });
-        }
-
-        // Find the category with highest score
-        let highestScore = 0;
-        let categoryMatch = null;
-        for (const [category, score] of Object.entries(categoryScores)) {
-          if (score > highestScore) {
-            highestScore = score;
-            categoryMatch = category;
-          }
-        }
-
-        // Only consider it a match if score exceeds threshold
-        if (highestScore < 0.5) {
-          categoryMatch = null;
-        }
-
-        // Find stores by category with smart sorting
-        let storesByCategory = [];
-        if (categoryMatch) {
-          storesByCategory = storeListings
-            .filter(store => store.storeType === categoryMatch)
-            .sort((a, b) => {
-              // Multi-factor ranking algorithm
-              // Start with distance (closer is better)
-              let scoreA = -parseFloat(a.distance);
-              let scoreB = -parseFloat(b.distance);
-
-              // Add rating weight (higher is better)
-              scoreA += a.rating * 0.8;
-              scoreB += b.rating * 0.8;
-
-              // Add open status weight (more open is better)
-              scoreA += (a.openStatus / 100) * 0.5;
-              scoreB += (b.openStatus / 100) * 0.5;
-
-              // Prefer stores with discounts if user mentioned deals
-              if (msg.includes('deal') || msg.includes('discount') || msg.includes('offer')) {
-                scoreA += (a.discounts?.length || 0) * 0.3;
-                scoreB += (b.discounts?.length || 0) * 0.3;
-              }
-
-              return scoreB - scoreA;
-            });
-        }
-
-        // Advanced product search with fuzzy matching and context awareness
-        let potentialProducts = [];
-        storeListings.forEach(store => {
-          if (store.products) {
-            store.products.forEach(product => {
-              let matchScore = 0;
-
-              // Check for exact name inclusion
-              if (msg.includes(product.name.toLowerCase())) {
-                matchScore += 5;
-              }
-
-              // Check for partial name match with word boundary awareness
-              const productWords = product.name.toLowerCase().split(/\s+/);
-              const msgWords = msg.toLowerCase().split(/\s+/);
-
-              productWords.forEach(pWord => {
-                if (pWord.length > 3 && msgWords.some(mWord => mWord === pWord || mWord.includes(pWord))) {
-                  matchScore += 2;
-                }
-              });
-
-              // Check for category match
-              if (product.category.toLowerCase().includes(msg) ||
-                  msgWords.some(word => product.category.toLowerCase().includes(word))) {
-                matchScore += 3;
-              }
-
-              // Context-based matches
-              if (categoryMatch && store.storeType === categoryMatch) {
-                matchScore += 1;
-              }
-
-              // Prioritize products from stores the user has interacted with
-              if (chatContext.lastMentionedStore === store.id) {
-                matchScore += 2;
-              }
-
-              // If the user has a preferred price range and mentions it
-              if ((msg.includes('cheap') || msg.includes('affordable')) &&
-                  product.price.includes('₹') && !product.price.includes('₹₹₹')) {
-                matchScore += 1.5;
-              }
-
-              // If looking for premium/high quality products
-              if ((msg.includes('premium') || msg.includes('high quality') || msg.includes('best')) &&
-                  product.price.includes('₹₹₹')) {
-                matchScore += 1.5;
-              }
-
-              if (matchScore > 0) {
-                potentialProducts.push({
-                  ...product,
-                  storeName: store.name,
-                  storeId: store.id,
-                  storeImage: store.imageUrl,
-                  storeDistance: store.distance,
-                  matchScore: matchScore
-                });
-              }
-            });
-          }
-        });
-
-        // Sort products by match score
-        potentialProducts.sort((a, b) => b.matchScore - a.matchScore);
-
-        // Context-sensitive greetings and basic interactions
-        if (msg.includes("hello") || msg.includes("hi") || msg.includes("hey")) {
-          return {
-            text: `${personalizedGreeting} How can I assist your shopping today? I'm here to help you find exactly what you need.`,
-            actionable: false
-          };
-        } else if (msg.includes("thanks") || msg.includes("thank you")) {
-          // Check if we should suggest something else based on user history
-          let suggestion = "";
-          if (chatContext.lastMentionedProduct && userPreferences.favoriteCategories.length > 0) {
-            const category = userPreferences.favoriteCategories[0];
-            suggestion = ` Based on your interests, would you like to explore more ${category} items?`;
-          }
-
-          return {
-            text: `You're welcome, ${username}! It's my pleasure to assist you.${suggestion} Is there anything else I can help with?`,
-            actionable: userPreferences.favoriteCategories.length > 0,
-            action: () => {
-              const category = userPreferences.favoriteCategories[0];
-              const filteredStores = storeListings.filter(s => s.storeType === category);
-              if (filteredStores.length > 0) {
-                viewStoreDetails(filteredStores[0].id);
-              }
-            },
-            actionText: userPreferences.favoriteCategories.length > 0 ?
-              `Explore ${userPreferences.favoriteCategories[0].charAt(0).toUpperCase() + userPreferences.favoriteCategories[0].slice(1)}` : ""
-          };
-        } else if (msg.includes("bye")) {
-          return {
-            text: `Goodbye, ${username}! Have a wonderful ${userPreferences.timeOfDay}. I'll be here when you need me again!`,
-            actionable: false
-          };
-        } else if (msg.includes("how are you") || msg.includes("how do you") || msg.includes("who are you")) {
-          return {
-            text: `I'm the ${assistantName}. I can help with nearby stores, product discovery, order tracking, and quick recommendations based on what you browse.`,
-            actionable: true,
-            action: () => {
-              setChatMessages(prev => [...prev, {
-                id: Date.now(),
-                type: "bot",
-                text: "I can help with finding stores, searching for products, getting recommendations, checking deals, and more. What would you like to explore today?",
-                timestamp: new Date(),
-                actionable: false
-              }]);
-            },
-            actionText: "Tell me more about what you can do"
-          };
-        } else if (potentialProducts.length > 0) {
-          // Found specific products with context awareness
-          const product = potentialProducts[0];
-
-          // Check if there are multiple similar products to suggest options
-          const similarProducts = potentialProducts.filter(p =>
-            p.category === product.category && p.storeId === product.storeId && p.id !== product.id
-          ).slice(0, 2);
-
-          let additionalText = "";
-          if (similarProducts.length > 0) {
-            additionalText = ` I also found ${similarProducts.length} similar ${similarProducts.length === 1 ? 'product' : 'products'} that might interest you.`;
-          }
-
-          // Update viewedProducts in preferences
-          const updatedPreferences = {...userPreferences};
-          if (!updatedPreferences.viewedProducts.some(p => p.id === product.id)) {
-            updatedPreferences.viewedProducts.push({
-              id: product.id,
-              name: product.name,
-              storeId: product.storeId,
-              timestamp: new Date()
-            });
-
-            if (updatedPreferences.viewedProducts.length > 10) {
-              updatedPreferences.viewedProducts.shift();
-            }
-          }
-          setUserPreferences(updatedPreferences);
-
-          // Get store details for more informed response
-          const store = storeListings.find(s => s.id === product.storeId);
-          let storeDetails = "";
-
-          if (store) {
-            // Mention any relevant store information based on user's context
-            if (chatContext.currentTopic === 'availability') {
-              storeDetails = ` The store is open ${store.openHours} and is ${store.distance}km away.`;
-            } else if (chatContext.currentTopic === 'price') {
-              storeDetails = ` The store offers ${store.discounts?.length > 0 ? `discounts like "${store.discounts[0]}"` : "various payment options"}.`;
-            }
-          }
-
-          return {
-            text: `${moodAdjustment}I found "${product.name}" at ${product.storeName}! It's priced at ${product.price} and the store is just ${product.storeDistance}km away.${storeDetails}${additionalText} Would you like to see more details?`,
-            actionable: true,
-            action: () => viewProductDetails({
-              ...product,
-              storeImage: storeListings.find(s => s.id === product.storeId).imageUrl
-            }),
-            actionText: "View Product",
-            secondaryAction: similarProducts.length > 0 ? () => {
-              setChatMessages(prev => [...prev, {
-                id: Date.now(),
-                type: "bot",
-                text: "Here are similar products you might like:",
-                timestamp: new Date()
-              }]);
-
-              // Delay to simulate natural conversation
-              setTimeout(() => {
-                setChatMessages(prev => [...prev, {
-                  id: Date.now() + 1,
-                  type: "product-suggestions",
-                  products: similarProducts.map(p => ({
-                    ...p,
-                    storeImage: storeListings.find(s => s.id === p.storeId).imageUrl
-                  })),
-                  timestamp: new Date()
-                }]);
-              }, 500);
-            } : null,
-            secondaryActionText: similarProducts.length > 0 ? "See Similar Products" : null
-          };
-        } else if (storeMatches.length > 0) {
-          // User mentioned a specific store with enhanced context
-          const store = storeMatches[0];
-
-          // Check if we have user's favorite category
-          let relevantProducts = [];
-          if (userPreferences.favoriteCategories.length > 0 && store.products) {
-            const favoriteCategory = userPreferences.favoriteCategories[0];
-            relevantProducts = store.products.filter(p =>
-              p.category.toLowerCase().includes(favoriteCategory) ||
-              productCategories[favoriteCategory]?.some(keyword =>
-                p.name.toLowerCase().includes(keyword) ||
-                p.category.toLowerCase().includes(keyword)
-              )
-            ).slice(0, 3);
-          }
-
-          let personalizedText = "";
-          if (relevantProducts.length > 0) {
-            personalizedText = ` Based on your interests, they have ${relevantProducts.length} ${userPreferences.favoriteCategories[0]} items that might interest you, like "${relevantProducts[0].name}".`;
-          }
-
-          // Check if there's a specific topic the user is asking about
-          let topicResponse = "";
-          if (chatContext.currentTopic === 'price') {
-            topicResponse = ` Their price range is ${store.priceRange} and they offer payment via ${store.paymentOptions}.`;
-            if (store.discounts && store.discounts.length > 0) {
-              topicResponse += ` They currently have discounts including "${store.discounts[0]}".`;
-            }
-          } else if (chatContext.currentTopic === 'availability') {
-            topicResponse = ` They're ${store.openHours} today with ${store.delivery} delivery options.`;
-          } else if (chatContext.currentTopic === 'specifications') {
-            topicResponse = ` This ${store.model} specializes in ${store.specialization} and has been in business for ${store.businessYears} years with maintenance rated as ${store.maintenanceStatus}.`;
-          }
-
-          return {
-            text: `${moodAdjustment}${store.name} is ${store.distance}km away from you. They specialize in ${store.specialization} and are rated ${store.rating}/5.${topicResponse}${personalizedText} Would you like to explore their products?`,
-            actionable: true,
-            action: () => viewStoreDetails(store.id),
-            actionText: "View Store",
-            secondaryAction: relevantProducts.length > 0 ? () => {
-              const product = {
-                ...relevantProducts[0],
-                storeName: store.name,
-                storeId: store.id,
-                storeImage: store.imageUrl
-              };
-              viewProductDetails(product);
-            } : null,
-            secondaryActionText: relevantProducts.length > 0 ? `View "${relevantProducts[0].name}"` : null
-          };
-        } else if (categoryMatch && storesByCategory.length > 0) {
-          // Found stores matching a category with user preferences in mind
-          const topStore = storesByCategory[0];
-
-          // Find best time to visit based on weather and user's preferred times
-          const currentHour = new Date().getHours();
-          let bestTimeToVisit = "";
-
-          if (topStore.availableTimes && topStore.availableTimes.length > 0) {
-            const availableTimeSlots = topStore.availableTimes.map(timeRange => {
-              const [start, end] = timeRange.split('-').map(t => parseInt(t.split(':')[0]));
-              return { start, end };
-            });
-
-            // Find time slot that's not too crowded based on current time
-            const idealTimeSlot = availableTimeSlots.find(slot => {
-              // Avoid peak hours (lunch and dinner for restaurants, etc.)
-              return slot.start <= currentHour && currentHour <= slot.end &&
-                     !(currentHour >= 12 && currentHour <= 14) &&
-                     !(currentHour >= 18 && currentHour <= 20);
-            });
-
-            if (idealTimeSlot) {
-              bestTimeToVisit = ` The best time to visit would be ${idealTimeSlot.start}:00-${idealTimeSlot.end}:00 to avoid crowds.`;
-            }
-          }
-
-          // Add weather information if available
-          let weatherInfo = "";
-          if (topStore.weatherCondition) {
-            weatherInfo = ` The weather there is currently ${topStore.weatherCondition.condition.toLowerCase()} with ${topStore.weatherCondition.temperature}.`;
-          }
-
-          // Add popular products if available
-          let popularInfo = "";
-          if (topStore.popularFor) {
-            popularInfo = ` They're known for their ${topStore.popularFor}.`;
-          }
-
-          return {
-            text: `For ${categoryMatch} items, I recommend ${topStore.name}. They're rated ${topStore.rating}/5 and just ${topStore.distance}km away.${popularInfo}${weatherInfo}${bestTimeToVisit} Would you like to check them out?`,
-            actionable: true,
-            action: () => viewStoreDetails(topStore.id),
-            actionText: "View Store",
-            secondaryAction: () => {
-              // Show all stores of this category
-              setChatMessages(prev => [...prev, {
-                id: Date.now(),
-                type: "bot",
-                text: `Here are all the ${categoryMatch} stores nearby:`,
-                timestamp: new Date()
-              }]);
-
-              // Delay to simulate natural conversation
-              setTimeout(() => {
-                setChatMessages(prev => [...prev, {
-                  id: Date.now() + 1,
-                  type: "store-suggestions",
-                  stores: storesByCategory,
-                  timestamp: new Date()
-                }]);
-              }, 500);
-            },
-            secondaryActionText: "See All Stores"
-          };
-        } else if (hasSearchIntent) {
-          // User wants to search but we don't know what for - offer personalized suggestions
-          let suggestionText = "";
-
-          if (userPreferences.favoriteCategories.length > 0) {
-            const topCategory = userPreferences.favoriteCategories[0];
-            suggestionText = ` Based on your interests, would you like to explore ${topCategory} items?`;
-          } else if (userPreferences.viewedProducts.length > 0) {
-            const recentProduct = userPreferences.viewedProducts[userPreferences.viewedProducts.length - 1];
-            const productStore = storeListings.find(s => s.id === recentProduct.storeId);
-            suggestionText = ` I noticed you were interested in ${recentProduct.name} earlier. Would you like to continue exploring ${productStore.name}?`;
-          } else if (userPreferences.recentSearches.length > 0) {
-            suggestionText = ` Recently, you've searched for "${userPreferences.recentSearches[0]}". Would you like to search for something similar?`;
-          }
-
-          return {
-            text: `${moodAdjustment}I'd be happy to help you find what you're looking for! Could you tell me more specifically what kind of product or store you're interested in?${suggestionText}`,
-            actionable: suggestionText.length > 0,
-            action: suggestionText.length > 0 ? () => {
-              if (userPreferences.favoriteCategories.length > 0) {
-                const category = userPreferences.favoriteCategories[0];
-                const stores = storeListings.filter(s => s.storeType === category);
-                if (stores.length > 0) {
-                  viewStoreDetails(stores[0].id);
-                }
-              } else if (userPreferences.viewedProducts.length > 0) {
-                const recentProduct = userPreferences.viewedProducts[userPreferences.viewedProducts.length - 1];
-                const store = storeListings.find(s => s.id === recentProduct.storeId);
-                viewStoreDetails(store.id);
-              } else if (userPreferences.recentSearches.length > 0) {
-                handleSearch(userPreferences.recentSearches[0]);
-                setIsSearching(true);
-              }
-            } : null,
-            actionText: userPreferences.favoriteCategories.length > 0 ?
-              `Explore ${userPreferences.favoriteCategories[0]}` :
-              userPreferences.viewedProducts.length > 0 ?
-              "Continue Exploring" :
-              userPreferences.recentSearches.length > 0 ?
-              `Search for "${userPreferences.recentSearches[0]}"` : null
-          };
-        } else if (msg.includes("deal") || msg.includes("discount") || msg.includes("offer")) {
-          // Personalized deals based on user preferences
-          let personalizedDeals = "";
-
-          if (userPreferences.favoriteCategories.length > 0) {
-            const favCategory = userPreferences.favoriteCategories[0];
-            const relevantStores = storeListings.filter(s => s.storeType === favCategory);
-
-            if (relevantStores.length > 0) {
-              const store = relevantStores[0];
-              if (store.discounts && store.discounts.length > 0) {
-                personalizedDeals = ` Since you're interested in ${favCategory}, you might like this special offer from ${store.name}: "${store.discounts[0]}".`;
-              } else if (store.offers) {
-                personalizedDeals = ` Since you're interested in ${favCategory}, you might like this special offer from ${store.name}: "${store.offers}".`;
-              }
-            }
-          }
-
-          // Find stores with the best discounts across all categories
-          const storesWithDiscounts = storeListings
-            .filter(store => (store.discounts && store.discounts.length > 0) || store.offers)
-            .sort((a, b) => {
-              const aDiscountCount = a.discounts?.length || 0;
-              const bDiscountCount = b.discounts?.length || 0;
-              return bDiscountCount - aDiscountCount;
-            })
-            .slice(0, 3);
-
-          let dealsText = "";
-          if (storesWithDiscounts.length > 0) {
-            dealsText = " Here are some current deals: ";
-            storesWithDiscounts.forEach((store, index) => {
-              if (index > 0) dealsText += " ";
-              dealsText += `${store.name} has ${store.discounts ? `"${store.discounts[0]}"` : `"${store.offers}"`}${index < storesWithDiscounts.length - 1 ? "," : "."}`;
-            });
-          }
-
-          return {
-            text: `${moodAdjustment}I found some great deals for you!${dealsText}${personalizedDeals} Which one interests you?`,
-            actionable: personalizedDeals.length > 0 || storesWithDiscounts.length > 0,
-            action: () => {
-              if (personalizedDeals.length > 0) {
-                const category = userPreferences.favoriteCategories[0];
-                const stores = storeListings.filter(s => s.storeType === category);
-                if (stores.length > 0) {
-                  viewStoreDetails(stores[0].id);
-                }
-              } else if (storesWithDiscounts.length > 0) {
-                viewStoreDetails(storesWithDiscounts[0].id);
-              }
-            },
-            actionText: personalizedDeals.length > 0 ?
-              `View ${userPreferences.favoriteCategories[0].charAt(0).toUpperCase() + userPreferences.favoriteCategories[0].slice(1)} Deals` :
-              storesWithDiscounts.length > 0 ?
-              `View ${storesWithDiscounts[0].name} Deals` : "View All Deals",
-            secondaryAction: storesWithDiscounts.length > 1 ? () => {
-              setChatMessages(prev => [...prev, {
-                id: Date.now(),
-                type: "bot",
-                text: "Here are stores with current offers:",
-                timestamp: new Date()
-              }]);
-
-              setTimeout(() => {
-                setChatMessages(prev => [...prev, {
-                  id: Date.now() + 1,
-                  type: "store-suggestions",
-                  stores: storesWithDiscounts,
-                  timestamp: new Date()
-                }]);
-              }, 500);
-            } : null,
-            secondaryActionText: storesWithDiscounts.length > 1 ? "See All Deals" : null
-          };
-        } else {
-          // Truly intelligent personalized recommendation
-          let recommendationText = "";
-          let actionTarget = null;
-
-          // Analyze user's context to make the best recommendation
-          if (chatContext.intentConfidence.buying > 0.5) {
-            // User is in buying mode - recommend based on category interest
-            if (userPreferences.favoriteCategories.length > 0) {
-              const category = userPreferences.favoriteCategories[0];
-              const stores = storeListings.filter(s => s.storeType === category);
-              if (stores.length > 0) {
-                const store = stores[0];
-                recommendationText = `Based on your interests, I'd recommend checking out ${store.name} for your ${category} needs. They have excellent options and are rated ${store.rating}/5.`;
-                actionTarget = store.id;
-              }
-            }
-          } else if (chatContext.intentConfidence.exploring > 0.5) {
-            // User is exploring - recommend something new but relevant
-            const viewedCategories = new Set(userPreferences.viewedProducts.map(p => {
-              const store = storeListings.find(s => s.id === p.storeId);
-              return store ? store.storeType : null;
-            }).filter(Boolean));
-
-            // Find an unviewed category with sophisticated algorithm
-            const allCategories = ['grocery', 'electronics', 'restaurant', 'fashion', 'beauty', 'health'];
-            const unviewedCategories = allCategories.filter(c => !viewedCategories.has(c));
-
-            if (unviewedCategories.length > 0) {
-              // Calculate category scores to find the best match
-              const categoryScores = {};
-
-              unviewedCategories.forEach(category => {
-                // Start with base score
-                let score = 1;
-
-                // Boost score for categories that match time of day
-                const currentHour = new Date().getHours();
-                if (category === 'restaurant' && (currentHour >= 11 && currentHour <= 14 || currentHour >= 18 && currentHour <= 21)) {
-                  score += 1;
-                }
-
-                // Boost score for categories that have high-rated stores nearby
-                const categoryStores = storeListings.filter(s => s.storeType === category);
-                if (categoryStores.some(s => parseFloat(s.distance) < 2 && s.rating >= 4.5)) {
-                  score += 0.8;
-                }
-
-                // Boost score for categories that have deals
-                if (categoryStores.some(s => s.discounts?.length > 0 || s.offers)) {
-                  score += 0.5;
-                }
-
-                categoryScores[category] = score;
-              });
-
-              // Pick the highest scoring category
-              const bestCategory = Object.entries(categoryScores)
-                .sort((a, b) => b[1] - a[1])
-                .map(entry => entry[0])[0];
-
-              if (bestCategory) {
-                const stores = storeListings
-                  .filter(s => s.storeType === bestCategory)
-                  .sort((a, b) => b.rating - a.rating);
-
-                if (stores.length > 0) {
-                  const store = stores[0];
-                  recommendationText = `I think you might enjoy exploring something new! Have you considered checking out ${store.name}? They offer excellent ${bestCategory} options with a rating of ${store.rating}/5.`;
-                  actionTarget = store.id;
-                }
-              }
-            }
-          } else if (chatContext.consecutiveQueries > 3) {
-            // User has been chatting for a while - offer smart recommendation based on time of day
-            const currentHour = new Date().getHours();
-            let contextualRecommendation = "";
-
-            if (currentHour >= 7 && currentHour < 11) {
-              // Breakfast time
-              const restaurants = storeListings.filter(s => s.storeType === 'restaurant');
-              if (restaurants.length > 0) {
-                const restaurant = restaurants[0];
-                contextualRecommendation = `It's breakfast time! Would you like to check out ${restaurant.name}? They have excellent breakfast options.`;
-                actionTarget = restaurant.id;
-              }
-            } else if (currentHour >= 11 && currentHour < 15) {
-              // Lunch time
-              const restaurants = storeListings.filter(s => s.storeType === 'restaurant');
-              if (restaurants.length > 0) {
-                const restaurant = restaurants[0];
-                contextualRecommendation = `Perfect timing for lunch! ${restaurant.name} has some great lunch specials right now.`;
-                actionTarget = restaurant.id;
-              }
-            } else if (currentHour >= 17 && currentHour < 22) {
-              // Dinner time
-              const restaurants = storeListings.filter(s => s.storeType === 'restaurant');
-              if (restaurants.length > 0) {
-                const restaurant = restaurants[0];
-                contextualRecommendation = `It's dinner time! Would you like to explore the menu at ${restaurant.name}? They have excellent dinner options.`;
-                actionTarget = restaurant.id;
-              }
-            } else {
-              // Shopping time for other categories
-              const stores = storeListings.filter(s => s.storeType !== 'restaurant');
-              if (stores.length > 0) {
-                const store = stores[Math.floor(Math.random() * stores.length)];
-                contextualRecommendation = `This is a great time to explore ${store.name} for your ${store.storeType} needs. They have excellent options available.`;
-                actionTarget = store.id;
-              }
-            }
-
-            if (contextualRecommendation) {
-              recommendationText = contextualRecommendation;
-            }
-          }
-
-          // If we still don't have a recommendation, fall back to user preferences
-          if (!recommendationText) {
-            const userPreferredType = userPreferences.favoriteCategories.length > 0 ?
-                                     userPreferences.favoriteCategories[0] :
-                                     currentUserProfile.preferences.preferredStoreType;
-
-            const recommendedStores = storeListings.filter(store =>
-              store.storeType === userPreferredType
-            );
-
-            if (recommendedStores.length > 0) {
-              // Use advanced ranking algorithm to find best store
-              const rankedStores = recommendedStores.map(store => {
-                // Calculate a composite score
-                let score = 0;
-
-                // Distance factor (closer is better, max 3 points)
-                score += Math.max(0, 3 - parseFloat(store.distance));
-
-                // Rating factor (0-5 points)
-                score += store.rating;
-
-                // Open status factor (0-1 point)
-                score += store.openStatus / 100;
-
-                // Discount/offers factor (0-1 point)
-                score += store.discounts?.length > 0 || store.offers ? 1 : 0;
-
-                return { store, score };
-              }).sort((a, b) => b.score - a.score);
-
-              const store = rankedStores[0].store;
-              recommendationText = `Based on your preferences, I think you might like ${store.name}. They specialize in ${store.specialization} and are rated ${store.rating}/5. Would you like to see what they offer?`;
-              actionTarget = store.id;
-            } else {
-              // Ultimate fallback - just recommend something interesting
-              const randomStore = storeListings[Math.floor(Math.random() * storeListings.length)];
-              recommendationText = `I found ${randomStore.name} that might interest you. They specialize in ${randomStore.specialization} and have a rating of ${randomStore.rating}/5. Would you like to check them out?`;
-              actionTarget = randomStore.id;
-            }
-          }
-
-          return {
-            text: `${moodAdjustment}${recommendationText}`,
-            actionable: actionTarget !== null,
-            action: actionTarget !== null ? () => viewStoreDetails(actionTarget) : null,
-            actionText: "View Store"
-          };
-        }
-      };
-
-      const response = generatePersonalizedResponse(currentMessage);
-
-      // Generate unique ID for message
-      const msgId = Date.now();
-
-      const botMsg = {
-        id: msgId,
-        type: "bot",
-        text: response.text,
-        timestamp: new Date(),
-        actionable: response.actionable,
-        action: response.action,
-        actionText: response.actionText,
-        secondaryAction: response.secondaryAction,
-        secondaryActionText: response.secondaryActionText
-      };
-
-      setChatMessages(prev => [...prev.filter(msg => msg.id !== 'typing-indicator'), botMsg]);
+    try {
+      const response = await sendAssistantChat(
+        {
+          message,
+          role: "customer",
+          context: {
+            activeTab,
+            productName: selectedProduct?.name,
+            storeName: currentStoreName,
+          },
+        },
+        "customer"
+      );
+
+      setChatMessages((prev) => [
+        ...prev,
+        {
+          id: botMessageId,
+          type: "bot",
+          text:
+            response?.data?.text ||
+            "I can help with nearby stores, products, wallet payments, and order tracking.",
+          timestamp: new Date(),
+        },
+      ].slice(-40));
+    } catch (error) {
+      console.error("Gemini chat failed", error);
+      setChatMessages((prev) => [
+        ...prev,
+        {
+          id: `bot-error-${botMessageId}`,
+          type: "bot",
+          text:
+            "The assistant is unavailable right now. Please try again in a moment.",
+          timestamp: new Date(),
+        },
+      ].slice(-40));
+    } finally {
       setIsTyping(false);
-
-      // Proactive suggestion if user has been inactive for a while (simulated here)
-      if (chatContext.consecutiveQueries > 5 && userPreferences.aiSuggestions) {
-        setTimeout(() => {
-          // Add typing indicator for natural feel
-          setChatMessages(prev => [...prev, {
-            id: 'proactive-typing',
-            type: 'typing',
-            timestamp: new Date()
-          }]);
-
-          // Then add proactive suggestion
-          setTimeout(() => {
-            setChatMessages(prev => {
-              // Remove typing indicator
-              const filtered = prev.filter(msg => msg.id !== 'proactive-typing');
-
-              // Generate personalized suggestion based on user preferences
-              let suggestion = "";
-              let action = null;
-              let actionText = "";
-
-              if (userPreferences.favoriteCategories.length > 0) {
-                const category = userPreferences.favoriteCategories[0];
-                const stores = storeListings.filter(s => s.storeType === category);
-                if (stores.length > 0) {
-                  suggestion = `By the way, I noticed you're interested in ${category}. Would you like to check out our latest collection at ${stores[0].name}?`;
-                  action = () => viewStoreDetails(stores[0].id);
-                  actionText = "View Collection";
-                }
-              } else if (userPreferences.viewedProducts.length > 0) {
-                const recentProduct = userPreferences.viewedProducts[userPreferences.viewedProducts.length - 1];
-                const store = storeListings.find(s => s.id === recentProduct.storeId);
-                if (store) {
-                  suggestion = `I see you were looking at ${recentProduct.name} earlier. Would you like to continue exploring ${store.name}?`;
-                  action = () => viewStoreDetails(store.id);
-                  actionText = "Continue Exploring";
-                }
-              } else {
-                // Time-based suggestion
-                const currentHour = new Date().getHours();
-                if (currentHour >= 11 && currentHour <= 14) {
-                  const restaurants = storeListings.filter(s => s.storeType === 'restaurant');
-                  if (restaurants.length > 0) {
-                    suggestion = `It's lunchtime! Would you like to check out some nearby restaurants like ${restaurants[0].name}?`;
-                    action = () => viewStoreDetails(restaurants[0].id);
-                    actionText = "View Restaurants";
-                  }
-                } else if (currentHour >= 17 && currentHour <= 21) {
-                  const restaurants = storeListings.filter(s => s.storeType === 'restaurant');
-                  if (restaurants.length > 0) {
-                    suggestion = `Dinner time is approaching! Would you like to explore some dining options like ${restaurants[0].name}?`;
-                    action = () => viewStoreDetails(restaurants[0].id);
-                    actionText = "View Restaurants";
-                  }
-                }
-              }
-
-              if (suggestion) {
-                return [...filtered, {
-                  id: Date.now() + 1000,
-                  type: "bot",
-                  text: suggestion,
-                  timestamp: new Date(),
-                  actionable: action !== null,
-                  action: action,
-                  actionText: actionText,
-                  isProactive: true
-                }];
-              }
-
-              return filtered;
-            });
-          }, 800);
-        }, 5000); // Wait 5 seconds before proactive suggestion
-      }
-    }, thinkingTime);
-  }, [chatMessages, chatContext, currentMessage, username, userPreferences, storeListings, setChatMessages, viewStoreDetails, viewProductDetails, handleSearch]);
+    }
+  }, [activeTab, currentMessage, isTyping, selectedProduct, storeDetailsId, storeListings]);
 
   const handleSuggestionClick = useCallback((suggestion) => {
     setCurrentMessage(suggestion);
-
-    // Auto-send after a short delay
-    setTimeout(() => {
-      const fakeEvent = { preventDefault: () => {} };
-      handleSendMessage(fakeEvent);
-    }, 300);
-  }, [handleSendMessage]);
+  }, []);
 
   // Enhanced UI Components with Accessibility and Performance Optimizations
 
@@ -3497,7 +3581,7 @@ const UserDashboard = () => {
             </div>
             <div className="mt-4 h-4 w-full bg-gray-200 rounded" />
             <div className="mt-2 h-4 w-5/6 bg-gray-200 rounded" />
-            <div className="mt-4 grid grid-cols-3 gap-2">
+            <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
               {[...Array(3)].map((_, i) => (
                 <div key={i} className="h-24 w-full bg-gray-200 rounded-xl" />
               ))}
@@ -3559,6 +3643,10 @@ const UserDashboard = () => {
                       <MapPin size={12} className="mr-1" />
                       {store.distance} km
                     </span>
+                    <span className="mx-2 text-gray-300">•</span>
+                    <span className="text-xs font-semibold text-green-600 bg-green-50 px-1.5 py-0.5 rounded-full">
+                      ~{Math.max(10, Math.round(parseFloat(store.distance || 1) * 8 + 8))} min
+                    </span>
                   </div>
                 </div>
               </div>
@@ -3569,7 +3657,7 @@ const UserDashboard = () => {
               />
             </div>
 
-            <div className="flex items-center justify-between mt-4 text-sm text-gray-600">
+            <div className="mt-4 flex flex-col gap-2 text-sm text-gray-600 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-center">
                 <Clock size={14} className="mr-1" />
                 <span>{store.openHours}</span>
@@ -3727,7 +3815,13 @@ const UserDashboard = () => {
           />
           <div className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
           <div className="absolute bottom-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
-            <button className="p-1.5 bg-white rounded-full shadow-md text-[#2b3939]">
+            <button
+              className="p-1.5 bg-white rounded-full shadow-md text-[#2b3939]"
+              onClick={(event) => {
+                event.stopPropagation();
+                onClick(product);
+              }}
+            >
               <Eye size={16} />
             </button>
           </div>
@@ -3752,10 +3846,20 @@ const UserDashboard = () => {
             />
             <span className="text-xs text-gray-500 truncate">{product.storeName}</span>
           </div>
+          <button
+            className="mt-3 flex w-full items-center justify-center rounded-xl bg-[#243430] px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-[#314641]"
+            onClick={(event) => {
+              event.stopPropagation();
+              addToCart(product, 1);
+            }}
+          >
+            <ShoppingCart size={15} className="mr-2" />
+            Add to Cart
+          </button>
         </div>
       </motion.div>
     );
-  }, []);
+  }, [addToCart]);
 
   // Product Modal Component with enhanced UX and animations
   const ProductModal = useCallback(({ product, onClose }) => {
@@ -4003,6 +4107,14 @@ const UserDashboard = () => {
                   View Store
                 </Button>
                 <Button
+                  variant="secondary"
+                  className="flex-1 py-3"
+                  icon={<ShoppingCart size={18} />}
+                  onClick={() => addToCart(product, quantity)}
+                >
+                  Add to Cart
+                </Button>
+                <Button
                   variant="primary"
                   className="flex-1 py-3"
                   icon={<ShoppingCart size={18} />}
@@ -4035,12 +4147,201 @@ const UserDashboard = () => {
       </motion.div>
     );
   }, [
+    addToCart,
     demoWalletBalance,
     handleSendMessage,
     parsePriceString,
     placeWalletOrder,
     storeListings,
     viewStoreDetails,
+  ]);
+
+  const CartSheet = useCallback(() => {
+    const cartShortfall = Math.max(0, cartSubtotal - demoWalletBalance);
+
+    return (
+      <Sheet open={showCartSheet} onOpenChange={setShowCartSheet}>
+        <SheetContent
+          side="right"
+          className="w-full max-w-md border-l border-[#1d1714]/8 bg-[linear-gradient(180deg,#fffdfa_0%,#f6ede1_100%)] p-0"
+        >
+          <SheetHeader className="border-b border-[#1d1714]/8">
+            <SheetTitle className="text-xl text-[#221814]">Your Cart</SheetTitle>
+            <SheetDescription className="text-[#6c5b52]">
+              {cartGroups.length
+                ? `${cartGroups.length} ${cartGroups.length === 1 ? "store" : "stores"} ready for checkout`
+                : "Add products to start a wallet order."}
+            </SheetDescription>
+          </SheetHeader>
+
+          <ScrollArea className="flex-1 px-4">
+            <div className="space-y-3 py-4">
+              {cartItems.length ? (
+                cartGroups.map((group) => (
+                  <div
+                    key={group.storeId}
+                    className="rounded-[24px] border border-[#1d1714]/8 bg-white/85 p-4 shadow-sm"
+                  >
+                    <div className="mb-3 flex items-center justify-between gap-3 border-b border-[#efe2d5] pb-3">
+                      <div>
+                        <p className="font-semibold text-[#221814]">{group.storeName}</p>
+                        <p className="text-xs text-[#806d63]">
+                          {group.itemCount} item{group.itemCount > 1 ? "s" : ""} • ₹
+                          {Number(group.subtotal).toLocaleString("en-IN")}
+                        </p>
+                      </div>
+                      <span className="rounded-full bg-[#f5eadc] px-3 py-1 text-xs font-medium text-[#7b6558]">
+                        {group.storeDistance ? `${group.storeDistance} km` : "Nearby"}
+                      </span>
+                    </div>
+
+                    <div className="space-y-3">
+                      {group.items.map((item) => {
+                        const itemKey = item.cartKey || `${item.storeId}:${item.productId}`;
+
+                        return (
+                          <div
+                            key={itemKey}
+                            className="rounded-2xl border border-[#1d1714]/8 bg-white/90 p-4 shadow-sm"
+                          >
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="flex min-w-0 items-center gap-3">
+                                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#f5eadc] text-2xl">
+                                  {item.emoji || "🛍️"}
+                                </div>
+                                <div className="min-w-0">
+                                  <p className="truncate font-medium text-[#221814]">
+                                    {item.name}
+                                  </p>
+                                  <p className="text-sm text-[#6c5b52]">{item.price}</p>
+                                </div>
+                              </div>
+                              <button
+                                className="rounded-full p-2 text-[#7b6558] transition-colors hover:bg-[#f3e7db]"
+                                onClick={() => removeCartItem(itemKey)}
+                                aria-label={`Remove ${item.name}`}
+                              >
+                                <Trash2 size={16} />
+                              </button>
+                            </div>
+                            <div className="mt-3 flex items-center justify-between">
+                              <div className="flex items-center gap-2">
+                                <button
+                                  className="flex h-8 w-8 items-center justify-center rounded-full border border-[#d8c7b8] text-[#5b4a40]"
+                                  onClick={() =>
+                                    updateCartItemQuantity(itemKey, item.quantity - 1)
+                                  }
+                                >
+                                  <ChevronLeft size={14} />
+                                </button>
+                                <span className="w-8 text-center font-medium text-[#221814]">
+                                  {item.quantity}
+                                </span>
+                                <button
+                                  className="flex h-8 w-8 items-center justify-center rounded-full border border-[#d8c7b8] text-[#5b4a40]"
+                                  onClick={() =>
+                                    updateCartItemQuantity(itemKey, item.quantity + 1)
+                                  }
+                                >
+                                  <ChevronRight size={14} />
+                                </button>
+                              </div>
+                              <p className="font-semibold text-[#221814]">
+                                ₹
+                                {(
+                                  parsePriceString(item.price) * item.quantity
+                                ).toLocaleString("en-IN")}
+                              </p>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <div className="rounded-3xl border border-dashed border-[#d7c7b9] bg-white/70 px-5 py-10 text-center">
+                  <div className="text-4xl">🛒</div>
+                  <h3 className="mt-4 text-lg font-semibold text-[#221814]">
+                    Your cart is empty
+                  </h3>
+                  <p className="mt-2 text-sm text-[#6c5b52]">
+                    Add items from one or more nearby stores and we’ll split checkout cleanly by store.
+                  </p>
+                  <Button
+                    variant="secondary"
+                    className="mt-4 w-full py-2"
+                    onClick={() => {
+                      setShowCartSheet(false);
+                      setActiveTab("stores");
+                    }}
+                  >
+                    Browse Stores
+                  </Button>
+                </div>
+              )}
+            </div>
+          </ScrollArea>
+
+          <SheetFooter className="border-t border-[#1d1714]/8 bg-white/80">
+            <div className="w-full space-y-3">
+              <div className="rounded-2xl border border-[#1d1714]/8 bg-[#fbf6f0] p-4">
+                <div className="flex items-center justify-between text-sm text-[#6c5b52]">
+                  <span>Items</span>
+                  <span>{cartItemCount}</span>
+                </div>
+                <div className="mt-2 flex items-center justify-between text-sm text-[#6c5b52]">
+                  <span>Stores</span>
+                  <span>{cartGroups.length}</span>
+                </div>
+                <div className="mt-2 flex items-center justify-between text-sm text-[#6c5b52]">
+                  <span>Wallet balance</span>
+                  <span>₹{demoWalletBalance.toLocaleString("en-IN")}</span>
+                </div>
+                <div className="mt-3 flex items-center justify-between text-base font-semibold text-[#221814]">
+                  <span>Subtotal</span>
+                  <span>₹{cartSubtotal.toLocaleString("en-IN")}</span>
+                </div>
+              </div>
+
+              {cartShortfall > 0 ? (
+                <div className="rounded-2xl border border-[#d88d73] bg-[#fff0ea] px-4 py-3 text-sm text-[#8a4f3a]">
+                  You need ₹{cartShortfall.toLocaleString("en-IN")} more in your wallet before checkout.
+                </div>
+              ) : null}
+
+              <div className="flex gap-2">
+                <Button
+                  variant="secondary"
+                  className="flex-1 py-3"
+                  onClick={() => setCartItems([])}
+                  disabled={!cartItems.length}
+                >
+                  Clear
+                </Button>
+                <Button
+                  variant="primary"
+                  className="flex-[1.4] py-3"
+                  icon={<ArrowRight size={16} />}
+                  onClick={placeCartOrder}
+                  disabled={!cartItems.length || cartShortfall > 0}
+                >
+                  Place {cartGroups.length || 0} Order{cartGroups.length === 1 ? "" : "s"}
+                </Button>
+              </div>
+            </div>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
+    );
+  }, [
+    cartItemCount,
+    cartItems,
+    cartSubtotal,
+    demoWalletBalance,
+    placeCartOrder,
+    removeCartItem,
+    updateCartItemQuantity,
   ]);
 
   // Store Details Modal Component with enhanced UI and interactions
@@ -4052,14 +4353,14 @@ const UserDashboard = () => {
 
     if (!store) return null;
 
-    const mergedReviews = [...(storeReviewsMap[store.id] || []), ...(store.reviews || [])];
+    const mergedReviews = [...(mergedStoreReviewsMap[store.id] || []), ...(store.reviews || [])];
     const averageRating = mergedReviews.length
       ? (
           mergedReviews.reduce((sum, review) => sum + Number(review.rating || 0), 0) /
           mergedReviews.length
         ).toFixed(1)
       : Number(store.rating || 0).toFixed(1);
-    const isFavorite = favoriteStoreIds.includes(store.id);
+    const isFavorite = mergedFavoriteStoreIds.includes(store.id);
 
     // Get all unique product categories
     const categories = useMemo(() => {
@@ -4482,11 +4783,17 @@ const UserDashboard = () => {
                         <div className="flex justify-between items-center mt-3 pt-3 border-t border-gray-100 text-xs text-gray-500">
                           <span>2 weeks ago</span>
                           <div className="flex space-x-2">
-                            <button className="flex items-center hover:text-[#2b3939]">
+                            <button
+                              className="flex items-center hover:text-[#2b3939]"
+                              onClick={() => handleReviewHelpful(review)}
+                            >
                               <ThumbsUp size={12} className="mr-1" />
                               Helpful
                             </button>
-                            <button className="flex items-center hover:text-[#2b3939]">
+                            <button
+                              className="flex items-center hover:text-[#2b3939]"
+                              onClick={() => handleShareReview(review)}
+                            >
                               <Share size={12} className="mr-1" />
                               Share
                             </button>
@@ -4698,13 +5005,13 @@ const UserDashboard = () => {
       </motion.div>
     );
   }, [
-    favoriteStoreIds,
+    mergedFavoriteStoreIds,
+    mergedStoreReviewsMap,
     storeDetailsId,
     storeListings,
     createStoreIcon,
     handleSendMessage,
     parsePriceString,
-    storeReviewsMap,
     submitStoreReview,
     toggleFavoriteStore,
     userLocation,
@@ -5126,7 +5433,7 @@ const UserDashboard = () => {
                 </p>
               </div>
             </div>
-            <div className="mt-4 grid grid-cols-3 gap-2">
+            <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
               {[
                 { label: "Orders", value: currentUserProfile.statistics.totalOrders },
                 { label: "Spent", value: currentUserProfile.statistics.totalSpent },
@@ -5162,10 +5469,10 @@ const UserDashboard = () => {
               ].map(([label, value]) => (
                 <div
                   key={label}
-                  className="flex items-center justify-between rounded-2xl border border-[#1d1714]/8 bg-[#fbf6f0] px-3 py-3"
+                  className="flex flex-col gap-1 rounded-2xl border border-[#1d1714]/8 bg-[#fbf6f0] px-3 py-3 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <span className="text-[#7a665b]">{label}</span>
-                  <span className="max-w-[58%] text-right font-medium text-[#221814]">
+                  <span className="max-w-full text-left font-medium text-[#221814] sm:max-w-[58%] sm:text-right">
                     {value}
                   </span>
                 </div>
@@ -5196,7 +5503,10 @@ const UserDashboard = () => {
                   </div>
                 </motion.div>
               ))}
-              <button className="mt-2 flex w-full items-center justify-center rounded-2xl border border-dashed border-[#d7c4b8] bg-white/60 p-3 text-sm font-medium text-[#7a665b] transition-colors hover:bg-white hover:text-[#221814]">
+              <button
+                className="mt-2 flex w-full items-center justify-center rounded-2xl border border-dashed border-[#d7c4b8] bg-white/60 p-3 text-sm font-medium text-[#7a665b] transition-colors hover:bg-white hover:text-[#221814]"
+                onClick={handleAddSavedLocation}
+              >
                 <PlusCircle size={14} className="mr-2" />
                 Add New Location
               </button>
@@ -5221,6 +5531,7 @@ const UserDashboard = () => {
               size="sm"
               className="mt-4 w-full"
               icon={<Sparkles size={14} />}
+              onClick={handleUpgradeMembership}
             >
               Upgrade Membership
             </Button>
@@ -5262,6 +5573,7 @@ const UserDashboard = () => {
               icon={<Settings size={16} />}
               fullWidth
               className="py-3"
+              onClick={openProfileEditor}
             >
               Settings
             </Button>
@@ -5278,7 +5590,18 @@ const UserDashboard = () => {
         </motion.div>
       </motion.div>
     );
-  }, [showUserProfile, currentUserProfile, userProfileInitial, handleLogout, Card, Button, Badge]);
+  }, [
+    showUserProfile,
+    currentUserProfile,
+    userProfileInitial,
+    handleLogout,
+    handleAddSavedLocation,
+    handleUpgradeMembership,
+    openProfileEditor,
+    Card,
+    Button,
+    Badge,
+  ]);
 
   const ProfileEditorModal = useCallback(() => {
     if (!showProfileEditor) return null;
@@ -5409,16 +5732,19 @@ const UserDashboard = () => {
 
           <div className="flex items-center justify-between mb-4">
             <div className="text-sm text-gray-600">
-              {notifications.filter(n => !n.read).length} unread
+              {notificationItems.filter((n) => !n.read).length} unread
             </div>
-            <button className="text-sm text-[#2b3939] hover:underline flex items-center">
+            <button
+              className="text-sm text-[#2b3939] hover:underline flex items-center"
+              onClick={markAllNotificationsRead}
+            >
               <Check size={14} className="mr-1" />
               Mark all as read
             </button>
           </div>
 
           <div className="space-y-3">
-            {notifications.map((notification) => (
+            {notificationItems.map((notification) => (
               <motion.div
                 key={notification.id}
                 initial={{ x: 20, opacity: 0 }}
@@ -5463,7 +5789,10 @@ const UserDashboard = () => {
                       {notification.message}
                     </p>
                     {notification.actionable && (
-                      <button className="mt-2 text-xs font-medium text-[#2b3939] hover:underline flex items-center">
+                      <button
+                        className="mt-2 text-xs font-medium text-[#2b3939] hover:underline flex items-center"
+                        onClick={() => handleNotificationAction(notification)}
+                      >
                         {notification.actionText}
                         <ChevronRight size={12} className="ml-1" />
                       </button>
@@ -5475,14 +5804,62 @@ const UserDashboard = () => {
           </div>
 
           <div className="mt-6 flex justify-center">
-            <Button variant="secondary" size="sm" className="px-4 py-2" icon={<Check size={14} />}>
+            <Button
+              variant="secondary"
+              size="sm"
+              className="px-4 py-2"
+              icon={<Check size={14} />}
+              onClick={markAllNotificationsRead}
+            >
               Mark all as read
             </Button>
           </div>
         </motion.div>
       </motion.div>
     );
-  }, [showNotifications, notifications, Button]);
+  }, [showNotifications, notificationItems, markAllNotificationsRead, handleNotificationAction, Button]);
+
+  // Stepped order status bar
+  const ORDER_STEPS = ["Pending", "Confirmed", "Preparing", "Out for Delivery", "Delivered"];
+  const OrderStatusBar = ({ status }) => {
+    const normalized = (status || "").toLowerCase().replace(/_/g, " ");
+    const stepIndex = ORDER_STEPS.findIndex(
+      (s) => s.toLowerCase() === normalized
+    );
+    const activeIdx = stepIndex >= 0 ? stepIndex : (normalized === "cancelled" ? -1 : 0);
+    if (normalized === "cancelled") {
+      return (
+        <div className="flex items-center gap-1.5 mt-3">
+          <span className="text-xs font-semibold text-red-500">✕ Order Cancelled</span>
+        </div>
+      );
+    }
+    return (
+      <div className="mt-3 flex items-center gap-0.5">
+        {ORDER_STEPS.map((step, i) => {
+          const done = i <= activeIdx;
+          const active = i === activeIdx;
+          return (
+            <div key={step} className="flex items-center flex-1 last:flex-none">
+              <div className="flex flex-col items-center">
+                <div
+                  className={`w-2 h-2 rounded-full flex-shrink-0 transition-colors ${
+                    done ? "bg-[#2b3939]" : "bg-gray-200"
+                  } ${active ? "ring-2 ring-[#2b3939]/30 ring-offset-1" : ""}`}
+                />
+                <span className={`text-[9px] mt-0.5 whitespace-nowrap ${done ? "text-[#2b3939] font-semibold" : "text-gray-300"}`}>
+                  {step.split(" ")[0]}
+                </span>
+              </div>
+              {i < ORDER_STEPS.length - 1 && (
+                <div className={`h-px flex-1 mx-0.5 mb-3 ${i < activeIdx ? "bg-[#2b3939]" : "bg-gray-200"}`} />
+              )}
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
 
   // Main Content Component with sub-components for each tab
   const MainContent = useCallback(() => {
@@ -6057,6 +6434,7 @@ const UserDashboard = () => {
               variant="secondary"
               className="px-3 py-2 text-sm hidden md:flex"
               icon={<ChevronRight size={16} />}
+              onClick={() => setActiveTab("stores")}
             >
               View All
             </Button>
@@ -6178,6 +6556,7 @@ const UserDashboard = () => {
                     }
                   />
                 </div>
+                <OrderStatusBar status={order.status} />
                 <div className="flex justify-between items-center text-sm">
                   <div className="text-gray-600">{order.date}</div>
                   <div className="font-medium text-[#2b3939]">
@@ -6249,9 +6628,32 @@ const UserDashboard = () => {
     }
   }, [currentUserProfile.name, user]);
 
-  const unreadNotificationsCount = notifications.filter(
+  const unreadNotificationsCount = notificationItems.filter(
     (notification) => !notification.read
   ).length;
+  const formatWalletTransactionTime = useCallback((value) => {
+    if (!value) {
+      return "Just now";
+    }
+
+    const timestamp = new Date(value);
+    const diffMs = Date.now() - timestamp.getTime();
+    const diffMinutes = Math.max(1, Math.round(diffMs / 60000));
+
+    if (diffMinutes < 60) {
+      return `${diffMinutes} min ago`;
+    }
+
+    const diffHours = Math.round(diffMinutes / 60);
+    if (diffHours < 24) {
+      return `${diffHours} hr ago`;
+    }
+
+    return timestamp.toLocaleDateString("en-IN", {
+      day: "numeric",
+      month: "short",
+    });
+  }, []);
   const activeScheduledCount = scheduledOrdersState.filter(
     (order) => order.status === "Confirmed" || order.status === "Pending"
   ).length;
@@ -6259,69 +6661,285 @@ const UserDashboard = () => {
     (order) => order.status === "Delivered"
   ).length;
 
+  useEffect(() => {
+    const allOrders = [...scheduledOrdersState, ...pastOrdersState];
+    if (!allOrders.length) {
+      previousOrderStatusMapRef.current = new Map();
+      return;
+    }
+
+    const previousMap = previousOrderStatusMapRef.current;
+    const nextMap = new Map();
+    let latestChange = null;
+
+    allOrders.forEach((order) => {
+      const orderId = String(order.backendOrderId || order.id);
+      const status = String(order.status || "");
+      nextMap.set(orderId, status);
+
+      const previousStatus = previousMap.get(orderId);
+      if (previousStatus && previousStatus !== status) {
+        latestChange = { order, status };
+      }
+    });
+
+    previousOrderStatusMapRef.current = nextMap;
+
+    if (!latestChange || typeof window === "undefined") {
+      return;
+    }
+
+    try {
+      if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+        navigator.vibrate([90, 50, 120]);
+      }
+    } catch {}
+
+    try {
+      const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextCtor) {
+        return;
+      }
+
+      if (!orderStatusAudioRef.current) {
+        orderStatusAudioRef.current = new AudioContextCtor();
+      }
+
+      const context = orderStatusAudioRef.current;
+      const oscillator = context.createOscillator();
+      const gainNode = context.createGain();
+      const now = context.currentTime;
+
+      oscillator.type = "sine";
+      oscillator.frequency.setValueAtTime(784, now);
+      gainNode.gain.setValueAtTime(0.0001, now);
+      gainNode.gain.exponentialRampToValueAtTime(0.035, now + 0.02);
+      gainNode.gain.exponentialRampToValueAtTime(0.0001, now + 0.32);
+
+      oscillator.connect(gainNode);
+      gainNode.connect(context.destination);
+      oscillator.start(now);
+      oscillator.stop(now + 0.34);
+    } catch {}
+
+    showDemoToast(
+      `${latestChange.order.store || "Your store"} updated order ${latestChange.order.id} to ${latestChange.status}.`,
+      "success"
+    );
+  }, [pastOrdersState, scheduledOrdersState, showDemoToast]);
+
   // Mobile, Orders, and Schedule tabs
   const renderActiveTabContent = useCallback(() => {
     switch (activeTab) {
       case "home":
         return <MainContent />;
       case "stores":
+        {
+        const visibleStores = categoryFilter
+          ? nearbyStores.filter(
+              (store) =>
+                String(store.storeType || "").toLowerCase() ===
+                String(categoryFilter).toLowerCase()
+            )
+          : nearbyStores;
+        const sortedVisibleStores = [...visibleStores].sort((a, b) => {
+          if (sortOption === "rating") {
+            return Number(b.rating || 0) - Number(a.rating || 0);
+          }
+
+          return Number(a.distance || 0) - Number(b.distance || 0);
+        });
+        const nearYouStores = sortedVisibleStores.filter(
+          (store) => Number(store.distance || 0) <= 1
+        );
+
         return (
           <div>
             <h2 className="text-2xl font-semibold text-[#2b3939] mb-6">
               All Nearby Stores
             </h2>
+            {nearYouStores.length ? (
+              <div className="mb-6 rounded-[28px] border border-[#1d1714]/8 bg-[linear-gradient(180deg,#fffdfa_0%,#f8f1e7_100%)] p-4 shadow-[0_16px_36px_rgba(31,24,20,0.05)]">
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#87756b]">
+                      Near You
+                    </p>
+                    <h3 className="mt-1 text-lg font-semibold text-[#2c221d]">
+                      Stores within 1 km
+                    </h3>
+                  </div>
+                  <span className="rounded-full bg-white px-3 py-1 text-xs font-medium text-[#6c5b52] shadow-sm">
+                    {nearYouStores.length} nearby
+                  </span>
+                </div>
+                <div className="flex gap-3 overflow-x-auto pb-2 hide-scrollbar">
+                  {nearYouStores.map((store) => (
+                    <button
+                      key={`near-you-${store.id}`}
+                      type="button"
+                      onClick={() => viewStoreDetails(store.id)}
+                      className="min-w-[220px] rounded-[22px] border border-[#1d1714]/8 bg-white/90 p-4 text-left shadow-sm transition-transform hover:-translate-y-0.5"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#f5eadf] text-2xl">
+                            {store.emoji || "🏪"}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="truncate font-semibold text-[#221814]">{store.name}</p>
+                            <p className="text-xs text-[#806d63]">
+                              {store.distance} km away
+                            </p>
+                          </div>
+                        </div>
+                        <span className="rounded-full bg-[#eef5f1] px-2.5 py-1 text-[11px] font-medium text-[#3f6b52]">
+                          Fast
+                        </span>
+                      </div>
+                      <p className="mt-3 line-clamp-2 text-sm text-[#6c5b52]">
+                        {store.description}
+                      </p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
             <div className="flex items-center space-x-2 mb-6 overflow-x-auto pb-2 hide-scrollbar">
-              <button className="px-3 py-1.5 rounded-full bg-[#2b3939] text-white text-sm flex items-center">
+              <button
+                className={`px-3 py-1.5 rounded-full text-sm flex items-center ${
+                  !categoryFilter
+                    ? "bg-[#2b3939] text-white"
+                    : "bg-white border border-gray-200 text-[#2b3939]"
+                }`}
+                onClick={() => setCategoryFilter(null)}
+              >
                 <MapPin size={14} className="mr-1" />
                 Near Me
               </button>
-              <button className="px-3 py-1.5 rounded-full bg-white border border-gray-200 text-[#2b3939] text-sm flex items-center">
+              <button
+                className={`px-3 py-1.5 rounded-full border text-sm flex items-center ${
+                  sortOption === "rating"
+                    ? "bg-[#2b3939] text-white border-[#2b3939]"
+                    : "bg-white border-gray-200 text-[#2b3939]"
+                }`}
+                onClick={() =>
+                  setSortOption((prev) => (prev === "rating" ? "relevance" : "rating"))
+                }
+              >
                 <Star size={14} className="mr-1" />
                 Top Rated
               </button>
-              <button className="px-3 py-1.5 rounded-full bg-white border border-gray-200 text-[#2b3939] text-sm flex items-center">
+              <button
+                className={`px-3 py-1.5 rounded-full border text-sm flex items-center ${
+                  showFilters
+                    ? "bg-[#2b3939] text-white border-[#2b3939]"
+                    : "bg-white border-gray-200 text-[#2b3939]"
+                }`}
+                onClick={() => setShowFilters((prev) => !prev)}
+              >
                 <Filter size={14} className="mr-1" />
                 Filter
               </button>
               {['grocery', 'restaurant', 'electronics', 'fashion', 'beauty', 'health'].map(category => (
                 <button
                   key={category}
-                  className="px-3 py-1.5 rounded-full bg-white border border-gray-200 text-[#2b3939] text-sm whitespace-nowrap"
+                  className={`px-3 py-1.5 rounded-full text-sm whitespace-nowrap ${
+                    categoryFilter === category
+                      ? "bg-[#2b3939] text-white"
+                      : "bg-white border border-gray-200 text-[#2b3939]"
+                  }`}
+                  onClick={() =>
+                    setCategoryFilter((prev) => (prev === category ? null : category))
+                  }
                 >
                   {category.charAt(0).toUpperCase() + category.slice(1)}
                 </button>
               ))}
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {nearbyStores.map((store) => (
-                <StoreCard
-                  key={store.id}
-                  store={store}
-                  onViewDetails={viewStoreDetails}
-                />
-              ))}
-            </div>
+            {sortedVisibleStores.length ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {sortedVisibleStores.map((store) => (
+                  <StoreCard
+                    key={store.id}
+                    store={store}
+                    onViewDetails={viewStoreDetails}
+                  />
+                ))}
+              </div>
+            ) : (
+              <Card className="rounded-[28px] border border-dashed border-[#1d1714]/15 bg-white/80 p-8 text-center">
+                <Store size={34} className="mx-auto mb-3 text-[#ba6a4c]" />
+                <h3 className="text-lg font-semibold text-[#2c221d]">No stores match this filter</h3>
+                <p className="mt-2 text-sm text-[#6c5b52]">
+                  Clear the category filter to explore everything nearby again.
+                </p>
+                <Button
+                  variant="secondary"
+                  className="mt-4"
+                  onClick={() => setCategoryFilter(null)}
+                >
+                  Clear filter
+                </Button>
+              </Card>
+            )}
           </div>
         );
+        }
       case "orders":
+        {
+        const orderCards = orderViewFilter === "all"
+          ? [...scheduledOrdersState, ...pastOrdersState]
+          : orderViewFilter === "active"
+            ? [...scheduledOrdersState, ...pastOrdersState].filter(
+                (order) =>
+                  !["Delivered", "Completed", "Cancelled", "Rejected"].includes(
+                    order.status
+                  )
+              )
+            : [...scheduledOrdersState, ...pastOrdersState].filter((order) =>
+                ["Delivered", "Completed"].includes(order.status)
+              );
+
         return (
           <div>
             <h2 className="text-2xl font-semibold text-[#2b3939] mb-6">
               Your Orders
             </h2>
             <div className="flex items-center mb-6 border-b border-gray-200">
-              <button className="px-4 py-2 border-b-2 border-[#2b3939] text-[#2b3939] font-medium">
+              <button
+                className={`px-4 py-2 border-b-2 ${
+                  orderViewFilter === "all"
+                    ? "border-[#2b3939] text-[#2b3939] font-medium"
+                    : "border-transparent text-gray-500 hover:text-[#2b3939]"
+                }`}
+                onClick={() => setOrderViewFilter("all")}
+              >
                 All Orders
               </button>
-              <button className="px-4 py-2 border-b-2 border-transparent text-gray-500 hover:text-[#2b3939]">
+              <button
+                className={`px-4 py-2 border-b-2 ${
+                  orderViewFilter === "active"
+                    ? "border-[#2b3939] text-[#2b3939] font-medium"
+                    : "border-transparent text-gray-500 hover:text-[#2b3939]"
+                }`}
+                onClick={() => setOrderViewFilter("active")}
+              >
                 Active
               </button>
-              <button className="px-4 py-2 border-b-2 border-transparent text-gray-500 hover:text-[#2b3939]">
+              <button
+                className={`px-4 py-2 border-b-2 ${
+                  orderViewFilter === "completed"
+                    ? "border-[#2b3939] text-[#2b3939] font-medium"
+                    : "border-transparent text-gray-500 hover:text-[#2b3939]"
+                }`}
+                onClick={() => setOrderViewFilter("completed")}
+              >
                 Completed
               </button>
             </div>
             <div className="space-y-4">
-              {pastOrdersState.map((order) => (
+              {orderCards.length ? orderCards.map((order) => (
                 <Card key={order.id} className="p-4 hover:shadow-md transition-shadow">
                   <div className="flex justify-between items-start">
                     <div>
@@ -6358,11 +6976,12 @@ const UserDashboard = () => {
                       {order.address}
                     </p>
                     <div className="flex gap-2">
-                      {order.status === "In Transit" && (
+                      {["In Transit", "Out for Delivery", "Confirmed", "Preparing"].includes(order.status) && (
                         <Button
                           variant="accent1"
                           className="px-3 py-1 text-sm"
                           icon={<MapPin size={14} />}
+                          onClick={() => handleOpenOrderDetails(order)}
                         >
                           Track
                         </Button>
@@ -6371,16 +6990,33 @@ const UserDashboard = () => {
                         variant="secondary"
                         className="px-3 py-1 text-sm"
                         icon={<Eye size={14} />}
+                        onClick={() => handleOpenOrderDetails(order)}
                       >
                         Details
                       </Button>
                     </div>
                   </div>
                 </Card>
-              ))}
+              )) : (
+                <Card className="rounded-[28px] border border-dashed border-[#1d1714]/15 bg-white/80 p-8 text-center">
+                  <Package size={34} className="mx-auto mb-3 text-[#ba6a4c]" />
+                  <h3 className="text-lg font-semibold text-[#2c221d]">Your order history is empty</h3>
+                  <p className="mt-2 text-sm text-[#6c5b52]">
+                    Start shopping and your completed orders will appear here.
+                  </p>
+                  <Button
+                    variant="secondary"
+                    className="mt-4"
+                    onClick={() => setActiveTab("stores")}
+                  >
+                    Start shopping
+                  </Button>
+                </Card>
+              )}
             </div>
           </div>
         );
+        }
       case "schedule":
         return (
           <div>
@@ -6388,7 +7024,7 @@ const UserDashboard = () => {
               Scheduled Deliveries
             </h2>
             <div className="space-y-4">
-              {scheduledOrdersState.map((order) => (
+              {scheduledOrdersState.length ? scheduledOrdersState.map((order) => (
                 <Card key={order.id} className="p-4 hover:shadow-md transition-shadow">
                   <div className="flex justify-between items-start">
                     <div>
@@ -6406,6 +7042,7 @@ const UserDashboard = () => {
                       }
                     />
                   </div>
+                  <OrderStatusBar status={order.status} />
                   <div className="mt-3 space-y-2">
                     <div className="flex items-center text-sm text-gray-600">
                       <CalendarIcon size={14} className="mr-2" />
@@ -6484,7 +7121,22 @@ const UserDashboard = () => {
                     )}
                   </div>
                 </Card>
-              ))}
+              )) : (
+                <Card className="rounded-[28px] border border-dashed border-[#1d1714]/15 bg-white/80 p-8 text-center">
+                  <CalendarIcon size={34} className="mx-auto mb-3 text-[#ba6a4c]" />
+                  <h3 className="text-lg font-semibold text-[#2c221d]">No scheduled deliveries yet</h3>
+                  <p className="mt-2 text-sm text-[#6c5b52]">
+                    Once you place a wallet order, you can track its scheduled progress here.
+                  </p>
+                  <Button
+                    variant="secondary"
+                    className="mt-4"
+                    onClick={() => setActiveTab("stores")}
+                  >
+                    Browse stores
+                  </Button>
+                </Card>
+              )}
             </div>
             <div className="mt-6">
               <Button
@@ -6539,7 +7191,7 @@ const UserDashboard = () => {
                     </p>
                   </div>
                 </div>
-                <div className="grid grid-cols-3 gap-3 lg:min-w-[320px]">
+                <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-3 lg:min-w-[320px]">
                   {[
                     { label: "Orders", value: currentUserProfile.statistics.totalOrders },
                     { label: "Spent", value: currentUserProfile.statistics.totalSpent },
@@ -6574,10 +7226,10 @@ const UserDashboard = () => {
                   ].map(([label, value]) => (
                     <div
                       key={label}
-                      className="flex items-center justify-between rounded-2xl border border-[#1d1714]/8 bg-[#fbf6f0] px-4 py-3"
+                      className="flex flex-col gap-1 rounded-2xl border border-[#1d1714]/8 bg-[#fbf6f0] px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
                     >
                       <span className="text-[#7a665b]">{label}</span>
-                      <span className="max-w-[55%] text-right font-medium text-[#221814]">
+                      <span className="max-w-full text-left font-medium text-[#221814] sm:max-w-[55%] sm:text-right">
                         {value}
                       </span>
                     </div>
@@ -6606,7 +7258,11 @@ const UserDashboard = () => {
                     </li>
                   ))}
                 </ul>
-                <Button variant="primary" className="w-full py-2 mt-4 text-sm">
+                <Button
+                  variant="primary"
+                  className="w-full py-2 mt-4 text-sm"
+                  onClick={handleUpgradeMembership}
+                >
                   Upgrade Membership
                 </Button>
               </Card>
@@ -6637,10 +7293,16 @@ const UserDashboard = () => {
                       </div>
                     </div>
                     <div className="flex space-x-1">
-                      <button className="p-2 rounded-lg hover:bg-white text-gray-500">
+                      <button
+                        className="p-2 rounded-lg hover:bg-white text-gray-500"
+                        onClick={() => handleEditSavedLocation(index)}
+                      >
                         <Pencil size={14} />
                       </button>
-                      <button className="p-2 rounded-lg hover:bg-white text-gray-500">
+                      <button
+                        className="p-2 rounded-lg hover:bg-white text-gray-500"
+                        onClick={() => handleDeleteSavedLocation(index)}
+                      >
                         <Trash2 size={14} />
                       </button>
                     </div>
@@ -6651,6 +7313,7 @@ const UserDashboard = () => {
                 variant="outlined"
                 className="w-full py-2 mt-4 text-sm"
                 icon={<PlusCircle size={14} />}
+                onClick={handleAddSavedLocation}
               >
                 Add New Location
               </Button>
@@ -6669,6 +7332,7 @@ const UserDashboard = () => {
                 variant="primary"
                 className="py-3"
                 icon={<Settings size={18} />}
+                onClick={openProfileEditor}
               >
                 Account Settings
               </Button>
@@ -6699,6 +7363,7 @@ const UserDashboard = () => {
                   size="sm"
                   className="py-2"
                   icon={<Mail size={14} />}
+                  onClick={handleEmailSupport}
                 >
                   Email Support
                 </Button>
@@ -6725,12 +7390,30 @@ const UserDashboard = () => {
     pastOrders,
     scheduledOrders,
     userProfileData,
+    pastOrdersState,
+    scheduledOrdersState,
+    categoryFilter,
+    sortOption,
+    showFilters,
+    orderViewFilter,
+    currentUserProfile,
     viewStoreDetails,
     handleLogout,
+    handleOpenOrderDetails,
+    setCategoryFilter,
+    setSortOption,
+    setShowFilters,
+    setOrderViewFilter,
     setChatOpen,
     setCurrentMessage,
     handleSendMessage,
     setShowNotifications,
+    handleAddSavedLocation,
+    handleEditSavedLocation,
+    handleDeleteSavedLocation,
+    handleUpgradeMembership,
+    handleEmailSupport,
+    openProfileEditor,
     Card,
     Button,
     Badge
@@ -6750,10 +7433,10 @@ const UserDashboard = () => {
   }, [activeTab, username]);
 
   return (
-    <div className="min-h-screen bg-[linear-gradient(180deg,#fbf7f1_0%,#f4eadc_100%)] font-['Plus_Jakarta_Sans',sans-serif] text-[#171b1a]">
+    <div className="min-h-screen overflow-x-hidden bg-[linear-gradient(180deg,#fbf7f1_0%,#f4eadc_100%)] font-['Plus_Jakarta_Sans',sans-serif] text-[#171b1a]">
       {/* Header with enhanced accessibility and mobile responsiveness */}
       <header className="sticky top-0 z-10 border-b border-[#1d1714]/8 bg-[#fffaf4]/88 px-4 py-3 backdrop-blur-xl">
-        <div className="container mx-auto max-w-7xl flex justify-between items-center">
+        <div className="container mx-auto max-w-[1600px] flex justify-between items-center">
           <div className="flex items-center">
             <button
               className="md:hidden mr-3 rounded-lg p-2 transition-colors hover:bg-[#f1e4d5] focus:outline-none focus:ring-2 focus:ring-[#a8573f] focus:ring-offset-2"
@@ -6764,12 +7447,23 @@ const UserDashboard = () => {
             >
               <Menu size={24} className="text-[#2c221d]" />
             </button>
-            <div className="flex items-center">
+            <button
+              className="flex items-center rounded-2xl px-1 py-1 transition-colors hover:bg-[#f1e4d5] focus:outline-none focus:ring-2 focus:ring-[#a8573f] focus:ring-offset-2"
+              onClick={() => {
+                setActiveTab("home");
+                setShowProductModal(false);
+                setSelectedProduct(null);
+                setShowStoreDetails(false);
+                setStoreDetailsId(null);
+                setIsMobileMenuOpen(false);
+              }}
+              aria-label="Go to BlipOut home"
+            >
               <Store size={28} className="mr-2 text-[#a8573f]" />
               <h1 className="text-3xl font-bold tracking-[-0.04em] text-[#2c221d]">
                 Blip<span className="text-[#a8573f]">Out</span>
               </h1>
-            </div>
+            </button>
           </div>
 
           <div className="hidden md:flex items-center space-x-6">
@@ -6832,6 +7526,18 @@ const UserDashboard = () => {
             </button>
             <button
               className="relative rounded-full p-2 transition-colors hover:bg-[#f1e4d5] focus:outline-none focus:ring-2 focus:ring-[#a8573f] focus:ring-offset-2"
+              onClick={() => setShowCartSheet(true)}
+              aria-label="Open cart"
+            >
+              <ShoppingCart size={20} className="text-[#2c221d]" />
+              {cartItemCount > 0 && (
+                <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#243430] px-1 text-[10px] text-white">
+                  {cartItemCount}
+                </span>
+              )}
+            </button>
+            <button
+              className="relative rounded-full p-2 transition-colors hover:bg-[#f1e4d5] focus:outline-none focus:ring-2 focus:ring-[#a8573f] focus:ring-offset-2"
               onClick={() => setShowNotifications((prev) => !prev)}
               aria-label="Notifications"
               aria-expanded={showNotifications}
@@ -6839,9 +7545,9 @@ const UserDashboard = () => {
               aria-controls="notifications-menu"
             >
               <Bell size={20} className="text-[#2c221d]" />
-              {notifications.filter(n => !n.read).length > 0 && (
+              {notificationItems.filter((n) => !n.read).length > 0 && (
                 <span className="absolute -top-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-[#efd7cc] text-xs text-[#2c221d]">
-                  {notifications.filter(n => !n.read).length}
+                  {notificationItems.filter((n) => !n.read).length}
                 </span>
               )}
             </button>
@@ -6912,10 +7618,21 @@ const UserDashboard = () => {
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex justify-between items-center mb-6">
-                <div className="flex items-center">
+                <button
+                  className="flex items-center rounded-2xl px-1 py-1 transition-colors hover:bg-[#f8f6f0] focus:outline-none focus:ring-2 focus:ring-[#2b3939] focus:ring-offset-2"
+                  onClick={() => {
+                    setActiveTab("home");
+                    setShowProductModal(false);
+                    setSelectedProduct(null);
+                    setShowStoreDetails(false);
+                    setStoreDetailsId(null);
+                    setIsMobileMenuOpen(false);
+                  }}
+                  aria-label="Go to BlipOut home"
+                >
                   <Store size={24} className="mr-2 text-[#2b3939]" />
                   <h2 className="text-xl font-bold text-[#2b3939]">{APP_NAME}</h2>
-                </div>
+                </button>
                 <button
                   onClick={() => setIsMobileMenuOpen(false)}
                   className="p-2 rounded-full hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-[#2b3939] focus:ring-offset-2"
@@ -6973,15 +7690,20 @@ const UserDashboard = () => {
                 >
                   <Bell size={20} className="mr-3" />
                   Notifications
-                  {notifications.filter(n => !n.read).length > 0 && (
+                  {notificationItems.filter((n) => !n.read).length > 0 && (
                     <span className="ml-2 bg-[#fdd6fd] text-[#2b3939] text-xs rounded-full w-5 h-5 flex items-center justify-center">
-                      {notifications.filter(n => !n.read).length}
+                      {notificationItems.filter((n) => !n.read).length}
                     </span>
                   )}
                 </button>
 
                 <button
                   className="w-full text-left p-3 rounded-2xl flex items-center text-gray-600 hover:bg-[#f8f6f0] focus:outline-none focus:ring-2 focus:ring-[#2b3939]"
+                  onClick={() => {
+                    setActiveTab("profile");
+                    setIsMobileMenuOpen(false);
+                    openProfileEditor();
+                  }}
                 >
                   <Settings size={20} className="mr-3" />
                   Settings
@@ -7016,7 +7738,7 @@ const UserDashboard = () => {
       </AnimatePresence>
 
       {/* Main Content with improved layout */}
-      <main className="container mx-auto max-w-7xl px-4 py-6 pb-24 md:pb-6">
+      <main className="container mx-auto max-w-[1600px] px-4 py-5 pb-24 sm:px-6 md:py-6 md:pb-6 xl:px-8">
         {/* Welcome Section with personalized greeting */}
         <div className="flex flex-col gap-4 mb-8">
           <div>
@@ -7047,7 +7769,18 @@ const UserDashboard = () => {
                 Wallet balance
               </p>
               <p className="mt-2 text-2xl font-semibold text-[#2c221d]">₹{demoWalletBalance.toLocaleString("en-IN")}</p>
-              <p className="mt-2 text-sm text-[#6c5b52]">Demo-ready balance for investor walkthroughs.</p>
+              <p className="mt-1 text-sm text-[#6c5b52]">Demo-ready balance for investor walkthroughs.</p>
+              <div className="mt-3 flex gap-1.5 flex-wrap">
+                {[100, 250, 500, 1000].map((amt) => (
+                  <button
+                    key={amt}
+                    onClick={() => handleWalletTopup(amt)}
+                    className="rounded-full border border-[#c9b49a] bg-white px-2.5 py-1 text-xs font-semibold text-[#2b3939] hover:bg-[#2b3939] hover:text-white transition-colors"
+                  >
+                    +₹{amt}
+                  </button>
+                ))}
+              </div>
             </div>
             <div className="rounded-[28px] border border-[#1d1714]/8 bg-[linear-gradient(180deg,#fffdfa_0%,#f7efe4_100%)] px-4 py-4 shadow-[0_18px_45px_rgba(31,24,20,0.06)]">
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#87756b]">
@@ -7055,9 +7788,111 @@ const UserDashboard = () => {
               </p>
               <p className="mt-2 text-2xl font-semibold text-[#2c221d]">{unreadNotificationsCount}</p>
               <p className="mt-2 text-sm text-[#6c5b52]">Unread updates plus quick help with nearby stores and orders.</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  onClick={() => setChatOpen(true)}
+                  className="rounded-full border border-[#c9b49a] bg-white px-3 py-1.5 text-xs font-semibold text-[#2b3939] transition-colors hover:bg-[#2b3939] hover:text-white"
+                >
+                  Open Chat
+                </button>
+                <button
+                  onClick={() => setShowNotifications(true)}
+                  className="rounded-full border border-[#c9b49a] bg-white px-3 py-1.5 text-xs font-semibold text-[#2b3939] transition-colors hover:bg-[#2b3939] hover:text-white"
+                >
+                  View Updates
+                </button>
+              </div>
             </div>
           </div>
         </div>
+
+        {activeTab === "home" ? (
+          <>
+            <div className="mb-8 grid grid-cols-1 gap-6 xl:grid-cols-[1.2fr_0.8fr]">
+              <div className="rounded-[30px] border border-[#1d1714]/8 bg-[linear-gradient(180deg,#fffdfa_0%,#f7efe4_100%)] p-4 shadow-[0_18px_45px_rgba(31,24,20,0.06)] sm:p-5">
+                <BazaarPulse />
+                <ParachuteDrops />
+                <ShaamKiChai />
+              </div>
+              <ThelaTracker />
+            </div>
+
+            <div className="mb-8 grid grid-cols-1 gap-6 lg:grid-cols-[0.85fr_1.15fr]">
+              <div className="rounded-[30px] border border-[#1d1714]/8 bg-[linear-gradient(180deg,#fffdfa_0%,#f7efe4_100%)] p-4 shadow-[0_18px_45px_rgba(31,24,20,0.06)] sm:p-5">
+                <DukaanDiary stores={nearbyStores.slice(0, 6)} />
+              </div>
+              <div className="rounded-[30px] border border-[#1d1714]/8 bg-[linear-gradient(180deg,#fffdfa_0%,#f7efe4_100%)] p-4 shadow-[0_18px_45px_rgba(31,24,20,0.06)] sm:p-5">
+                <WishItGetIt />
+              </div>
+            </div>
+
+            <div className="mb-8 rounded-[30px] border border-[#1d1714]/8 bg-[linear-gradient(180deg,#fffdfa_0%,#f7efe4_100%)] p-4 shadow-[0_18px_45px_rgba(31,24,20,0.06)] sm:p-5">
+              <div className="mb-4 flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#87756b]">
+                    Wallet activity
+                  </p>
+                  <h2 className="mt-2 text-2xl font-semibold text-[#2c221d]">
+                    Recent transactions
+                  </h2>
+                </div>
+                <button
+                  className="rounded-full border border-[#c9b49a] bg-white px-4 py-2 text-sm font-medium text-[#2b3939] transition-colors hover:bg-[#2b3939] hover:text-white"
+                  onClick={() => handleWalletTopup(500)}
+                >
+                  Add money
+                </button>
+              </div>
+              <div className="grid gap-3 md:grid-cols-2">
+                {(walletTransactions.length ? walletTransactions : [
+                  {
+                    id: "wallet-empty",
+                    transaction_type: "empty",
+                    direction: "info",
+                    amount: 0,
+                    note: "Your wallet history will appear here after top-ups and orders.",
+                    created_at: new Date().toISOString(),
+                  },
+                ])
+                  .slice(0, 6)
+                  .map((transaction) => {
+                    const isCredit =
+                      transaction.direction === "credit" ||
+                      transaction.transaction_type === "topup" ||
+                      transaction.transaction_type === "refund";
+                    const iconBg = isCredit ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700";
+                    const sign = isCredit ? "+" : transaction.amount > 0 ? "-" : "";
+
+                    return (
+                      <div
+                        key={transaction.id}
+                        className="flex items-center justify-between rounded-[22px] border border-[#1d1714]/8 bg-white/85 px-4 py-3"
+                      >
+                        <div className="flex min-w-0 items-center gap-3">
+                          <div className={`flex h-10 w-10 items-center justify-center rounded-2xl ${iconBg}`}>
+                            {isCredit ? <ArrowRight size={16} className="rotate-[-45deg]" /> : <ShoppingBag size={16} />}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="truncate font-medium text-[#221814]">
+                              {transaction.note || transaction.transaction_type || "Wallet update"}
+                            </p>
+                            <p className="text-xs text-[#806d63]">
+                              {formatWalletTransactionTime(transaction.created_at)}
+                            </p>
+                          </div>
+                        </div>
+                        <p className={`text-sm font-semibold ${isCredit ? "text-emerald-700" : "text-rose-700"}`}>
+                          {transaction.amount
+                            ? `${sign}₹${Number(transaction.amount).toLocaleString("en-IN")}`
+                            : "Live soon"}
+                        </p>
+                      </div>
+                    );
+                  })}
+              </div>
+            </div>
+          </>
+        ) : null}
 
         {/* Main Content based on active tab with AnimatePresence for smooth transitions */}
         <AnimatePresence mode="wait">
@@ -7075,6 +7910,18 @@ const UserDashboard = () => {
 
       {/* Mobile Navigation */}
       <MobileNavigation />
+
+      {cartItemCount > 0 && !showCartSheet ? (
+        <motion.button
+          className="fixed bottom-24 right-4 z-30 flex items-center rounded-full bg-[#243430] px-4 py-3 text-sm font-medium text-white shadow-[0_16px_32px_rgba(21,31,28,0.28)] md:hidden"
+          onClick={() => setShowCartSheet(true)}
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+        >
+          <ShoppingCart size={16} className="mr-2" />
+          Cart ({cartItemCount})
+        </motion.button>
+      ) : null}
 
       {/* Modals and Panels */}
       <AnimatePresence>
@@ -7112,9 +7959,277 @@ const UserDashboard = () => {
         )}
       </AnimatePresence>
 
+      <Dialog open={showCustomerOrderDetails} onOpenChange={setShowCustomerOrderDetails}>
+        <DialogContent className="max-h-[90vh] w-[calc(100vw-1rem)] overflow-hidden rounded-[28px] border border-[#1d1714]/8 bg-[#fffaf4] p-0 sm:max-w-3xl">
+          <DialogHeader className="border-b border-[#1d1714]/8 px-4 py-4 sm:px-6 sm:py-5">
+            <DialogTitle className="text-2xl font-semibold text-[#2c221d]">
+              {selectedCustomerOrder?.item || "Order details"}
+            </DialogTitle>
+            <DialogDescription className="text-[#6c5b52]">
+              {selectedCustomerOrder?.id
+                ? `Track order ${selectedCustomerOrder.id}, view proofs, and coordinate with the store.`
+                : "Track your order and view the latest updates."}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="grid max-h-[72vh] grid-cols-1 gap-0 overflow-hidden lg:grid-cols-[1.15fr_0.85fr]">
+            <ScrollArea className="max-h-[72vh] px-4 py-4 sm:px-6 sm:py-5">
+              {selectedCustomerOrder ? (
+                <div className="space-y-5">
+                  <div className="rounded-[24px] border border-[#1d1714]/8 bg-white/80 p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#87756b]">
+                          Order status
+                        </p>
+                        <h3 className="mt-2 text-lg font-semibold text-[#221814]">
+                          {selectedCustomerOrder.store}
+                        </h3>
+                      </div>
+                      <Badge
+                        text={selectedCustomerOrder.status}
+                        variant={
+                          selectedCustomerOrder.status === "Delivered"
+                            ? "accent2"
+                            : selectedCustomerOrder.status === "Cancelled"
+                              ? "warning"
+                              : "accent1"
+                        }
+                      />
+                    </div>
+                    <OrderStatusBar status={selectedCustomerOrder.status} />
+                    <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
+                      <div className="rounded-2xl bg-[#fbf6f0] px-3 py-2">
+                        <div className="text-[#7a665b]">Payment</div>
+                        <div className="font-medium text-[#221814]">
+                          {selectedCustomerOrder.paymentMethod || "Wallet"}
+                        </div>
+                      </div>
+                      <div className="rounded-2xl bg-[#fbf6f0] px-3 py-2">
+                        <div className="text-[#7a665b]">Total</div>
+                        <div className="font-medium text-[#221814]">
+                          {selectedCustomerOrder.totalAmount || selectedCustomerOrder.amount || "₹0"}
+                        </div>
+                      </div>
+                      <div className="rounded-2xl bg-[#fbf6f0] px-3 py-2">
+                        <div className="text-[#7a665b]">ETA</div>
+                        <div className="font-medium text-[#221814]">
+                          {selectedCustomerOrder.time || "Tracking live"}
+                        </div>
+                      </div>
+                      <div className="rounded-2xl bg-[#fbf6f0] px-3 py-2">
+                        <div className="text-[#7a665b]">Address</div>
+                        <div className="font-medium text-[#221814]">
+                          {selectedCustomerOrder.address}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="rounded-[24px] border border-[#1d1714]/8 bg-white/80 p-4">
+                    <h3 className="text-lg font-semibold text-[#221814]">Items in this order</h3>
+                    <div className="mt-3 space-y-2">
+                      {(customerOrderDetailState.items.length
+                        ? customerOrderDetailState.items
+                        : selectedCustomerOrder.items || []
+                      ).map((item, idx) => (
+                        <div
+                          key={`${item.name}-${idx}`}
+                          className="flex items-center justify-between rounded-2xl bg-[#fbf6f0] px-4 py-3 text-sm"
+                        >
+                          <div>
+                            <p className="font-medium text-[#221814]">{item.name}</p>
+                            <p className="text-[#806d63]">Qty {item.quantity}</p>
+                          </div>
+                          <p className="font-medium text-[#221814]">{item.price || "Included"}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {selectedCustomerOrder.status === "Out for Delivery" ? (
+                    <div className="rounded-[24px] border border-[#1d1714]/8 bg-white/80 p-4">
+                      <h3 className="text-lg font-semibold text-[#221814]">Live rider route</h3>
+                      <p className="mt-1 text-sm text-[#6c5b52]">
+                        Demo route from the store to your delivery point.
+                      </p>
+                      <div className="mt-4 h-56 overflow-hidden rounded-2xl border border-[#1d1714]/8">
+                        <MapContainer
+                          center={
+                            userLocation
+                              ? [userLocation.latitude, userLocation.longitude]
+                              : [
+                                  storeListings.find((store) => store.id === selectedCustomerOrder.storeId)?.location
+                                    ?.latitude || 13.63,
+                                  storeListings.find((store) => store.id === selectedCustomerOrder.storeId)?.location
+                                    ?.longitude || 79.42,
+                                ]
+                          }
+                          zoom={13}
+                          className="h-full w-full"
+                          zoomAnimation={false}
+                          markerZoomAnimation={false}
+                          fadeAnimation={false}
+                          scrollWheelZoom={false}
+                          doubleClickZoom={false}
+                          touchZoom={false}
+                          dragging={false}
+                        >
+                          <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+                          {(() => {
+                            const store = storeListings.find(
+                              (entry) => entry.id === selectedCustomerOrder.storeId
+                            );
+                            const start = [
+                              store?.location?.latitude || 13.63,
+                              store?.location?.longitude || 79.42,
+                            ];
+                            const end = userLocation
+                              ? [userLocation.latitude, userLocation.longitude]
+                              : [13.6347, 79.4212];
+                            return (
+                              <>
+                                <Marker position={start}>
+                                  <Popup>{store?.name || "Store"}</Popup>
+                                </Marker>
+                                <Marker position={end}>
+                                  <Popup>Your location</Popup>
+                                </Marker>
+                                <Polyline positions={[start, end]} pathOptions={{ color: "#a8573f", weight: 4 }} />
+                              </>
+                            );
+                          })()}
+                        </MapContainer>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+            </ScrollArea>
+
+            <div className="border-t border-[#1d1714]/8 bg-[#fff7ef] lg:border-t-0 lg:border-l">
+              <ScrollArea className="max-h-[72vh] px-4 py-4 sm:px-6 sm:py-5">
+                <div className="space-y-5">
+                  <div className="rounded-[24px] border border-[#1d1714]/8 bg-white/85 p-4">
+                    <h3 className="text-base font-semibold text-[#221814]">Order conversation</h3>
+                    <div className="mt-3 space-y-2">
+                      {isOrderDetailLoading ? (
+                        <p className="text-sm text-[#6c5b52]">Loading comments…</p>
+                      ) : customerOrderDetailState.comments.length ? (
+                        customerOrderDetailState.comments.map((comment) => (
+                          <div key={comment.id || comment.created_at} className="rounded-2xl bg-[#fbf6f0] px-3 py-2">
+                            <p className="text-sm font-medium text-[#221814]">
+                              {comment.sender_name || comment.sender_role || "BlipOut"}
+                            </p>
+                            <p className="mt-1 text-sm text-[#564840]">{comment.message}</p>
+                            <p className="mt-1 text-xs text-[#806d63]">
+                              {formatWalletTransactionTime(comment.created_at)}
+                            </p>
+                          </div>
+                        ))
+                      ) : (
+                        <p className="text-sm text-[#6c5b52]">No messages yet. Add an instruction for the store.</p>
+                      )}
+                    </div>
+                    <div className="mt-3 space-y-2">
+                      <Textarea
+                        value={orderCommentDraft}
+                        onChange={(event) => setOrderCommentDraft(event.target.value)}
+                        placeholder="Please leave at the door, call on arrival, or add any note here."
+                        className="min-h-24 rounded-2xl border-[#d9c9bb] bg-white"
+                      />
+                      <Button
+                        variant="primary"
+                        className="w-full py-2"
+                        icon={<Send size={14} />}
+                        onClick={handleSubmitOrderComment}
+                        disabled={!orderCommentDraft.trim() || isSubmittingOrderComment}
+                      >
+                        {isSubmittingOrderComment ? "Sending..." : "Send note"}
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div className="rounded-[24px] border border-[#1d1714]/8 bg-white/85 p-4">
+                    <h3 className="text-base font-semibold text-[#221814]">Delivery proofs</h3>
+                    <div className="mt-3 grid grid-cols-1 gap-2">
+                      {customerOrderDetailState.proofs.length ? (
+                        customerOrderDetailState.proofs.map((proof) => (
+                          <a
+                            key={proof.id}
+                            href={proof.file_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="flex items-center justify-between rounded-2xl bg-[#fbf6f0] px-3 py-3 text-sm text-[#221814] transition-colors hover:bg-white"
+                          >
+                            <span>{String(proof.proof_type || "Proof").replaceAll("_", " ")}</span>
+                            <span className="text-[#806d63]">{formatWalletTransactionTime(proof.created_at)}</span>
+                          </a>
+                        ))
+                      ) : (
+                        <p className="text-sm text-[#6c5b52]">
+                          Proof photos will appear here when the store uploads pickup, package, or handover images.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="rounded-[24px] border border-[#1d1714]/8 bg-white/85 p-4">
+                    <h3 className="text-base font-semibold text-[#221814]">Disputes</h3>
+                    {customerOrderDetailState.dispute ? (
+                      <div className="mt-3 rounded-2xl bg-[#fbf6f0] px-4 py-3">
+                        <p className="text-sm font-medium text-[#221814]">
+                          Status: {String(customerOrderDetailState.dispute.status || "opened").replaceAll("_", " ")}
+                        </p>
+                        <p className="mt-2 text-sm text-[#564840]">
+                          {customerOrderDetailState.dispute.description || "This dispute is under review."}
+                        </p>
+                      </div>
+                    ) : (
+                      <>
+                        <p className="mt-2 text-sm text-[#6c5b52]">
+                          Something went wrong with the delivery? Raise a dispute and keep the conversation attached to this order.
+                        </p>
+                        <Textarea
+                          value={orderDisputeDraft}
+                          onChange={(event) => setOrderDisputeDraft(event.target.value)}
+                          placeholder="Describe the issue clearly so the team can review it."
+                          className="mt-3 min-h-24 rounded-2xl border-[#d9c9bb] bg-white"
+                        />
+                        <Button
+                          variant="outlined"
+                          className="mt-3 w-full py-2"
+                          icon={<ShieldCheck size={14} />}
+                          onClick={handleSubmitOrderDispute}
+                          disabled={!orderDisputeDraft.trim() || isSubmittingOrderDispute}
+                        >
+                          {isSubmittingOrderDispute ? "Submitting..." : "Raise dispute"}
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              </ScrollArea>
+            </div>
+          </div>
+
+          <DialogFooter className="border-t border-[#1d1714]/8 px-6 py-4">
+            <Button
+              variant="secondary"
+              className="px-4 py-2"
+              onClick={() => setShowCustomerOrderDetails(false)}
+            >
+              Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <CartSheet />
+
       {/* Enhanced Footer */}
       <footer className="mt-auto border-t border-[#1d1714]/8 bg-[#fffaf4]/88 px-4 py-6 text-[#6c5b52]">
-        <div className="container mx-auto max-w-7xl">
+        <div className="container mx-auto max-w-[1600px]">
           <div className="flex flex-col md:flex-row justify-between items-center">
             <div className="flex items-center mb-4 md:mb-0">
               <Store size={20} className="mr-2 text-[#a8573f]" />
@@ -7124,24 +8239,27 @@ const UserDashboard = () => {
               © 2026 BlipOut. Local commerce, coordinated better.
             </p>
             <div className="flex gap-4 flex-wrap justify-center">
-              <a
-                href="#"
+              <button
+                type="button"
+                onClick={() => navigate(ROUTES.HOME)}
                 className="text-gray-600 hover:text-[#2b3939] transition-colors focus:outline-none focus:underline"
               >
                 Privacy
-              </a>
-              <a
-                href="#"
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate(ROUTES.HOME)}
                 className="text-gray-600 hover:text-[#2b3939] transition-colors focus:outline-none focus:underline"
               >
                 Terms
-              </a>
-              <a
-                href="#"
+              </button>
+              <button
+                type="button"
+                onClick={handleEmailSupport}
                 className="text-gray-600 hover:text-[#2b3939] transition-colors focus:outline-none focus:underline"
               >
                 Support
-              </a>
+              </button>
             </div>
           </div>
         </div>

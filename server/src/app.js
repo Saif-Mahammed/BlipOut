@@ -34,8 +34,12 @@ const corsOptions = {
   allowedHeaders: [
     "Content-Type",
     "Authorization",
+    "Accept",
     "x-dev-role",
     "x-dev-user",
+    "x-dev-user-id",
+    "x-dev-email",
+    "x-dev-name",
     "x-dev-auth",
     "x-requested-with",
   ],

@@ -24,6 +24,14 @@ const DEMO_STORE_OWNER = {
   phone: "+91 9876500002",
 };
 
+const DEMO_DELIVERY_PARTNER = {
+  kindeUserId: "local-delivery_partner",
+  email: "partner@blipout.local",
+  fullName: "BlipOut Rider",
+  defaultRole: "local_mobility_provider",
+  phone: "+91 9876500003",
+};
+
 const DEMO_STORE = {
   businessName: "Fresh Basket Market",
   legalName: "Fresh Basket Market LLP",
@@ -240,6 +248,41 @@ async function ensureAddress(userId) {
   return created.rows[0];
 }
 
+async function ensureDeliveryPartner(userId, phone) {
+  const existing = await query(
+    `
+      select *
+      from delivery_partners
+      where user_id = $1
+      limit 1
+    `,
+    [userId]
+  );
+
+  if (existing.rowCount) {
+    return existing.rows[0];
+  }
+
+  const created = await query(
+    `
+      insert into delivery_partners (
+        user_id,
+        phone,
+        vehicle_type,
+        status,
+        payout_mode,
+        payout_rate,
+        is_available
+      )
+      values ($1, $2, 'Scooter', 'approved', 'fixed', 35, true)
+      returning *
+    `,
+    [userId, phone]
+  );
+
+  return created.rows[0];
+}
+
 async function ensureWallet(userId) {
   const summary = await getWalletSummary({ query }, userId);
   if (!summary.transactions.length && Number(summary.wallet.current_balance) < 1000) {
@@ -433,20 +476,24 @@ async function ensureProducts(storeId) {
 export async function ensureDemoSeedData() {
   await ensureRole("customer", "Customer");
   await ensureRole("store_owner", "Store Owner");
+  await ensureRole("local_mobility_provider", "Delivery Partner");
   await ensureRole("admin", "Admin");
 
   const locality = await ensureLocality();
   const customer = await ensureProfile(DEMO_CUSTOMER);
   const owner = await ensureProfile(DEMO_STORE_OWNER);
+  const deliveryPartner = await ensureProfile(DEMO_DELIVERY_PARTNER);
   const address = await ensureAddress(customer.id);
   const wallet = await ensureWallet(customer.id);
   const store = await ensureStore(owner.id, locality.id);
+  await ensureDeliveryPartner(deliveryPartner.id, DEMO_DELIVERY_PARTNER.phone);
   await ensureProducts(store.id);
 
   return {
     locality,
     customer,
     owner,
+    deliveryPartner,
     address,
     wallet,
     store,

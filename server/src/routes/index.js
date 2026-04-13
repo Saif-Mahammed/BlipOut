@@ -1,5 +1,6 @@
 import { Router } from "express";
 import adminRoutes from "./admin-routes.js";
+import aiRoutes from "./ai-routes.js";
 import disputeRoutes from "./dispute-routes.js";
 import engagementRoutes from "./engagement-routes.js";
 import orderRoutes from "./order-routes.js";
@@ -11,6 +12,7 @@ import walletRoutes from "./wallet-routes.js";
 const router = Router();
 
 router.use("/admin", adminRoutes);
+router.use("/ai", aiRoutes);
 router.use("/stores", storeRoutes);
 router.use("/products", productRoutes);
 router.use("/orders", orderRoutes);

@@ -216,3 +216,54 @@ export async function activateStoreVisibility(client, { actor, storeId }) {
 
   return { payment, store };
 }
+
+export async function updateStoreDetails(client, { actor, storeId, input }) {
+  const existing = await client.query("select * from stores where id = $1", [storeId]);
+
+  if (!existing.rowCount) {
+    throw new AppError("Store not found.", 404, "STORE_NOT_FOUND");
+  }
+
+  const currentStore = existing.rows[0];
+
+  if (
+    actor.profile.default_role !== ROLES.ADMIN &&
+    String(currentStore.owner_user_id) !== String(actor.profile.id)
+  ) {
+    throw new AppError("You do not have access to update this store.", 403, "STORE_FORBIDDEN");
+  }
+
+  const result = await client.query(
+    `
+      update stores
+      set
+        business_name = coalesce($2, business_name),
+        phone = coalesce($3, phone),
+        email = coalesce($4, email),
+        address_line_1 = coalesce($5, address_line_1),
+        description = coalesce($6, description),
+        updated_at = now()
+      where id = $1
+      returning *
+    `,
+    [
+      storeId,
+      input.businessName ?? null,
+      input.phone ?? null,
+      input.email ?? null,
+      input.addressLine1 ?? null,
+      input.description ?? null,
+    ]
+  );
+
+  await writeAuditLog(client, {
+    actorUserId: actor.profile.id,
+    entityType: "store",
+    entityId: storeId,
+    action: "store.details_updated",
+    before: currentStore,
+    after: result.rows[0],
+  });
+
+  return result.rows[0];
+}

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowRight, Building2, CircleCheckBig, Compass, Store } from "lucide-react";
+import { ArrowRight, CircleCheckBig, Compass, Store, Truck } from "lucide-react";
 import { useAuth, useHostedAuthActions } from "@/lib/auth";
 import { AuthShell } from "@/components/brand/AuthShell";
 import { Badge } from "@/components/ui/badge";
@@ -35,7 +35,29 @@ const signupChoices = [
     loginRoute: ROUTES.LOGIN_STORE,
     loginLabel: "Already have store access?",
   },
+  {
+    role: USER_ROLES.LOCAL_MOBILITY_PROVIDER,
+    title: "Delivery partner",
+    subtitle: "Claim ready deliveries, track active trips, and finish handovers cleanly.",
+    icon: Truck,
+    points: ["Ready pickups", "Active deliveries", "Route-focused dashboard"],
+    cta: "Create delivery partner account",
+    loginRoute: ROUTES.LOGIN_PARTNER,
+    loginLabel: "Already delivering with BlipOut?",
+  },
 ];
+
+function formatRoleLabel(role) {
+  switch (normalizeRole(role)) {
+    case USER_ROLES.STORE_OWNER:
+      return "store owner";
+    case USER_ROLES.LOCAL_MOBILITY_PROVIDER:
+      return "delivery partner";
+    case USER_ROLES.CUSTOMER:
+    default:
+      return "customer";
+  }
+}
 
 export default function Signup() {
   const { isSignedIn } = useAuth();
@@ -68,7 +90,7 @@ export default function Signup() {
   const handleCreateAccount = (role) => {
     if (lockedRole && lockedRole !== role) {
       setRoleLockError(
-        `This demo account is already set up as ${lockedRole === USER_ROLES.CUSTOMER ? "a customer" : "a store owner"}.`
+        `This demo account is already set up as a ${formatRoleLabel(lockedRole)}.`
       );
       return;
     }
@@ -85,7 +107,7 @@ export default function Signup() {
     localStorage.setItem(STORAGE_KEYS.USER_ROLE, role);
     setRoleLockError("");
     setRoleLockNotice(
-      `This browser is now ready for the ${role === USER_ROLES.CUSTOMER ? "customer" : "store owner"} flow.`
+      `This browser is now ready for the ${formatRoleLabel(role)} flow.`
     );
   };
 

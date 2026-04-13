@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import { ArrowRight, Building2, CircleCheckBig, Compass } from "lucide-react";
+import { ArrowRight, Building2, CircleCheckBig, Compass, Truck } from "lucide-react";
 import { useAuth, useHostedAuthActions, useUser } from "@/lib/auth";
 import { AuthShell } from "@/components/brand/AuthShell";
 import { Badge } from "@/components/ui/badge";
@@ -41,7 +41,32 @@ const roleMeta = {
     alternateCta: "Need customer access?",
     primaryCta: "Continue as store owner",
   },
+  [USER_ROLES.LOCAL_MOBILITY_PROVIDER]: {
+    eyebrow: "Delivery partner sign in",
+    title: "Back to your delivery route.",
+    description: "Claim ready deliveries, manage active drop-offs, and close handovers cleanly.",
+    panelLabel: "Delivery access",
+    panelTitle: "Sign in and open your partner dashboard.",
+    panelBody: "Ready pickups, live deliveries, and completion updates stay in one lightweight screen.",
+    icon: Truck,
+    bullets: ["Ready pickups", "Active drop-offs", "Delivery completion"],
+    alternateRoute: ROUTES.LOGIN_CUSTOMER,
+    alternateCta: "Need customer access?",
+    primaryCta: "Continue as delivery partner",
+  },
 };
+
+function formatRoleLabel(role) {
+  switch (normalizeRole(role)) {
+    case USER_ROLES.STORE_OWNER:
+      return "store owner";
+    case USER_ROLES.LOCAL_MOBILITY_PROVIDER:
+      return "delivery partner";
+    case USER_ROLES.CUSTOMER:
+    default:
+      return "customer";
+  }
+}
 
 export default function Login({ role: initialRole }) {
   const navigate = useNavigate();
@@ -93,7 +118,7 @@ export default function Login({ role: initialRole }) {
     localStorage.setItem(STORAGE_KEYS.ROLE_LOCK, role);
     localStorage.setItem(STORAGE_KEYS.USER_ROLE, role);
     setRoleLockNotice(
-      `Demo access switched to the ${role === USER_ROLES.CUSTOMER ? "customer" : "store owner"} flow for this browser.`
+      `Demo access switched to the ${formatRoleLabel(role)} flow for this browser.`
     );
   };
 
@@ -153,7 +178,7 @@ export default function Login({ role: initialRole }) {
             {lockedRole && lockedRole !== role ? (
               <div className="space-y-3">
                 <span className="block font-medium text-[#8f553b]">
-                  This demo account is locked to the {lockedRole === USER_ROLES.CUSTOMER ? "customer" : "store owner"} flow.
+                  This demo account is locked to the {formatRoleLabel(lockedRole)} flow.
                 </span>
                 <Button
                   type="button"
@@ -161,7 +186,7 @@ export default function Login({ role: initialRole }) {
                   className="w-full"
                   onClick={handleSwitchDemoRole}
                 >
-                  Switch this browser to {role === USER_ROLES.CUSTOMER ? "customer" : "store owner"}
+                  Switch this browser to {formatRoleLabel(role)}
                 </Button>
                 {roleLockNotice ? (
                   <p className="text-xs text-[#6b5a50]">{roleLockNotice}</p>

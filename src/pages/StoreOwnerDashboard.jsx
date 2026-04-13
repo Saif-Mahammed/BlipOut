@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback, Suspense, lazy } from "react";
+import { useState, useEffect, useMemo, useCallback, Suspense, lazy, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { useUser, useClerk } from "@/lib/auth";
 import { MapContainer, TileLayer, Marker, Popup, Circle, Polyline } from "react-leaflet";
@@ -88,7 +88,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Loader2 } from "lucide-react";
+import { Loader2, MessageSquare, Send, Sparkles, X } from "lucide-react";
 import {
   APP_NAME,
   ROUTES,
@@ -97,15 +97,29 @@ import {
   normalizeRole,
 } from "@/lib/app-config";
 import {
+  addDisputeMessage,
+  addOrderComment,
+  createStoreProduct as createBackendStoreProduct,
   getBackendHealth,
   getOrders as getBackendOrders,
+  getDisputeDetails,
+  getDisputes,
+  getOrderDetails,
   getSessionBootstrap,
   getSessionProfile,
+  getStoreProducts as getBackendStoreProducts,
+  sendAssistantChat,
+  getWalletSummary,
+  resolveDispute,
+  uploadOrderProof,
+  updateStore as updateBackendStore,
+  updateStoreProduct as updateBackendStoreProduct,
   updateOrderStatus as updateBackendOrderStatus,
 } from "@/lib/api";
 import {
   DEMO_LINKED_STORE_ID,
   DEMO_SYNC_EVENT,
+  getDemoOwnerWalletBalance,
   getDemoPastOrders,
   getDemoScheduledOrders,
   getDemoStoreInventory,
@@ -118,6 +132,7 @@ import {
   setDemoStoreOrders,
   setDemoStoreSettings,
 } from "@/lib/demo-state";
+import StoreOwnerFlashTools from "@/components/features/StoreOwnerFlashTools";
 
 // Fix for Leaflet default icon issue
 delete L.Icon.Default.prototype._getIconUrl;
@@ -182,6 +197,63 @@ const buildInventoryEmojiPlaceholder = (emoji = "📦") =>
   `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
     `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96"><rect width="96" height="96" rx="24" fill="#f5ede3"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" font-size="44">${emoji}</text></svg>`
   )}`;
+
+const getCategoryEmoji = (category = "") => {
+  switch (String(category).trim().toLowerCase()) {
+    case "produce":
+      return "🥗";
+    case "dairy":
+      return "🥛";
+    case "bakery":
+      return "🍞";
+    case "beverages":
+      return "☕";
+    case "confectionery":
+      return "🍫";
+    case "grains":
+      return "🌾";
+    case "oils":
+      return "🥥";
+    case "sweeteners":
+      return "🍯";
+    case "pulses":
+      return "🫘";
+    default:
+      return "📦";
+  }
+};
+
+const mapBackendProductToInventoryItem = (product) => {
+  const category = product.category_name || "Groceries";
+  const unit = product.unit || "unit";
+  const stockLevel = Math.max(0, Math.min(100, Number(product.stock_qty || 0)));
+  const image = getCategoryEmoji(category);
+
+  return {
+    id: product.sku || String(product.id),
+    backendProductId: product.id,
+    name: product.name,
+    category,
+    price: `${Number(product.price || 0)} units/${unit}`,
+    stockLevel,
+    supplier: product.supplier_name || "BlipOut Supply",
+    status: stockLevel > 50 ? "In Stock" : stockLevel > 0 ? "Low Stock" : "Out of Stock",
+    lastRestocked:
+      product.updated_at?.slice(0, 10) ||
+      product.created_at?.slice(0, 10) ||
+      new Date().toISOString().slice(0, 10),
+    shelfLife: product.shelf_life || "30 days",
+    purchaseDate:
+      product.created_at?.slice(0, 10) || new Date().toISOString().slice(0, 10),
+    image,
+    imageUrl: product.image_url?.trim() || buildInventoryEmojiPlaceholder(image),
+    description: product.description || `${product.name} - ${category}`,
+    barcode: product.sku || String(product.id),
+    weight: "",
+    storageInstructions: "Store in a cool, dry place",
+    featured: Boolean(product.is_featured),
+  };
+};
 
 // Lazy-loaded components
 const MapView = lazy(() => import("@/components/MapView"));
@@ -532,6 +604,70 @@ const mergeOrdersById = (primary, secondary) => {
   return Array.from(map.values());
 };
 
+const isLinkedStoreWalletOrder = (order) =>
+  order?.paymentMethod === "Wallet" &&
+  (order.ownerDashboardLinked === true ||
+    Number(order.storeId) === DEMO_LINKED_STORE_ID ||
+    order.storeName === "Fresh Basket Market");
+
+const getOrderPayoutAmount = (order) => {
+  const payoutAmount = Number(
+    order.storePayoutAmount ?? order.store_payout_amount ?? 0
+  );
+
+  if (Number.isFinite(payoutAmount)) {
+    return payoutAmount;
+  }
+
+  return 0;
+};
+
+const getStoreOwnerEarnings = (orders = []) => {
+  const activeCapturedStatuses = new Set([
+    "Pending",
+    "Accepted",
+    "Preparing",
+    "Ready for Pickup",
+    "Out for Delivery",
+  ]);
+
+  return orders.reduce(
+    (summary, order) => {
+      if (!isLinkedStoreWalletOrder(order)) {
+        return summary;
+      }
+
+      const payoutAmount = getOrderPayoutAmount(order);
+
+      if (payoutAmount <= 0) {
+        return summary;
+      }
+
+      if (order.status === "Completed") {
+        summary.settled += payoutAmount;
+        return summary;
+      }
+
+      if (activeCapturedStatuses.has(order.status)) {
+        summary.captured += payoutAmount;
+      }
+
+      return summary;
+    },
+    { captured: 0, settled: 0 }
+  );
+};
+
+const ACTIVE_OWNER_STATUSES = [
+  "Accepted",
+  "Preparing",
+  "Ready for Pickup",
+  "Out for Delivery",
+];
+
+const getDisplayEarnings = (orders = []) =>
+  baseEarnings + getStoreOwnerEarnings(orders).settled;
+
 const buildOwnerDemoOrdersFromCustomerOrders = (
   scheduledOrders = [],
   pastOrders = []
@@ -544,13 +680,19 @@ const buildOwnerDemoOrdersFromCustomerOrders = (
 
   return sourceOrders.map((order) => {
     const numericAmount =
+      Number(order.storePayoutAmount ?? order.store_payout_amount) ||
       Number(String(order.totalAmount || "").replace(/[^0-9.]/g, "")) ||
-      Number(order.price || 0) ||
       0;
 
     let ownerStatus = "Pending";
     if (order.status === "Confirmed" || order.status === "Accepted") {
       ownerStatus = "Accepted";
+    } else if (order.status === "Preparing") {
+      ownerStatus = "Preparing";
+    } else if (order.status === "Ready for Pickup") {
+      ownerStatus = "Ready for Pickup";
+    } else if (order.status === "Out for Delivery") {
+      ownerStatus = "Out for Delivery";
     } else if (order.status === "Delivered") {
       ownerStatus = "Completed";
     } else if (order.status === "Cancelled") {
@@ -583,6 +725,7 @@ const buildOwnerDemoOrdersFromCustomerOrders = (
       item: order.item || order.items?.[0]?.name || "Store order",
       items: order.items || [],
       paymentMethod: order.paymentMethod || "Wallet",
+      storePayoutAmount: numericAmount,
       totalAmount: order.totalAmount || `₹${numericAmount.toLocaleString("en-IN")}`,
       payoutStatus:
         ownerStatus === "Completed"
@@ -598,6 +741,12 @@ const mapBackendOrderToOwnerCard = (order) => {
   let status = "Pending";
   if (order.status === "confirmed") {
     status = "Accepted";
+  } else if (order.status === "preparing") {
+    status = "Preparing";
+  } else if (order.status === "ready_for_pickup") {
+    status = "Ready for Pickup";
+  } else if (order.status === "out_for_delivery") {
+    status = "Out for Delivery";
   } else if (order.status === "delivered") {
     status = "Completed";
   } else if (order.status === "cancelled") {
@@ -629,6 +778,7 @@ const mapBackendOrderToOwnerCard = (order) => {
     ownerDashboardLinked: true,
     item: "Store order",
     items: [],
+    storePayoutAmount: Number(order.store_payout_amount || 0),
     paymentMethod:
       order.payment_method === "wallet"
         ? "Wallet"
@@ -957,6 +1107,9 @@ const StoreOwnerDashboard = () => {
   const [backendProfile, setBackendProfile] = useState(null);
   const [backendOnline, setBackendOnline] = useState(false);
   const [backendStoreId, setBackendStoreId] = useState(null);
+  const [ownerWalletBalance, setOwnerWalletBalance] = useState(() =>
+    getDemoOwnerWalletBalance()
+  );
   const ownerDisplayName =
     backendProfile?.full_name || user?.fullName || user?.firstName || "Store owner";
   const ownerEmail =
@@ -991,8 +1144,7 @@ const StoreOwnerDashboard = () => {
   );
   const [activeOrders, setActiveOrders] = useState(0);
   const [earnings, setEarnings] = useState(
-    baseEarnings +
-      initialCompletedOrders.reduce((sum, order) => sum + Number(order.price || 0), 0)
+    getDisplayEarnings(initialCompletedOrders)
   );
   const [centerPosition, setCenterPosition] = useState([13.6347, 79.4212]);
   const [notification, setNotification] = useState(null);
@@ -1006,10 +1158,11 @@ const StoreOwnerDashboard = () => {
   );
 
   const syncOwnerBackendData = useCallback(async () => {
-    const [healthResponse, profileResponse, bootstrapResponse] = await Promise.all([
+    const [healthResponse, profileResponse, bootstrapResponse, walletResponse] = await Promise.all([
       getBackendHealth(),
       getSessionProfile("store_owner"),
       getSessionBootstrap("store_owner"),
+      getWalletSummary("store_owner").catch(() => null),
     ]);
 
     const ownerStore = bootstrapResponse?.data?.stores?.[0] || null;
@@ -1019,9 +1172,19 @@ const StoreOwnerDashboard = () => {
     setBackendProfile(profileResponse?.data?.profile || null);
     setBackendStoreId(ownerStore?.id || null);
 
+    const backendWalletBalance = Number(
+      walletResponse?.data?.wallet?.current_balance ?? NaN
+    );
+    if (Number.isFinite(backendWalletBalance)) {
+      setOwnerWalletBalance(backendWalletBalance);
+    } else {
+      setOwnerWalletBalance(getDemoOwnerWalletBalance());
+    }
+
     const mergedSettings = {
       ...(ownerStore
         ? {
+            backendStoreId: ownerStore.id,
             name: ownerStore.business_name || "Fresh Basket Market",
             address: ownerStore.address_line_1 || "42 Lotus Lane, Tirupati, Andhra Pradesh",
             phone: ownerStore.phone || "+91 9876543210",
@@ -1036,15 +1199,23 @@ const StoreOwnerDashboard = () => {
       if (mergedSettings.name) {
         setStoreName(mergedSettings.name);
       }
+      if (
+        JSON.stringify(storedSettings || {}) !== JSON.stringify(mergedSettings || {})
+      ) {
+        setDemoStoreSettings(mergedSettings);
+      }
     }
 
     if (ownerStore) {
-      const backendOrdersResponse = await getBackendOrders(
-        { storeId: ownerStore.id },
-        "store_owner"
-      );
+      const [backendOrdersResponse, backendProductsResponse] = await Promise.all([
+        getBackendOrders({ storeId: ownerStore.id }, "store_owner"),
+        getBackendStoreProducts({ storeId: ownerStore.id }, "store_owner"),
+      ]);
       const backendOrders = (backendOrdersResponse?.data || []).map(
         mapBackendOrderToOwnerCard
+      );
+      const backendInventory = (backendProductsResponse?.data || []).map(
+        mapBackendProductToInventoryItem
       );
 
       if (backendOrders.length > 0) {
@@ -1060,19 +1231,19 @@ const StoreOwnerDashboard = () => {
         setOrders(nextOrders);
         setCompletedOrdersList(nextCompletedOrders);
         setCompletedOrders(nextCompletedOrders.length);
-        setActiveOrders(nextOrders.filter((order) => order.status === "Accepted").length);
-        setEarnings(
-          baseEarnings +
-            nextCompletedOrders.reduce(
-              (sum, order) => sum + Number(order.price || 0),
-              0
-            )
+        setActiveOrders(
+          nextOrders.filter((order) => ACTIVE_OWNER_STATUSES.includes(order.status)).length
         );
+        setEarnings(getDisplayEarnings(nextCompletedOrders));
 
         if (backendOrders.some((order) => order.status === "Pending")) {
           setActiveTab("orders");
           setOrdersTab("pending");
         }
+      }
+
+      if (backendInventory.length > 0) {
+        syncInventoryState(backendInventory);
       }
     }
   }, []);
@@ -1082,6 +1253,12 @@ const StoreOwnerDashboard = () => {
     let intervalId;
 
     async function syncBackendSession() {
+      if (ownerSyncInFlightRef.current || document.visibilityState === "hidden") {
+        return;
+      }
+
+      ownerSyncInFlightRef.current = true;
+
       try {
         await syncOwnerBackendData();
 
@@ -1095,37 +1272,48 @@ const StoreOwnerDashboard = () => {
 
         setBackendOnline(false);
         setBackendProfile(null);
+      } finally {
+        ownerSyncInFlightRef.current = false;
       }
     }
 
     syncBackendSession();
-    intervalId = window.setInterval(syncBackendSession, 4000);
+    intervalId = window.setInterval(syncBackendSession, 8000);
 
     return () => {
       isMounted = false;
+      ownerSyncInFlightRef.current = false;
       window.clearInterval(intervalId);
     };
   }, [syncOwnerBackendData]);
 
   useEffect(() => {
     const syncDemoState = () => {
-      if (backendOnline) {
-        const storedSettings = getDemoStoreSettings(null);
-        const storedInventory = getDemoStoreInventory(storeInventory);
-        if (storedSettings) {
-          setStoreSettings((prev) => ({ ...prev, ...storedSettings }));
-          if (storedSettings.name) {
-            setStoreName(storedSettings.name);
-          }
-        }
-        setInventory(storedInventory);
-        setAvailableProducts(
-          storedInventory.filter((product) => product.status !== "Out of Stock")
-            .length
-        );
-        return;
-      }
+      // Always sync demo owner wallet balance regardless of backend state
+      setOwnerWalletBalance((prev) => {
+        const demoBalance = getDemoOwnerWalletBalance();
+        // Only override with demo balance when backend is offline
+        // (when online, syncOwnerBackendData sets the real balance)
+        return backendOnline ? prev : demoBalance;
+      });
 
+      const storedSettings = getDemoStoreSettings(null);
+      const storedInventory = getDemoStoreInventory(storeInventory);
+
+      if (storedSettings) {
+        setStoreSettings((prev) => ({ ...prev, ...storedSettings }));
+        if (storedSettings.name) {
+          setStoreName(storedSettings.name);
+        }
+      }
+      setInventory(storedInventory);
+      setAvailableProducts(
+        storedInventory.filter((product) => product.status !== "Out of Stock")
+          .length
+      );
+
+      // Always process demo store orders so fallback demo orders appear
+      // even when the backend is online (backend order sync runs separately)
       const recoveredOrders = buildOwnerDemoOrdersFromCustomerOrders(
         getDemoScheduledOrders([]),
         getDemoPastOrders([])
@@ -1136,6 +1324,11 @@ const StoreOwnerDashboard = () => {
           (order) => Number(order.storeId) === DEMO_LINKED_STORE_ID
         )
       );
+
+      if (demoOrders.length === 0) {
+        return;
+      }
+
       const nextOrders = mergeOrdersById(
         initialOrders,
         demoOrders.filter((order) => order.status !== "Completed")
@@ -1144,19 +1337,16 @@ const StoreOwnerDashboard = () => {
         historicalOrders,
         demoOrders.filter((order) => order.status === "Completed")
       );
-      const storedSettings = getDemoStoreSettings(null);
 
-      setOrders(nextOrders);
-      setCompletedOrdersList(nextCompletedOrders);
-      setCompletedOrders(nextCompletedOrders.length);
-      setActiveOrders(nextOrders.filter((order) => order.status === "Accepted").length);
-      setEarnings(
-        baseEarnings +
-          nextCompletedOrders.reduce(
-            (sum, order) => sum + Number(order.price || 0),
-            0
-          )
+      setOrders((prev) => mergeOrdersById(prev, nextOrders));
+      setCompletedOrdersList((prev) => mergeOrdersById(prev, nextCompletedOrders));
+      setCompletedOrders((prev) => Math.max(prev, nextCompletedOrders.length));
+      setActiveOrders(
+        nextOrders.filter((order) => ACTIVE_OWNER_STATUSES.includes(order.status)).length
       );
+      if (!backendOnline) {
+        setEarnings(getDisplayEarnings(nextCompletedOrders));
+      }
 
       if (demoOrders.some((order) => order.status === "Pending")) {
         setActiveTab("orders");
@@ -1171,19 +1361,6 @@ const StoreOwnerDashboard = () => {
           sortBy: "createdAt",
         });
       }
-
-      if (storedSettings) {
-        setStoreSettings((prev) => ({ ...prev, ...storedSettings }));
-        if (storedSettings.name) {
-          setStoreName(storedSettings.name);
-        }
-      }
-      const storedInventory = getDemoStoreInventory(storeInventory);
-      setInventory(storedInventory);
-      setAvailableProducts(
-        storedInventory.filter((product) => product.status !== "Out of Stock")
-          .length
-      );
     };
 
     syncDemoState();
@@ -1202,12 +1379,38 @@ const StoreOwnerDashboard = () => {
   const [ordersTab, setOrdersTab] = useState("pending");
   const [notificationCount, setNotificationCount] = useState(3);
   const [showNotificationPanel, setShowNotificationPanel] = useState(false);
+  const [ownerChatOpen, setOwnerChatOpen] = useState(false);
+  const [ownerChatInput, setOwnerChatInput] = useState("");
+  const [ownerChatLoading, setOwnerChatLoading] = useState(false);
+  const [ownerChatMessages, setOwnerChatMessages] = useState([
+    {
+      id: "owner-chat-1",
+      type: "bot",
+      text: "Hi, I’m the BlipOut assistant. I can help with orders, payouts, products, and store operations.",
+      timestamp: new Date(),
+    },
+  ]);
+  const ownerChatScrollRef = useRef(null);
+  const ownerChatMessageIdRef = useRef(2);
+  const ownerSyncInFlightRef = useRef(false);
   const [isMobile, setIsMobile] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
   // Modal states
   const [showOrderDetails, setShowOrderDetails] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState(null);
+  const [orderDetailState, setOrderDetailState] = useState({
+    comments: [],
+    proofs: [],
+    dispute: null,
+    disputeMessages: [],
+  });
+  const [orderCommentDraft, setOrderCommentDraft] = useState("");
+  const [disputeReplyDraft, setDisputeReplyDraft] = useState("");
+  const [isOrderDetailLoading, setIsOrderDetailLoading] = useState(false);
+  const [isSubmittingOrderComment, setIsSubmittingOrderComment] = useState(false);
+  const [isUploadingProof, setIsUploadingProof] = useState(false);
+  const [isResolvingDispute, setIsResolvingDispute] = useState(false);
   const [showLocationDetails, setShowLocationDetails] = useState(false);
   const [selectedLocation, setSelectedLocation] = useState(null);
   const [showPartnerModal, setShowPartnerModal] = useState(false);
@@ -1359,6 +1562,24 @@ const StoreOwnerDashboard = () => {
   const [storeName, setStoreName] = useState(storeSettings.name);
 
   useEffect(() => {
+    if (!ownerChatScrollRef.current) {
+      return;
+    }
+
+    ownerChatScrollRef.current.scrollTo({
+      top: ownerChatScrollRef.current.scrollHeight,
+      behavior: "smooth",
+    });
+  }, [ownerChatMessages, ownerChatLoading]);
+
+  useEffect(() => {
+    const activeCount = orders.filter((order) =>
+      ACTIVE_OWNER_STATUSES.includes(order.status)
+    ).length;
+    setActiveOrders(activeCount);
+  }, [orders]);
+
+  useEffect(() => {
     // Simulate loading for better UX
     const timer = setTimeout(() => {
       setIsLoading(false);
@@ -1382,12 +1603,6 @@ const StoreOwnerDashboard = () => {
       navigate(ROUTES.USER_DASHBOARD);
     }
 
-    // Count active orders
-    const activeCount = orders.filter(
-      (order) => order.status === "Accepted"
-    ).length;
-    setActiveOrders(activeCount);
-
     // Set up order simulation
     const interval = setInterval(() => {
       setOrders((prevOrders) =>
@@ -1409,7 +1624,7 @@ const StoreOwnerDashboard = () => {
       clearInterval(interval);
       window.removeEventListener("resize", handleResize);
     };
-  }, [orders, navigate]);
+  }, [navigate]);
 
   // Filtered store locations based on location filters
   const filteredLocations = useMemo(() => {
@@ -1453,7 +1668,7 @@ const StoreOwnerDashboard = () => {
     return orders
       .filter((order) => {
         if (ordersTab === "pending" && order.status !== "Pending") return false;
-        if (ordersTab === "active" && order.status !== "Accepted") return false;
+        if (ordersTab === "active" && !ACTIVE_OWNER_STATUSES.includes(order.status)) return false;
 
         // Apply filters
         if (filters.priority && order.priority !== filters.priority)
@@ -1491,43 +1706,22 @@ const StoreOwnerDashboard = () => {
       });
   }, [orders, ordersTab, filters]);
 
-  const linkedPendingWalletOrders = useMemo(
+  const linkedWalletEarnings = useMemo(
+    () => getStoreOwnerEarnings([...orders, ...completedOrdersList]),
+    [orders, completedOrdersList]
+  );
+
+  const linkedCapturedWalletOrders = useMemo(
     () =>
       orders.filter(
         (order) =>
-          order.status === "Pending" &&
-          order.paymentMethod === "Wallet" &&
-          (order.ownerDashboardLinked === true ||
-            Number(order.storeId) === DEMO_LINKED_STORE_ID ||
-            order.storeName === "Fresh Basket Market")
+          isLinkedStoreWalletOrder(order) &&
+          (order.status === "Pending" || ACTIVE_OWNER_STATUSES.includes(order.status))
       ),
     [orders]
   );
 
-  const linkedPendingWalletAmount = useMemo(
-    () =>
-      linkedPendingWalletOrders.reduce(
-        (sum, order) => sum + Number(order.price || 0),
-        0
-      ),
-    [linkedPendingWalletOrders]
-  );
-
-  const linkedSettledWalletAmount = useMemo(
-    () =>
-      completedOrdersList
-        .filter(
-          (order) =>
-            order.paymentMethod === "Wallet" &&
-            (order.ownerDashboardLinked === true ||
-              Number(order.storeId) === DEMO_LINKED_STORE_ID ||
-              order.storeName === "Fresh Basket Market")
-        )
-        .reduce((sum, order) => sum + Number(order.price || 0), 0),
-    [completedOrdersList]
-  );
-
-  const latestLinkedWalletOrder = linkedPendingWalletOrders[0] || null;
+  const latestLinkedWalletOrder = linkedCapturedWalletOrders[0] || null;
 
   const syncInventoryState = useCallback((nextInventory) => {
     setInventory(nextInventory);
@@ -1563,6 +1757,22 @@ const StoreOwnerDashboard = () => {
             ? {
                 ...order,
                 status: "Confirmed",
+                time: storeOrder?.eta || order.time,
+                paymentMethod: storeOrder?.paymentMethod || order.paymentMethod,
+              }
+            : order
+        )
+      );
+      return;
+    }
+
+    if (status === "Preparing" || status === "Ready for Pickup" || status === "Out for Delivery") {
+      setDemoScheduledOrders(
+        scheduled.map((order) =>
+          String(order.id) === String(orderId)
+            ? {
+                ...order,
+                status,
                 time: storeOrder?.eta || order.time,
                 paymentMethod: storeOrder?.paymentMethod || order.paymentMethod,
               }
@@ -1613,6 +1823,30 @@ const StoreOwnerDashboard = () => {
     }
   };
 
+  const advanceBackendOrderStatus = useCallback(
+    async (targetOrder, nextBackendStatus, successMessage) => {
+      if (!targetOrder?.backendOrderId) {
+        return false;
+      }
+
+      try {
+        await updateBackendOrderStatus(
+          targetOrder.backendOrderId,
+          { status: nextBackendStatus, note: successMessage },
+          "store_owner"
+        );
+        await syncOwnerBackendData();
+        showNotificationMsg(successMessage, "success");
+        return true;
+      } catch (error) {
+        console.error("Could not update backend order status.", error);
+        showNotificationMsg("Could not update this live order right now.", "error");
+        return false;
+      }
+    },
+    [syncOwnerBackendData]
+  );
+
   // Mark all notifications as read
   const markAllNotificationsAsRead = () => {
     setSystemNotifications((prev) =>
@@ -1638,21 +1872,12 @@ const StoreOwnerDashboard = () => {
     }
 
     if (targetOrder.backendOrderId) {
-      try {
-        await updateBackendOrderStatus(
-          targetOrder.backendOrderId,
-          { status: "confirmed", note: "Accepted by store owner." },
-          "store_owner"
-        );
-        await syncOwnerBackendData();
-        showNotificationMsg(
-          `Order ${targetOrder.orderNumber || orderId} accepted! Preparing for delivery.`,
-          "success"
-        );
-        return;
-      } catch (error) {
-        console.error("Could not accept backend order.", error);
-        showNotificationMsg("Could not accept this live order right now.", "error");
+      const updated = await advanceBackendOrderStatus(
+        targetOrder,
+        "confirmed",
+        `Order ${targetOrder.orderNumber || orderId} accepted! Preparing for delivery.`
+      );
+      if (updated) {
         return;
       }
     }
@@ -1741,26 +1966,72 @@ const StoreOwnerDashboard = () => {
     showNotificationMsg(`Order #${orderId} rejected.`, "info");
   };
 
+  const handleAdvanceOrderStage = async (orderId, nextStatus) => {
+    const targetOrder = orders.find((order) => order.id === orderId);
+    if (!targetOrder) {
+      return;
+    }
+
+    const stageMap = {
+      Preparing: {
+        backend: "preparing",
+        message: `Order ${targetOrder.orderNumber || orderId} is now being prepared.`,
+      },
+      "Ready for Pickup": {
+        backend: "ready_for_pickup",
+        message: `Order ${targetOrder.orderNumber || orderId} is packed and ready.`,
+      },
+      "Out for Delivery": {
+        backend: "out_for_delivery",
+        message: `Order ${targetOrder.orderNumber || orderId} is on the way.`,
+      },
+    };
+
+    const nextStage = stageMap[nextStatus];
+    if (!nextStage) {
+      return;
+    }
+
+    if (targetOrder.backendOrderId) {
+      const updated = await advanceBackendOrderStatus(
+        targetOrder,
+        nextStage.backend,
+        nextStage.message
+      );
+      if (updated) {
+        return;
+      }
+    }
+
+    setOrders((prevOrders) =>
+      prevOrders.map((order) =>
+        order.id === orderId
+          ? {
+              ...order,
+              status: nextStatus,
+            }
+          : order
+      )
+    );
+    const syncedOrder = updateDemoOrderRecords(orderId, (order) => ({
+      ...order,
+      status: nextStatus,
+    }));
+    syncCustomerOrderStatus(orderId, nextStatus, syncedOrder);
+    showNotificationMsg(nextStage.message, "success");
+  };
+
   const handleComplete = async (orderId) => {
     const completedOrder = orders.find((order) => order.id === orderId);
     if (!completedOrder) return;
 
     if (completedOrder.backendOrderId) {
-      try {
-        await updateBackendOrderStatus(
-          completedOrder.backendOrderId,
-          { status: "delivered", note: "Completed by store owner." },
-          "store_owner"
-        );
-        await syncOwnerBackendData();
-        showNotificationMsg(
-          `Order ${completedOrder.orderNumber || orderId} completed successfully.`,
-          "success"
-        );
-        return;
-      } catch (error) {
-        console.error("Could not complete backend order.", error);
-        showNotificationMsg("Could not complete this live order right now.", "error");
+      const updated = await advanceBackendOrderStatus(
+        completedOrder,
+        "delivered",
+        `Order ${completedOrder.orderNumber || orderId} completed successfully.`
+      );
+      if (updated) {
         return;
       }
     }
@@ -1794,7 +2065,7 @@ const StoreOwnerDashboard = () => {
     setActivityPoints((prevPoints) => prevPoints + pointsEarned);
     setCompletedOrders((prev) => prev + 1);
     setActiveOrders((prev) => prev - 1);
-    setEarnings((prev) => prev + completedOrder.price);
+    setEarnings((prev) => prev + getOrderPayoutAmount(completedOrder));
 
     showNotificationMsg(
       `Order #${orderId} completed! Earned ${pointsEarned} activity points`,
@@ -1803,10 +2074,240 @@ const StoreOwnerDashboard = () => {
   };
 
   // View order details
-  const handleViewOrderDetails = (order) => {
+  const handleViewOrderDetails = useCallback(async (order) => {
     setSelectedOrder(order);
     setShowOrderDetails(true);
-  };
+    setOrderCommentDraft("");
+    setDisputeReplyDraft("");
+    setOrderDetailState({
+      comments: [],
+      proofs: [],
+      dispute: null,
+      disputeMessages: [],
+    });
+
+    if (!order?.backendOrderId) {
+      setOrderDetailState({
+        comments: order?.specialInstructions
+          ? [
+              {
+                id: `local-instruction-${order.id}`,
+                sender_role: "customer",
+                sender_name: order.customer,
+                message: order.specialInstructions,
+                created_at: order.createdAt || new Date().toISOString(),
+              },
+            ]
+          : [],
+        proofs: [],
+        dispute: null,
+        disputeMessages: [],
+      });
+      return;
+    }
+
+    setIsOrderDetailLoading(true);
+    try {
+      const [orderDetailsResponse, disputesResponse] = await Promise.all([
+        getOrderDetails(order.backendOrderId, "store_owner"),
+        getDisputes("store_owner"),
+      ]);
+
+      const linkedDispute = (disputesResponse?.data || []).find(
+        (dispute) => String(dispute.order_id) === String(order.backendOrderId)
+      );
+
+      let disputePayload = { dispute: null, messages: [] };
+      if (linkedDispute?.id) {
+        const disputeDetailResponse = await getDisputeDetails(
+          linkedDispute.id,
+          "store_owner"
+        );
+        disputePayload = {
+          dispute: disputeDetailResponse?.data?.dispute || linkedDispute,
+          messages: disputeDetailResponse?.data?.messages || [],
+        };
+      }
+
+      setOrderDetailState({
+        comments: orderDetailsResponse?.data?.comments || [],
+        proofs: orderDetailsResponse?.data?.proofs || [],
+        dispute: disputePayload.dispute,
+        disputeMessages: disputePayload.messages,
+      });
+    } catch (error) {
+      console.error("Could not load store-owner order details.", error);
+      showNotificationMsg("Could not load full order details right now.", "error");
+    } finally {
+      setIsOrderDetailLoading(false);
+    }
+  }, [showNotificationMsg]);
+
+  const handleSubmitOwnerComment = useCallback(async () => {
+    if (!selectedOrder || !orderCommentDraft.trim()) {
+      return;
+    }
+
+    const message = orderCommentDraft.trim();
+
+    if (!selectedOrder.backendOrderId) {
+      setOrderDetailState((prev) => ({
+        ...prev,
+        comments: [
+          ...prev.comments,
+          {
+            id: `owner-comment-${Date.now()}`,
+            sender_role: "store_owner",
+            sender_name: storeName,
+            message,
+            created_at: new Date().toISOString(),
+          },
+        ],
+      }));
+      setOrderCommentDraft("");
+      showNotificationMsg("Order comment added locally.", "success");
+      return;
+    }
+
+    setIsSubmittingOrderComment(true);
+    try {
+      const response = await addOrderComment(
+        selectedOrder.backendOrderId,
+        { message },
+        "store_owner"
+      );
+      setOrderDetailState((prev) => ({
+        ...prev,
+        comments: [...prev.comments, response?.data || {
+          id: `owner-comment-${Date.now()}`,
+          sender_role: "store_owner",
+          sender_name: storeName,
+          message,
+          created_at: new Date().toISOString(),
+        }],
+      }));
+      setOrderCommentDraft("");
+      showNotificationMsg("Message sent to the order thread.", "success");
+    } catch (error) {
+      console.error("Could not send owner order comment.", error);
+      showNotificationMsg("Could not send that message right now.", "error");
+    } finally {
+      setIsSubmittingOrderComment(false);
+    }
+  }, [orderCommentDraft, selectedOrder, showNotificationMsg, storeName]);
+
+  const handleUploadProof = useCallback(async (proofType, file) => {
+    if (!selectedOrder || !file) {
+      return;
+    }
+
+    if (!selectedOrder.backendOrderId) {
+      setOrderDetailState((prev) => ({
+        ...prev,
+        proofs: [
+          ...prev.proofs,
+          {
+            id: `local-proof-${Date.now()}`,
+            proof_type: proofType,
+            file_url: URL.createObjectURL(file),
+            created_at: new Date().toISOString(),
+          },
+        ],
+      }));
+      showNotificationMsg(`${proofType.replaceAll("_", " ")} saved for the demo order.`, "success");
+      return;
+    }
+
+    setIsUploadingProof(true);
+    try {
+      const formData = new FormData();
+      formData.append("proofType", proofType);
+      formData.append("file", file);
+      formData.append("note", `${proofType} uploaded by ${storeName}`);
+      const response = await uploadOrderProof(
+        selectedOrder.backendOrderId,
+        formData,
+        "store_owner"
+      );
+      setOrderDetailState((prev) => ({
+        ...prev,
+        proofs: [...prev.proofs, response?.data].filter(Boolean),
+      }));
+      showNotificationMsg(`${proofType.replaceAll("_", " ")} uploaded.`, "success");
+    } catch (error) {
+      console.error("Could not upload order proof.", error);
+      showNotificationMsg("Could not upload that proof right now.", "error");
+    } finally {
+      setIsUploadingProof(false);
+    }
+  }, [selectedOrder, showNotificationMsg, storeName]);
+
+  const handleResolveSelectedDispute = useCallback(async (status) => {
+    if (!selectedOrder?.backendOrderId || !orderDetailState.dispute?.id) {
+      return;
+    }
+
+    setIsResolvingDispute(true);
+    try {
+      await resolveDispute(
+        orderDetailState.dispute.id,
+        {
+          status,
+          refundAmount: 0,
+          resolutionSummary:
+            status === "resolved_for_store"
+              ? "Store owner reviewed the issue and provided clarification."
+              : "Store owner rejected the dispute after review.",
+          adminNotes: disputeReplyDraft.trim() || undefined,
+        },
+        "store_owner"
+      );
+
+      const disputeDetailResponse = await getDisputeDetails(
+        orderDetailState.dispute.id,
+        "store_owner"
+      );
+      setOrderDetailState((prev) => ({
+        ...prev,
+        dispute: disputeDetailResponse?.data?.dispute || prev.dispute,
+        disputeMessages: disputeDetailResponse?.data?.messages || prev.disputeMessages,
+      }));
+      setDisputeReplyDraft("");
+      showNotificationMsg("Dispute updated successfully.", "success");
+    } catch (error) {
+      console.error("Could not resolve dispute.", error);
+      showNotificationMsg("Could not update the dispute right now.", "error");
+    } finally {
+      setIsResolvingDispute(false);
+    }
+  }, [disputeReplyDraft, orderDetailState.dispute, selectedOrder, showNotificationMsg]);
+
+  const handleSubmitDisputeReply = useCallback(async () => {
+    if (!orderDetailState.dispute?.id || !disputeReplyDraft.trim()) {
+      return;
+    }
+
+    try {
+      const response = await addDisputeMessage(
+        orderDetailState.dispute.id,
+        { message: disputeReplyDraft.trim() },
+        "store_owner"
+      );
+      setOrderDetailState((prev) => ({
+        ...prev,
+        disputeMessages: [...prev.disputeMessages, response?.data].filter(Boolean),
+        dispute: {
+          ...(prev.dispute || {}),
+          status: "under_review",
+        },
+      }));
+      setDisputeReplyDraft("");
+      showNotificationMsg("Dispute reply sent.", "success");
+    } catch (error) {
+      console.error("Could not send dispute reply.", error);
+      showNotificationMsg("Could not send dispute reply right now.", "error");
+    }
+  }, [disputeReplyDraft, orderDetailState.dispute, showNotificationMsg]);
 
   // View location details
   const handleViewLocationDetails = (location) => {
@@ -1945,30 +2446,71 @@ const StoreOwnerDashboard = () => {
     const nextInventory = [productToAdd, ...inventory];
     syncInventoryState(nextInventory);
 
-    // Reset form
-    setNewProduct({
-      name: "",
-      category: "",
-      price: "",
-      stockLevel: 80,
-      supplier: "",
-      status: "In Stock",
-      shelfLife: "",
-      description: "",
-      barcode: "",
-      weightUnit: "g",
-      weight: "",
-      storageInstructions: "",
-      featured: false,
-      emoji: "📦",
-      imageUrl: "",
-    });
+    const resetNewProduct = () => {
+      setNewProduct({
+        name: "",
+        category: "",
+        price: "",
+        stockLevel: 80,
+        supplier: "",
+        status: "In Stock",
+        shelfLife: "",
+        description: "",
+        barcode: "",
+        weightUnit: "g",
+        weight: "",
+        storageInstructions: "",
+        featured: false,
+        emoji: "📦",
+        imageUrl: "",
+      });
+      setShowAddProductModal(false);
+    };
 
-    setShowAddProductModal(false);
-    showNotificationMsg(
-      `Product ${productToAdd.name} added successfully!`,
-      "success"
-    );
+    const persist = async () => {
+      if (!backendOnline || !backendStoreId) {
+        resetNewProduct();
+        showNotificationMsg(
+          `Product ${productToAdd.name} added successfully!`,
+          "success"
+        );
+        return;
+      }
+
+      try {
+        await createBackendStoreProduct(
+          {
+            storeId: backendStoreId,
+            name: productToAdd.name,
+            description: productToAdd.description,
+            sku: productToAdd.id,
+            price: Number(normalizedPrice || 0),
+            stockQty: Number(productToAdd.stockLevel || 0),
+            unit: newProduct.weightUnit || "unit",
+            imageUrl: productToAdd.imageUrl || undefined,
+            isActive: productToAdd.status !== "Out of Stock",
+            gstRate: 0,
+            gstMode: "no_gst",
+          },
+          "store_owner"
+        );
+        await syncOwnerBackendData();
+        resetNewProduct();
+        showNotificationMsg(
+          `Product ${productToAdd.name} added successfully!`,
+          "success"
+        );
+      } catch (error) {
+        console.error("Could not persist new product to backend.", error);
+        resetNewProduct();
+        showNotificationMsg(
+          "Saved locally, but the live backend product create did not complete.",
+          "error"
+        );
+      }
+    };
+
+    persist();
   };
 
   const handleSaveEditedProduct = () => {
@@ -1993,12 +2535,57 @@ const StoreOwnerDashboard = () => {
     );
     syncInventoryState(nextInventory);
 
-    // Close the modal and show notification
-    setShowEditProductModal(false);
-    showNotificationMsg(
-      `Product ${selectedProduct.name} updated successfully!`,
-      "success"
-    );
+    const closeEdit = () => {
+      setShowEditProductModal(false);
+      showNotificationMsg(
+        `Product ${selectedProduct.name} updated successfully!`,
+        "success"
+      );
+    };
+
+    const persist = async () => {
+      if (!backendOnline || !selectedProduct.backendProductId) {
+        closeEdit();
+        return;
+      }
+
+      try {
+        const numericPrice = Number(
+          String(selectedProduct.price || "").replace(/[^\d.]/g, "")
+        );
+        const unit =
+          String(selectedProduct.price || "").includes("/")
+            ? String(selectedProduct.price).split("/").pop()
+            : "unit";
+
+        await updateBackendStoreProduct(
+          selectedProduct.backendProductId,
+          {
+            name: selectedProduct.name,
+            description: selectedProduct.description,
+            price: Number.isFinite(numericPrice) ? numericPrice : undefined,
+            stockQty: Number(selectedProduct.stockLevel || 0),
+            unit,
+            imageUrl: selectedProduct.imageUrl || "",
+            isActive: updatedStatus !== "Out of Stock",
+            gstRate: 0,
+            gstMode: "no_gst",
+          },
+          "store_owner"
+        );
+        await syncOwnerBackendData();
+        closeEdit();
+      } catch (error) {
+        console.error("Could not persist product update to backend.", error);
+        setShowEditProductModal(false);
+        showNotificationMsg(
+          "Saved locally, but the live backend product update did not complete.",
+          "error"
+        );
+      }
+    };
+
+    persist();
   };
 
   // Generate paths for active orders
@@ -2044,9 +2631,132 @@ const StoreOwnerDashboard = () => {
   };
 
   const handleSaveStoreSettings = () => {
-    setDemoStoreSettings(storeSettings);
-    showNotificationMsg("Store settings saved successfully!", "success");
+    const nextSettings = {
+      ...storeSettings,
+      backendStoreId,
+    };
+
+    setDemoStoreSettings(nextSettings);
+    setStoreSettings(nextSettings);
+
+    const persist = async () => {
+      if (!backendStoreId || !backendOnline) {
+        showNotificationMsg("Store settings saved successfully!", "success");
+        return;
+      }
+
+      try {
+        const response = await updateBackendStore(
+          backendStoreId,
+          {
+            businessName: nextSettings.name,
+            phone: nextSettings.phone,
+            email: nextSettings.email,
+            addressLine1: nextSettings.address,
+          },
+          "store_owner"
+        );
+
+        const updatedStore = response?.data;
+        if (updatedStore?.business_name) {
+          setStoreName(updatedStore.business_name);
+          setStoreSettings((prev) => ({
+            ...prev,
+            ...nextSettings,
+            name: updatedStore.business_name,
+            phone: updatedStore.phone || nextSettings.phone,
+            email: updatedStore.email || nextSettings.email,
+            address: updatedStore.address_line_1 || nextSettings.address,
+            backendStoreId: updatedStore.id,
+          }));
+          setDemoStoreSettings({
+            ...nextSettings,
+            name: updatedStore.business_name,
+            phone: updatedStore.phone || nextSettings.phone,
+            email: updatedStore.email || nextSettings.email,
+            address: updatedStore.address_line_1 || nextSettings.address,
+            backendStoreId: updatedStore.id,
+          });
+        }
+
+        showNotificationMsg("Store settings saved successfully!", "success");
+      } catch (error) {
+        console.error("Could not save store settings to backend.", error);
+        showNotificationMsg(
+          "Saved locally, but the live backend update did not complete.",
+          "error"
+        );
+      }
+    };
+
+    persist();
   };
+
+  const handleOwnerAssistantSend = useCallback(async (event) => {
+    if (event) {
+      event.preventDefault();
+    }
+
+    const message = ownerChatInput.trim();
+    if (!message || ownerChatLoading) {
+      return;
+    }
+
+    const userMessageId = `owner-chat-${ownerChatMessageIdRef.current++}`;
+    const botMessageId = `owner-chat-${ownerChatMessageIdRef.current++}`;
+
+    setOwnerChatMessages((prev) => [
+      ...prev,
+      {
+        id: userMessageId,
+        type: "user",
+        text: message,
+        timestamp: new Date(),
+      },
+    ].slice(-30));
+    setOwnerChatInput("");
+    setOwnerChatLoading(true);
+
+    try {
+      const response = await sendAssistantChat(
+        {
+          message,
+          role: "store_owner",
+          context: {
+            activeTab,
+            storeName,
+          },
+        },
+        "store_owner"
+      );
+
+      setOwnerChatMessages((prev) => [
+        ...prev,
+        {
+          id: botMessageId,
+          type: "bot",
+          text:
+            response?.data?.text ||
+            "I can help with orders, payouts, inventory, and store operations.",
+          timestamp: new Date(),
+        },
+      ].slice(-30));
+    } catch (error) {
+      console.error("Store-owner assistant failed", error);
+      setOwnerChatMessages((prev) => [
+        ...prev,
+        {
+          id: `owner-chat-error-${botMessageId}`,
+          type: "bot",
+          text:
+            "The assistant is unavailable right now. Please try again in a moment.",
+          timestamp: new Date(),
+        },
+      ].slice(-30));
+    } finally {
+      setOwnerChatLoading(false);
+    }
+  }, [activeTab, ownerChatInput, ownerChatLoading, storeName]);
 
   // Handle password form changes
   const handlePasswordChange = (e) => {
@@ -2138,6 +2848,12 @@ const StoreOwnerDashboard = () => {
         return "bg-[#efe0d2] text-[#8f553b]";
       case "Accepted":
         return "bg-[#e8ddd2] text-[#5d4e45]";
+      case "Preparing":
+        return "bg-amber-100 text-amber-800";
+      case "Ready for Pickup":
+        return "bg-sky-100 text-sky-800";
+      case "Out for Delivery":
+        return "bg-blue-100 text-blue-800";
       case "Completed":
         return "bg-[#1f2b27] text-white";
       default:
@@ -2254,7 +2970,7 @@ const StoreOwnerDashboard = () => {
 
           <Button
             variant="destructive"
-            className="w-full justify-start text-sm sm:text-base py-2 sm:py-3 h-auto bg-[#fdd6fd] text-[#060808] hover:bg-[#f9c0f9]"
+            className="w-full justify-start text-sm sm:text-base py-2 sm:py-3 h-auto bg-[#efe0d2] text-[#171b1a] hover:bg-[#e7d3c2]"
             onClick={async () => {
               try {
                 await signOut();
@@ -2361,7 +3077,7 @@ const StoreOwnerDashboard = () => {
                     isLoading
                       ? "bg-gray-200"
                       : activeOrders > 0
-                        ? "border-[#d8c6e7] bg-[#f0e7f8] text-[#6b4d8a]"
+                        ? "border-[#ead7c4] bg-[#f8ede2] text-[#8d5d3f]"
                         : "border-[#c4d7d0] bg-[#e9f2ee] text-[#406055]"
                   }`}
                 >
@@ -2387,7 +3103,7 @@ const StoreOwnerDashboard = () => {
                     </svg>
                   </div>
                   <CardDescription className="text-xs sm:text-sm font-medium text-[#5f625f]">
-                    Wallet Captured
+                    Wallet Balance
                   </CardDescription>
                 </div>
               </div>
@@ -2395,7 +3111,7 @@ const StoreOwnerDashboard = () => {
                 {isLoading ? (
                   <Skeleton className="h-8 sm:h-10 w-24 bg-gray-200" />
                 ) : (
-                  `₹${linkedPendingWalletAmount.toLocaleString("en-IN")}`
+                  `₹${ownerWalletBalance.toLocaleString("en-IN")}`
                 )}
               </CardTitle>
               <div className="mt-2 space-y-1.5 text-xs sm:text-sm">
@@ -2407,8 +3123,8 @@ const StoreOwnerDashboard = () => {
                     variant="outline"
                     className="border-[#e4cfba] bg-[#f8ede2] px-1.5 py-0.5 text-xs text-[#8d5d3f]"
                   >
-                    {linkedPendingWalletOrders.length} order
-                    {linkedPendingWalletOrders.length === 1 ? "" : "s"}
+                    {linkedCapturedWalletOrders.length} order
+                    {linkedCapturedWalletOrders.length === 1 ? "" : "s"}
                   </Badge>
                 </div>
                 <p className="text-[#6b645d]">
@@ -2471,12 +3187,24 @@ const StoreOwnerDashboard = () => {
                   </span>
                 </div>
                 <div className="text-[11px] text-[#6f665d]">
-                  Settled wallet receipts: ₹{linkedSettledWalletAmount.toLocaleString("en-IN")}
+                  Settled wallet receipts: ₹{linkedWalletEarnings.settled.toLocaleString("en-IN")}
                 </div>
               </div>
             </div>
           </Card>
         </div>
+
+        <Card className="overflow-hidden border border-[#171b1a]/8 bg-[linear-gradient(180deg,rgba(255,252,248,0.98),rgba(248,243,237,0.92))] shadow-[0_18px_42px_rgba(24,25,24,0.06)]">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-xl font-bold text-[#171b1a]">Instant Demand Tools</CardTitle>
+            <CardDescription className="text-[#5f625f]">
+              Launch time-boxed deals and flash drops without leaving the dashboard.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="pt-0">
+            <StoreOwnerFlashTools inventory={inventory} />
+          </CardContent>
+        </Card>
 
         {/* Main Dashboard Grid */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
@@ -2779,7 +3507,7 @@ const StoreOwnerDashboard = () => {
                                 <div className="flex items-center border-t border-gray-200">
                                   <Button
                                     size="sm"
-                                    className="flex-1 m-0 rounded-none py-3 h-auto text-sm font-medium bg-purple-100 hover:bg-purple-200 text-purple-900"
+                                    className="flex-1 m-0 rounded-none py-3 h-auto text-sm font-medium bg-[#efe0d2] hover:bg-[#e7d3c2] text-[#171b1a]"
                                     disabled={availableProducts <= 0}
                                     onClick={() => handleAccept(order.id)}
                                   >
@@ -2839,11 +3567,11 @@ const StoreOwnerDashboard = () => {
                             </Card>
                           ))}
                         </div>
-                      ) : orders.filter((order) => order.status === "Accepted")
+                      ) : orders.filter((order) => ACTIVE_OWNER_STATUSES.includes(order.status))
                           .length > 0 ? (
                         <div className="px-3 sm:px-6 py-2 space-y-3 sm:space-y-4">
                           {orders
-                            .filter((order) => order.status === "Accepted")
+                            .filter((order) => ACTIVE_OWNER_STATUSES.includes(order.status))
                             .map((order) => (
                               <Card key={order.id} className="overflow-hidden border border-gray-200 hover:border-gray-300 transition-all duration-200 shadow-sm hover:shadow">
                                 <div className="flex flex-col">
@@ -2899,7 +3627,7 @@ const StoreOwnerDashboard = () => {
                                         </div>
                                       </div>
                                       <div className="bg-blue-50 rounded-lg px-3 py-2 flex flex-col items-center">
-                                        <span className="text-xs text-gray-500">In Progress</span>
+                                        <span className="text-xs text-gray-500">Live stage</span>
                                         <span className="font-semibold text-blue-600">{order.status}</span>
                                       </div>
                                     </div>
@@ -2907,25 +3635,59 @@ const StoreOwnerDashboard = () => {
                                     {/* Progress bar */}
                                     <div className="mt-2 px-1">
                                       <div className="flex justify-between text-xs font-medium mb-1">
-                                        <span>Preparing</span>
-                                        <span>On the way</span>
+                                        <span>Accepted</span>
+                                        <span>Ready</span>
                                         <span>Delivered</span>
                                       </div>
                                       <Progress
-                                        value={Math.random() * 60 + 20}
+                                        value={
+                                          order.status === "Accepted"
+                                            ? 25
+                                            : order.status === "Preparing"
+                                              ? 50
+                                              : order.status === "Ready for Pickup"
+                                                ? 75
+                                                : 92
+                                        }
                                         className="h-2 rounded-full"
                                         indicatorclassname="bg-gradient-to-r from-blue-500 to-green-500 rounded-full"
                                       />
                                     </div>
                                   </div>
                                   <div className="flex items-center border-t border-gray-200">
-                                    <Button
-                                      size="sm"
-                                      className="flex-1 m-0 rounded-none py-3 h-auto text-sm font-medium bg-green-100 hover:bg-green-200 text-green-900"
-                                      onClick={() => handleComplete(order.id)}
-                                    >
-                                      Complete
-                                    </Button>
+                                    {order.status === "Accepted" ? (
+                                      <Button
+                                        size="sm"
+                                        className="flex-1 m-0 rounded-none py-3 h-auto text-sm font-medium bg-amber-100 hover:bg-amber-200 text-amber-900"
+                                        onClick={() => handleAdvanceOrderStage(order.id, "Preparing")}
+                                      >
+                                        Mark Preparing
+                                      </Button>
+                                    ) : order.status === "Preparing" ? (
+                                      <Button
+                                        size="sm"
+                                        className="flex-1 m-0 rounded-none py-3 h-auto text-sm font-medium bg-sky-100 hover:bg-sky-200 text-sky-900"
+                                        onClick={() => handleAdvanceOrderStage(order.id, "Ready for Pickup")}
+                                      >
+                                        Ready for Pickup
+                                      </Button>
+                                    ) : order.status === "Ready for Pickup" ? (
+                                      <Button
+                                        size="sm"
+                                        className="flex-1 m-0 rounded-none py-3 h-auto text-sm font-medium bg-blue-100 hover:bg-blue-200 text-blue-900"
+                                        onClick={() => handleAdvanceOrderStage(order.id, "Out for Delivery")}
+                                      >
+                                        Send Out
+                                      </Button>
+                                    ) : (
+                                      <Button
+                                        size="sm"
+                                        className="flex-1 m-0 rounded-none py-3 h-auto text-sm font-medium bg-green-100 hover:bg-green-200 text-green-900"
+                                        onClick={() => handleComplete(order.id)}
+                                      >
+                                        Complete
+                                      </Button>
+                                    )}
                                     <div className="w-px h-10 bg-gray-200"></div>
                                     <Button
                                       size="sm"
@@ -2943,11 +3705,11 @@ const StoreOwnerDashboard = () => {
                       ) : (
                         <div className="py-8 text-center">
                           <p className={`${theme.muted} text-base font-medium`}>
-                            {linkedPendingWalletOrders.length > 0
+                            {linkedCapturedWalletOrders.length > 0
                               ? "No active orders yet. Your latest wallet order is waiting in Pending."
                               : "No active orders right now"}
                           </p>
-                          {linkedPendingWalletOrders.length > 0 && (
+                          {linkedCapturedWalletOrders.length > 0 && (
                             <Button
                               variant="outline"
                               className="mt-4 border-[#d8c6b5] bg-[#fff8f0] text-[#8d5d3f] hover:bg-[#f7ebde]"
@@ -3175,7 +3937,7 @@ const StoreOwnerDashboard = () => {
                 </div>
 
                 <Button
-                  className="w-full py-3 text-sm font-medium bg-purple-100 hover:bg-purple-200 text-purple-900 rounded-lg"
+                  className="w-full rounded-lg bg-[#efe0d2] py-3 text-sm font-medium text-[#171b1a] hover:bg-[#e7d3c2]"
                   onClick={() => setActiveTab("inventory")}
                 >
                   Manage Inventory
@@ -3511,13 +4273,13 @@ const StoreOwnerDashboard = () => {
 
                         {/* Active Orders */}
                         {orders
-                          .filter((order) => order.status === "Accepted")
+                          .filter((order) => ACTIVE_OWNER_STATUSES.includes(order.status))
                           .map((order) => (
                             <StoreActivityAnimation
                               key={order.id}
                               positions={[centerPosition, order.location]}
                               orderId={order.id}
-                              status="On the way"
+                              status={order.status}
                               activityLevel={
                                 Math.floor(Math.random() * 60) + 40
                               }
@@ -3915,6 +4677,30 @@ const StoreOwnerDashboard = () => {
           </Button>
         </div>
 
+        {/* Low-stock alert banner */}
+        {inventory.filter((p) => p.stockLevel > 0 && p.stockLevel <= 5).length > 0 && (
+          <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 flex items-start gap-3 mb-2">
+            <span className="text-lg mt-0.5">⚠️</span>
+            <div className="flex-1">
+              <p className="text-sm font-bold text-red-700">Low Stock Alert</p>
+              <p className="text-xs text-red-500 mt-0.5">
+                {inventory.filter((p) => p.stockLevel > 0 && p.stockLevel <= 5).map((p) => p.name).join(", ")} — running very low. Consider restocking soon.
+              </p>
+            </div>
+          </div>
+        )}
+        {inventory.filter((p) => p.stockLevel === 0).length > 0 && (
+          <div className="rounded-2xl border border-orange-200 bg-orange-50 px-4 py-3 flex items-start gap-3 mb-4">
+            <span className="text-lg mt-0.5">🚫</span>
+            <div className="flex-1">
+              <p className="text-sm font-bold text-orange-700">Out of Stock</p>
+              <p className="text-xs text-orange-500 mt-0.5">
+                {inventory.filter((p) => p.stockLevel === 0).map((p) => p.name).join(", ")} — currently out of stock and hidden from customers.
+              </p>
+            </div>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <Card>
             <CardHeader className="pb-2">
@@ -4178,7 +4964,7 @@ const StoreOwnerDashboard = () => {
                               size="sm"
                               variant="outline"
                               className="h-8 sm:h-9 px-2 sm:px-3 text-xs sm:text-sm border-gray-200 hover:bg-gray-100"
-                              onClick={() => {
+                              onClick={async () => {
                                 const nextInventory = inventory.map((p) =>
                                   p.id === product.id
                                     ? {
@@ -4192,6 +4978,30 @@ const StoreOwnerDashboard = () => {
                                     : p
                                 );
                                 syncInventoryState(nextInventory);
+                                if (backendOnline && product.backendProductId) {
+                                  try {
+                                    await updateBackendStoreProduct(
+                                      product.backendProductId,
+                                      {
+                                        stockQty: 100,
+                                        isActive: true,
+                                        imageUrl: product.imageUrl || "",
+                                      },
+                                      "store_owner"
+                                    );
+                                    await syncOwnerBackendData();
+                                  } catch (error) {
+                                    console.error(
+                                      "Could not persist product restock to backend.",
+                                      error
+                                    );
+                                    showNotificationMsg(
+                                      "Restocked locally, but the live backend update did not complete.",
+                                      "error"
+                                    );
+                                    return;
+                                  }
+                                }
                                 showNotificationMsg(
                                   `${product.name} has been restocked to 100%`,
                                   "success"
@@ -5048,6 +5858,15 @@ const StoreOwnerDashboard = () => {
             </h1>
           </div>
           <div className="flex items-center space-x-3 sm:space-x-4">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => setOwnerChatOpen(true)}
+              className="relative flex h-12 w-12 items-center justify-center touch-manipulation transition-colors active:bg-[#eadfd1]"
+              aria-label="Open assistant"
+            >
+              <MessageSquare className="h-5 w-5 sm:h-6 sm:w-6" />
+            </Button>
             <div className="relative">
               <Button
                 variant="ghost"
@@ -5294,51 +6113,75 @@ const StoreOwnerDashboard = () => {
         </div>
 
         {/* Main Content */}
-        <div className={`flex-1 p-3 pb-20 sm:p-6 sm:pb-6`}>{renderMainContent()}</div>
+        <div className="flex-1">
+          <div className="mx-auto w-full max-w-[1600px] p-3 pb-20 sm:p-6 sm:pb-6 xl:px-8">
+            {renderMainContent()}
+          </div>
+        </div>
         
         {/* Mobile Navigation */}
-        <div className="safe-area-inset-bottom fixed bottom-0 left-0 right-0 z-40 flex h-20 items-center justify-around border-t border-[#171b1a]/8 bg-[#fffaf4]/94 shadow-[0_-14px_36px_rgba(24,25,24,0.08)] md:hidden">
-          <Button
-            variant={activeTab === "dashboard" ? "default" : "ghost"}
-            className="h-full rounded-none flex-1 flex flex-col items-center justify-center gap-1.5 py-2 touch-manipulation active:bg-gray-100 transition-colors"
-            onClick={() => setActiveTab("dashboard")}
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
-            </svg>
-            <span className="text-xs font-medium">Dashboard</span>
-          </Button>
-          <Button
-            variant={activeTab === "orders" ? "default" : "ghost"}
-            className="h-full rounded-none flex-1 flex flex-col items-center justify-center gap-1.5 py-2 touch-manipulation active:bg-gray-100 transition-colors"
-            onClick={() => setActiveTab("orders")}
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
-            </svg>
-            <span className="text-xs font-medium">Orders</span>
-          </Button>
-          <Button
-            variant={activeTab === "inventory" ? "default" : "ghost"}
-            className="h-full rounded-none flex-1 flex flex-col items-center justify-center gap-1.5 py-2 touch-manipulation active:bg-gray-100 transition-colors"
-            onClick={() => setActiveTab("inventory")}
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" />
-            </svg>
-            <span className="text-xs font-medium">Inventory</span>
-          </Button>
-          <Button
-            variant={activeTab === "settings" ? "default" : "ghost"}
-            className="h-full rounded-none flex-1 flex flex-col items-center justify-center gap-1.5 py-2 touch-manipulation active:bg-gray-100 transition-colors"
-            onClick={() => setActiveTab("settings")}
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-            </svg>
-            <span className="text-xs font-medium">Settings</span>
-          </Button>
+        <div className="safe-area-inset-bottom fixed bottom-0 left-0 right-0 z-40 border-t border-[#171b1a]/8 bg-[#fffaf4]/94 shadow-[0_-14px_36px_rgba(24,25,24,0.08)] backdrop-blur-xl md:hidden">
+          <div className="flex justify-around">
+            {[
+              {
+                id: "dashboard",
+                label: "Dashboard",
+                icon: (
+                  <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
+                  </svg>
+                ),
+              },
+              {
+                id: "orders",
+                label: "Orders",
+                icon: (
+                  <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
+                  </svg>
+                ),
+              },
+              {
+                id: "inventory",
+                label: "Inventory",
+                icon: (
+                  <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" />
+                  </svg>
+                ),
+              },
+              {
+                id: "settings",
+                label: "Settings",
+                icon: (
+                  <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                  </svg>
+                ),
+              },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                className={`relative flex w-1/4 flex-col items-center py-3 px-2 transition-all ${
+                  activeTab === tab.id ? "text-[#2b3939]" : "text-[#6c5b52]"
+                }`}
+                aria-current={activeTab === tab.id ? "page" : undefined}
+              >
+                <div className="flex flex-col items-center">
+                  {tab.icon}
+                  <span className="mt-1 text-[11px] font-medium">{tab.label}</span>
+                </div>
+                {activeTab === tab.id && (
+                  <div className="absolute inset-x-1 top-1 bottom-1 -z-10 rounded-xl bg-[#f1e4d5]" />
+                )}
+                {activeTab === tab.id && (
+                  <div className="absolute bottom-0 left-1/4 right-1/4 h-1 rounded-full bg-[#a8573f]" />
+                )}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -5349,7 +6192,7 @@ const StoreOwnerDashboard = () => {
             <DialogTitle>Order #{selectedOrder?.id} Details</DialogTitle>
           </DialogHeader>
           {selectedOrder && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div>
                 <h3 className="font-medium mb-2 text-sm">Order Information</h3>
                 <Card className="p-4">
@@ -5535,6 +6378,161 @@ const StoreOwnerDashboard = () => {
                   </Suspense>
                 </div>
               </div>
+
+              <div className="md:col-span-2 grid grid-cols-1 gap-4 lg:grid-cols-3">
+                <Card className="p-4 lg:col-span-1">
+                  <h3 className="font-medium text-sm text-[#2b3939]">Order conversation</h3>
+                  <div className="mt-3 space-y-2 max-h-52 overflow-y-auto">
+                    {isOrderDetailLoading ? (
+                      <p className="text-sm text-muted-foreground">Loading messages…</p>
+                    ) : orderDetailState.comments.length ? (
+                      orderDetailState.comments.map((comment) => (
+                        <div key={comment.id || comment.created_at} className="rounded-xl bg-[#f8f6f0] px-3 py-2">
+                          <p className="text-xs font-semibold uppercase tracking-wide text-[#7a665b]">
+                            {comment.sender_name || comment.sender_role || "BlipOut"}
+                          </p>
+                          <p className="mt-1 text-sm text-[#2b3939]">{comment.message}</p>
+                        </div>
+                      ))
+                    ) : (
+                      <p className="text-sm text-muted-foreground">No order messages yet.</p>
+                    )}
+                  </div>
+                  <Textarea
+                    value={orderCommentDraft}
+                    onChange={(event) => setOrderCommentDraft(event.target.value)}
+                    placeholder="Reply to the customer or add a delivery note."
+                    className="mt-3 min-h-24"
+                  />
+                  <Button
+                    className="mt-3 w-full"
+                    onClick={handleSubmitOwnerComment}
+                    disabled={!orderCommentDraft.trim() || isSubmittingOrderComment}
+                  >
+                    {isSubmittingOrderComment ? "Sending..." : "Send message"}
+                  </Button>
+                </Card>
+
+                <Card className="p-4 lg:col-span-1">
+                  <h3 className="font-medium text-sm text-[#2b3939]">Delivery proofs</h3>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Upload pickup, package, and handover proof so the customer can see them immediately.
+                  </p>
+                  <div className="mt-3 grid gap-2">
+                    {[
+                      ["pickup_photo", "Pickup"],
+                      ["package_photo", "Package"],
+                      ["handover_photo", "Handover"],
+                    ].map(([value, label]) => (
+                      <label
+                        key={value}
+                        className="flex cursor-pointer items-center justify-between rounded-xl border border-dashed border-[#d9c9bb] bg-[#fffaf4] px-3 py-3 text-sm text-[#2b3939] transition hover:bg-white"
+                      >
+                        <span>{label} proof</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          capture="environment"
+                          className="hidden"
+                          onChange={(event) => {
+                            const file = event.target.files?.[0];
+                            if (file) {
+                              handleUploadProof(value, file);
+                            }
+                            event.target.value = "";
+                          }}
+                        />
+                        <span className="text-xs text-[#7a665b]">Upload</span>
+                      </label>
+                    ))}
+                  </div>
+                  <div className="mt-3 space-y-2 max-h-40 overflow-y-auto">
+                    {orderDetailState.proofs.length ? (
+                      orderDetailState.proofs.map((proof) => (
+                        <a
+                          key={proof.id}
+                          href={proof.file_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="flex items-center justify-between rounded-xl bg-[#f8f6f0] px-3 py-2 text-sm text-[#2b3939]"
+                        >
+                          <span>{String(proof.proof_type || "proof").replaceAll("_", " ")}</span>
+                          <span className="text-xs text-[#7a665b]">View</span>
+                        </a>
+                      ))
+                    ) : (
+                      <p className="text-sm text-muted-foreground">No proofs uploaded yet.</p>
+                    )}
+                  </div>
+                  {isUploadingProof ? (
+                    <p className="mt-2 text-xs text-[#7a665b]">Uploading proof…</p>
+                  ) : null}
+                </Card>
+
+                <Card className="p-4 lg:col-span-1">
+                  <h3 className="font-medium text-sm text-[#2b3939]">Dispute status</h3>
+                  {orderDetailState.dispute ? (
+                    <>
+                      <div className="mt-3 rounded-xl bg-[#f8f6f0] px-3 py-3">
+                        <p className="text-sm font-medium text-[#2b3939]">
+                          {String(orderDetailState.dispute.status || "opened").replaceAll("_", " ")}
+                        </p>
+                        <p className="mt-1 text-sm text-[#6c5b52]">
+                          {orderDetailState.dispute.description || "A dispute is attached to this order."}
+                        </p>
+                      </div>
+                      <div className="mt-3 space-y-2 max-h-32 overflow-y-auto">
+                        {orderDetailState.disputeMessages.length ? (
+                          orderDetailState.disputeMessages.map((message) => (
+                            <div key={message.id || message.created_at} className="rounded-xl bg-white border border-[#eee1d6] px-3 py-2">
+                              <p className="text-xs font-semibold uppercase tracking-wide text-[#7a665b]">
+                                {message.sender_name || "Update"}
+                              </p>
+                              <p className="mt-1 text-sm text-[#2b3939]">{message.message}</p>
+                            </div>
+                          ))
+                        ) : (
+                          <p className="text-sm text-muted-foreground">No dispute replies yet.</p>
+                        )}
+                      </div>
+                      <Textarea
+                        value={disputeReplyDraft}
+                        onChange={(event) => setDisputeReplyDraft(event.target.value)}
+                        placeholder="Add a clarification or resolution note."
+                        className="mt-3 min-h-20"
+                      />
+                      <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                        <Button
+                          variant="outline"
+                          onClick={handleSubmitDisputeReply}
+                          disabled={!disputeReplyDraft.trim()}
+                        >
+                          Reply
+                        </Button>
+                        <Button
+                          className="bg-emerald-100 text-emerald-900 hover:bg-emerald-200"
+                          onClick={() => handleResolveSelectedDispute("resolved_for_store")}
+                          disabled={isResolvingDispute}
+                        >
+                          Resolve
+                        </Button>
+                        <Button
+                          variant="outline"
+                          className="border-rose-200 text-rose-700 hover:bg-rose-50"
+                          onClick={() => handleResolveSelectedDispute("rejected")}
+                          disabled={isResolvingDispute}
+                        >
+                          Reject
+                        </Button>
+                      </div>
+                    </>
+                  ) : (
+                    <p className="mt-3 text-sm text-muted-foreground">
+                      No dispute is linked to this order right now.
+                    </p>
+                  )}
+                </Card>
+              </div>
             </div>
           )}
           <DialogFooter className="flex justify-end gap-2 flex-wrap">
@@ -5572,6 +6570,42 @@ const StoreOwnerDashboard = () => {
             )}
 
             {selectedOrder?.status === "Accepted" && (
+              <Button
+                className="bg-amber-100 text-amber-900 hover:bg-amber-200 text-sm sm:text-base py-1 sm:py-2 px-2 sm:px-4"
+                onClick={() => {
+                  handleAdvanceOrderStage(selectedOrder.id, "Preparing");
+                  setShowOrderDetails(false);
+                }}
+              >
+                Mark Preparing
+              </Button>
+            )}
+
+            {selectedOrder?.status === "Preparing" && (
+              <Button
+                className="bg-sky-100 text-sky-900 hover:bg-sky-200 text-sm sm:text-base py-1 sm:py-2 px-2 sm:px-4"
+                onClick={() => {
+                  handleAdvanceOrderStage(selectedOrder.id, "Ready for Pickup");
+                  setShowOrderDetails(false);
+                }}
+              >
+                Ready for Pickup
+              </Button>
+            )}
+
+            {selectedOrder?.status === "Ready for Pickup" && (
+              <Button
+                className="bg-blue-100 text-blue-900 hover:bg-blue-200 text-sm sm:text-base py-1 sm:py-2 px-2 sm:px-4"
+                onClick={() => {
+                  handleAdvanceOrderStage(selectedOrder.id, "Out for Delivery");
+                  setShowOrderDetails(false);
+                }}
+              >
+                Send Out
+              </Button>
+            )}
+
+            {selectedOrder?.status === "Out for Delivery" && (
               <Button
                 className={`${theme.warning} text-sm sm:text-base py-1 sm:py-2 px-2 sm:px-4`}
                 onClick={() => {
@@ -7046,6 +8080,90 @@ const StoreOwnerDashboard = () => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <Sheet open={ownerChatOpen} onOpenChange={setOwnerChatOpen}>
+        <SheetContent
+          side="right"
+          className="h-full w-full overflow-y-auto border-l border-[#171b1a]/8 bg-[linear-gradient(180deg,#fffdfa_0%,#f6ede1_100%)] p-0 sm:w-[26rem]"
+        >
+          <SheetHeader className="border-b border-[#171b1a]/8 px-5 py-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#1f2b27] text-white">
+                  <Sparkles size={18} />
+                </div>
+                <div>
+                  <SheetTitle className="text-left text-[#171b1a]">BlipOut Assistant</SheetTitle>
+                  <SheetDescription className="text-left">
+                    Ask about orders, payouts, inventory, and store flow.
+                  </SheetDescription>
+                </div>
+              </div>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setOwnerChatOpen(false)}
+                aria-label="Close assistant"
+              >
+                <X size={18} />
+              </Button>
+            </div>
+          </SheetHeader>
+
+          <div
+            ref={ownerChatScrollRef}
+            className="flex h-[calc(100vh-176px)] flex-col gap-3 overflow-y-auto px-4 py-4 sm:px-5"
+          >
+            {ownerChatMessages.map((message) => (
+              <div
+                key={message.id}
+                className={`max-w-[88%] rounded-2xl px-4 py-3 text-sm shadow-sm ${
+                  message.type === "user"
+                    ? "ml-auto bg-[#1f2b27] text-white"
+                    : "mr-auto border border-[#171b1a]/8 bg-white text-[#171b1a]"
+                }`}
+              >
+                <p className="whitespace-pre-line">{message.text}</p>
+                <p
+                  className={`mt-1 text-[11px] ${
+                    message.type === "user" ? "text-white/70" : "text-[#7a665b]"
+                  }`}
+                >
+                  {message.timestamp.toLocaleTimeString([], {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
+                </p>
+              </div>
+            ))}
+            {ownerChatLoading ? (
+              <div className="mr-auto flex max-w-[88%] items-center gap-2 rounded-2xl border border-[#171b1a]/8 bg-white px-4 py-3 text-sm text-[#171b1a] shadow-sm">
+                <Loader2 size={14} className="animate-spin" />
+                Thinking through your store workflow...
+              </div>
+            ) : null}
+          </div>
+
+          <SheetFooter className="border-t border-[#171b1a]/8 bg-[#fffaf4] px-4 py-4 sm:px-5">
+            <form onSubmit={handleOwnerAssistantSend} className="flex w-full gap-2">
+              <Textarea
+                value={ownerChatInput}
+                onChange={(event) => setOwnerChatInput(event.target.value)}
+                placeholder="Ask about orders, payouts, products, or store operations..."
+                className="min-h-[52px] flex-1 rounded-2xl border-[#d9c9bb] bg-white"
+              />
+              <Button
+                type="submit"
+                variant="default"
+                className="h-auto min-w-12 rounded-2xl px-4"
+                disabled={!ownerChatInput.trim() || ownerChatLoading}
+              >
+                <Send size={16} />
+              </Button>
+            </form>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
 
       {/* Notification Toast */}
       {notification && (

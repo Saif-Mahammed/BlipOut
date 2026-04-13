@@ -1,6 +1,24 @@
 import { env } from "../config/env.js";
 import { AppError } from "../utils/app-error.js";
 
+const AI_REQUEST_TIMEOUT_MS = 12000;
+
+async function fetchWithTimeout(url, options) {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), AI_REQUEST_TIMEOUT_MS);
+
+  try {
+    return await fetch(url, {
+      ...options,
+      signal: controller.signal,
+    });
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
 function buildSystemPrompt({ role, profile, context }) {
   const persona =
     role === "store_owner"
@@ -48,7 +66,7 @@ function extractGeminiText(json) {
 async function tryGemini({ systemPrompt, message }) {
   if (!env.geminiApiKey) return null;
 
-  const res = await fetch(
+  const res = await fetchWithTimeout(
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(env.geminiModel)}:generateContent`,
     {
       method: "POST",
@@ -66,7 +84,7 @@ async function tryGemini({ systemPrompt, message }) {
     }
   );
 
-  if (!res.ok) return null;
+  if (!res || !res.ok) return null;
 
   const json = await res.json();
   const text = extractGeminiText(json);
@@ -78,7 +96,7 @@ async function tryGemini({ systemPrompt, message }) {
 async function tryGroq({ systemPrompt, message }) {
   if (!env.groqApiKey) return null;
 
-  const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+  const res = await fetchWithTimeout("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -95,7 +113,7 @@ async function tryGroq({ systemPrompt, message }) {
     }),
   });
 
-  if (!res.ok) return null;
+  if (!res || !res.ok) return null;
 
   const json = await res.json();
   const text = json?.choices?.[0]?.message?.content?.trim() || "";

@@ -3,6 +3,7 @@ import {
   FEE_CODES,
   PAYMENT_PURPOSE,
   PAYMENT_STATUS,
+  ROLES,
 } from "../config/constants.js";
 import { loadBusinessConfig } from "./config-service.js";
 import {
@@ -25,6 +26,7 @@ function slugify(value) {
 export async function createProduct(client, { actor, input }) {
   const businessConfig = await loadBusinessConfig(client);
   const listingFeePaid = !businessConfig.featureFlags.product_listing_fee_enabled;
+  const visibilityStatus = listingFeePaid ? "active" : "hidden";
 
   const existingStore = await client.query("select * from stores where id = $1", [input.storeId]);
   if (!existingStore.rowCount) {
@@ -54,7 +56,7 @@ export async function createProduct(client, { actor, input }) {
       )
       values (
         $1, $2, $3, $4, $5, $6, $7, $8,
-        $9, $10, $11, $12, false, $13, $14, $15, 'hidden'
+        $9, $10, $11, $12, false, $13, $14, $15, $16
       )
       returning *
     `,
@@ -74,6 +76,7 @@ export async function createProduct(client, { actor, input }) {
       input.gstRate ?? 0,
       input.gstMode,
       listingFeePaid,
+      visibilityStatus,
     ]
   );
 
@@ -110,6 +113,132 @@ export async function createProduct(client, { actor, input }) {
   });
 
   return { product, listingPayment: payment };
+}
+
+export async function listStoreProducts(client, { actor, storeId }) {
+  const storeResult = await client.query(
+    `
+      select s.*
+      from stores s
+      where s.id = $1
+        and s.deleted_at is null
+    `,
+    [storeId]
+  );
+
+  if (!storeResult.rowCount) {
+    throw new AppError("Store not found.", 404, "STORE_NOT_FOUND");
+  }
+
+  const store = storeResult.rows[0];
+  if (
+    actor.profile.default_role !== ROLES.ADMIN &&
+    String(store.owner_user_id) !== String(actor.profile.id)
+  ) {
+    throw new AppError(
+      "You do not have access to this store inventory.",
+      403,
+      "STORE_FORBIDDEN"
+    );
+  }
+
+  const result = await client.query(
+    `
+      select p.*, s.business_name as store_name
+      from products p
+      join stores s on s.id = p.store_id
+      where p.store_id = $1
+        and p.deleted_at is null
+      order by p.created_at desc
+    `,
+    [storeId]
+  );
+
+  return result.rows;
+}
+
+export async function updateProductDetails(client, { actor, productId, input }) {
+  const existing = await client.query(
+    `
+      select p.*, s.owner_user_id
+      from products p
+      join stores s on s.id = p.store_id
+      where p.id = $1
+        and p.deleted_at is null
+    `,
+    [productId]
+  );
+
+  if (!existing.rowCount) {
+    throw new AppError("Product not found.", 404, "PRODUCT_NOT_FOUND");
+  }
+
+  const currentProduct = existing.rows[0];
+  if (
+    actor.profile.default_role !== ROLES.ADMIN &&
+    String(currentProduct.owner_user_id) !== String(actor.profile.id)
+  ) {
+    throw new AppError(
+      "You do not have access to update this product.",
+      403,
+      "PRODUCT_FORBIDDEN"
+    );
+  }
+
+  const nextIsActive =
+    input.isActive === undefined ? currentProduct.is_active : input.isActive;
+  const nextVisibilityStatus =
+    nextIsActive && currentProduct.listing_fee_paid ? "active" : "hidden";
+
+  const result = await client.query(
+    `
+      update products
+      set
+        category_id = coalesce($2, category_id),
+        name = coalesce($3, name),
+        description = coalesce($4, description),
+        sku = coalesce($5, sku),
+        price = coalesce($6, price),
+        compare_price = coalesce($7, compare_price),
+        stock_qty = coalesce($8, stock_qty),
+        unit = coalesce($9, unit),
+        image_url = coalesce($10, image_url),
+        is_active = $11,
+        gst_rate = coalesce($12, gst_rate),
+        gst_mode = coalesce($13, gst_mode),
+        visibility_status = $14,
+        updated_at = now()
+      where id = $1
+      returning *
+    `,
+    [
+      productId,
+      input.categoryId ?? null,
+      input.name ?? null,
+      input.description ?? null,
+      input.sku ?? null,
+      input.price ?? null,
+      input.comparePrice ?? null,
+      input.stockQty ?? null,
+      input.unit ?? null,
+      input.imageUrl === "" ? null : input.imageUrl ?? null,
+      nextIsActive,
+      input.gstRate ?? null,
+      input.gstMode ?? null,
+      nextVisibilityStatus,
+    ]
+  );
+
+  await writeAuditLog(client, {
+    actorUserId: actor.profile.id,
+    entityType: "product",
+    entityId: productId,
+    action: "product.updated",
+    before: currentProduct,
+    after: result.rows[0],
+  });
+
+  return result.rows[0];
 }
 
 export async function payProductListingFee(client, { actor, productId }) {

@@ -16,15 +16,22 @@ export async function openDispute(req, res) {
 
 export async function getDisputes(req, res) {
   const isAdmin = req.auth.profile.default_role === "admin";
+  const isStoreOwner = req.auth.profile.default_role === "store_owner";
   const result = await query(
     `
-      select *
-      from disputes
-      where deleted_at is null
-        and ($1::boolean = true or raised_by_user_id = $2)
-      order by created_at desc
+      select d.*
+      from disputes d
+      join orders o on o.id = d.order_id
+      left join stores s on s.id = o.store_id
+      where d.deleted_at is null
+        and (
+          $1::boolean = true
+          or d.raised_by_user_id = $2
+          or ($3::boolean = true and s.owner_user_id = $2)
+        )
+      order by d.created_at desc
     `,
-    [isAdmin, req.auth.profile.id]
+    [isAdmin, req.auth.profile.id, isStoreOwner]
   );
 
   res.json({ success: true, data: result.rows });

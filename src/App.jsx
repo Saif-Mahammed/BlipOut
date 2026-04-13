@@ -8,6 +8,7 @@ import {
   Menu,
   ShieldCheck,
   Store,
+  Truck,
   Wallet,
 } from "lucide-react";
 import { SignedIn, SignedOut, useClerk, useUser } from "@/lib/auth";
@@ -52,6 +53,25 @@ const highlights = [
   },
 ];
 
+const featureCards = [
+  {
+    title: "Wallet and order clarity",
+    body: "Customers can top up, place orders, track payouts, and follow order updates without guessing where the money went.",
+  },
+  {
+    title: "Store-owner control surface",
+    body: "Pricing, products, proofs, disputes, comments, and order progression stay organized inside one operating dashboard.",
+  },
+  {
+    title: "Hyperlocal discovery",
+    body: "Nearby stores, category-based browsing, deal windows, flash drops, and guided discovery help local inventory feel alive.",
+  },
+  {
+    title: "Investor-demo features",
+    body: "BlipOut now surfaces flash drops, deal timers, store storytelling, AI assistance, and wish-based demand signals in one flow.",
+  },
+];
+
 const accessCards = [
   {
     icon: LayoutDashboard,
@@ -64,6 +84,12 @@ const accessCards = [
     title: "Store owner sign in",
     body: "For managing products, visibility, pricing, and local order flow.",
     route: ROUTES.LOGIN_STORE,
+  },
+  {
+    icon: Truck,
+    title: "Delivery partner sign in",
+    body: "For claiming ready orders, updating delivery status, and staying on route.",
+    route: ROUTES.LOGIN_PARTNER,
   },
 ];
 
@@ -95,7 +121,7 @@ export default function App() {
 
   return (
     <AmbientBackdrop className="min-h-screen bg-[#f7f3ec] text-[#171b1a]">
-      <div className="relative mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
+      <div className="relative mx-auto max-w-[1600px] px-4 py-5 sm:px-6 lg:px-8">
         <motion.header
           className="premium-panel sticky top-3 z-40 flex items-center justify-between gap-4 px-4 py-3 sm:px-5"
           initial="hidden"
@@ -104,9 +130,12 @@ export default function App() {
         >
           <BlipOutWordmark />
 
-          <nav className="hidden items-center gap-1 xl:flex">
+          <nav className="hidden items-center gap-1 lg:flex">
             <a className="rounded-full px-4 py-2 text-sm text-[#5f625f] transition hover:bg-white/70 hover:text-[#171b1a]" href="#why">
               Why BlipOut
+            </a>
+            <a className="rounded-full px-4 py-2 text-sm text-[#5f625f] transition hover:bg-white/70 hover:text-[#171b1a]" href="#features">
+              Features
             </a>
             <a className="rounded-full px-4 py-2 text-sm text-[#5f625f] transition hover:bg-white/70 hover:text-[#171b1a]" href="#roles">
               Who it is for
@@ -137,7 +166,7 @@ export default function App() {
               </Button>
             </SignedIn>
 
-            <Button asChild variant="ghost" size="icon" className="xl:hidden">
+            <Button asChild variant="ghost" size="icon" className="lg:hidden">
               <a href="#access" aria-label="Jump to access options">
                 <Menu className="size-4" />
               </a>
@@ -253,6 +282,47 @@ export default function App() {
                         </h3>
                         <p className="mt-4 text-sm leading-7 text-[#5f625f]">
                           {body}
+                        </p>
+                      </CardContent>
+                    </Card>
+                  </motion.div>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          <section id="features" className="pt-24">
+            <div className="section-shell p-7 sm:p-8 lg:p-10">
+              <div className="max-w-3xl">
+                <Badge variant="outline" className="rounded-full px-4 py-1.5">
+                  Features
+                </Badge>
+                <h2 className="mt-5 text-balance font-display text-[2.6rem] leading-[1.02] tracking-[-0.05em] text-[#171b1a] sm:text-[3.3rem]">
+                  A cleaner picture of what the platform already does.
+                </h2>
+                <p className="mt-5 max-w-2xl text-base leading-7 text-[#5f625f]">
+                  BlipOut is built around nearby stores, clearer ordering, and tighter follow-through between the customer and store-owner side.
+                  This page keeps the story visible without pushing extra clutter into the dashboards themselves.
+                </p>
+              </div>
+
+              <div className="mt-10 grid gap-4 lg:grid-cols-2">
+                {featureCards.map((feature, index) => (
+                  <motion.div
+                    key={feature.title}
+                    initial="hidden"
+                    whileInView="visible"
+                    viewport={{ once: true, amount: 0.2 }}
+                    variants={fadeUp}
+                    custom={index * 0.08}
+                  >
+                    <Card className="h-full border-[#171b1a]/8 bg-[linear-gradient(180deg,rgba(255,252,248,0.98),rgba(248,243,237,0.92))] shadow-[0_18px_42px_rgba(24,25,24,0.06)]">
+                      <CardContent className="p-7">
+                        <h3 className="text-2xl font-semibold tracking-[-0.04em] text-[#171b1a]">
+                          {feature.title}
+                        </h3>
+                        <p className="mt-4 text-sm leading-7 text-[#5f625f]">
+                          {feature.body}
                         </p>
                       </CardContent>
                     </Card>

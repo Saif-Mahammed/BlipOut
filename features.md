@@ -1,24 +1,59 @@
 # Features
 
-Core app features in this repo:
-- Homepage with brand, auth entry, and routing shell
-- Customer dashboard
-- Store-owner dashboard
-- Kinde-based auth handoff
-- Supabase-backed business schema and API foundation
-- Wallet and order demo sync layer
-- Linked-store investor demo flow for `Fresh Basket Market`
-- Immediate owner-side wallet receipt visibility for linked demo orders
-- Shared Fresh Basket settings + inventory sync between the store-owner dashboard and the customer dashboard
-- Product authoring with image URL support and emoji fallback support
-- Reviews and favorites demo interactions
-- Store settings and profile editing
-- Map-based nearby-store UI
-- GoDaddy-friendly SPA build output with `.htaccess` rewrite support
+## Shipped Product Features
 
-Future/next-step candidates:
-- Full backend product CRUD so owner inventory changes persist directly in Postgres rather than through the demo sync bridge
-- Profile/address persistence fully into backend tables
-- Better code-splitting for the dashboard bundle
-- Production-grade payments and payout reconciliation
-- Stronger delivery proof and dispute UI wiring
+### Shared Platform
+
+- homepage and auth shell
+- GoDaddy-friendly SPA build output with `.htaccess`
+- backend API on Express
+- Supabase-backed schema and services
+- Kinde auth plus local dev bypass for backend-backed demos
+
+### Customer Features
+
+- nearby store discovery
+- grouped multi-store cart
+- wallet balance and top-up
+- wallet activity history
+- order tracking and order details
+- comments, disputes, and proof visibility
+- favorites and reviews
+- backend assistant chat
+- category filters, ETA chips, and near-you shelf
+
+### Store Owner Features
+
+- operational dashboard
+- order progression workflow
+- inventory editing and restocking
+- low-stock alerts
+- store settings editor
+- proof upload, comments, and dispute actions
+- assistant chat
+- flash tools for demo deals/drops
+
+### Delivery Partner Features
+
+- dedicated partner login route
+- delivery dashboard
+- available pickup queue
+- active delivery workflow
+- completed history
+
+### Investor Demo Modules
+
+- BazaarPulse
+- ParachuteDrops
+- ShaamKiChai
+- DukaanDiary
+- WishItGetIt
+- ThelaTracker
+- StoreOwnerFlashTools
+
+## Still Worth Future Work
+
+- deeper analytics/reporting polish
+- more code-splitting for the giant dashboard files
+- broader device-by-device responsive QA
+- more production-grade observability and automated testing

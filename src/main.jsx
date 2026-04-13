@@ -4,6 +4,7 @@ import { BrowserRouter as Router, Navigate, Route, Routes } from "react-router-d
 import App from "./App";
 import StoreOwnerDashboard from "./pages/StoreOwnerDashboard";
 import UserDashboard from "./pages/UserDashboard";
+import DeliveryPartnerDashboard from "./pages/DeliveryPartnerDashboard";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
 import AuthCallback from "./pages/AuthCallback";
@@ -45,6 +46,8 @@ const ProtectedRoute = ({ children, requiredRole }) => {
     const loginRoute =
       normalizeRole(requiredRole) === USER_ROLES.STORE_OWNER
         ? ROUTES.LOGIN_STORE
+        : normalizeRole(requiredRole) === USER_ROLES.LOCAL_MOBILITY_PROVIDER
+          ? ROUTES.LOGIN_PARTNER
         : ROUTES.LOGIN_CUSTOMER;
     return <Navigate to={loginRoute} replace />;
   }
@@ -77,10 +80,9 @@ const LegacyDashboardRedirect = () => {
 };
 
 ReactDOM.createRoot(document.getElementById("root")).render(
-  <React.StrictMode>
-    <AuthProvider>
-      <Router>
-        <Routes>
+  <AuthProvider>
+    <Router>
+      <Routes>
           <Route path={ROUTES.HOME} element={<App />} />
           <Route path={ROUTES.CALLBACK} element={<AuthCallback />} />
 
@@ -92,6 +94,12 @@ ReactDOM.createRoot(document.getElementById("root")).render(
             path={ROUTES.LOGIN_STORE}
             element={
               <AuthRoute element={<Login role={USER_ROLES.STORE_OWNER} />} />
+            }
+          />
+          <Route
+            path={ROUTES.LOGIN_PARTNER}
+            element={
+              <AuthRoute element={<Login role={USER_ROLES.LOCAL_MOBILITY_PROVIDER} />} />
             }
           />
           <Route
@@ -116,6 +124,14 @@ ReactDOM.createRoot(document.getElementById("root")).render(
               </ProtectedRoute>
             }
           />
+          <Route
+            path={ROUTES.DELIVERY_DASHBOARD}
+            element={
+              <ProtectedRoute requiredRole={USER_ROLES.LOCAL_MOBILITY_PROVIDER}>
+                <DeliveryPartnerDashboard />
+              </ProtectedRoute>
+            }
+          />
 
           <Route path={ROUTES.DASHBOARD} element={<LegacyDashboardRedirect />} />
           <Route
@@ -136,8 +152,7 @@ ReactDOM.createRoot(document.getElementById("root")).render(
           />
 
           <Route path="*" element={<Navigate to={ROUTES.HOME} replace />} />
-        </Routes>
-      </Router>
-    </AuthProvider>
-  </React.StrictMode>
+      </Routes>
+    </Router>
+  </AuthProvider>
 );

@@ -1,6 +1,10 @@
 import { env } from "@/lib/env";
 import { STORAGE_KEYS, USER_ROLES, normalizeRole } from "@/lib/app-config";
 
+function isLocalApiUrl() {
+  return /localhost|127\.0\.0\.1/i.test(env.apiUrl);
+}
+
 function readSnapshot() {
   if (typeof window === "undefined") {
     return null;
@@ -31,6 +35,11 @@ function buildDevAuthHeaders(roleOverride) {
       email: "owner@blipout.local",
       name: snapshot?.fullName || snapshot?.name || "Fresh Basket Owner",
     },
+    [USER_ROLES.LOCAL_MOBILITY_PROVIDER]: {
+      userId: "local-delivery_partner",
+      email: "partner@blipout.local",
+      name: snapshot?.fullName || snapshot?.name || "BlipOut Rider",
+    },
   };
   const demoIdentity = demoIdentityByRole[role] || demoIdentityByRole[USER_ROLES.CUSTOMER];
 
@@ -50,19 +59,23 @@ export async function apiRequest(path, { method = "GET", headers = {}, body, rol
     role ||
     normalizeRole(localStorage.getItem(STORAGE_KEYS.USER_ROLE)) ||
     USER_ROLES.CUSTOMER;
+  const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
+  const useDevBypass = isLocalApiUrl();
   const separator = path.includes("?") ? "&" : "?";
-  const pathWithRole = `${path}${path.includes("devRole=") ? "" : `${separator}devRole=${encodeURIComponent(requestRole)}`}`;
+  const pathWithRole = useDevBypass
+    ? `${path}${path.includes("devRole=") ? "" : `${separator}devRole=${encodeURIComponent(requestRole)}`}`
+    : path;
 
   const response = await fetch(`${env.apiUrl}${pathWithRole}`, {
     method,
     cache: "no-store",
     headers: {
       Accept: "application/json",
-      ...buildDevAuthHeaders(requestRole),
+      ...(useDevBypass ? buildDevAuthHeaders(requestRole) : {}),
       ...headers,
-      ...(body ? { "Content-Type": "application/json" } : {}),
+      ...(!isFormData && body ? { "Content-Type": "application/json" } : {}),
     },
-    body: body ? JSON.stringify(body) : undefined,
+    body: body ? (isFormData ? body : JSON.stringify(body)) : undefined,
   });
 
   if (!response.ok) {
@@ -111,12 +124,61 @@ export function getPublicProducts(params = {}) {
   );
 }
 
+export function getStoreProducts(params = {}, role) {
+  const search = new URLSearchParams();
+  if (params.storeId) {
+    search.set("storeId", params.storeId);
+  }
+
+  return apiRequest(`/api/v1/products${search.toString() ? `?${search.toString()}` : ""}`, {
+    role,
+  });
+}
+
 export function getWalletSummary(role) {
   return apiRequest("/api/v1/wallet", { role });
 }
 
 export function topupWallet(payload, role) {
   return apiRequest("/api/v1/wallet/topups", {
+    method: "POST",
+    body: payload,
+    role,
+  });
+}
+
+export function getFavorites(role) {
+  return apiRequest("/api/v1/engagement/favorites", { role });
+}
+
+export function createFavorite(payload, role) {
+  return apiRequest("/api/v1/engagement/favorites", {
+    method: "POST",
+    body: payload,
+    role,
+  });
+}
+
+export function deleteFavorite(favoriteId, role) {
+  return apiRequest(`/api/v1/engagement/favorites/${favoriteId}`, {
+    method: "DELETE",
+    role,
+  });
+}
+
+export function getReviews(params = {}, role) {
+  const search = new URLSearchParams();
+  if (params.storeId) search.set("storeId", params.storeId);
+  if (params.productId) search.set("productId", params.productId);
+  if (params.deliveryPartnerId) search.set("deliveryPartnerId", params.deliveryPartnerId);
+  return apiRequest(
+    `/api/v1/engagement/reviews${search.toString() ? `?${search.toString()}` : ""}`,
+    { role }
+  );
+}
+
+export function createReview(payload, role) {
+  return apiRequest("/api/v1/engagement/reviews", {
     method: "POST",
     body: payload,
     role,
@@ -151,9 +213,93 @@ export function createOrder(payload, role) {
   });
 }
 
+export function createStoreProduct(payload, role) {
+  return apiRequest("/api/v1/products", {
+    method: "POST",
+    body: payload,
+    role,
+  });
+}
+
+export function updateStore(storeId, payload, role) {
+  return apiRequest(`/api/v1/stores/${storeId}`, {
+    method: "PATCH",
+    body: payload,
+    role,
+  });
+}
+
+export function updateStoreProduct(productId, payload, role) {
+  return apiRequest(`/api/v1/products/${productId}`, {
+    method: "PATCH",
+    body: payload,
+    role,
+  });
+}
+
+export function sendAssistantChat(payload, role) {
+  return apiRequest("/api/v1/ai/chat", {
+    method: "POST",
+    body: payload,
+    role,
+  });
+}
+
 export function updateOrderStatus(orderId, payload, role) {
   return apiRequest(`/api/v1/orders/${orderId}/status`, {
     method: "PATCH",
+    body: payload,
+    role,
+  });
+}
+
+export function getOrderDetails(orderId, role) {
+  return apiRequest(`/api/v1/orders/${orderId}`, { role });
+}
+
+export function addOrderComment(orderId, payload, role) {
+  return apiRequest(`/api/v1/orders/${orderId}/comments`, {
+    method: "POST",
+    body: payload,
+    role,
+  });
+}
+
+export function uploadOrderProof(orderId, formData, role) {
+  return apiRequest(`/api/v1/orders/${orderId}/proofs`, {
+    method: "POST",
+    body: formData,
+    role,
+  });
+}
+
+export function getDisputes(role) {
+  return apiRequest("/api/v1/disputes", { role });
+}
+
+export function getDisputeDetails(disputeId, role) {
+  return apiRequest(`/api/v1/disputes/${disputeId}`, { role });
+}
+
+export function createDispute(payload, role) {
+  return apiRequest("/api/v1/disputes", {
+    method: "POST",
+    body: payload,
+    role,
+  });
+}
+
+export function addDisputeMessage(disputeId, payload, role) {
+  return apiRequest(`/api/v1/disputes/${disputeId}/messages`, {
+    method: "POST",
+    body: payload,
+    role,
+  });
+}
+
+export function resolveDispute(disputeId, payload, role) {
+  return apiRequest(`/api/v1/disputes/${disputeId}/resolve`, {
+    method: "POST",
     body: payload,
     role,
   });

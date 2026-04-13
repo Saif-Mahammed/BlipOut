@@ -1,24 +1,43 @@
 # UI
 
-Design direction:
-- Premium warm neutral palette
-- Cream, charcoal, terracotta/coral accents
-- Plus Jakarta Sans based UI system
-- Softer panels, lower visual noise, fewer candy accents
+## Design Direction
 
-What has been aligned:
-- Homepage palette and dashboard palette are now closer
-- Customer dashboard summary cards use warmer surfaces
-- Store-owner dashboard uses the same warmer operational palette
-- Leaflet map z-index was lowered so side panels and modals overlay correctly
-- Fresh Basket store details on the customer side can now visually change when the owner updates store settings
-- Owner-created products now render with either a real thumbnail or a styled emoji fallback, which keeps the catalog visually stable during demos
-- Floating assistant UI was removed from the customer dashboard to reduce glitches
-- Cooler blue/pink accent remnants were reduced further toward warm neutrals
-- Store-owner dropdown/select surfaces now use the same warm paper treatment and no longer feel visually transparent or fragile
-- Store-owner wallet receipts are now highlighted in the top stats area and orders header so the demo payment flow reads clearly
+- warm, premium, light-mode-first interface
+- cream and charcoal foundation with restrained accent color
+- softer cards and calmer surfaces over flashy UI noise
+- mobile-first behavior with better tablet and wide-screen breathing room
 
-Still worth refining later:
-- More code-splitting for the huge dashboard files
-- Deeper pass on leftover one-off older colors in long dashboard sections
-- More consistent table/card spacing in the store-owner dashboard
+## Current UI Characteristics
+
+- customer, store-owner, and delivery-partner dashboards now share a more consistent product family look
+- grouped cart UI keeps multi-store checkout understandable instead of cramming it into product modals
+- customer order details now act like a real operations surface instead of a dead badge view
+- store-owner order details now support comments, proofs, and dispute actions in the same flow
+- feature modules are integrated as discovery surfaces, not detached experiments
+- broken product imagery falls back safely instead of showing bad media states
+
+## Responsive Direction
+
+- mobile layout is prioritized
+- wider screens use a centered max-width layout instead of stretching forever
+- tablet and desktop nav are easier to reach
+- overflow-heavy sections were tightened to reduce sideways scrolling and layout jitter
+
+## Chat / Interaction Direction
+
+- live assistant behavior is backend-driven
+- chat is available in both customer and store-owner experiences
+- the UI should remain practical and helpful, not gimmicky
+
+## Intentional UX Choices
+
+- light mode is the primary experience
+- maps are kept calmer and safer instead of overly animated
+- order flow should feel operational and trustworthy
+- demo modules should support the investor story without overwhelming the main commerce UX
+
+## Still Worth Polishing Later
+
+- more spacing cleanup in long dashboard sections
+- more consistent skeleton/loading treatment
+- additional responsive QA across more real devices

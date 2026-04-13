@@ -19,3 +19,11 @@ export const createStoreSchema = z.object({
   gstin: z.string().optional(),
   billingAddress: z.string().min(4),
 });
+
+export const updateStoreSchema = z.object({
+  businessName: z.string().min(2).optional(),
+  phone: z.string().min(8).optional(),
+  email: z.string().email().optional(),
+  addressLine1: z.string().min(4).optional(),
+  description: z.string().max(500).optional(),
+});

@@ -1,27 +1,46 @@
 # AGENT
 
-This project is `BlipOut`, previously `MayaBazzar`.
+This project is `BlipOut`.
 
-Current build rules:
-- Keep the demo data in place.
-- Prioritize smoothness, responsiveness, and investor-demo stability.
-- Prefer working demo flows over half-connected fake controls.
-- Keep homepage, customer dashboard, and store-owner dashboard in the same warm premium design direction.
-- Update this file and the related project docs after meaningful changes.
+## Working Rules
 
-Current implementation notes:
-- Frontend: React + Vite + Tailwind + shadcn/ui + Framer Motion.
-- Backend: Express + Supabase Postgres-backed service layer.
-- Auth: Kinde SPA app for frontend session flow, local dev auth bypass for backend development.
-- Demo sync: key investor-demo flows are stored in localStorage-backed demo state and synchronized between dashboards.
-- Investor demo store link: the store-owner dashboard is now intentionally linked to `Fresh Basket Market` so a wallet order placed there appears in the store-owner dashboard.
-- Customer dashboard stability: the floating assistant/chat UI has been removed from active rendering to reduce dashboard glitches and modal conflicts.
-- Profile editing: customer profile can now be edited in-dashboard, saved locally for demo use, and also attempts backend sync through `PATCH /api/v1/profile/me`.
-- Store-owner sync: demo wallet orders now appear in the store-owner dashboard and move through accept / reject / complete states.
-- Store-owner visibility: captured wallet money for the linked demo store is surfaced immediately in the owner dashboard, even while the order is still pending.
-- Local backend seeding: when dev auth bypass is enabled, the backend now seeds a customer, store owner, wallet balance, `Fresh Basket Market`, and matching products for local investor demos.
-- Dashboard sync direction: customer wallet checkout now prefers the real local backend flow, and the store-owner dashboard polls the backend for owned-store orders.
-- Fresh Basket sync: store-owner settings and inventory now persist into shared demo state so customer-facing Fresh Basket details can reflect owner-side changes.
-- Product authoring: owner-side product add/edit now supports both image URLs and emoji fallbacks for safer customer-side rendering.
-- Map safety: dashboard maps now run in safer static mode to avoid Leaflet zoom-transition crashes during demos.
-- Deployment: the static frontend build includes `.htaccess` for SPA routing on GoDaddy shared hosting.
+- Keep the investor-demo flows stable.
+- Prefer real backend behavior when it is already available.
+- Keep the demo sync bridge intact for fallback and cross-dashboard continuity.
+- Do not reintroduce the old browser-side scripted AI as the live assistant path.
+- Keep the UI warm, light-mode-first, mobile-safe, and easy to navigate.
+- Update the markdown docs after meaningful architecture or feature changes.
+
+## Current Reality
+
+- Frontend: React + Vite + Tailwind + shadcn/ui + Framer Motion + Leaflet
+- Backend: Express + Supabase Postgres service layer
+- Auth: Kinde on the frontend, dev auth bypass for local backend demos
+- Deployment:
+  - frontend on GoDaddy
+  - backend on Utho VPS
+
+## Roles In Play
+
+- customer
+- store owner
+- delivery partner
+
+## Current Product Notes
+
+- `Fresh Basket Market` is still the linked demo store used for cross-role walkthroughs.
+- Customer dashboard now supports grouped multi-store cart behavior. The frontend groups items by store and places one backend order per store at checkout.
+- Customer wallet, favorites, reviews, and assistant chat prefer backend endpoints first and keep local fallback where that helps demo resilience.
+- Store-owner dashboard can now work with comments, proofs, disputes, staged order progression, inventory changes, flash tools, and backend-backed store settings.
+- Delivery partner role now has its own dashboard and order flow.
+- Customer and store-owner chat both use the backend AI route.
+- Gemini is primary and Groq is fallback on the backend.
+- Dark-mode experiments should not be treated as the main UX direction. The app is currently light-mode-first.
+
+## Guardrails
+
+- Do not break `blipout-demo-sync` or the `demo-state.js` storage contract.
+- Do not remove dev auth bypass from local development.
+- Keep Leaflet interactions conservative; static or lower-motion behavior is preferred when in doubt.
+- Keep order placement transactional on the backend.
+- Use emoji/image fallback patterns instead of allowing broken media states.

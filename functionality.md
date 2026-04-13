@@ -1,31 +1,94 @@
 # Functionality
 
-Current demo-ready functionality:
-- Customer can browse nearby stores and products
-- Product modal now supports wallet-based demo ordering
-- Demo wallet balance is visible and starts at `₹1000`
-- Local backend demo bootstrap now also seeds that `₹1000` wallet balance in Postgres for the customer flow
-- New demo wallet orders are written into customer scheduled orders
-- Customer wallet checkout now attempts the real local backend order flow first and refreshes wallet/order state from the API
-- New demo wallet orders placed at `Fresh Basket Market` are synced into the store-owner dashboard
-- Store-owner dashboard now surfaces captured wallet money immediately, even while the synced order is still pending
-- Store-owner dashboard now polls the local backend so linked orders can appear without a manual refresh during the demo
-- Store-owner accept / reject / complete actions now sync back into customer demo order records
-- Fresh Basket owner-side settings now reflect into the customer-facing store card/details view
-- Fresh Basket owner-side inventory now reflects into the customer-facing product catalog for that store
-- Owner-added products now support image URLs plus emoji fallbacks for safer customer-side cards
-- Store reviews can be added from the store details view
-- Favorite stores can be saved from the store details view
-- Profile edits on the customer dashboard now save locally and attempt backend profile sync
-- Store settings save locally for the store-owner dashboard
-- Notifications are now favored over the heavy floating assistant so the customer dashboard stays smoother
-- Store-owner order cards and order details now show money values as rupee amounts instead of placeholder unit labels for synced demo wallet orders
+## Core Working Flows
 
-Current stability fixes:
-- Missing icon runtime issues were fixed
-- Broken product/store image fallbacks were patched
-- Leaflet map stacking was lowered under overlays
-- Leaflet zoom-transition crashes were reduced by moving dashboard maps into a safer static interaction mode
-- Heavy customer assistant UI was removed from active rendering to improve smoothness
-- Profile and notifications side panels were lowered beneath full-screen dialogs to avoid map/modal overlap bugs
-- Store-owner order filters now use a cleaner dropdown layer so selects do not visually clash with order rows
+### Customer
+
+- browse nearby stores and products
+- search and filter store discovery
+- use grouped multi-store cart
+- place wallet-backed orders
+- top up wallet through the backend when online
+- view wallet activity/history
+- view scheduled and completed orders
+- open detailed order dialogs
+- read status timelines
+- comment on orders
+- raise disputes
+- view delivery proofs when available
+- save favorites
+- submit store reviews
+- use backend-powered assistant chat
+
+### Store Owner
+
+- view dashboard overview
+- view incoming, active, and past orders
+- move orders through staged status flow
+- manage inventory
+- see low-stock alerts
+- edit store settings
+- reply in order threads
+- upload pickup/package/handover proofs
+- act on disputes
+- use assistant chat
+- create demo-facing flash deals and drops through `StoreOwnerFlashTools`
+
+### Delivery Partner
+
+- log in through a dedicated delivery-partner path
+- view available pickups
+- claim deliveries
+- start trips
+- mark deliveries as delivered
+- view completed delivery history
+
+## Sync / Demo Behavior
+
+- `Fresh Basket Market` remains the linked demo store
+- owner-side store settings and inventory can reflect on the customer side
+- customer wallet orders for linked demo flows can appear on the owner side
+- demo sync still exists for resilience even when backend endpoints are available
+
+## Customer Experience Additions
+
+- grouped cart sheet with per-store grouping and subtotal visibility
+- wallet top-up quick tiles
+- wallet activity panel
+- stepped order status UI
+- near-you shelf in discovery
+- ETA chips on store cards
+- category pill filters
+- contextual empty states in key tabs
+- haptic/audio feedback for status changes where supported
+
+## Investor Demo Modules
+
+- `BazaarPulse`
+- `ParachuteDrops`
+- `ShaamKiChai`
+- `DukaanDiary`
+- `WishItGetIt`
+- `ThelaTracker`
+- `StoreOwnerFlashTools`
+
+## Backend-Connected Surfaces
+
+- wallet summary
+- wallet top-up
+- order placement
+- order listing
+- profile fetch/update
+- store settings updates
+- product fetch/update
+- favorites
+- reviews
+- order comments
+- disputes
+- proof uploads
+- AI chat
+
+## Current Verification
+
+- `npm run build` passes
+- `npm run lint` passes with warnings only

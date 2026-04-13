@@ -2,6 +2,41 @@ import { query } from "../db/pool.js";
 import { ROLES } from "../config/constants.js";
 import { AppError } from "../utils/app-error.js";
 
+export async function ensureDeliveryPartnerProfile(userId, input = {}) {
+  const existing = await query(
+    `
+      select *
+      from delivery_partners
+      where user_id = $1
+      limit 1
+    `,
+    [userId]
+  );
+
+  if (existing.rowCount) {
+    return existing.rows[0];
+  }
+
+  const created = await query(
+    `
+      insert into delivery_partners (
+        user_id,
+        phone,
+        vehicle_type,
+        status,
+        payout_mode,
+        payout_rate,
+        is_available
+      )
+      values ($1, $2, $3, 'approved', 'fixed', 35, true)
+      returning *
+    `,
+    [userId, input.phone || "+91 9876500003", input.vehicleType || "Scooter"]
+  );
+
+  return created.rows[0];
+}
+
 export async function ensureProfileFromClaims(claims) {
   const resolvedRole = claims.role || ROLES.CUSTOMER;
   const fullName =
@@ -52,6 +87,10 @@ export async function ensureProfileFromClaims(claims) {
     `,
     [profile.id]
   );
+
+  if (resolvedRole === ROLES.LOCAL_MOBILITY_PROVIDER) {
+    await ensureDeliveryPartnerProfile(profile.id);
+  }
 
   return {
     ...profile,

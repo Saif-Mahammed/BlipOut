@@ -1,96 +1,137 @@
 # BlipOut
 
-BlipOut is a hyperlocal commerce demo and product foundation for nearby-store discovery, wallet-assisted checkout, order coordination, store-owner operations, and investor-ready local logistics walkthroughs.
+BlipOut is a hyperlocal commerce platform and investor-demo product built around three connected roles:
 
-## Current Stack
+- customer
+- store owner
+- delivery partner
 
-- Frontend: React, Vite, Tailwind CSS, shadcn/ui, Framer Motion
+The app combines nearby-store discovery, grouped cart checkout, wallet flows, local order coordination, owner operations, and a delivery-partner workflow in one React + Express monorepo.
+
+## Workspace Truth
+
+- Real working project: `/Users/saifm/Developer/BlipOut`
+- Old folders such as `MayaBazzar` or `MayaBazzar copy` are not the source of truth
+
+## Stack
+
+- Frontend: React, Vite, Tailwind CSS, shadcn/ui, Framer Motion, Leaflet
 - Backend: Express
-- Database: Postgres / Supabase-backed schema and services
-- Auth: Kinde on the frontend, local dev auth bypass for local backend demos
-- Maps: Leaflet / OpenStreetMap
+- Database: Supabase Postgres
+- Auth: Kinde on the frontend, dev auth bypass locally for backend-backed demos
+- Deployment:
+  - frontend on GoDaddy shared hosting
+  - backend on Utho VPS at `api.blipout.com`
 
-## Current Demo Behavior
+## Current Product Surface
 
-- Customer dashboard and store-owner dashboard are both active
-- Demo wallet starts at `₹1000`
-- `Fresh Basket Market` is the linked investor demo store
-- Wallet orders placed at `Fresh Basket Market` are visible on the store-owner side
-- Store-owner settings and inventory are mirrored into the customer-facing Fresh Basket view through shared demo sync state
-- Owner-added products support either:
-  - real image URLs
-  - emoji fallbacks
+### Customer
 
-## Local Run
+- nearby store discovery
+- grouped multi-store cart
+- wallet balance, top-up, and activity history
+- order lists and order-detail dialog
+- stepped order status timeline
+- comments, disputes, and proof visibility
+- backend-powered assistant chat
+- investor-demo discovery modules like `BazaarPulse`, `ParachuteDrops`, `ShaamKiChai`, `DukaanDiary`, `WishItGetIt`, and `ThelaTracker`
 
-Install dependencies:
+### Store Owner
+
+- dashboard overview
+- incoming and active order operations
+- inventory management
+- low-stock alerts
+- store settings editor
+- comments, proof uploads, and dispute handling
+- assistant chat
+- `StoreOwnerFlashTools` for investor-demo deal/drop creation
+
+### Delivery Partner
+
+- dedicated delivery-partner login
+- delivery dashboard
+- ready-pickup queue
+- assigned deliveries view
+- delivered-history view
+- claim / start / deliver actions wired to backend status flow
+
+## Demo / Sync Behavior
+
+- `Fresh Basket Market` remains the linked investor-demo store
+- customer and store-owner flows stay visually aligned through the demo sync bridge in `src/lib/demo-state.js`
+- backend-backed flows are preferred where available
+- demo state still exists as a resilience layer for investor walkthroughs
+
+## Local Commands
 
 ```bash
+cd /Users/saifm/Developer/BlipOut
 npm install
-```
 
-Run frontend:
-
-```bash
+# frontend
 npm run dev
-```
 
-Run backend:
-
-```bash
+# backend
 npm run server
-```
 
-Run backend migrations:
-
-```bash
+# migrations
 npm run server:migrate
+
+# production build
+npm run build
+
+# lint
+npm run lint
 ```
 
-## Important Local URLs
+## Local URLs
 
-- Frontend: `http://localhost:5173`
-- Backend health: `http://localhost:4000/api/health`
+- frontend: `http://localhost:5173`
+- backend health: `http://localhost:4000/api/health`
 
 ## Environment
 
-Frontend uses:
+Frontend `.env` uses values such as:
 
+- `VITE_API_URL`
 - `VITE_KINDE_DOMAIN`
 - `VITE_KINDE_CLIENT_ID`
 - `VITE_KINDE_REDIRECT_URI`
 - `VITE_KINDE_LOGOUT_URI`
 - `VITE_SUPABASE_URL`
 - `VITE_SUPABASE_PUBLISHABLE_KEY`
-- `VITE_API_URL`
 
-Backend uses:
+Backend `server/.env` uses values such as:
 
 - `DATABASE_URL`
 - `PORT`
-- local dev auth settings for demo mode
-
-See:
-
-- [/Users/saifm/Developer/MayaBazzar/.env.example](/Users/saifm/Developer/MayaBazzar/.env.example)
-- [/Users/saifm/Developer/MayaBazzar/server/.env](/Users/saifm/Developer/MayaBazzar/server/.env)
+- `KINDE_ISSUER_URL`
+- `KINDE_API_AUDIENCE`
+- `ENABLE_DEV_AUTH_BYPASS`
+- `SUPABASE_URL`
+- `SUPABASE_SERVICE_ROLE_KEY`
+- `GEMINI_API_KEY`
+- `GROQ_API_KEY`
 
 ## Deployment Notes
 
-- The static frontend can be uploaded from [/Users/saifm/Developer/MayaBazzar/dist](/Users/saifm/Developer/MayaBazzar/dist)
-- The build includes Apache SPA rewrite support through [.htaccess](/Users/saifm/Developer/MayaBazzar/public/.htaccess)
-- If deploying to GoDaddy shared hosting, upload the **contents** of `dist` into `public_html`
-- The Express backend needs a real Node-capable host if you want live backend APIs in production
+- Upload the contents of `/Users/saifm/Developer/BlipOut/dist` into GoDaddy `public_html`
+- Keep `.htaccess` in `public_html` for SPA routing
+- Run the backend separately on Utho VPS and proxy it through `api.blipout.com`
+- Production frontend must point to `https://api.blipout.com`
+
+## Current Verification
+
+- `npm run build` passes
+- `npm run lint` passes with warnings only
 
 ## Project Docs
 
-- [/Users/saifm/Developer/MayaBazzar/AGENT.md](/Users/saifm/Developer/MayaBazzar/AGENT.md)
-- [/Users/saifm/Developer/MayaBazzar/context.md](/Users/saifm/Developer/MayaBazzar/context.md)
-- [/Users/saifm/Developer/MayaBazzar/ui.md](/Users/saifm/Developer/MayaBazzar/ui.md)
-- [/Users/saifm/Developer/MayaBazzar/backend.md](/Users/saifm/Developer/MayaBazzar/backend.md)
-- [/Users/saifm/Developer/MayaBazzar/functionality.md](/Users/saifm/Developer/MayaBazzar/functionality.md)
-- [/Users/saifm/Developer/MayaBazzar/features.md](/Users/saifm/Developer/MayaBazzar/features.md)
-
-## Current Truth
-
-This repo is now closer to an investor-demo-ready product foundation than a pure prototype, but some flows still use a demo sync bridge while full backend CRUD is being completed. The critical linked-store wallet/order flow and the owner-to-customer Fresh Basket sync are the main supported demo paths right now.
+- [/Users/saifm/Developer/BlipOut/AGENT.md](/Users/saifm/Developer/BlipOut/AGENT.md)
+- [/Users/saifm/Developer/BlipOut/backend.md](/Users/saifm/Developer/BlipOut/backend.md)
+- [/Users/saifm/Developer/BlipOut/context.md](/Users/saifm/Developer/BlipOut/context.md)
+- [/Users/saifm/Developer/BlipOut/functionality.md](/Users/saifm/Developer/BlipOut/functionality.md)
+- [/Users/saifm/Developer/BlipOut/features.md](/Users/saifm/Developer/BlipOut/features.md)
+- [/Users/saifm/Developer/BlipOut/ui.md](/Users/saifm/Developer/BlipOut/ui.md)
+- [/Users/saifm/Developer/BlipOut/CLAUDE_HANDOFF.md](/Users/saifm/Developer/BlipOut/CLAUDE_HANDOFF.md)

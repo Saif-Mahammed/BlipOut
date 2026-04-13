@@ -18,6 +18,7 @@ import { createPaymentRecord } from "./payment-service.js";
 import { validateDeliveryCompletion } from "./proof-service.js";
 import { calculateProductTax, calculateServiceTax } from "./tax-service.js";
 import { creditWallet, debitWallet } from "./wallet-service.js";
+import { ROLES } from "../config/constants.js";
 import { writeAuditLog } from "../utils/audit-log.js";
 import { AppError, assertCondition } from "../utils/app-error.js";
 
@@ -354,6 +355,60 @@ export async function placeOrder(client, { actor, input }) {
 }
 
 export async function listOrders(client, { filters = {} }) {
+  if (filters.deliveryPartnerUserId) {
+    const scope = filters.scope || "available";
+    let queryText = "";
+    let queryParams = [filters.deliveryPartnerUserId];
+
+    if (scope === "assigned") {
+      queryText = `
+        with rider as (
+          select id
+          from delivery_partners
+          where user_id = $1
+          limit 1
+        )
+        select o.*
+        from orders o
+        join rider r on o.delivery_partner_id = r.id
+        where o.deleted_at is null
+          and o.status = any($2::text[])
+        order by o.created_at desc
+      `;
+      queryParams.push([ORDER_STATUS.READY_FOR_PICKUP, ORDER_STATUS.OUT_FOR_DELIVERY]);
+    } else if (scope === "completed") {
+      queryText = `
+        with rider as (
+          select id
+          from delivery_partners
+          where user_id = $1
+          limit 1
+        )
+        select o.*
+        from orders o
+        join rider r on o.delivery_partner_id = r.id
+        where o.deleted_at is null
+          and o.status = $2
+        order by o.delivered_at desc nulls last, o.created_at desc
+      `;
+      queryParams.push(ORDER_STATUS.DELIVERED);
+    } else {
+      queryText = `
+        select o.*
+        from orders o
+        where o.deleted_at is null
+          and o.delivery_partner_id is null
+          and o.status = $1
+        order by o.created_at desc
+      `;
+      queryParams = [ORDER_STATUS.READY_FOR_PICKUP];
+    }
+
+    const result = await client.query(queryText, queryParams);
+
+    return result.rows;
+  }
+
   const result = await client.query(
     `
       select *
@@ -398,17 +453,35 @@ export async function updateOrderStatus(
     throw new AppError("Order not found.", 404, "ORDER_NOT_FOUND");
   }
 
+  let deliveryPartnerId = existing.rows[0].delivery_partner_id;
+  if (actor.profile.default_role === ROLES.LOCAL_MOBILITY_PROVIDER) {
+    const partnerResult = await client.query(
+      `
+        insert into delivery_partners (user_id, phone, vehicle_type, status, payout_mode, payout_rate, is_available)
+        values ($1, $2, 'Scooter', 'approved', 'fixed', 35, true)
+        on conflict (user_id)
+        do update set
+          phone = excluded.phone,
+          updated_at = now()
+        returning id
+      `,
+      [actor.profile.id, actor.profile.phone || "+91 9876500003"]
+    );
+    deliveryPartnerId = partnerResult.rows[0]?.id || deliveryPartnerId;
+  }
+
   const result = await client.query(
     `
       update orders
       set
         status = $2,
+        delivery_partner_id = coalesce($3, delivery_partner_id),
         delivered_at = case when $2 = 'delivered' then now() else delivered_at end,
         updated_at = now()
       where id = $1
       returning *
     `,
-    [orderId, status],
+    [orderId, status, deliveryPartnerId],
   );
 
   await client.query(

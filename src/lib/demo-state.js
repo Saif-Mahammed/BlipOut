@@ -1,9 +1,15 @@
 import { STORAGE_KEYS } from "@/lib/app-config";
 
 export const DEMO_DEFAULT_WALLET_BALANCE = 1000;
+export const DEMO_DEFAULT_OWNER_WALLET_BALANCE = 0;
 export const DEMO_SYNC_EVENT = "blipout-demo-sync";
 export const DEMO_LINKED_STORE_ID = 1;
-export const DEMO_STATE_VERSION = "2026-04-12-linked-store-demo-v3";
+export const DEMO_STATE_VERSION = "2026-04-12-linked-store-demo-v4";
+
+const buildEmojiPlaceholderImage = (emoji) =>
+  `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="700" viewBox="0 0 900 700"><defs><linearGradient id="g" x1="0%" x2="100%" y1="0%" y2="100%"><stop offset="0%" stop-color="#fff7ef"/><stop offset="100%" stop-color="#f1e3d5"/></linearGradient></defs><rect width="900" height="700" rx="48" fill="url(#g)"/><text x="50%" y="52%" dominant-baseline="middle" text-anchor="middle" font-size="220">${emoji || "📦"}</text></svg>`
+  )}`;
 
 const demoDefaultStoreInventory = [
   {
@@ -18,8 +24,7 @@ const demoDefaultStoreInventory = [
     supplier: "Golden Grain Co.",
     purchaseDate: "2024-07-15",
     image: "🌾",
-    imageUrl:
-      "https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=900&q=80",
+    imageUrl: buildEmojiPlaceholderImage("🌾"),
   },
   {
     id: "PRD-002",
@@ -33,8 +38,7 @@ const demoDefaultStoreInventory = [
     supplier: "Harvest Pantry",
     purchaseDate: "2024-08-20",
     image: "🫘",
-    imageUrl:
-      "https://images.unsplash.com/photo-1515543904379-3d757afe72e3?auto=format&fit=crop&w=900&q=80",
+    imageUrl: buildEmojiPlaceholderImage("🫘"),
   },
   {
     id: "PRD-003",
@@ -48,8 +52,7 @@ const demoDefaultStoreInventory = [
     supplier: "City Bakers",
     purchaseDate: "2023-12-10",
     image: "🍞",
-    imageUrl:
-      "https://images.unsplash.com/photo-1509440159596-0249088772ff?auto=format&fit=crop&w=900&q=80",
+    imageUrl: buildEmojiPlaceholderImage("🍞"),
   },
   {
     id: "PRD-004",
@@ -63,8 +66,7 @@ const demoDefaultStoreInventory = [
     supplier: "Mountain Brew Co.",
     purchaseDate: "2024-11-03",
     image: "☕",
-    imageUrl:
-      "https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=900&q=80",
+    imageUrl: buildEmojiPlaceholderImage("☕"),
   },
   {
     id: "PRD-005",
@@ -78,8 +80,7 @@ const demoDefaultStoreInventory = [
     supplier: "Coastal Press",
     purchaseDate: "2025-01-15",
     image: "🥥",
-    imageUrl:
-      "https://images.unsplash.com/photo-1514996937319-344454492b37?auto=format&fit=crop&w=900&q=80",
+    imageUrl: buildEmojiPlaceholderImage("🥥"),
   },
   {
     id: "PRD-006",
@@ -93,8 +94,7 @@ const demoDefaultStoreInventory = [
     supplier: "Happy Hens Farm",
     purchaseDate: "2025-04-02",
     image: "🥚",
-    imageUrl:
-      "https://images.unsplash.com/photo-1506976785307-8732e854ad03?auto=format&fit=crop&w=900&q=80",
+    imageUrl: buildEmojiPlaceholderImage("🥚"),
   },
 ];
 
@@ -149,6 +149,33 @@ export function setDemoWalletBalance(amount) {
   }
 
   localStorage.setItem(STORAGE_KEYS.DEMO_WALLET_BALANCE, String(amount));
+  emitDemoSync();
+}
+
+export function getDemoOwnerWalletBalance() {
+  if (typeof window === "undefined") {
+    return DEMO_DEFAULT_OWNER_WALLET_BALANCE;
+  }
+
+  const raw = localStorage.getItem(STORAGE_KEYS.DEMO_OWNER_WALLET_BALANCE);
+  if (!raw) {
+    localStorage.setItem(
+      STORAGE_KEYS.DEMO_OWNER_WALLET_BALANCE,
+      String(DEMO_DEFAULT_OWNER_WALLET_BALANCE)
+    );
+    return DEMO_DEFAULT_OWNER_WALLET_BALANCE;
+  }
+
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) ? parsed : DEMO_DEFAULT_OWNER_WALLET_BALANCE;
+}
+
+export function setDemoOwnerWalletBalance(amount) {
+  if (typeof window === "undefined") {
+    return;
+  }
+
+  localStorage.setItem(STORAGE_KEYS.DEMO_OWNER_WALLET_BALANCE, String(amount));
   emitDemoSync();
 }
 
@@ -219,6 +246,10 @@ export function initializeInvestorDemoState() {
   localStorage.setItem(
     STORAGE_KEYS.DEMO_WALLET_BALANCE,
     String(DEMO_DEFAULT_WALLET_BALANCE)
+  );
+  localStorage.setItem(
+    STORAGE_KEYS.DEMO_OWNER_WALLET_BALANCE,
+    String(DEMO_DEFAULT_OWNER_WALLET_BALANCE)
   );
   localStorage.setItem(STORAGE_KEYS.DEMO_SCHEDULED_ORDERS, JSON.stringify([]));
   localStorage.setItem(STORAGE_KEYS.DEMO_PAST_ORDERS, JSON.stringify([]));

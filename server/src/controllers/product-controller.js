@@ -2,8 +2,10 @@ import { withTransaction } from "../db/transaction.js";
 import {
   activateProductBoost,
   createProduct,
+  listStoreProducts,
   listPublicProducts,
   payProductListingFee,
+  updateProductDetails,
 } from "../services/product-service.js";
 
 export async function createStoreProduct(req, res) {
@@ -19,6 +21,17 @@ export async function getPublicProducts(req, res) {
     listPublicProducts(client, {
       storeId: req.query.storeId,
       categoryId: req.query.categoryId,
+    })
+  );
+
+  res.json({ success: true, data });
+}
+
+export async function getStoreProducts(req, res) {
+  const data = await withTransaction((client) =>
+    listStoreProducts(client, {
+      actor: req.auth,
+      storeId: req.query.storeId,
     })
   );
 
@@ -41,6 +54,18 @@ export async function boostProduct(req, res) {
     activateProductBoost(client, {
       actor: req.auth,
       productId: req.params.productId,
+    })
+  );
+
+  res.json({ success: true, data });
+}
+
+export async function updateStoreProduct(req, res) {
+  const data = await withTransaction((client) =>
+    updateProductDetails(client, {
+      actor: req.auth,
+      productId: req.params.productId,
+      input: req.body,
     })
   );
 
