@@ -283,12 +283,12 @@ async function ensureDeliveryPartner(userId, phone) {
   return created.rows[0];
 }
 
-async function ensureWallet(userId) {
+async function ensureWallet(userId, seedAmount = 1000) {
   const summary = await getWalletSummary({ query }, userId);
-  if (!summary.transactions.length && Number(summary.wallet.current_balance) < 1000) {
+  if (!summary.transactions.length && Number(summary.wallet.current_balance) < seedAmount) {
     await createWalletTopup({ query }, {
       userId,
-      amount: 1000,
+      amount: seedAmount,
       gatewayProvider: "demo_seed",
       note: "Investor demo starting wallet balance",
     });
@@ -484,7 +484,9 @@ export async function ensureDemoSeedData() {
   const owner = await ensureProfile(DEMO_STORE_OWNER);
   const deliveryPartner = await ensureProfile(DEMO_DELIVERY_PARTNER);
   const address = await ensureAddress(customer.id);
-  const wallet = await ensureWallet(customer.id);
+  const wallet = await ensureWallet(customer.id, 1000);
+  // Seed owner with prior earnings so their balance is clearly distinct from the customer
+  await ensureWallet(owner.id, 2500);
   const store = await ensureStore(owner.id, locality.id);
   await ensureDeliveryPartner(deliveryPartner.id, DEMO_DELIVERY_PARTNER.phone);
   await ensureProducts(store.id);

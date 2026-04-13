@@ -126,6 +126,7 @@ import {
   getDemoStoreOrders,
   getDemoStoreSettings,
   initializeInvestorDemoState,
+  setDemoOwnerWalletBalance,
   setDemoPastOrders,
   setDemoScheduledOrders,
   setDemoStoreInventory,
@@ -1177,6 +1178,8 @@ const StoreOwnerDashboard = () => {
     );
     if (Number.isFinite(backendWalletBalance)) {
       setOwnerWalletBalance(backendWalletBalance);
+      // Keep demo localStorage in sync so offline fallback is accurate
+      setDemoOwnerWalletBalance(backendWalletBalance);
     } else {
       setOwnerWalletBalance(getDemoOwnerWalletBalance());
     }

@@ -68,6 +68,7 @@ The backend now supports a delivery-partner workflow:
 - backend requires:
   - `SUPABASE_SERVICE_ROLE_KEY`
   - AI provider keys if chat is expected to work
+- production backend is currently reachable, but live wallet/order behavior still needs more debugging and verification
 
 ## AI Notes
 
@@ -79,3 +80,4 @@ The backend now supports a delivery-partner workflow:
 
 - `npm run build` passes in the repo root
 - `npm run lint` passes with warnings only
+- production API root and health routes are now expected to respond cleanly

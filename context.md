@@ -24,6 +24,7 @@ The intended story is:
 - grouped multi-store cart is now supported on the frontend
 - backend order creation still happens one store at a time
 - the app is light-mode-first and should stay friendly, warm, and stable rather than experimental
+- the live deployed environment is up, but wallet/order behavior is not yet considered fully stable
 
 ## Chat / AI
 

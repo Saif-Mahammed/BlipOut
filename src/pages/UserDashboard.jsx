@@ -1582,17 +1582,17 @@ const UserDashboard = () => {
 
     try {
     const [
-      healthResponse,
-      profileResponse,
-      bootstrapResponse,
-      storesResponse,
-      productsResponse,
-      ordersResponse,
-      walletResponse,
-      favoritesResponse,
-      reviewsResponse,
+      healthResult,
+      profileResult,
+      bootstrapResult,
+      storesResult,
+      productsResult,
+      ordersResult,
+      walletResult,
+      favoritesResult,
+      reviewsResult,
     ] =
-      await Promise.all([
+      await Promise.allSettled([
         getBackendHealth(),
         getSessionProfile("customer"),
         getSessionBootstrap("customer"),
@@ -1603,6 +1603,16 @@ const UserDashboard = () => {
         getFavorites("customer"),
         getReviews({}, "customer"),
       ]);
+
+    const healthResponse = healthResult.status === "fulfilled" ? healthResult.value : null;
+    const profileResponse = profileResult.status === "fulfilled" ? profileResult.value : null;
+    const bootstrapResponse = bootstrapResult.status === "fulfilled" ? bootstrapResult.value : null;
+    const storesResponse = storesResult.status === "fulfilled" ? storesResult.value : null;
+    const productsResponse = productsResult.status === "fulfilled" ? productsResult.value : null;
+    const ordersResponse = ordersResult.status === "fulfilled" ? ordersResult.value : null;
+    const walletResponse = walletResult.status === "fulfilled" ? walletResult.value : null;
+    const favoritesResponse = favoritesResult.status === "fulfilled" ? favoritesResult.value : null;
+    const reviewsResponse = reviewsResult.status === "fulfilled" ? reviewsResult.value : null;
 
     const backendStores = storesResponse?.data || [];
     const storesById = Object.fromEntries(
@@ -1626,14 +1636,18 @@ const UserDashboard = () => {
       };
     });
 
-    const walletBalance = Number(
+    const backendWalletBalance = Number(
       walletResponse?.data?.wallet?.current_balance ??
         bootstrapResponse?.data?.wallet?.wallet?.current_balance ??
-        getDemoWalletBalance()
+        NaN
     );
-    const nextWalletBalance = Number.isFinite(walletBalance)
-      ? walletBalance
-      : getDemoWalletBalance();
+    const demoLocalBalance = getDemoWalletBalance();
+    // If the backend shows a HIGHER balance than the local demo state, it means
+    // a demo-path order deducted from local state but never hit the backend.
+    // Preserve the lower local balance so demo deductions are not overwritten.
+    const nextWalletBalance = Number.isFinite(backendWalletBalance)
+      ? (backendWalletBalance > demoLocalBalance ? demoLocalBalance : backendWalletBalance)
+      : demoLocalBalance;
 
     setBackendOnline(Boolean(healthResponse?.success));
     setBackendProfile(profileResponse?.data?.profile || null);
@@ -1779,8 +1793,12 @@ const UserDashboard = () => {
   const [showProductView, setShowProductView] = useState(false);
   const [showProductModal, setShowProductModal] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState(null);
+  const [productModalQuantity, setProductModalQuantity] = useState(1);
   const [showStoreDetails, setShowStoreDetails] = useState(false);
   const [storeDetailsId, setStoreDetailsId] = useState(null);
+  const [storeModalActiveTab, setStoreModalActiveTab] = useState("products");
+  const [storeModalCategoryFilter, setStoreModalCategoryFilter] = useState("all");
+  const [storeModalSortBy, setStoreModalSortBy] = useState("popularity");
   const [showCartSheet, setShowCartSheet] = useState(false);
   const [showCustomerOrderDetails, setShowCustomerOrderDetails] = useState(false);
   const [selectedCustomerOrder, setSelectedCustomerOrder] = useState(null);
@@ -1965,7 +1983,7 @@ const UserDashboard = () => {
         document.body.removeChild(toast);
       }
     }, 2800);
-  }, [resolvedStoreListings]);
+  }, []);
 
   const handleWalletTopup = useCallback(
     async (amount) => {
@@ -1983,6 +2001,11 @@ const UserDashboard = () => {
             },
             "customer"
           );
+          // Pre-update demo localStorage so the min-based sync logic
+          // accepts the backend increase (not treat it as unsynced deduction)
+          const expectedBalance = getDemoWalletBalance() + amount;
+          setDemoWalletBalance(expectedBalance);
+          setDemoWalletBalanceState(expectedBalance);
           await syncBackendData();
           showDemoToast(`₹${amount.toLocaleString("en-IN")} added to your wallet.`);
           return;
@@ -3314,6 +3337,7 @@ const UserDashboard = () => {
     setIsMobileMenuOpen(false);
     setShowStoreDetails(false);
     setStoreDetailsId(null);
+    setProductModalQuantity(1);
     setSelectedProduct(product);
     setShowProductModal(true);
 
@@ -3353,6 +3377,9 @@ const UserDashboard = () => {
     setIsMobileMenuOpen(false);
     setShowProductModal(false);
     setSelectedProduct(null);
+    setStoreModalActiveTab("products");
+    setStoreModalCategoryFilter("all");
+    setStoreModalSortBy("popularity");
     setStoreDetailsId(storeId);
     setShowStoreDetails(true);
     // Update map center to store location
@@ -3869,22 +3896,22 @@ const UserDashboard = () => {
 
   // Product Modal Component with enhanced UX and animations
   const ProductModal = useCallback(({ product, onClose }) => {
+    const quantity = productModalQuantity;
+    const setQuantity = setProductModalQuantity;
+
     if (!product) return null;
 
     const store = storeListings.find((s) => s.id === product.storeId);
-    const [quantity, setQuantity] = useState(1);
 
-    // Find similar products
-    const similarProducts = useMemo(() => {
-      if (!store || !store.products) return [];
-
-      return store.products
-        .filter(p =>
-          p.id !== product.id &&
-          (p.category === product.category ||
-           p.name.toLowerCase().includes(product.name.toLowerCase().split(' ')[0])))
-        .slice(0, 4);
-    }, [product, store]);
+    // Find similar products (inline, no useMemo to avoid hooks-in-callback issues)
+    const similarProducts = (!store || !store.products)
+      ? []
+      : store.products
+          .filter(p =>
+            p.id !== product.id &&
+            (p.category === product.category ||
+             p.name.toLowerCase().includes(product.name.toLowerCase().split(' ')[0])))
+          .slice(0, 4);
 
     return (
       <motion.div
@@ -4158,6 +4185,7 @@ const UserDashboard = () => {
     handleSendMessage,
     parsePriceString,
     placeWalletOrder,
+    productModalQuantity,
     storeListings,
     viewStoreDetails,
   ]);
@@ -4352,10 +4380,15 @@ const UserDashboard = () => {
 
   // Store Details Modal Component with enhanced UI and interactions
   const StoreDetailsModal = useCallback(({ onClose }) => {
+    // Use parent-lifted state so it doesn't reset on every parent re-render
+    const activeTab = storeModalActiveTab;
+    const setActiveTab = setStoreModalActiveTab;
+    const productCategoryFilter = storeModalCategoryFilter;
+    const setProductCategoryFilter = setStoreModalCategoryFilter;
+    const sortProductsBy = storeModalSortBy;
+    const setSortProductsBy = setStoreModalSortBy;
+
     const store = storeListings.find((d) => d.id === storeDetailsId);
-    const [activeTab, setActiveTab] = useState('products');
-    const [productCategoryFilter, setProductCategoryFilter] = useState('all');
-    const [sortProductsBy, setSortProductsBy] = useState('popularity');
 
     if (!store) return null;
 
@@ -4368,40 +4401,23 @@ const UserDashboard = () => {
       : Number(store.rating || 0).toFixed(1);
     const isFavorite = mergedFavoriteStoreIds.includes(store.id);
 
-    // Get all unique product categories
-    const categories = useMemo(() => {
-      if (!store.products) return [];
+    // Inline computations (no useMemo inside useCallback to avoid hooks-in-callback issues)
+    const uniqueCategories = store.products
+      ? Array.from(new Set(store.products.map(p => p.category))).sort()
+      : [];
+    const categories = ['all', ...uniqueCategories];
 
-      const uniqueCategories = Array.from(
-        new Set(store.products.map(p => p.category))
-      ).sort();
-
-      return ['all', ...uniqueCategories];
-    }, [store]);
-
-    // Filter and sort products
-    const filteredProducts = useMemo(() => {
-      if (!store.products) return [];
-
-      let filtered = store.products;
-
-      // Apply category filter
-      if (productCategoryFilter !== 'all') {
-        filtered = filtered.filter(p => p.category === productCategoryFilter);
-      }
-
-      // Apply sorting
-      if (sortProductsBy === 'price-low') {
-        filtered = [...filtered].sort((a, b) => parsePriceString(a.price) - parsePriceString(b.price));
-      } else if (sortProductsBy === 'price-high') {
-        filtered = [...filtered].sort((a, b) => parsePriceString(b.price) - parsePriceString(a.price));
-      } else if (sortProductsBy === 'name') {
-        filtered = [...filtered].sort((a, b) => a.name.localeCompare(b.name));
-      }
-      // Default is 'popularity' which is the original order
-
-      return filtered;
-    }, [store, productCategoryFilter, sortProductsBy]);
+    let filteredProducts = store.products ? [...store.products] : [];
+    if (productCategoryFilter !== 'all') {
+      filteredProducts = filteredProducts.filter(p => p.category === productCategoryFilter);
+    }
+    if (sortProductsBy === 'price-low') {
+      filteredProducts.sort((a, b) => parsePriceString(a.price) - parsePriceString(b.price));
+    } else if (sortProductsBy === 'price-high') {
+      filteredProducts.sort((a, b) => parsePriceString(b.price) - parsePriceString(a.price));
+    } else if (sortProductsBy === 'name') {
+      filteredProducts.sort((a, b) => a.name.localeCompare(b.name));
+    }
 
     return (
       <motion.div
@@ -5015,12 +5031,16 @@ const UserDashboard = () => {
     mergedStoreReviewsMap,
     storeDetailsId,
     storeListings,
+    storeModalActiveTab,
+    storeModalCategoryFilter,
+    storeModalSortBy,
     createStoreIcon,
     handleSendMessage,
     parsePriceString,
     submitStoreReview,
     toggleFavoriteStore,
     userLocation,
+    viewProductDetails,
     ProductCard
   ]);
 

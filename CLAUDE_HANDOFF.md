@@ -32,6 +32,16 @@ Use this file as the current-state handoff for any follow-up work on this reposi
 - `npm run build` passes
 - `npm run lint` passes with warnings only
 
+## Current Live Status
+
+As of `2026-04-13 11:52 IST`:
+
+- frontend is deployed
+- backend is deployed
+- `api.blipout.com/api/health` is reachable
+- AI chat route is reachable
+- wallet/order behavior on the live site is not fully signed off yet and still needs debugging/stabilization
+
 ## Current Roles
 
 - customer
@@ -106,3 +116,4 @@ Use this file as the current-state handoff for any follow-up work on this reposi
 - do not assume dark mode is the primary UX direction
 - keep production API calls free of local `x-dev-*` headers
 - keep mobile behavior stable when adding UI
+- do not claim the live wallet/order flow is fully done until production is verified again after fixes

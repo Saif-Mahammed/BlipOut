@@ -41,3 +41,4 @@
 - more spacing cleanup in long dashboard sections
 - more consistent skeleton/loading treatment
 - additional responsive QA across more real devices
+- final live production polish after wallet/order fixes are verified on the deployed site

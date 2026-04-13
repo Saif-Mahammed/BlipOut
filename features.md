@@ -57,3 +57,4 @@
 - more code-splitting for the giant dashboard files
 - broader device-by-device responsive QA
 - more production-grade observability and automated testing
+- final wallet/order stabilization on the live production deployment

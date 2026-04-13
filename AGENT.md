@@ -36,6 +36,7 @@ This project is `BlipOut`.
 - Customer and store-owner chat both use the backend AI route.
 - Gemini is primary and Groq is fallback on the backend.
 - Dark-mode experiments should not be treated as the main UX direction. The app is currently light-mode-first.
+- Production deployment exists, but wallet/order behavior still needs continued stabilization on the live site.
 
 ## Guardrails
 

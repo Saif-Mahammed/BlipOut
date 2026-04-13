@@ -126,6 +126,17 @@ Backend `server/.env` uses values such as:
 - `npm run build` passes
 - `npm run lint` passes with warnings only
 
+## Current Live Status
+
+As of `2026-04-13 11:52 IST`:
+
+- frontend has been deployed
+- backend has been deployed
+- API health and AI chat route are reachable in production
+- production still needs more stabilization around wallet/order behavior and some user-dashboard runtime polish
+
+This means the codebase is ahead of the currently deployed experience in a few places, and production should still be treated as an active stabilization target rather than a fully signed-off release.
+
 ## Project Docs
 
 - [/Users/saifm/Developer/BlipOut/AGENT.md](/Users/saifm/Developer/BlipOut/AGENT.md)

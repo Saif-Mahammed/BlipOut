@@ -92,3 +92,11 @@
 
 - `npm run build` passes
 - `npm run lint` passes with warnings only
+
+## Known Live Gaps
+
+As of `2026-04-13 11:52 IST`:
+
+- deployed wallet behavior still needs debugging
+- deployed order behavior still needs another stabilization pass
+- the docs should be treated as codebase truth first, and live production truth second until the next fix/deploy cycle is complete
