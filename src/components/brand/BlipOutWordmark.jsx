@@ -3,16 +3,18 @@ import { cn } from "@/lib/utils";
 export function BlipOutWordmark({ className }) {
   return (
     <div className={cn("flex items-center gap-3", className)}>
-      <div className="relative flex size-11 items-center justify-center overflow-hidden rounded-2xl border border-white/60 bg-[linear-gradient(135deg,#1f2b27_0%,#476056_52%,#efe6da_100%)] shadow-[0_18px_40px_rgba(31,43,39,0.18)]">
-        <span className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(255,255,255,0.85),transparent_52%)]" />
-        <span className="relative text-lg font-bold tracking-[-0.06em] text-[#1d1714]">
-          B
-        </span>
+      <div className="relative flex size-12 items-center justify-center overflow-hidden rounded-2xl border border-white/12 bg-[linear-gradient(180deg,#2a2147_0%,#1e1633_100%)] shadow-[0_18px_40px_rgba(18,12,36,0.38)]">
+        <img
+          src="/blipout-logo-mark.jpg"
+          alt="BlipOut"
+          className="size-full object-cover"
+        />
       </div>
 
       <div className="flex items-center gap-2">
-        <span className="text-[1.6rem] font-extrabold leading-none tracking-[-0.05em] text-[#171b1a] sm:text-[1.8rem]">
-          BlipOut
+        <span className="text-[1.6rem] font-extrabold leading-none tracking-[-0.05em] sm:text-[1.8rem]">
+          <span className="text-[#1e1633]">Blip</span>
+          <span className="text-[#6c5ce7]">Out</span>
         </span>
       </div>
     </div>

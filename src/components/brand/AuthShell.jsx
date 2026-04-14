@@ -29,7 +29,7 @@ export function AuthShell({
   children,
 }) {
   return (
-    <AmbientBackdrop className="min-h-screen bg-[#f8f2ea] text-[#191412]">
+    <AmbientBackdrop className="min-h-screen bg-[#f5f6fa] text-[#1e1633]">
       <div className="relative mx-auto flex min-h-screen max-w-7xl flex-col px-4 py-5 sm:px-6 lg:px-8">
         <MotionDiv
           className="flex items-center justify-between gap-3"
@@ -65,10 +65,10 @@ export function AuthShell({
               {eyebrow}
             </Badge>
 
-            <h1 className="mt-6 max-w-4xl text-balance font-display text-[3.1rem] leading-[0.96] tracking-[-0.06em] text-[#191412] sm:text-[4.1rem] xl:text-[4.75rem]">
+            <h1 className="mt-6 max-w-4xl text-balance font-display text-[3.1rem] leading-[0.96] tracking-[-0.06em] text-[#1e1633] sm:text-[4.1rem] xl:text-[4.75rem]">
               {title}
             </h1>
-            <p className="mt-6 max-w-2xl text-base leading-8 text-[#65564d] sm:text-lg">
+            <p className="mt-6 max-w-2xl text-base leading-8 text-[#6f7291] sm:text-lg">
               {description}
             </p>
 
@@ -76,10 +76,10 @@ export function AuthShell({
               <div className="mt-10 grid gap-4 sm:grid-cols-2">
                 {supportCards.map((card) => (
                   <div key={card.title} className="paper-panel px-5 py-5">
-                    <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#8a766a]">
+                    <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
                       {card.title}
                     </p>
-                    <p className="mt-3 text-sm leading-7 text-[#5d5048]">
+                    <p className="mt-3 text-sm leading-7 text-[#6f7291]">
                       {card.body}
                     </p>
                   </div>
@@ -95,9 +95,9 @@ export function AuthShell({
             custom={0.14}
             className="relative mx-auto w-full max-w-2xl lg:mx-0"
           >
-            <div className="pulse-glow absolute inset-x-12 top-10 h-full rounded-[2rem] bg-[#c7b19d]/18 blur-3xl" />
-            <div className="premium-panel relative overflow-hidden border-white/85 bg-[linear-gradient(180deg,rgba(255,251,246,0.96),rgba(252,244,236,0.92))] p-6 sm:p-8 lg:p-9">
-              <div className="absolute inset-x-0 top-0 h-px bg-[linear-gradient(90deg,transparent,rgba(181,93,69,0.35),transparent)]" />
+            <div className="pulse-glow absolute inset-x-12 top-10 h-full rounded-[2rem] bg-[#6c5ce7]/14 blur-3xl" />
+            <div className="premium-panel relative overflow-hidden border-white/65 bg-[linear-gradient(180deg,rgba(255,255,255,0.96),rgba(245,246,250,0.92))] p-6 sm:p-8 lg:p-9">
+              <div className="absolute inset-x-0 top-0 h-px bg-[linear-gradient(90deg,transparent,rgba(108,92,231,0.35),transparent)]" />
 
               <div className="flex flex-wrap items-center gap-3">
                 <Badge variant="secondary" className="rounded-full px-3 py-1">
@@ -105,10 +105,10 @@ export function AuthShell({
                 </Badge>
               </div>
 
-              <h2 className="mt-6 text-balance text-[2rem] font-semibold tracking-[-0.05em] text-[#191412] sm:text-[2.3rem]">
+              <h2 className="mt-6 text-balance text-[2rem] font-semibold tracking-[-0.05em] text-[#1e1633] sm:text-[2.3rem]">
                 {panelTitle}
               </h2>
-              <p className="mt-4 text-sm leading-7 text-[#65564d] sm:text-base">
+              <p className="mt-4 text-sm leading-7 text-[#6f7291] sm:text-base">
                 {panelBody}
               </p>
 

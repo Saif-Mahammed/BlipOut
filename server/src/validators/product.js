@@ -1,5 +1,13 @@
 import { z } from "zod";
 
+const imageUrlSchema = z
+  .string()
+  .refine(
+    (value) =>
+      /^https?:\/\//i.test(value) || /^data:image\/[a-zA-Z]+;base64,/.test(value),
+    "Expected a valid image URL or data image."
+  );
+
 export const createProductSchema = z.object({
   storeId: z.string().uuid(),
   categoryId: z.string().uuid().optional(),
@@ -10,7 +18,7 @@ export const createProductSchema = z.object({
   comparePrice: z.number().nonnegative().optional(),
   stockQty: z.number().int().nonnegative(),
   unit: z.string().min(1),
-  imageUrl: z.string().url().optional(),
+  imageUrl: imageUrlSchema.optional(),
   isActive: z.boolean().default(true),
   gstRate: z.number().min(0).max(100).default(0),
   gstMode: z.enum(["no_gst", "gst_included", "gst_extra"]).default("no_gst"),
@@ -25,7 +33,7 @@ export const updateProductSchema = z.object({
   comparePrice: z.number().nonnegative().optional(),
   stockQty: z.number().int().nonnegative().optional(),
   unit: z.string().min(1).optional(),
-  imageUrl: z.string().url().optional().or(z.literal("")),
+  imageUrl: imageUrlSchema.optional().or(z.literal("")),
   isActive: z.boolean().optional(),
   gstRate: z.number().min(0).max(100).optional(),
   gstMode: z.enum(["no_gst", "gst_included", "gst_extra"]).optional(),

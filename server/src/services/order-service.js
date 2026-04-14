@@ -30,6 +30,79 @@ function buildOrderNumber() {
   return `BO-${Date.now()}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
 }
 
+function hashToUnit(value = "") {
+  const hash = crypto.createHash("sha1").update(String(value)).digest("hex");
+  return Number.parseInt(hash.slice(0, 8), 16) / 0xffffffff;
+}
+
+function buildDemoPartnerCoordinates(partner, store) {
+  const baseLat = Number(store?.latitude || 13.6288);
+  const baseLng = Number(store?.longitude || 79.4192);
+  const latJitter = (hashToUnit(`${partner.id}:lat`) - 0.5) * 0.04;
+  const lngJitter = (hashToUnit(`${partner.id}:lng`) - 0.5) * 0.04;
+  return {
+    latitude: baseLat + latJitter,
+    longitude: baseLng + lngJitter,
+  };
+}
+
+function distanceKm(a, b) {
+  const toRad = (value) => (value * Math.PI) / 180;
+  const earthRadiusKm = 6371;
+  const deltaLat = toRad(Number(b.latitude) - Number(a.latitude));
+  const deltaLng = toRad(Number(b.longitude) - Number(a.longitude));
+  const lat1 = toRad(Number(a.latitude));
+  const lat2 = toRad(Number(b.latitude));
+
+  const haversine =
+    Math.sin(deltaLat / 2) ** 2 +
+    Math.cos(lat1) * Math.cos(lat2) * Math.sin(deltaLng / 2) ** 2;
+
+  return 2 * earthRadiusKm * Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine));
+}
+
+async function assignNearestAvailablePartner(client, order) {
+  const store = await loadStore(client, order.store_id);
+  const availablePartnersResult = await client.query(
+    `
+      select dp.*, p.full_name, p.phone as profile_phone
+      from delivery_partners dp
+      join profiles p on p.id = dp.user_id
+      where dp.is_available = true
+        and dp.status = 'approved'
+      order by dp.rating_avg desc, dp.updated_at asc
+    `
+  );
+
+  if (!availablePartnersResult.rowCount) {
+    return null;
+  }
+
+  const rankedPartner = availablePartnersResult.rows
+    .map((partner) => {
+      const coords = buildDemoPartnerCoordinates(partner, store);
+      return {
+        ...partner,
+        demo_distance_km: distanceKm(
+          {
+            latitude: Number(store.latitude || 13.6288),
+            longitude: Number(store.longitude || 79.4192),
+          },
+          coords
+        ),
+      };
+    })
+    .sort((left, right) => {
+      if (left.demo_distance_km !== right.demo_distance_km) {
+        return left.demo_distance_km - right.demo_distance_km;
+      }
+
+      return Number(right.rating_avg || 0) - Number(left.rating_avg || 0);
+    })[0];
+
+  return rankedPartner || null;
+}
+
 async function loadStore(client, storeId) {
   const result = await client.query(
     "select * from stores where id = $1 and deleted_at is null",
@@ -368,9 +441,14 @@ export async function listOrders(client, { filters = {} }) {
           where user_id = $1
           limit 1
         )
-        select o.*
+        select
+          o.*,
+          p.full_name as delivery_partner_name,
+          p.phone as delivery_partner_phone
         from orders o
         join rider r on o.delivery_partner_id = r.id
+        join delivery_partners dp on dp.id = o.delivery_partner_id
+        join profiles p on p.id = dp.user_id
         where o.deleted_at is null
           and o.status = any($2::text[])
         order by o.created_at desc
@@ -384,9 +462,14 @@ export async function listOrders(client, { filters = {} }) {
           where user_id = $1
           limit 1
         )
-        select o.*
+        select
+          o.*,
+          p.full_name as delivery_partner_name,
+          p.phone as delivery_partner_phone
         from orders o
         join rider r on o.delivery_partner_id = r.id
+        join delivery_partners dp on dp.id = o.delivery_partner_id
+        join profiles p on p.id = dp.user_id
         where o.deleted_at is null
           and o.status = $2
         order by o.delivered_at desc nulls last, o.created_at desc
@@ -394,8 +477,13 @@ export async function listOrders(client, { filters = {} }) {
       queryParams.push(ORDER_STATUS.DELIVERED);
     } else {
       queryText = `
-        select o.*
+        select
+          o.*,
+          p.full_name as delivery_partner_name,
+          p.phone as delivery_partner_phone
         from orders o
+        left join delivery_partners dp on dp.id = o.delivery_partner_id
+        left join profiles p on p.id = dp.user_id
         where o.deleted_at is null
           and o.delivery_partner_id is null
           and o.status = $1
@@ -411,13 +499,19 @@ export async function listOrders(client, { filters = {} }) {
 
   const result = await client.query(
     `
-      select *
+      select
+        o.*,
+        p.full_name as delivery_partner_name,
+        p.phone as delivery_partner_phone
       from orders
-      where deleted_at is null
-        and ($1::uuid is null or user_id = $1)
-        and ($2::uuid is null or store_id = $2)
-        and ($3::text is null or status = $3)
-      order by created_at desc
+      o
+      left join delivery_partners dp on dp.id = o.delivery_partner_id
+      left join profiles p on p.id = dp.user_id
+      where o.deleted_at is null
+        and ($1::uuid is null or o.user_id = $1)
+        and ($2::uuid is null or o.store_id = $2)
+        and ($3::text is null or o.status = $3)
+      order by o.created_at desc
     `,
     [filters.userId ?? null, filters.storeId ?? null, filters.status ?? null],
   );
@@ -454,6 +548,7 @@ export async function updateOrderStatus(
   }
 
   let deliveryPartnerId = existing.rows[0].delivery_partner_id;
+  let effectiveNote = note ?? null;
   if (actor.profile.default_role === ROLES.LOCAL_MOBILITY_PROVIDER) {
     const partnerResult = await client.query(
       `
@@ -468,6 +563,21 @@ export async function updateOrderStatus(
       [actor.profile.id, actor.profile.phone || "+91 9876500003"]
     );
     deliveryPartnerId = partnerResult.rows[0]?.id || deliveryPartnerId;
+  }
+
+  if (
+    !deliveryPartnerId &&
+    (actor.profile.default_role === ROLES.STORE_OWNER ||
+      actor.profile.default_role === ROLES.ADMIN) &&
+    status === ORDER_STATUS.READY_FOR_PICKUP
+  ) {
+    const nearestPartner = await assignNearestAvailablePartner(client, existing.rows[0]);
+    if (nearestPartner?.id) {
+      deliveryPartnerId = nearestPartner.id;
+      effectiveNote =
+        effectiveNote ||
+        `Nearest available rider assigned: ${nearestPartner.full_name || "BlipOut Rider"} (${Number(nearestPartner.demo_distance_km || 0).toFixed(1)} km demo distance).`;
+    }
   }
 
   const result = await client.query(
@@ -489,7 +599,7 @@ export async function updateOrderStatus(
       insert into order_status_history (order_id, status, note, changed_by)
       values ($1, $2, $3, $4)
     `,
-    [orderId, status, note ?? null, actor.profile.id],
+    [orderId, status, effectiveNote, actor.profile.id],
   );
 
   return result.rows[0];

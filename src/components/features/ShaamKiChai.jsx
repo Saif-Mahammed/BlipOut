@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 // eslint-disable-next-line no-unused-vars
 import { motion, AnimatePresence } from "framer-motion";
-import { Clock, X } from "lucide-react";
+import { Clock, CupSoda, X } from "lucide-react";
 import {
   DEMO_SYNC_EVENT,
   emitDemoSync,
@@ -17,7 +17,7 @@ function freshDeals() {
     {
       id: "deal-001",
       name: "Evening Tea Bundle",
-      emoji: "🍵",
+      emoji: "ET",
       storeName: "Fresh Basket Market",
       dealPrice: 49,
       originalPrice: 75,
@@ -27,7 +27,7 @@ function freshDeals() {
     {
       id: "deal-002",
       name: "Basmati Rice 2 kg",
-      emoji: "🌾",
+      emoji: "BR",
       storeName: "Fresh Basket Market",
       dealPrice: 165,
       originalPrice: 220,
@@ -37,7 +37,7 @@ function freshDeals() {
     {
       id: "deal-003",
       name: "Farm Eggs — Dozen",
-      emoji: "🥚",
+      emoji: "EG",
       storeName: "Fresh Basket Market",
       dealPrice: 60,
       originalPrice: 80,
@@ -85,7 +85,7 @@ function CountdownTimer({ endsAt }) {
 
   return (
     <motion.span
-      className={`font-mono text-xs font-bold ${urgent ? "text-red-500" : "text-[#a5633f]"}`}
+      className={`font-mono text-xs font-bold ${urgent ? "text-red-500" : "text-[#6c5ce7]"}`}
       animate={urgent ? { scale: [1, 1.07, 1] } : {}}
       transition={{ repeat: Infinity, duration: 1 }}
     >
@@ -126,7 +126,7 @@ export default function ShaamKiChai() {
     }
     setGrabbed(deal.id);
     setDemoWalletBalance(bal - deal.dealPrice);
-    setToast({ type: "ok", msg: `✅ ${deal.name} ordered! ₹${deal.dealPrice} deducted.` });
+    setToast({ type: "ok", msg: `${deal.name} ordered. ₹${deal.dealPrice} deducted.` });
     setTimeout(() => {
       setGrabbed(null);
       setToast(null);
@@ -148,7 +148,7 @@ export default function ShaamKiChai() {
             exit={{ opacity: 0 }}
             className={`mb-3 flex items-center justify-between rounded-xl px-4 py-2.5 text-sm ${
               toast.type === "ok"
-                ? "bg-[#2b3939] text-white"
+                ? "bg-[#1e1633] text-white"
                 : "border border-red-200 bg-red-50 text-red-700"
             }`}
           >
@@ -161,15 +161,15 @@ export default function ShaamKiChai() {
       </AnimatePresence>
 
       <div className="flex items-center gap-2 mb-3">
-        <motion.span
+        <motion.div
           animate={{ rotate: [0, -8, 8, 0] }}
           transition={{ repeat: Infinity, duration: 2.5 }}
-          className="text-xl"
+          className="flex h-9 w-9 items-center justify-center rounded-2xl bg-[#fff4de] text-[#F39C12]"
         >
-          🍵
-        </motion.span>
-        <h2 className="text-base font-bold tracking-tight text-[#2b3939]">Shaam Ki Chai</h2>
-        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700">
+          <CupSoda size={18} />
+        </motion.div>
+        <h2 className="text-base font-bold tracking-tight text-[#1e1633]">Shaam Ki Chai</h2>
+        <span className="rounded-full bg-[#f1eeff] px-2 py-0.5 text-xs font-medium text-[#6c5ce7]">
           Time Deals
         </span>
       </div>
@@ -186,23 +186,25 @@ export default function ShaamKiChai() {
               layout
               initial={{ opacity: 0, scale: 0.94 }}
               animate={{ opacity: 1, scale: 1 }}
-              className="flex-shrink-0 w-44 rounded-2xl border border-[#e8ddd1] bg-gradient-to-br from-[#fffaf4] to-[#fdf0e0] p-4 shadow-sm"
+              className="flex-shrink-0 w-44 rounded-2xl border border-[#d9d0ff] bg-gradient-to-br from-[#ffffff] to-[#f1edff] p-4 shadow-sm"
             >
               <div className="mb-2 flex items-start justify-between">
-                <span className="text-2xl">{deal.emoji}</span>
-                <span className="rounded-full bg-green-100 px-1.5 py-0.5 text-xs font-bold text-green-700">
+                <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#f1eeff] text-xs font-semibold tracking-[0.12em] text-[#6C5CE7]">
+                  {String(deal.emoji || "BL").slice(0, 2).toUpperCase()}
+                </span>
+                <span className="rounded-full bg-[#e9fbf1] px-1.5 py-0.5 text-xs font-bold text-[#2ecc71]">
                   -{pct}%
                 </span>
               </div>
-              <p className="mb-0.5 line-clamp-2 text-xs font-semibold text-[#2b3939]">{deal.name}</p>
-              <p className="mb-2 text-xs text-gray-400">{deal.storeName}</p>
+              <p className="mb-0.5 line-clamp-2 text-xs font-semibold text-[#1e1633]">{deal.name}</p>
+              <p className="mb-2 text-xs text-[#6f7291]">{deal.storeName}</p>
               <div className="mb-3 flex items-center gap-1.5">
-                <span className="text-sm font-bold text-[#a5633f]">₹{deal.dealPrice}</span>
-                <span className="text-xs text-gray-400 line-through">₹{deal.originalPrice}</span>
+                <span className="text-sm font-bold text-[#6c5ce7]">₹{deal.dealPrice}</span>
+                <span className="text-xs text-[#a0a4b8] line-through">₹{deal.originalPrice}</span>
               </div>
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1">
-                  <Clock size={10} className="text-gray-400" />
+                  <Clock size={10} className="text-[#a0a4b8]" />
                   <CountdownTimer endsAt={deal.endsAt} />
                 </div>
                 <motion.button
@@ -211,13 +213,13 @@ export default function ShaamKiChai() {
                   disabled={isGrabbed}
                   className={`rounded-xl px-2.5 py-1 text-xs font-semibold transition-colors ${
                     isGrabbed
-                      ? "bg-green-500 text-white"
+                      ? "bg-[#2ecc71] text-white"
                       : canBuy
-                      ? "bg-[#2b3939] text-white hover:bg-[#364646]"
-                      : "cursor-not-allowed bg-gray-100 text-gray-400"
+                      ? "bg-[#6c5ce7] text-white hover:bg-[#5847dc]"
+                      : "cursor-not-allowed bg-[#eef0f7] text-[#a0a4b8]"
                   }`}
                 >
-                  {isGrabbed ? "✓ Bought" : canBuy ? "Buy Now" : "Low ₹"}
+                  {isGrabbed ? "Added" : canBuy ? "Buy now" : "Low ₹"}
                 </motion.button>
               </div>
             </motion.div>

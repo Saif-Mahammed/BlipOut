@@ -50,3 +50,41 @@ This phase has prioritized:
 - practical mobile responsiveness
 - deployable production behavior
 - documentation that matches the actual codebase
+- the official BlipOut purple-first brand system
+- a more guided store-owner product composer with AI, voice, camera input, and optional local-language naming
+- shared legacy green/beige accents are actively being replaced across App, StoreOwnerDashboard, and common UI surfaces so both customer and owner experiences read as one brand
+- auth, callback/loading, delivery-partner, and shared UI primitives are now part of that same palette conversion rather than being left behind on the previous color system
+- customer inline helper components, the rider dashboard shell, and several high-visibility feature modules are now being moved into that same palette too
+- the delivery-partner dashboard now goes beyond simple list rendering and uses backend-connected order scopes, detail loading, proof uploads, and rider notes as part of one cleaner operational flow
+- the global frontend typography and shell foundation now lean more product-like:
+  - lighter global body treatment
+  - new display/body font pairing
+  - cleaner hero/stat treatment on the customer dashboard
+  - clearer rider playbook steps for the pickup-to-delivery workflow
+- customer dashboard sync is now guarded more aggressively while major overlays are open, which should help reduce the constant reload / jitter feeling
+- customer fallback product imagery now uses branded text-based placeholders instead of emoji-style placeholders
+- delivery-partner now has an assistant entry point for route/proof/help questions
+- customer-facing home modules like `ParachuteDrops`, `ShaamKiChai`, `ThelaTracker`, `WishItGetIt`, and `DukaanDiary` are being converted away from raw emoji treatments toward branded glyph/icon tiles
+- the feature-module palette is now much closer to the core purple-first system, which reduces the stitched-together demo feel on the home surface
+- the store-owner header shell, notification accents, inventory placeholder treatment, and flash-tool modal styling are also being brought into that same palette
+- deeper customer store-detail browsing surfaces are now being converted from the older brown/beige treatment into the new purple-first system
+- `/api/v1/profile/bootstrap` is now moving toward a real backend session bootstrap instead of acting like a demo proxy
+- backend order progression now includes nearest available rider assignment when an order is marked `ready_for_pickup`
+- production customer checkout paths are being tightened so a backend failure no longer silently turns into fake local success
+
+## Current Reality Check
+
+- the palette conversion is in progress, not fully complete
+- customer dashboard still has many old hardcoded colors and older brand treatments
+- store-owner dashboard is partly migrated but still has visible legacy accents
+- feature modules still need a more complete production-level visual pass
+- the top-level product shell is much more consistent now, but deeper detail sections still need one systematic pass
+- the next safest move is UI simplification and palette completion, not feature expansion
+
+## Latest Backend-First Cleanup
+
+- customer wallet top-up and checkout are being tightened so backend failure no longer turns into fake local success
+- store-owner order actions are being tightened so non-backed orders do not silently mutate local-only state
+- rider identity now flows through backend order payloads so customer/store-owner/rider reflection can show who is assigned
+- customer dashboards now start from cleaner backend-first defaults instead of loading their main wallet/order/profile values from demo-state
+- store-owner dashboards now start from cleaner backend-first defaults instead of loading their main wallet/order/inventory/settings values from demo-state

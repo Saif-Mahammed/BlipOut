@@ -8,6 +8,18 @@ BlipOut is a hyperlocal commerce platform and investor-demo product built around
 
 The app combines nearby-store discovery, grouped cart checkout, wallet flows, local order coordination, owner operations, and a delivery-partner workflow in one React + Express monorepo.
 
+Latest active upgrade:
+- shared branding is moving onto the official BlipOut purple-first palette
+- the store-owner add-product flow is being upgraded into a guided composer with AI assist, voice input, camera/photo capture, and optional local-language naming
+- shared UI primitives and shell pages now use the new palette too:
+  - cards
+  - badges
+  - selects
+  - auth flows
+  - callback/route loader
+  - delivery-partner dashboard
+- customer-side helper surfaces and several high-visibility feature modules are now joining that same palette conversion so the app feels like one product instead of a demo mix
+
 ## Workspace Truth
 
 - Real working project: `/Users/saifm/Developer/BlipOut`
@@ -41,6 +53,7 @@ The app combines nearby-store discovery, grouped cart checkout, wallet flows, lo
 - dashboard overview
 - incoming and active order operations
 - inventory management
+- guided add-product composer with AI/voice/camera support
 - low-stock alerts
 - store settings editor
 - comments, proof uploads, and dispute handling
@@ -59,7 +72,7 @@ The app combines nearby-store discovery, grouped cart checkout, wallet flows, lo
 ## Demo / Sync Behavior
 
 - `Fresh Basket Market` remains the linked investor-demo store
-- customer and store-owner flows stay visually aligned through the demo sync bridge in `src/lib/demo-state.js`
+- customer and store-owner flows still have a demo sync bridge in `src/lib/demo-state.js`, but the main wallet/order/store-owner dashboard path is being moved away from it
 - backend-backed flows are preferred where available
 - demo state still exists as a resilience layer for investor walkthroughs
 
@@ -134,6 +147,18 @@ As of `2026-04-13 11:52 IST`:
 - backend has been deployed
 - API health and AI chat route are reachable in production
 - production still needs more stabilization around wallet/order behavior and some user-dashboard runtime polish
+- the delivery-partner dashboard in code is now ahead of the previously thinner rider surface and includes proof / notes / detail workflow improvements
+- the frontend is also further along on the production-feel pass with stronger typography and a cleaner customer dashboard opening experience
+- frontend cleanup has also continued around smoother customer sync behavior, rider assistant entry points, and less demo-style placeholder treatment
+- newer customer home-module cleanup has also moved several visible surfaces away from emoji-driven UI toward branded glyph/icon treatments and a more consistent purple-first palette
+- deeper frontend cleanup is also continuing in the customer store-detail surface and store-owner operations utilities so the app no longer feels polished only at the top layer
+- backend cleanup is also moving core bootstrap/wallet/order behavior away from demo assumptions and toward real backend state
+- latest local UI/reliability cleanup also:
+  - fixed the owner-side Radix select crash
+  - fixed the owner inventory/settings tab bounce-back issue
+  - moved the visible brand mark and favicon onto the uploaded BlipOut logo asset
+  - simplified the old `DukaanDiary` surface into a more readable status-first module
+  - lazy-loads the heavier customer home feature modules and reduces visible home-screen clutter
 
 This means the codebase is ahead of the currently deployed experience in a few places, and production should still be treated as an active stabilization target rather than a fully signed-off release.
 
@@ -146,3 +171,10 @@ This means the codebase is ahead of the currently deployed experience in a few p
 - [/Users/saifm/Developer/BlipOut/features.md](/Users/saifm/Developer/BlipOut/features.md)
 - [/Users/saifm/Developer/BlipOut/ui.md](/Users/saifm/Developer/BlipOut/ui.md)
 - [/Users/saifm/Developer/BlipOut/CLAUDE_HANDOFF.md](/Users/saifm/Developer/BlipOut/CLAUDE_HANDOFF.md)
+
+Latest backend-first cleanup:
+
+- wallet top-up and checkout are being pushed harder toward backend-only behavior
+- non-backed store-owner order actions no longer pretend local-only updates are acceptable
+- rider identity is now flowing through backend order payloads for clearer cross-dashboard reflection
+- customer/store-owner dashboards now start from cleaner backend-first defaults rather than seeding their main working state from demo-state

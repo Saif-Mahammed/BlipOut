@@ -1,6 +1,7 @@
 import { query } from "../db/pool.js";
 import { ROLES } from "../config/constants.js";
 import { AppError } from "../utils/app-error.js";
+import { getWalletSummary } from "./wallet-service.js";
 
 export async function ensureDeliveryPartnerProfile(userId, input = {}) {
   const existing = await query(
@@ -95,6 +96,48 @@ export async function ensureProfileFromClaims(claims) {
   return {
     ...profile,
     roles: rolesResult.rows.map((row) => row.key),
+  };
+}
+
+export async function getSessionBootstrapData(profile) {
+  const [addressesResult, wallet, storesResult] = await Promise.all([
+    query(
+      `
+        select *
+        from user_addresses
+        where user_id = $1
+          and deleted_at is null
+        order by is_default desc, created_at asc
+      `,
+      [profile.id]
+    ),
+    getWalletSummary({ query }, profile.id),
+    query(
+      `
+        select s.*
+        from stores s
+        join store_memberships sm on sm.store_id = s.id
+        where sm.user_id = $1
+          and s.deleted_at is null
+        order by s.created_at asc
+      `,
+      [profile.id]
+    ),
+  ]);
+
+  let deliveryPartner = null;
+  if (profile.default_role === ROLES.LOCAL_MOBILITY_PROVIDER) {
+    deliveryPartner = await ensureDeliveryPartnerProfile(profile.id, {
+      phone: profile.phone,
+    });
+  }
+
+  return {
+    profile,
+    addresses: addressesResult.rows,
+    wallet,
+    stores: storesResult.rows,
+    deliveryPartner,
   };
 }
 

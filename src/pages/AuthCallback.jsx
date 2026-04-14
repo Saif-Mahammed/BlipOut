@@ -29,15 +29,15 @@ const AuthCallback = () => {
   }, [isLoaded, isSignedIn, navigate]);
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#f8f2ea] px-6">
-      <div className="rounded-[2rem] border border-[#191412]/8 bg-[linear-gradient(180deg,rgba(255,252,248,0.96),rgba(252,244,236,0.9))] px-8 py-10 text-center shadow-[0_24px_60px_rgba(39,24,18,0.08)]">
-        <p className="text-sm font-semibold uppercase tracking-[0.3em] text-[#a06954]">
+    <div className="flex min-h-screen items-center justify-center bg-[#f5f6fa] px-6">
+      <div className="rounded-[2rem] border border-[#1e1633]/8 bg-[linear-gradient(180deg,rgba(255,255,255,0.96),rgba(245,246,250,0.9))] px-8 py-10 text-center shadow-[0_24px_60px_rgba(30,22,51,0.1)]">
+        <p className="text-sm font-semibold uppercase tracking-[0.3em] text-[#6c5ce7]">
           BlipOut
         </p>
-        <h1 className="mt-3 text-2xl font-semibold tracking-[-0.04em] text-[#191412]">
+        <h1 className="mt-3 text-2xl font-semibold tracking-[-0.04em] text-[#1e1633]">
           Finishing secure sign-in
         </h1>
-        <p className="mt-3 text-sm leading-7 text-[#65564d]">
+        <p className="mt-3 text-sm leading-7 text-[#6f7291]">
           We&apos;re syncing your session and sending you to the right dashboard.
         </p>
       </div>

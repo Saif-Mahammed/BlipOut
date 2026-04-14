@@ -10,7 +10,7 @@ function Card({
     <div
       data-slot="card"
       className={cn(
-        "flex flex-col gap-6 rounded-[1.75rem] border border-white/75 bg-[linear-gradient(180deg,rgba(255,252,248,0.92),rgba(251,243,235,0.88))] py-6 text-[#191412] shadow-[0_24px_60px_rgba(38,24,18,0.08)] backdrop-blur-lg",
+        "flex flex-col gap-6 rounded-[1.75rem] border border-white/55 bg-[linear-gradient(180deg,rgba(255,255,255,0.94),rgba(245,246,250,0.9))] py-6 text-[#1e1633] shadow-[0_24px_60px_rgba(30,22,51,0.12)] backdrop-blur-lg",
         className
       )}
       {...props} />
@@ -51,7 +51,7 @@ function CardDescription({
   return (
     <div
       data-slot="card-description"
-      className={cn("text-sm text-[#65564d]", className)}
+      className={cn("text-sm text-[#6f7291]", className)}
       {...props} />
   );
 }

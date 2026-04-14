@@ -46,7 +46,21 @@ export async function getOrders(req, res) {
 
 export async function getOrderDetails(req, res) {
   const [orderResult, itemResult, proofResult, commentResult] = await Promise.all([
-    query("select * from orders where id = $1", [req.params.orderId]),
+    query(
+      `
+        select
+          o.*,
+          p.full_name as delivery_partner_name,
+          p.phone as delivery_partner_phone,
+          s.business_name as store_name
+        from orders o
+        left join delivery_partners dp on dp.id = o.delivery_partner_id
+        left join profiles p on p.id = dp.user_id
+        left join stores s on s.id = o.store_id
+        where o.id = $1
+      `,
+      [req.params.orderId]
+    ),
     query("select * from order_items where order_id = $1 order by created_at asc", [req.params.orderId]),
     query("select * from order_proofs where order_id = $1 order by created_at asc", [req.params.orderId]),
     query("select * from order_comments where order_id = $1 order by created_at asc", [req.params.orderId]),

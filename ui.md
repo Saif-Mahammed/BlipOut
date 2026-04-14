@@ -3,16 +3,26 @@
 ## Design Direction
 
 - warm, premium, light-mode-first interface
-- cream and charcoal foundation with restrained accent color
+- official BlipOut purple-first palette:
+  - `#1E1633`
+  - `#2A2147`
+  - `#6C5CE7`
+  - `#F5F6FA`
+  - `#A0A4B8`
 - softer cards and calmer surfaces over flashy UI noise
 - mobile-first behavior with better tablet and wide-screen breathing room
 
 ## Current UI Characteristics
 
 - customer, store-owner, and delivery-partner dashboards now share a more consistent product family look
+- shared branding is shifting to the gem-orbit pin mark and purple-first visual language
+- legacy green/beige hardcoded accents are being remapped to the new palette through shared CSS and dashboard theme tokens
+- auth screens, route loader, callback screen, delivery-partner dashboard, cards, badges, and select menus now participate in that same palette system
+- input focus states and the wider page shell now align with the BlipOut purple system instead of older warm/coral accents
 - grouped cart UI keeps multi-store checkout understandable instead of cramming it into product modals
 - customer order details now act like a real operations surface instead of a dead badge view
 - store-owner order details now support comments, proofs, and dispute actions in the same flow
+- the store-owner add-product modal is now a guided composer instead of a plain admin form
 - feature modules are integrated as discovery surfaces, not detached experiments
 - broken product imagery falls back safely instead of showing bad media states
 
@@ -42,3 +52,47 @@
 - more consistent skeleton/loading treatment
 - additional responsive QA across more real devices
 - final live production polish after wallet/order fixes are verified on the deployed site
+
+## Current UI Work In Progress
+
+- customer and store-owner headers still need final logo/wordmark consistency
+- customer shortcut/category cards need a cleaner production-ready visual treatment
+- `ThelaTracker` needs a calmer, more polished map/card treatment
+- some feature modules still visibly carry old beige/green styling and should be fully converted to the purple/jewel palette
+- the next UI pass should optimize for instant comprehension and easier navigation, especially for first-time or low-literacy users
+- the customer summary cards, owner header lockup, and live deal cards have now been tightened further toward the production palette, but the customer home surface still needs one more unified cleanup pass
+- the customer-side inline helper `Card` / `Button` / `Badge` variants in `UserDashboard.jsx` are now much closer to the shared brand palette instead of the old green/beige system
+- `BazaarPulse`, `DukaanDiary`, `ThelaTracker`, and the delivery-partner header shell are now visually closer to the main BlipOut brand system
+- the delivery-partner dashboard now behaves more like a production operations board with scoped work lanes, a detail dialog, proof actions, and rider notes instead of only static order cards
+- the customer dashboard opening section is now more guided:
+  - stronger hero card
+  - clearer quick actions
+  - simpler stat card styling
+- typography has been upgraded toward a cleaner product feel with stronger display hierarchy and a more neutral body face
+- visible emoji-style placeholders are actively being replaced with branded text/icon treatments in the core dashboards
+- the rider experience now includes a direct assistant chat entry instead of only relying on notes and action buttons
+- customer overlay-heavy flows are being protected from unnecessary background sync churn to reduce visible glitch/reload behavior
+- the customer home feature modules are now moving from emoji-led cards to cleaner glyph/icon-led treatments, especially in:
+  - `ParachuteDrops`
+  - `ShaamKiChai`
+  - `ThelaTracker`
+  - `WishItGetIt`
+  - `DukaanDiary`
+- CTA labels in those modules are being simplified toward plain product language instead of flashy demo wording
+- `StoreOwnerFlashTools` now reads more like a real operations utility surface and less like an investor-only demo widget
+- the customer store-detail modal tabs, filter controls, and empty states are moving off the older brown/biege accent set toward the shared purple system
+- the customer dashboard hero is now shorter and more action-focused instead of taking too much vertical space
+- customer chat now has two clearer entry points:
+  - a primary hero CTA
+  - a floating dashboard chat button
+- both customer and store-owner dashboards now expose live/offline sync state more clearly, with a manual refresh action to reduce the feeling of random background churn
+- Store-owner header now uses the real uploaded BlipOut logo mark through the shared wordmark component instead of the older synthetic mark/fallback feel.
+- Browser favicon now uses the uploaded BlipOut mark instead of the older inline `B` favicon.
+- Store-owner shell now uses the purple-first background/sidebar treatment instead of the older beige-heavy shell.
+- `DukaanDiary` has been simplified into a more readable `Street Status` style surface so the customer home is easier to scan.
+- `Street Status` and `Wish It, Get It` are now being tightened so they follow content height more naturally and stop wasting space inside the customer home grid.
+- `Street Status` now behaves more like a compact horizontal neighbourhood status rail instead of a tall block of stacked cards.
+- The customer and owner dashboards both keep the chat entry more visible than before.
+- Customer dashboard shell and top navigation now use the purple-first palette instead of the older beige/orange shell treatment.
+- Customer home modules are now split into lighter cards with lazy loading so the page feels less cluttered and loads more gracefully.
+- Store-owner stat cards and demand-tools card now match the current purple-first surface system more closely.

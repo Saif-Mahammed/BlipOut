@@ -88,7 +88,18 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Loader2, MessageSquare, Send, Sparkles, X } from "lucide-react";
+import {
+  Camera,
+  Languages,
+  Loader2,
+  MessageSquare,
+  Mic,
+  ScanSearch,
+  Send,
+  Sparkles,
+  Wand2,
+  X,
+} from "lucide-react";
 import {
   APP_NAME,
   ROUTES,
@@ -108,6 +119,8 @@ import {
   getSessionBootstrap,
   getSessionProfile,
   getStoreProducts as getBackendStoreProducts,
+  getWalletSummary,
+  isLocalApiUrl,
   sendAssistantChat,
   resolveDispute,
   uploadOrderProof,
@@ -117,22 +130,9 @@ import {
 } from "@/lib/api";
 import {
   DEMO_LINKED_STORE_ID,
-  DEMO_SYNC_EVENT,
-  getDemoOwnerWalletBalance,
-  getDemoPastOrders,
-  getDemoScheduledOrders,
-  getDemoStoreInventory,
-  getDemoStoreOrders,
-  getDemoStoreSettings,
-  initializeInvestorDemoState,
-  setDemoOwnerWalletBalance,
-  setDemoPastOrders,
-  setDemoScheduledOrders,
-  setDemoStoreInventory,
-  setDemoStoreOrders,
-  setDemoStoreSettings,
 } from "@/lib/demo-state";
 import StoreOwnerFlashTools from "@/components/features/StoreOwnerFlashTools";
+import { BlipOutWordmark } from "@/components/brand/BlipOutWordmark";
 
 // Fix for Leaflet default icon issue
 delete L.Icon.Default.prototype._getIconUrl;
@@ -193,33 +193,73 @@ const hubIcon = createColoredIcon("blue");
 const supplierIcon = createColoredIcon("black");
 const customerIcon = createColoredIcon("green");
 
-const buildInventoryEmojiPlaceholder = (emoji = "📦") =>
+const buildInventoryEmojiPlaceholder = (glyph = "BL") =>
   `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96"><rect width="96" height="96" rx="24" fill="#f5ede3"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" font-size="44">${emoji}</text></svg>`
+    `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96"><rect width="96" height="96" rx="24" fill="#f5f6fa"/><rect x="8" y="8" width="80" height="80" rx="20" fill="#f1eeff"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" font-family="Outfit, Arial, sans-serif" font-size="24" font-weight="700" letter-spacing="2" fill="#6c5ce7">${glyph}</text></svg>`
   )}`;
+
+const OWNER_LANGUAGE_OPTIONS = [
+  { value: "en", label: "English", speech: "en-IN" },
+  { value: "hi", label: "Hindi", speech: "hi-IN" },
+  { value: "te", label: "Telugu", speech: "te-IN" },
+  { value: "ta", label: "Tamil", speech: "ta-IN" },
+  { value: "kn", label: "Kannada", speech: "kn-IN" },
+  { value: "ml", label: "Malayalam", speech: "ml-IN" },
+];
+
+const extractLocalName = (description = "") => {
+  const match = String(description).match(/Local name:\s*(.+)/i);
+  return match?.[1]?.trim() || "";
+};
+
+const stripLocalNameFromDescription = (description = "") =>
+  String(description)
+    .replace(/Local name:\s*.+/i, "")
+    .replace(/\n{2,}/g, "\n\n")
+    .trim();
+
+const buildProductDescription = ({ localName, description }) => {
+  const parts = [];
+  if (localName?.trim()) {
+    parts.push(`Local name: ${localName.trim()}`);
+  }
+  if (description?.trim()) {
+    parts.push(description.trim());
+  }
+  return parts.join("\n\n");
+};
+
+const extractJsonBlock = (value = "") => {
+  const fencedMatch = String(value).match(/```json\s*([\s\S]*?)```/i);
+  if (fencedMatch?.[1]) {
+    return fencedMatch[1].trim();
+  }
+  const braceMatch = String(value).match(/\{[\s\S]*\}/);
+  return braceMatch?.[0] || "";
+};
 
 const getCategoryEmoji = (category = "") => {
   switch (String(category).trim().toLowerCase()) {
     case "produce":
-      return "🥗";
+      return "PR";
     case "dairy":
-      return "🥛";
+      return "DA";
     case "bakery":
-      return "🍞";
+      return "BK";
     case "beverages":
-      return "☕";
+      return "BV";
     case "confectionery":
-      return "🍫";
+      return "CF";
     case "grains":
-      return "🌾";
+      return "GR";
     case "oils":
-      return "🥥";
+      return "OL";
     case "sweeteners":
-      return "🍯";
+      return "SW";
     case "pulses":
-      return "🫘";
+      return "PU";
     default:
-      return "📦";
+      return "BL";
   }
 };
 
@@ -228,11 +268,13 @@ const mapBackendProductToInventoryItem = (product) => {
   const unit = product.unit || "unit";
   const stockLevel = Math.max(0, Math.min(100, Number(product.stock_qty || 0)));
   const image = getCategoryEmoji(category);
+  const localName = extractLocalName(product.description);
 
   return {
     id: product.sku || String(product.id),
     backendProductId: product.id,
     name: product.name,
+    localName,
     category,
     price: `${Number(product.price || 0)} units/${unit}`,
     stockLevel,
@@ -247,7 +289,9 @@ const mapBackendProductToInventoryItem = (product) => {
       product.created_at?.slice(0, 10) || new Date().toISOString().slice(0, 10),
     image,
     imageUrl: product.image_url?.trim() || buildInventoryEmojiPlaceholder(image),
-    description: product.description || `${product.name} - ${category}`,
+    description:
+      stripLocalNameFromDescription(product.description) ||
+      `${product.name} - ${category}`,
     barcode: product.sku || String(product.id),
     weight: "",
     storageInstructions: "Store in a cool, dry place",
@@ -1100,16 +1144,15 @@ const weatherForecast = [
 
 // Store Owner Dashboard Component
 const StoreOwnerDashboard = () => {
-  initializeInvestorDemoState();
+  const localMode = isLocalApiUrl();
   const { user } = useUser();
   const { signOut } = useClerk();
   const navigate = useNavigate();
   const [backendProfile, setBackendProfile] = useState(null);
   const [backendOnline, setBackendOnline] = useState(false);
   const [backendStoreId, setBackendStoreId] = useState(null);
-  const [ownerWalletBalance, setOwnerWalletBalance] = useState(() =>
-    getDemoOwnerWalletBalance()
-  );
+  const [ownerSyncStamp, setOwnerSyncStamp] = useState(null);
+  const [ownerWalletBalance, setOwnerWalletBalance] = useState(0);
   const ownerDisplayName =
     backendProfile?.full_name || user?.fullName || user?.firstName || "Store owner";
   const ownerEmail =
@@ -1117,24 +1160,8 @@ const StoreOwnerDashboard = () => {
     user?.primaryEmailAddress?.emailAddress ||
     "owner@blipout.com";
   const ownerInitial = ownerDisplayName.trim().charAt(0).toUpperCase();
-  const initialRecoveredOrders = buildOwnerDemoOrdersFromCustomerOrders(
-    getDemoScheduledOrders([]),
-    getDemoPastOrders([])
-  );
-  const initialDemoStoreOrders = mergeOrdersById(
-    initialRecoveredOrders,
-    getDemoStoreOrders([]).filter(
-      (order) => Number(order.storeId) === DEMO_LINKED_STORE_ID
-    )
-  );
-  const pendingInitialOrders = mergeOrdersById(
-    initialOrders,
-    initialDemoStoreOrders.filter((order) => order.status !== "Completed")
-  );
-  const initialCompletedOrders = mergeOrdersById(
-    historicalOrders,
-    initialDemoStoreOrders.filter((order) => order.status === "Completed")
-  );
+  const pendingInitialOrders = [];
+  const initialCompletedOrders = [];
 
   // Core state
   const [orders, setOrders] = useState(pendingInitialOrders);
@@ -1148,30 +1175,31 @@ const StoreOwnerDashboard = () => {
   );
   const [centerPosition, setCenterPosition] = useState([13.6347, 79.4212]);
   const [notification, setNotification] = useState(null);
-  const [inventory, setInventory] = useState(() =>
-    getDemoStoreInventory(storeInventory)
-  );
-  const [availableProducts, setAvailableProducts] = useState(
-    getDemoStoreInventory(storeInventory).filter(
-      (product) => product.status !== "Out of Stock"
-    ).length
-  );
+  const [inventory, setInventory] = useState([]);
+  const [availableProducts, setAvailableProducts] = useState(0);
 
   const syncOwnerBackendData = useCallback(async () => {
-    const [healthResponse, profileResponse, bootstrapResponse] = await Promise.all([
+    if (ownerSyncInFlightRef.current) {
+      return;
+    }
+
+    ownerSyncInFlightRef.current = true;
+
+    try {
+    const [healthResponse, profileResponse, bootstrapResponse, walletResponse] = await Promise.all([
       getBackendHealth(),
       getSessionProfile("store_owner"),
       getSessionBootstrap("store_owner"),
+      getWalletSummary("store_owner"),
     ]);
 
     const ownerStore = bootstrapResponse?.data?.stores?.[0] || null;
-    const storedSettings = getDemoStoreSettings(null);
 
     setBackendOnline(Boolean(healthResponse?.success));
     setBackendProfile(profileResponse?.data?.profile || null);
     setBackendStoreId(ownerStore?.id || null);
 
-    setOwnerWalletBalance(getDemoOwnerWalletBalance());
+    setOwnerWalletBalance(Number(walletResponse?.data?.wallet?.current_balance || 0));
 
     const mergedSettings = {
       ...(ownerStore
@@ -1181,20 +1209,15 @@ const StoreOwnerDashboard = () => {
             address: ownerStore.address_line_1 || "42 Lotus Lane, Tirupati, Andhra Pradesh",
             phone: ownerStore.phone || "+91 9876543210",
             email: ownerStore.email || "freshbasket@blipout.com",
+            isOpen: ownerStore.visibility_active !== false,
           }
         : {}),
-      ...(storedSettings || {}),
     };
 
     if (Object.keys(mergedSettings).length > 0) {
       setStoreSettings((prev) => ({ ...prev, ...mergedSettings }));
       if (mergedSettings.name) {
         setStoreName(mergedSettings.name);
-      }
-      if (
-        JSON.stringify(storedSettings || {}) !== JSON.stringify(mergedSettings || {})
-      ) {
-        setDemoStoreSettings(mergedSettings);
       }
     }
 
@@ -1228,35 +1251,72 @@ const StoreOwnerDashboard = () => {
         );
         setEarnings(getDisplayEarnings(nextCompletedOrders));
         const payoutSummary = getStoreOwnerEarnings(backendOrders);
-        const nextOwnerWalletBalance = payoutSummary.captured + payoutSummary.settled;
+        const nextOwnerWalletBalance = Number(
+          walletResponse?.data?.wallet?.current_balance ??
+            payoutSummary.captured + payoutSummary.settled
+        );
         setOwnerWalletBalance(nextOwnerWalletBalance);
-        setDemoOwnerWalletBalance(nextOwnerWalletBalance);
 
         if (backendOrders.some((order) => order.status === "Pending")) {
-          setActiveTab("orders");
+          showDemoToast(
+            `New order from ${
+              backendOrders.find(o =>
+                o.status === 'Pending' || o.status === 'pending'
+              )?.customer || 'a customer'
+            }! Go to Orders to accept.`,
+            'info'
+          );
           setOrdersTab("pending");
         }
       } else {
         setOwnerWalletBalance(0);
-        setDemoOwnerWalletBalance(0);
       }
 
       if (backendInventory.length > 0) {
         syncInventoryState(backendInventory);
       }
     }
+    setOwnerSyncStamp(Date.now());
+    } finally {
+      ownerSyncInFlightRef.current = false;
+    }
   }, []);
+
+  const refreshOwnerDashboard = useCallback(() => {
+    syncOwnerBackendData().catch(() => {});
+  }, [syncOwnerBackendData]);
+
+  const ownerBackendStatusLabel = useMemo(() => {
+    if (!backendOnline) {
+      return "Offline";
+    }
+
+    if (!ownerSyncStamp) {
+      return "Connecting";
+    }
+
+    return "Live";
+  }, [backendOnline, ownerSyncStamp]);
+
+  const ownerLastSyncedLabel = useMemo(() => {
+    if (!ownerSyncStamp) {
+      return "Waiting for live data";
+    }
+
+    return `Updated ${new Date(ownerSyncStamp).toLocaleTimeString("en-IN", {
+      hour: "numeric",
+      minute: "2-digit",
+    })}`;
+  }, [ownerSyncStamp]);
 
   useEffect(() => {
     let isMounted = true;
     let intervalId;
 
     async function syncBackendSession() {
-      if (ownerSyncInFlightRef.current || document.visibilityState === "hidden") {
+      if (document.visibilityState === "hidden") {
         return;
       }
-
-      ownerSyncInFlightRef.current = true;
 
       try {
         await syncOwnerBackendData();
@@ -1271,8 +1331,6 @@ const StoreOwnerDashboard = () => {
 
         setBackendOnline(false);
         setBackendProfile(null);
-      } finally {
-        ownerSyncInFlightRef.current = false;
       }
     }
 
@@ -1281,96 +1339,9 @@ const StoreOwnerDashboard = () => {
 
     return () => {
       isMounted = false;
-      ownerSyncInFlightRef.current = false;
       window.clearInterval(intervalId);
     };
   }, [syncOwnerBackendData]);
-
-  useEffect(() => {
-    const syncDemoState = () => {
-      // Always sync demo owner wallet balance regardless of backend state
-      setOwnerWalletBalance((prev) => {
-        const demoBalance = getDemoOwnerWalletBalance();
-        // Only override with demo balance when backend is offline
-        // (when online, syncOwnerBackendData sets the real balance)
-        return backendOnline ? prev : demoBalance;
-      });
-
-      const storedSettings = getDemoStoreSettings(null);
-      const storedInventory = getDemoStoreInventory(storeInventory);
-
-      if (storedSettings) {
-        setStoreSettings((prev) => ({ ...prev, ...storedSettings }));
-        if (storedSettings.name) {
-          setStoreName(storedSettings.name);
-        }
-      }
-      setInventory(storedInventory);
-      setAvailableProducts(
-        storedInventory.filter((product) => product.status !== "Out of Stock")
-          .length
-      );
-
-      // Always process demo store orders so fallback demo orders appear
-      // even when the backend is online (backend order sync runs separately)
-      const recoveredOrders = buildOwnerDemoOrdersFromCustomerOrders(
-        getDemoScheduledOrders([]),
-        getDemoPastOrders([])
-      );
-      const demoOrders = mergeOrdersById(
-        recoveredOrders,
-        getDemoStoreOrders([]).filter(
-          (order) => Number(order.storeId) === DEMO_LINKED_STORE_ID
-        )
-      );
-
-      if (demoOrders.length === 0) {
-        return;
-      }
-
-      const nextOrders = mergeOrdersById(
-        initialOrders,
-        demoOrders.filter((order) => order.status !== "Completed")
-      );
-      const nextCompletedOrders = mergeOrdersById(
-        historicalOrders,
-        demoOrders.filter((order) => order.status === "Completed")
-      );
-
-      setOrders((prev) => mergeOrdersById(prev, nextOrders));
-      setCompletedOrdersList((prev) => mergeOrdersById(prev, nextCompletedOrders));
-      setCompletedOrders((prev) => Math.max(prev, nextCompletedOrders.length));
-      setActiveOrders(
-        nextOrders.filter((order) => ACTIVE_OWNER_STATUSES.includes(order.status)).length
-      );
-      if (!backendOnline) {
-        setEarnings(getDisplayEarnings(nextCompletedOrders));
-      }
-
-      if (demoOrders.some((order) => order.status === "Pending")) {
-        setActiveTab("orders");
-        setOrdersTab("pending");
-        setShowFilters(false);
-        setFilters({
-          priority: "",
-          type: "",
-          minPrice: "",
-          maxPrice: "",
-          maxDistance: "",
-          sortBy: "createdAt",
-        });
-      }
-    };
-
-    syncDemoState();
-    window.addEventListener(DEMO_SYNC_EVENT, syncDemoState);
-    window.addEventListener("storage", syncDemoState);
-
-    return () => {
-      window.removeEventListener(DEMO_SYNC_EVENT, syncDemoState);
-      window.removeEventListener("storage", syncDemoState);
-    };
-  }, [backendOnline]);
 
   // UI state
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
@@ -1488,6 +1459,9 @@ const StoreOwnerDashboard = () => {
   // New product form state
   const [newProduct, setNewProduct] = useState({
     name: "",
+    localName: "",
+    localLanguage: "te",
+    aiPrompt: "",
     category: "",
     price: "",
     stockLevel: 80,
@@ -1502,7 +1476,12 @@ const StoreOwnerDashboard = () => {
     featured: false,
     emoji: "📦",
     imageUrl: "",
+    photoFileName: "",
   });
+  const [productAssistLoading, setProductAssistLoading] = useState(false);
+  const [voiceCaptureTarget, setVoiceCaptureTarget] = useState("");
+  const [addProductTab, setAddProductTab] = useState("basic");
+  const productCameraInputRef = useRef(null);
 
   // Additional Analytics state
   const [analyticsTimeframe, setAnalyticsTimeframe] = useState("week");
@@ -1554,7 +1533,6 @@ const StoreOwnerDashboard = () => {
     deliveryRadius: 10,
     notifications: true,
     autoAccept: false,
-    ...(getDemoStoreSettings(null) || {}),
   }));
 
   // Store display name (synced with store settings)
@@ -1602,28 +1580,40 @@ const StoreOwnerDashboard = () => {
       navigate(ROUTES.USER_DASHBOARD);
     }
 
-    // Set up order simulation
-    const interval = setInterval(() => {
-      setOrders((prevOrders) =>
-        prevOrders.map((order) => {
-          if (order.status === "Accepted") {
-            // Simulate delivery progress
-            const newLat = order.location[0] + (Math.random() * 0.001 - 0.0005);
-            const newLng = order.location[1] + (Math.random() * 0.001 - 0.0005);
-            return { ...order, location: [newLat, newLng] };
-          }
-          return order;
-        })
-      );
-
-    }, 2000);
+    const shouldSimulate =
+      activeTab === "dashboard" &&
+      orders.some((order) => order.status === "Accepted");
+    const interval = shouldSimulate
+      ? setInterval(() => {
+          setOrders((prevOrders) =>
+            prevOrders.map((order) => {
+              if (order.status === "Accepted") {
+                const newLat = order.location[0] + (Math.random() * 0.001 - 0.0005);
+                const newLng = order.location[1] + (Math.random() * 0.001 - 0.0005);
+                return { ...order, location: [newLat, newLng] };
+              }
+              return order;
+            })
+          );
+        }, 3000)
+      : null;
 
     return () => {
       clearTimeout(timer);
-      clearInterval(interval);
+      if (interval) {
+        clearInterval(interval);
+      }
       window.removeEventListener("resize", handleResize);
     };
-  }, [navigate]);
+  }, [activeTab, navigate, orders]);
+
+  useEffect(() => {
+    if (activeTab !== "orders") return undefined;
+    const interval = setInterval(() => {
+      refreshOwnerDashboard();
+    }, 30000);
+    return () => clearInterval(interval);
+  }, [activeTab, refreshOwnerDashboard]);
 
   // Filtered store locations based on location filters
   const filteredLocations = useMemo(() => {
@@ -1727,7 +1717,6 @@ const StoreOwnerDashboard = () => {
     setAvailableProducts(
       nextInventory.filter((product) => product.status !== "Out of Stock").length
     );
-    setDemoStoreInventory(nextInventory);
   }, []);
 
   // Notification display
@@ -1735,91 +1724,14 @@ const StoreOwnerDashboard = () => {
     setNotification({ message, type });
     setTimeout(() => setNotification(null), 5000);
   };
+  const showDemoToast = showNotificationMsg;
 
   const updateDemoOrderRecords = (orderId, updater) => {
-    const demoOrders = getDemoStoreOrders([]);
-    const nextDemoOrders = demoOrders.map((order) =>
-      String(order.id) === String(orderId) ? updater(order) : order
-    );
-    setDemoStoreOrders(nextDemoOrders);
-    return nextDemoOrders.find((order) => String(order.id) === String(orderId));
+    return null;
   };
 
   const syncCustomerOrderStatus = (orderId, status, storeOrder) => {
-    const scheduled = getDemoScheduledOrders([]);
-    const past = getDemoPastOrders([]);
-
-    if (status === "Accepted") {
-      setDemoScheduledOrders(
-        scheduled.map((order) =>
-          String(order.id) === String(orderId)
-            ? {
-                ...order,
-                status: "Confirmed",
-                time: storeOrder?.eta || order.time,
-                paymentMethod: storeOrder?.paymentMethod || order.paymentMethod,
-              }
-            : order
-        )
-      );
-      return;
-    }
-
-    if (status === "Preparing" || status === "Ready for Pickup" || status === "Out for Delivery") {
-      setDemoScheduledOrders(
-        scheduled.map((order) =>
-          String(order.id) === String(orderId)
-            ? {
-                ...order,
-                status,
-                time: storeOrder?.eta || order.time,
-                paymentMethod: storeOrder?.paymentMethod || order.paymentMethod,
-              }
-            : order
-        )
-      );
-      return;
-    }
-
-    if (status === "Rejected") {
-      const rejectedOrder = scheduled.find(
-        (order) => String(order.id) === String(orderId)
-      );
-      setDemoScheduledOrders(
-        scheduled.filter((order) => String(order.id) !== String(orderId))
-      );
-      if (rejectedOrder) {
-        setDemoPastOrders([
-          {
-            ...rejectedOrder,
-            status: "Cancelled",
-            amount: rejectedOrder.totalAmount || rejectedOrder.amount,
-          },
-          ...past,
-        ]);
-      }
-      return;
-    }
-
-    if (status === "Completed") {
-      const deliveredOrder = scheduled.find(
-        (order) => String(order.id) === String(orderId)
-      );
-      setDemoScheduledOrders(
-        scheduled.filter((order) => String(order.id) !== String(orderId))
-      );
-      if (deliveredOrder) {
-        setDemoPastOrders([
-          {
-            ...deliveredOrder,
-            status: "Delivered",
-            amount: deliveredOrder.totalAmount || deliveredOrder.amount,
-            deliveredAt: new Date().toISOString(),
-          },
-          ...past,
-        ]);
-      }
-    }
+    return;
   };
 
   const advanceBackendOrderStatus = useCallback(
@@ -1835,6 +1747,7 @@ const StoreOwnerDashboard = () => {
           "store_owner"
         );
         await syncOwnerBackendData();
+        window.dispatchEvent(new Event("blipout-demo-sync"));
         showNotificationMsg(successMessage, "success");
         return true;
       } catch (error) {
@@ -1880,55 +1793,9 @@ const StoreOwnerDashboard = () => {
         return;
       }
     }
-
-    setOrders((prevOrders) =>
-      prevOrders.map((order) =>
-        order.id === orderId
-          ? {
-              ...order,
-              status: "Accepted",
-              payoutStatus:
-                order.paymentMethod === "Wallet" ? "Paid by customer" : "Pending payment",
-            }
-          : order
-      )
-    );
-    const syncedOrder = updateDemoOrderRecords(orderId, (order) => ({
-      ...order,
-      status: "Accepted",
-      payoutStatus:
-        order.paymentMethod === "Wallet" ? "Paid by customer" : "Pending payment",
-    }));
-    syncCustomerOrderStatus(orderId, "Accepted", syncedOrder);
-
-    // Update inventory status - assign products to this order
-    const availableProductIndex = inventory.findIndex(
-      (product) =>
-        product.status === "In Stock" || product.status === "Low Stock"
-    );
-
-    if (availableProductIndex !== -1) {
-      setInventory((prev) =>
-        prev.map((product, idx) =>
-          idx === availableProductIndex
-            ? {
-                ...product,
-                stockLevel: Math.max(0, product.stockLevel - 5),
-                status: product.stockLevel - 5 <= 15 ? "Low Stock" : "In Stock",
-              }
-            : product
-        )
-      );
-
-      if (inventory[availableProductIndex].stockLevel - 5 <= 0) {
-        setAvailableProducts((prev) => prev - 1);
-      }
-    }
-
-    setActiveOrders((prev) => prev + 1);
     showNotificationMsg(
-      `Order #${orderId} accepted! Preparing for delivery.`,
-      "success"
+      "This order is not linked to a live backend record yet.",
+      "error"
     );
   };
 
@@ -1942,6 +1809,7 @@ const StoreOwnerDashboard = () => {
           "store_owner"
         );
         await syncOwnerBackendData();
+        window.dispatchEvent(new Event("blipout-demo-sync"));
         showNotificationMsg(
           `Order ${targetOrder.orderNumber || orderId} rejected.`,
           "info"
@@ -1954,15 +1822,10 @@ const StoreOwnerDashboard = () => {
       }
     }
 
-    setOrders((prevOrders) =>
-      prevOrders.filter((order) => order.id !== orderId)
+    showNotificationMsg(
+      "This order is not linked to a live backend record yet.",
+      "error"
     );
-    updateDemoOrderRecords(orderId, (order) => ({
-      ...order,
-      status: "Rejected",
-    }));
-    syncCustomerOrderStatus(orderId, "Rejected");
-    showNotificationMsg(`Order #${orderId} rejected.`, "info");
   };
 
   const handleAdvanceOrderStage = async (orderId, nextStatus) => {
@@ -2002,22 +1865,10 @@ const StoreOwnerDashboard = () => {
       }
     }
 
-    setOrders((prevOrders) =>
-      prevOrders.map((order) =>
-        order.id === orderId
-          ? {
-              ...order,
-              status: nextStatus,
-            }
-          : order
-      )
+    showNotificationMsg(
+      "This order is not linked to a live backend record yet.",
+      "error"
     );
-    const syncedOrder = updateDemoOrderRecords(orderId, (order) => ({
-      ...order,
-      status: nextStatus,
-    }));
-    syncCustomerOrderStatus(orderId, nextStatus, syncedOrder);
-    showNotificationMsg(nextStage.message, "success");
   };
 
   const handleComplete = async (orderId) => {
@@ -2035,40 +1886,9 @@ const StoreOwnerDashboard = () => {
       }
     }
 
-    const pointsEarned = Math.floor(completedOrder.price / 10); // Convert price to activity points
-
-    // Add order to completed list with timestamp and random rating
-    const completedOrderWithTimestamp = {
-      ...completedOrder,
-      status: "Completed",
-      completedAt: new Date().toISOString(),
-      customerRating: Math.floor(Math.random() * 2) + 4, // 4-5 rating
-      feedback: "Order completed successfully!",
-      payoutStatus:
-        completedOrder.paymentMethod === "Wallet"
-          ? `Received ${completedOrder.totalAmount || `₹${completedOrder.price}`}`
-          : "Collected on delivery",
-    };
-
-    updateDemoOrderRecords(orderId, () => completedOrderWithTimestamp);
-    syncCustomerOrderStatus(orderId, "Completed", completedOrderWithTimestamp);
-
-    setCompletedOrdersList((prev) => [completedOrderWithTimestamp, ...prev]);
-
-    // Remove from active orders
-    setOrders((prevOrders) =>
-      prevOrders.filter((order) => order.id !== orderId)
-    );
-
-    // Update stats
-    setActivityPoints((prevPoints) => prevPoints + pointsEarned);
-    setCompletedOrders((prev) => prev + 1);
-    setActiveOrders((prev) => prev - 1);
-    setEarnings((prev) => prev + getOrderPayoutAmount(completedOrder));
-
     showNotificationMsg(
-      `Order #${orderId} completed! Earned ${pointsEarned} activity points`,
-      "success"
+      "This order is not linked to a live backend record yet.",
+      "error"
     );
   };
 
@@ -2087,21 +1907,15 @@ const StoreOwnerDashboard = () => {
 
     if (!order?.backendOrderId) {
       setOrderDetailState({
-        comments: order?.specialInstructions
-          ? [
-              {
-                id: `local-instruction-${order.id}`,
-                sender_role: "customer",
-                sender_name: order.customer,
-                message: order.specialInstructions,
-                created_at: order.createdAt || new Date().toISOString(),
-              },
-            ]
-          : [],
+        comments: [],
         proofs: [],
         dispute: null,
         disputeMessages: [],
       });
+      showNotificationMsg(
+        "This order does not have a live backend detail record yet.",
+        "error"
+      );
       return;
     }
 
@@ -2360,6 +2174,153 @@ const StoreOwnerDashboard = () => {
     }));
   };
 
+  const resetNewProductDraft = useCallback(() => {
+    setNewProduct({
+      name: "",
+      localName: "",
+      localLanguage: "te",
+      aiPrompt: "",
+      category: "",
+      price: "",
+      stockLevel: 80,
+      supplier: "",
+      status: "In Stock",
+      shelfLife: "",
+      description: "",
+      barcode: "",
+      weightUnit: "g",
+      weight: "",
+      storageInstructions: "",
+      featured: false,
+      emoji: "📦",
+      imageUrl: "",
+      photoFileName: "",
+    });
+    setAddProductTab("basic");
+    setVoiceCaptureTarget("");
+  }, []);
+
+  const handleAddProductImage = useCallback((event) => {
+    const file = event.target.files?.[0];
+    if (!file) {
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === "string" ? reader.result : "";
+      setNewProduct((prev) => ({
+        ...prev,
+        imageUrl: result,
+        photoFileName: file.name,
+      }));
+    };
+    reader.readAsDataURL(file);
+  }, []);
+
+  const startVoiceCapture = useCallback(
+    (target = "aiPrompt") => {
+      const Recognition =
+        typeof window !== "undefined"
+          ? window.SpeechRecognition || window.webkitSpeechRecognition
+          : null;
+
+      if (!Recognition) {
+        showNotificationMsg(
+          "Voice capture is not supported in this browser. You can still type the product details.",
+          "error"
+        );
+        return;
+      }
+
+      const recognition = new Recognition();
+      recognition.lang =
+        OWNER_LANGUAGE_OPTIONS.find(
+          (option) => option.value === newProduct.localLanguage
+        )?.speech || "en-IN";
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+      setVoiceCaptureTarget(target);
+
+      recognition.onresult = (voiceEvent) => {
+        const transcript = voiceEvent.results?.[0]?.[0]?.transcript?.trim() || "";
+        if (!transcript) {
+          return;
+        }
+        setNewProduct((prev) => ({
+          ...prev,
+          [target]:
+            target === "aiPrompt" && prev.aiPrompt
+              ? `${prev.aiPrompt}. ${transcript}`
+              : transcript,
+        }));
+      };
+
+      recognition.onerror = () => {
+        showNotificationMsg("Could not capture voice right now. Please try again.", "error");
+        setVoiceCaptureTarget("");
+      };
+
+      recognition.onend = () => {
+        setVoiceCaptureTarget("");
+      };
+
+      recognition.start();
+    },
+    [newProduct.localLanguage, showNotificationMsg]
+  );
+
+  const handleProductAiAssist = useCallback(async () => {
+    const basePrompt = newProduct.aiPrompt.trim() || newProduct.name.trim();
+    if (!basePrompt) {
+      showNotificationMsg("Give the assistant a product name or describe the product first.", "error");
+      return;
+    }
+
+    setProductAssistLoading(true);
+    try {
+      const response = await sendAssistantChat(
+        {
+          message:
+            `Turn this store-owner product note into a clean product draft. ` +
+            `Return only JSON with keys: englishName, localName, category, description, unit, supplierHint, emoji. ` +
+            `English is primary. Local language should be ${OWNER_LANGUAGE_OPTIONS.find((option) => option.value === newProduct.localLanguage)?.label || "the selected local language"}. ` +
+            `If you are unsure, leave fields as empty strings rather than inventing prices.\n\nInput: ${basePrompt}`,
+          context: {
+            productName: newProduct.name || basePrompt,
+            storeName,
+          },
+        },
+        "store_owner"
+      );
+
+      const payload = JSON.parse(extractJsonBlock(response?.data?.text || "{}") || "{}");
+      setNewProduct((prev) => ({
+        ...prev,
+        name: payload.englishName?.trim() || prev.name,
+        localName: payload.localName?.trim() || prev.localName,
+        category: payload.category?.trim() || prev.category,
+        description: payload.description?.trim() || prev.description,
+        weightUnit: payload.unit?.trim() || prev.weightUnit,
+        supplier: payload.supplierHint?.trim() || prev.supplier,
+        emoji: payload.emoji?.trim() || prev.emoji,
+      }));
+      setAddProductTab("details");
+      showNotificationMsg("Product details prepared. You can review price, unit, and stock now.", "success");
+    } catch (error) {
+      console.error("Could not generate product draft.", error);
+      showNotificationMsg("The assistant could not prepare the product right now.", "error");
+    } finally {
+      setProductAssistLoading(false);
+    }
+  }, [
+    newProduct.aiPrompt,
+    newProduct.localLanguage,
+    newProduct.name,
+    showNotificationMsg,
+    storeName,
+  ]);
+
   // Handle edit product form
   const handleEditProductChange = (e) => {
     const { name, value, type, checked } = e.target;
@@ -2381,40 +2342,41 @@ const StoreOwnerDashboard = () => {
     const newId = `PRD-${timestamp}`;
 
     // Generate appropriate emoji based on category
-    let productEmoji = "📦";
+    let productEmoji = "BL";
     switch (newProduct.category) {
       case "Produce":
-        productEmoji = "🥗";
+        productEmoji = "PR";
         break;
       case "Dairy":
-        productEmoji = "🥛";
+        productEmoji = "DA";
         break;
       case "Bakery":
-        productEmoji = "🍞";
+        productEmoji = "BK";
         break;
       case "Beverages":
-        productEmoji = "🧃";
+        productEmoji = "BV";
         break;
       case "Confectionery":
-        productEmoji = "🍫";
+        productEmoji = "CF";
         break;
       case "Grains":
-        productEmoji = "🌾";
+        productEmoji = "GR";
         break;
       case "Oils":
-        productEmoji = "🫒";
+        productEmoji = "OL";
         break;
       case "Sweeteners":
-        productEmoji = "🍯";
+        productEmoji = "SW";
         break;
       default:
-        productEmoji = "📦";
+        productEmoji = "BL";
     }
 
     const normalizedPrice = String(newProduct.price).trim();
     const productToAdd = {
       id: newId,
       name: newProduct.name,
+      localName: newProduct.localName?.trim(),
       category: newProduct.category,
       price: `${normalizedPrice} units${newProduct.weightUnit ? `/${newProduct.weightUnit}` : ""}`,
       stockLevel: parseInt(newProduct.stockLevel) || 0,
@@ -2431,7 +2393,11 @@ const StoreOwnerDashboard = () => {
       image: newProduct.emoji?.trim() || productEmoji,
       imageUrl: newProduct.imageUrl?.trim() || "",
       description:
-        newProduct.description || `${newProduct.name} - ${newProduct.category}`,
+        buildProductDescription({
+          localName: newProduct.localName,
+          description:
+            newProduct.description || `${newProduct.name} - ${newProduct.category}`,
+        }) || `${newProduct.name} - ${newProduct.category}`,
       barcode:
         newProduct.barcode || `BRC${Math.floor(Math.random() * 10000000)}`,
       weight: newProduct.weight
@@ -2446,32 +2412,15 @@ const StoreOwnerDashboard = () => {
     syncInventoryState(nextInventory);
 
     const resetNewProduct = () => {
-      setNewProduct({
-        name: "",
-        category: "",
-        price: "",
-        stockLevel: 80,
-        supplier: "",
-        status: "In Stock",
-        shelfLife: "",
-        description: "",
-        barcode: "",
-        weightUnit: "g",
-        weight: "",
-        storageInstructions: "",
-        featured: false,
-        emoji: "📦",
-        imageUrl: "",
-      });
+      resetNewProductDraft();
       setShowAddProductModal(false);
     };
 
     const persist = async () => {
       if (!backendOnline || !backendStoreId) {
-        resetNewProduct();
         showNotificationMsg(
-          `Product ${productToAdd.name} added successfully!`,
-          "success"
+          "Product creation needs the backend and a live store connection right now.",
+          "error"
         );
         return;
       }
@@ -2544,7 +2493,10 @@ const StoreOwnerDashboard = () => {
 
     const persist = async () => {
       if (!backendOnline || !selectedProduct.backendProductId) {
-        closeEdit();
+        showNotificationMsg(
+          "Product updates need the backend and a live product record right now.",
+          "error"
+        );
         return;
       }
 
@@ -2635,12 +2587,14 @@ const StoreOwnerDashboard = () => {
       backendStoreId,
     };
 
-    setDemoStoreSettings(nextSettings);
     setStoreSettings(nextSettings);
 
     const persist = async () => {
       if (!backendStoreId || !backendOnline) {
-        showNotificationMsg("Store settings saved successfully!", "success");
+        showNotificationMsg(
+          "Store settings need the backend and a live store connection right now.",
+          "error"
+        );
         return;
       }
 
@@ -2668,21 +2622,13 @@ const StoreOwnerDashboard = () => {
             address: updatedStore.address_line_1 || nextSettings.address,
             backendStoreId: updatedStore.id,
           }));
-          setDemoStoreSettings({
-            ...nextSettings,
-            name: updatedStore.business_name,
-            phone: updatedStore.phone || nextSettings.phone,
-            email: updatedStore.email || nextSettings.email,
-            address: updatedStore.address_line_1 || nextSettings.address,
-            backendStoreId: updatedStore.id,
-          });
         }
 
         showNotificationMsg("Store settings saved successfully!", "success");
       } catch (error) {
         console.error("Could not save store settings to backend.", error);
         showNotificationMsg(
-          "Saved locally, but the live backend update did not complete.",
+          "Live store settings could not be saved right now.",
           "error"
         );
       }
@@ -2815,20 +2761,20 @@ const StoreOwnerDashboard = () => {
 
   // Theme colors (light theme only with specific color palette)
   const theme = {
-    primary: "bg-[#1f2b27] hover:bg-[#2b3a35]",
-    secondary: "bg-[#efe0d2] hover:bg-[#e5d2c2]",
-    accent: "bg-[#e8ddd2] hover:bg-[#dfd0c2]",
-    warning: "bg-[#f2e3d4] hover:bg-[#ead7c6]",
-    background: "bg-[#fbf7f1]",
-    text: "text-[#171b1a]",
-    muted: "text-[#6c5b52]",
+    primary: "bg-[#6c5ce7] hover:bg-[#5b4ed0]",
+    secondary: "bg-[#ede9ff] hover:bg-[#e3ddff]",
+    accent: "bg-[#f3f0ff] hover:bg-[#e8e3ff]",
+    warning: "bg-[#fff1df] hover:bg-[#ffe7ca]",
+    background: "bg-[#f5f6fa]",
+    text: "text-[#1e1633]",
+    muted: "text-[#6f7291]",
     card: "bg-white",
-    border: "border-[#171b1a]/8",
-    input: "bg-white border-[#171b1a]/10",
-    primaryText: "text-[#1f2b27]",
-    secondaryText: "text-[#8f553b]",
-    accentText: "text-[#5d4e45]",
-    warningText: "text-[#9a6749]",
+    border: "border-[#1e1633]/8",
+    input: "bg-white border-[#1e1633]/10",
+    primaryText: "text-[#6c5ce7]",
+    secondaryText: "text-[#6c5ce7]",
+    accentText: "text-[#4b4484]",
+    warningText: "text-[#9a6400]",
   };
 
   // Notification badge colors
@@ -2837,9 +2783,9 @@ const StoreOwnerDashboard = () => {
       case "high":
         return "bg-rose-100 text-rose-800";
       case "medium":
-        return "bg-[#efe0d2] text-[#8f553b]";
+        return "bg-[#ede9ff] text-[#6c5ce7]";
       default:
-        return "bg-[#f4e7da] text-[#5d4e45]";
+        return "bg-[#f3f0ff] text-[#4b4484]";
     }
   };
 
@@ -2849,9 +2795,9 @@ const StoreOwnerDashboard = () => {
       case "High":
         return "bg-rose-100 text-rose-800";
       case "Medium":
-        return "bg-[#efe0d2] text-[#8f553b]";
+        return "bg-[#ede9ff] text-[#6c5ce7]";
       default:
-        return "bg-[#e8ddd2] text-[#5d4e45]";
+        return "bg-[#f3f0ff] text-[#4b4484]";
     }
   };
 
@@ -2859,9 +2805,9 @@ const StoreOwnerDashboard = () => {
   const getStatusBadgeColor = (status) => {
     switch (status) {
       case "Pending":
-        return "bg-[#efe0d2] text-[#8f553b]";
+        return "bg-[#ede9ff] text-[#6c5ce7]";
       case "Accepted":
-        return "bg-[#e8ddd2] text-[#5d4e45]";
+        return "bg-[#f3f0ff] text-[#4b4484]";
       case "Preparing":
         return "bg-amber-100 text-amber-800";
       case "Ready for Pickup":
@@ -2869,9 +2815,9 @@ const StoreOwnerDashboard = () => {
       case "Out for Delivery":
         return "bg-blue-100 text-blue-800";
       case "Completed":
-        return "bg-[#1f2b27] text-white";
+        return "bg-[#6c5ce7] text-white";
       default:
-        return "bg-[#f4e7da] text-[#5d4e45]";
+        return "bg-[#f3f0ff] text-[#4b4484]";
     }
   };
 
@@ -2879,13 +2825,13 @@ const StoreOwnerDashboard = () => {
   const getStockStatusColor = (status) => {
     switch (status) {
       case "In Stock":
-        return "bg-[#1f2b27] text-white";
+        return "bg-[#2ecc71] text-white";
       case "Low Stock":
-        return "bg-[#efe0d2] text-[#8f553b]";
+        return "bg-[#fff1df] text-[#9a6400]";
       case "Out of Stock":
         return "bg-rose-100 text-rose-800";
       default:
-        return "bg-[#f4e7da] text-[#5d4e45]";
+        return "bg-[#f3f0ff] text-[#4b4484]";
     }
   };
 
@@ -2893,13 +2839,13 @@ const StoreOwnerDashboard = () => {
   const getMaintenanceStatusColor = (status) => {
     switch (status) {
       case "Good":
-        return "bg-[#1f2b27] text-white";
+        return "bg-[#ece8ff] text-[#5b4bd6]";
       case "Needs Attention":
-        return "bg-[#efe0d2] text-[#8f553b]";
+        return "bg-[#fff4e6] text-[#b66b07]";
       case "Critical":
         return "bg-rose-100 text-rose-800";
       default:
-        return "bg-[#f4e7da] text-[#5d4e45]";
+        return "bg-[#f5f6fa] text-[#6f7291]";
     }
   };
 
@@ -2928,6 +2874,36 @@ const StoreOwnerDashboard = () => {
               />
             </svg>
             Dashboard
+          </Button>
+
+          <Button
+            variant={activeTab === "orders" ? "default" : "ghost"}
+            className="w-full justify-start text-sm sm:text-base py-2 sm:py-3 h-auto relative"
+            onClick={() => {
+              setActiveTab("orders");
+              setIsSidebarOpen(false);
+            }}
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              className="h-5 w-5 sm:h-6 sm:w-6 mr-2 sm:mr-3"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2 M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"
+              />
+            </svg>
+            Orders
+            {orders.filter((o) => o.status === "Pending" || o.status === "pending").length > 0 && (
+              <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] text-white">
+                {orders.filter((o) => o.status === "Pending" || o.status === "pending").length}
+              </span>
+            )}
           </Button>
 
           <Button
@@ -2984,7 +2960,7 @@ const StoreOwnerDashboard = () => {
 
           <Button
             variant="destructive"
-            className="w-full justify-start text-sm sm:text-base py-2 sm:py-3 h-auto bg-[#efe0d2] text-[#171b1a] hover:bg-[#e7d3c2]"
+            className="w-full justify-start rounded-2xl text-sm sm:text-base py-2 sm:py-3 h-auto bg-[#fef1ef] text-[#b24738] hover:bg-[#fee4df]"
             onClick={async () => {
               try {
                 await signOut();
@@ -3021,21 +2997,21 @@ const StoreOwnerDashboard = () => {
       <div className="space-y-6">
         {/* Stats Overview */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 sm:gap-5">
-          <Card className="h-full overflow-hidden border border-[#171b1a]/8 bg-[linear-gradient(180deg,rgba(255,252,248,0.98),rgba(248,243,237,0.92))] shadow-[0_18px_42px_rgba(24,25,24,0.06)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_24px_56px_rgba(24,25,24,0.09)]">
+          <Card className="h-full overflow-hidden border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_100%)] shadow-[0_18px_42px_rgba(30,22,51,0.07)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_24px_56px_rgba(30,22,51,0.1)]">
             <div className="p-4 sm:p-5 flex flex-col h-full">
               <div className="mb-1 sm:mb-2">
                 <div className="flex items-center gap-2">
-                  <div className="rounded-xl bg-[#efe0d2] p-2">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4 text-[#a5633f]">
+                  <div className="rounded-xl bg-[#f1eeff] p-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4 text-[#6c5ce7]">
                       <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.857-9.809a.75.75 0 00-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 10-1.06 1.061l2.5 2.5a.75.75 0 001.137-.089l4-5.5z" clipRule="evenodd" />
                     </svg>
                   </div>
-                  <CardDescription className="text-xs sm:text-sm font-medium text-[#5f625f]">
+                  <CardDescription className="text-xs sm:text-sm font-medium text-[#6f7291]">
                     Completed Orders
                   </CardDescription>
                 </div>
               </div>
-              <CardTitle className="mb-auto text-2xl font-bold text-[#171b1a] sm:text-3xl md:text-4xl">
+              <CardTitle className="mb-auto text-2xl font-bold text-[#1e1633] sm:text-3xl md:text-4xl">
                 {isLoading ? (
                   <Skeleton className="h-8 sm:h-10 w-16 sm:w-20 bg-gray-200" />
                 ) : (
@@ -3043,39 +3019,48 @@ const StoreOwnerDashboard = () => {
                 )}
               </CardTitle>
               <div className="text-xs sm:text-sm mt-2 sm:mt-3 flex justify-between items-center">
-                <span className="font-medium text-[#5f625f]">
+                <span className="font-medium text-[#6f7291]">
                   Completion Rate
                 </span>
                 <Badge
                   variant="outline"
-                  className="whitespace-nowrap border-[#c7dac2] bg-[#edf5ea] px-1.5 py-0.5 text-xs text-[#46613f]"
+                  className="whitespace-nowrap border-[#d8d3ff] bg-[#f1eeff] px-1.5 py-0.5 text-xs text-[#5b4bd6]"
                 >
                   {isLoading ? (
                     <Skeleton className="h-3 sm:h-4 w-6 sm:w-8 bg-gray-200" />
                   ) : (
-                    "95%"
+                    `${Math.round(
+                      completedOrders /
+                      Math.max(
+                        completedOrders +
+                          orders.filter(o =>
+                            o.status === 'Cancelled' || o.status === 'cancelled'
+                          ).length,
+                        1
+                      ) * 100
+                    )}%`
                   )}
                 </Badge>
               </div>
             </div>
           </Card>
 
-          <Card className="h-full overflow-hidden border border-[#171b1a]/8 bg-[linear-gradient(180deg,rgba(255,252,248,0.98),rgba(248,243,237,0.92))] shadow-[0_18px_42px_rgba(24,25,24,0.06)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_24px_56px_rgba(24,25,24,0.09)]">
+          <Card className="h-full overflow-hidden border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_100%)] shadow-[0_18px_42px_rgba(30,22,51,0.07)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_24px_56px_rgba(30,22,51,0.1)]">
             <div className="p-4 sm:p-5 flex flex-col h-full">
               <div className="mb-1 sm:mb-2">
                 <div className="flex items-center gap-2">
-                  <div className="rounded-xl bg-[#dbe5df] p-2">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4 text-[#39564b]">
+                  <div className="rounded-xl bg-[#eef6f1] p-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4 text-[#2ecc71]">
                       <path d="M10 12.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5z" />
                       <path fillRule="evenodd" d="M.664 10.59a1.651 1.651 0 010-1.186A10.004 10.004 0 0110 3c4.257 0 7.893 2.66 9.336 6.41.147.381.146.804 0 1.186A10.004 10.004 0 0110 17c-4.257 0-7.893-2.66-9.336-6.41zM14 10a4 4 0 11-8 0 4 4 0 018 0z" clipRule="evenodd" />
                     </svg>
                   </div>
-                  <CardDescription className="text-xs sm:text-sm font-medium text-[#5f625f]">
+                  <CardDescription className="text-xs sm:text-sm font-medium text-[#6f7291]">
                     Active Orders
                   </CardDescription>
                 </div>
               </div>
-              <CardTitle className="mb-auto text-2xl font-bold text-[#171b1a] sm:text-3xl md:text-4xl">
+              <CardTitle className="mb-auto text-2xl font-bold text-[#1e1633] sm:text-3xl md:text-4xl">
                 {isLoading ? (
                   <Skeleton className="h-8 sm:h-10 w-16 sm:w-20 bg-gray-200" />
                 ) : (
@@ -3083,7 +3068,7 @@ const StoreOwnerDashboard = () => {
                 )}
               </CardTitle>
               <div className="text-xs sm:text-sm mt-2 sm:mt-3 flex justify-between items-center">
-                <span className="font-medium text-[#5f625f]">
+                <span className="font-medium text-[#6f7291]">
                   Status
                 </span>
                 <Badge
@@ -3091,7 +3076,7 @@ const StoreOwnerDashboard = () => {
                     isLoading
                       ? "bg-gray-200"
                       : activeOrders > 0
-                        ? "border-[#ead7c4] bg-[#f8ede2] text-[#8d5d3f]"
+                        ? "border-[#fff0d3] bg-[#fff7e8] text-[#b66b07]"
                         : "border-[#c4d7d0] bg-[#e9f2ee] text-[#406055]"
                   }`}
                 >
@@ -3107,21 +3092,21 @@ const StoreOwnerDashboard = () => {
             </div>
           </Card>
 
-          <Card className="h-full overflow-hidden border border-[#171b1a]/8 bg-[linear-gradient(180deg,rgba(255,252,248,0.98),rgba(248,243,237,0.92))] shadow-[0_18px_42px_rgba(24,25,24,0.06)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_24px_56px_rgba(24,25,24,0.09)]">
+          <Card className="h-full overflow-hidden border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_100%)] shadow-[0_18px_42px_rgba(30,22,51,0.07)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_24px_56px_rgba(30,22,51,0.1)]">
             <div className="p-4 sm:p-5 flex flex-col h-full">
               <div className="mb-1 sm:mb-2">
                 <div className="flex items-center gap-2">
-                  <div className="rounded-xl bg-[#ece3d6] p-2">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4 text-[#8d5d3f]">
+                  <div className="rounded-xl bg-[#fff4e6] p-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4 text-[#f39c12]">
                       <path d="M10 2a1 1 0 00-1 1v1.07A7.002 7.002 0 003 11a7 7 0 1014 0 7.002 7.002 0 00-6-6.93V3a1 1 0 00-1-1z" />
                     </svg>
                   </div>
-                  <CardDescription className="text-xs sm:text-sm font-medium text-[#5f625f]">
+                  <CardDescription className="text-xs sm:text-sm font-medium text-[#6f7291]">
                     Wallet Balance
                   </CardDescription>
                 </div>
               </div>
-              <CardTitle className="mb-auto text-2xl font-bold text-[#171b1a] sm:text-3xl md:text-4xl">
+              <CardTitle className="mb-auto text-2xl font-bold text-[#1e1633] sm:text-3xl md:text-4xl">
                 {isLoading ? (
                   <Skeleton className="h-8 sm:h-10 w-24 bg-gray-200" />
                 ) : (
@@ -3135,13 +3120,13 @@ const StoreOwnerDashboard = () => {
                   </span>
                   <Badge
                     variant="outline"
-                    className="border-[#e4cfba] bg-[#f8ede2] px-1.5 py-0.5 text-xs text-[#8d5d3f]"
+                    className="border-[#fff0d3] bg-[#fff7e8] px-1.5 py-0.5 text-xs text-[#b66b07]"
                   >
                     {linkedCapturedWalletOrders.length} order
                     {linkedCapturedWalletOrders.length === 1 ? "" : "s"}
                   </Badge>
                 </div>
-                <p className="text-[#6b645d]">
+                <p className="text-[#6f7291]">
                   {latestLinkedWalletOrder
                     ? `${latestLinkedWalletOrder.customer} paid ${latestLinkedWalletOrder.totalAmount || `₹${Number(latestLinkedWalletOrder.price || 0).toLocaleString("en-IN")}`} from the BlipOut wallet.`
                     : "New wallet payments from Fresh Basket Market appear here instantly."}
@@ -3150,21 +3135,21 @@ const StoreOwnerDashboard = () => {
             </div>
           </Card>
 
-          <Card className="h-full overflow-hidden border border-[#171b1a]/8 bg-[linear-gradient(180deg,rgba(255,252,248,0.98),rgba(248,243,237,0.92))] shadow-[0_18px_42px_rgba(24,25,24,0.06)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_24px_56px_rgba(24,25,24,0.09)]">
+          <Card className="h-full overflow-hidden border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_100%)] shadow-[0_18px_42px_rgba(30,22,51,0.07)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_24px_56px_rgba(30,22,51,0.1)]">
             <div className="p-4 sm:p-5 flex flex-col h-full">
               <div className="mb-1 sm:mb-2">
                 <div className="flex items-center gap-2">
-                  <div className="rounded-xl bg-[#efe0d2] p-2">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4 text-[#a5633f]">
+                  <div className="rounded-xl bg-[#f1eeff] p-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4 text-[#6c5ce7]">
                       <path fillRule="evenodd" d="M1 11.27c0-.246.033-.492.099-.73l1.523-5.521A2.75 2.75 0 015.273 3h9.454a2.75 2.75 0 012.651 2.019l1.523 5.52c.066.239.099.485.099.732V15a2 2 0 01-2 2H3a2 2 0 01-2-2v-3.73zm3.068-5.852A1.25 1.25 0 015.273 4.5h9.454a1.25 1.25 0 011.205.918l1.523 5.52c.006.02.01.041.015.062H3.53a1.053 1.053 0 00.015-.062l1.523-5.52z" clipRule="evenodd" />
                     </svg>
                   </div>
-                  <CardDescription className="text-xs sm:text-sm font-medium text-[#5f625f]">
+                  <CardDescription className="text-xs sm:text-sm font-medium text-[#6f7291]">
                     Available Products
                   </CardDescription>
                 </div>
               </div>
-              <CardTitle className="mb-2 text-2xl font-bold text-[#171b1a] sm:text-3xl md:text-4xl">
+              <CardTitle className="mb-2 text-2xl font-bold text-[#1e1633] sm:text-3xl md:text-4xl">
                 {isLoading ? (
                   <Skeleton className="h-8 sm:h-10 w-16 sm:w-20 bg-gray-200" />
                 ) : (
@@ -3175,32 +3160,32 @@ const StoreOwnerDashboard = () => {
                 {isLoading ? (
                   <Skeleton className="h-2 w-full bg-gray-200 rounded-full" />
                 ) : (
-                  <div className="h-2 overflow-hidden rounded-full bg-[#e8dfd2]">
+                  <div className="h-2 overflow-hidden rounded-full bg-[#ece8ff]">
                     <div 
                       className={`h-full rounded-full ${
                         availableProducts > 8
-                          ? "bg-[#4d7a58]"
+                          ? "bg-[#2ecc71]"
                           : availableProducts > 4
-                            ? "bg-[#a5633f]"
+                            ? "bg-[#6c5ce7]"
                             : "bg-rose-500"
                       }`}
-                      style={{ width: `${Math.round((availableProducts / inventory.length) * 100)}%` }}
+                      style={{ width: `${Math.round(((inventory.length ? availableProducts / inventory.length : 0)) * 100)}%` }}
                     />
                   </div>
                 )}
                 <div className="text-xs sm:text-sm flex justify-between items-center">
-                  <span className="font-medium text-[#5f625f]">
+                  <span className="font-medium text-[#6f7291]">
                     Stock Status
                   </span>
                   <span className="font-semibold">
                     {isLoading ? (
                       <Skeleton className="h-3 sm:h-4 w-8 sm:w-10 bg-gray-200 inline-block" />
                     ) : (
-                      `${Math.round((availableProducts / inventory.length) * 100)}%`
+                      `${Math.round(((inventory.length ? availableProducts / inventory.length : 0)) * 100)}%`
                     )}
                   </span>
                 </div>
-                <div className="text-[11px] text-[#6f665d]">
+                <div className="text-[11px] text-[#8a8fab]">
                   Settled wallet receipts: ₹{linkedWalletEarnings.settled.toLocaleString("en-IN")}
                 </div>
               </div>
@@ -3208,12 +3193,19 @@ const StoreOwnerDashboard = () => {
           </Card>
         </div>
 
-        <Card className="overflow-hidden border border-[#171b1a]/8 bg-[linear-gradient(180deg,rgba(255,252,248,0.98),rgba(248,243,237,0.92))] shadow-[0_18px_42px_rgba(24,25,24,0.06)]">
+        <Card className="overflow-hidden border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_100%)] shadow-[0_18px_42px_rgba(30,22,51,0.07)]">
           <CardHeader className="pb-3">
-            <CardTitle className="text-xl font-bold text-[#171b1a]">Instant Demand Tools</CardTitle>
-            <CardDescription className="text-[#5f625f]">
-              Launch time-boxed deals and flash drops without leaving the dashboard.
-            </CardDescription>
+            <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+              <div>
+                <CardTitle className="text-xl font-bold text-[#1e1633]">Instant Demand Tools</CardTitle>
+                <CardDescription className="text-[#6f7291]">
+                  Launch time-boxed deals and flash drops without leaving the dashboard.
+                </CardDescription>
+              </div>
+              <Badge className="w-fit border-[#ece8ff] bg-[#f1eeff] text-[#5b4bd6]">
+                Live owner tools
+              </Badge>
+            </div>
           </CardHeader>
           <CardContent className="pt-0">
             <StoreOwnerFlashTools inventory={inventory} />
@@ -3313,11 +3305,11 @@ const StoreOwnerDashboard = () => {
                           <div className="space-y-2">
                             <Label htmlFor="priority">Priority</Label>
                             <Select
-                              value={filters.priority}
+                              value={filters.priority || "all"}
                               onValueChange={(value) =>
                                 setFilters((prev) => ({
                                   ...prev,
-                                  priority: value,
+                                  priority: value === "all" ? "" : value,
                                 }))
                               }
                             >
@@ -3325,7 +3317,7 @@ const StoreOwnerDashboard = () => {
                                 <SelectValue placeholder="Any Priority" />
                               </SelectTrigger>
                               <SelectContent>
-                                <SelectItem value="">Any Priority</SelectItem>
+                                <SelectItem value="all">Any Priority</SelectItem>
                                 <SelectItem value="High">High</SelectItem>
                                 <SelectItem value="Medium">Medium</SelectItem>
                                 <SelectItem value="Low">Low</SelectItem>
@@ -3336,16 +3328,19 @@ const StoreOwnerDashboard = () => {
                           <div className="space-y-2">
                             <Label htmlFor="type">Order Type</Label>
                             <Select
-                              value={filters.type}
+                              value={filters.type || "all"}
                               onValueChange={(value) =>
-                                setFilters((prev) => ({ ...prev, type: value }))
+                                setFilters((prev) => ({
+                                  ...prev,
+                                  type: value === "all" ? "" : value,
+                                }))
                               }
                             >
                               <SelectTrigger>
                                 <SelectValue placeholder="Any Type" />
                               </SelectTrigger>
                               <SelectContent>
-                                <SelectItem value="">Any Type</SelectItem>
+                                <SelectItem value="all">Any Type</SelectItem>
                                 <SelectItem value="Food">Food</SelectItem>
                                 <SelectItem value="Medicine">
                                   Medicine
@@ -3521,8 +3516,7 @@ const StoreOwnerDashboard = () => {
                                 <div className="flex items-center border-t border-gray-200">
                                   <Button
                                     size="sm"
-                                    className="flex-1 m-0 rounded-none py-3 h-auto text-sm font-medium bg-[#efe0d2] hover:bg-[#e7d3c2] text-[#171b1a]"
-                                    disabled={availableProducts <= 0}
+                                    className="flex-1 m-0 rounded-none py-3 h-auto text-sm font-semibold bg-[#6c5ce7] hover:bg-[#5b4ed0] text-white"
                                     onClick={() => handleAccept(order.id)}
                                   >
                                     Accept
@@ -4010,11 +4004,11 @@ const StoreOwnerDashboard = () => {
                     </h3>
                     <div className="flex flex-wrap gap-2">
                       <Select
-                        value={locationFilters.type}
+                        value={locationFilters.type || "all"}
                         onValueChange={(value) =>
                           setLocationFilters((prev) => ({
                             ...prev,
-                            type: value,
+                            type: value === "all" ? "" : value,
                           }))
                         }
                       >
@@ -4022,7 +4016,7 @@ const StoreOwnerDashboard = () => {
                           <SelectValue placeholder="All Types" />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="">All Types</SelectItem>
+                          <SelectItem value="all">All Types</SelectItem>
                           <SelectItem value="marketplace">
                             Marketplace
                           </SelectItem>
@@ -4665,6 +4659,20 @@ const StoreOwnerDashboard = () => {
 
     return (
       <div className="space-y-4 sm:space-y-6">
+        {(() => {
+          const lowStock = inventory.filter((p) =>
+            Number(p.stock ?? p.quantity ?? p.stock_quantity ?? 999) <= 5);
+          if (!lowStock.length) return null;
+          return (
+            <div className="mb-5 rounded-2xl border border-[#fde68a] bg-[#fffbeb] px-4 py-3">
+              <p className="text-sm font-semibold text-[#92400e]">
+                ⚠ {lowStock.length} product{lowStock.length > 1 ? "s are" : " is"} low
+                in stock: {lowStock.slice(0, 3).map((p) => p.name).join(", ")}
+                {lowStock.length > 3 ? ` and ${lowStock.length - 3} more` : ""}
+              </p>
+            </div>
+          );
+        })()}
         <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-2 sm:gap-0">
           <h2 className="text-xl sm:text-3xl font-bold text-[#2b3939]">
             Inventory Management
@@ -4921,6 +4929,11 @@ const StoreOwnerDashboard = () => {
                               <p className="font-medium text-sm sm:text-base text-[#2b3939]">
                                 {product.name}
                               </p>
+                              {product.localName ? (
+                                <p className="text-xs sm:text-sm font-medium text-[#6c5ce7]">
+                                  {product.localName}
+                                </p>
+                              ) : null}
                               <p className="text-xs sm:text-sm text-gray-600">
                                 {product.id}
                               </p>
@@ -5350,6 +5363,49 @@ const StoreOwnerDashboard = () => {
   const renderSettingsContent = () => {
     return (
       <div className="space-y-6">
+        <div className="mb-6 flex items-center justify-between rounded-2xl border border-[#6c5ce7]/10 bg-white px-5 py-4">
+          <div>
+            <p className="font-semibold text-[#1e1633]">Store visibility</p>
+            <p className="mt-0.5 text-sm text-[#6f7291]">
+              {storeSettings.isOpen !== false
+                ? "Your store is visible to customers"
+                : "Your store is hidden from customers"}
+            </p>
+          </div>
+          <button
+            onClick={async () => {
+              const next = storeSettings.isOpen === false ? true : false;
+              const prev = storeSettings.isOpen;
+              setStoreSettings((s) => ({ ...s, isOpen: next }));
+              try {
+                await updateBackendStore(
+                  backendStoreId,
+                  { visibilityActive: next },
+                  "store_owner"
+                );
+                showDemoToast(
+                  next ? "Store is now visible to customers." : "Store is now hidden.",
+                  "success"
+                );
+              } catch (e) {
+                setStoreSettings((s) => ({ ...s, isOpen: prev }));
+                showDemoToast("Could not update store visibility.", "error");
+              }
+            }}
+            disabled={!backendOnline || !backendStoreId}
+            className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2 ${
+              storeSettings.isOpen !== false ? "bg-[#6c5ce7]" : "bg-[#d1d5db]"
+            } disabled:cursor-not-allowed disabled:opacity-50`}
+            role="switch"
+            aria-checked={storeSettings.isOpen !== false}
+          >
+            <span
+              className={`pointer-events-none inline-block h-6 w-6 rounded-full bg-white shadow ring-0 transition-transform duration-200 ${
+                storeSettings.isOpen !== false ? "translate-x-5" : "translate-x-0"
+              }`}
+            />
+          </button>
+        </div>
         <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3">
           <h2 className="text-2xl sm:text-3xl font-bold">Store Settings</h2>
           <Button
@@ -5822,11 +5878,209 @@ const StoreOwnerDashboard = () => {
     );
   };
 
+  // Global keyboard shortcuts for store owner
+  useEffect(() => {
+    const onKey = (e) => {
+      const tag = document.activeElement?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || document.activeElement?.isContentEditable) return;
+
+      switch (e.key) {
+        case "/":
+        case "c":
+          e.preventDefault();
+          setOwnerChatOpen((prev) => !prev);
+          break;
+        case "d":
+          setActiveTab("dashboard");
+          break;
+        case "i":
+          setActiveTab("inventory");
+          break;
+        case "s":
+          setActiveTab("settings");
+          break;
+        case "Escape":
+          setOwnerChatOpen(false);
+          break;
+        default:
+          break;
+      }
+    };
+
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const renderOrdersContent = () => {
+    const pendingOrders = orders.filter((o) =>
+      o.status === "Pending" || o.status === "pending"
+    );
+    const activeOwnerOrders = orders.filter((o) =>
+      ["confirmed", "Confirmed", "preparing", "Preparing", "ready_for_pickup", "Ready for Pickup"].includes(o.status)
+    );
+    const recentCompleted = completedOrdersList
+      .filter(
+        (o) =>
+          new Date(o.createdAt || o.created_at || 0) >=
+          new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
+      )
+      .slice(0, 20);
+
+    return (
+      <div className="space-y-6 p-4 sm:p-6">
+        <div className="grid grid-cols-3 gap-3">
+          {[
+            { label: "Pending", value: pendingOrders.length, color: "bg-[#fff7e8] text-[#b66b07]" },
+            { label: "Active", value: activeOwnerOrders.length, color: "bg-[#eef9f1] text-[#1e7e4a]" },
+            {
+              label: "Done today",
+              value: completedOrdersList.filter((o) => {
+                const d = new Date(o.createdAt || o.created_at || 0);
+                const today = new Date();
+                today.setHours(0, 0, 0, 0);
+                return d >= today;
+              }).length,
+              color: "bg-[#f1eeff] text-[#5b4bd6]",
+            },
+          ].map((s) => (
+            <div key={s.label} className={`rounded-2xl px-4 py-3 text-center ${s.color}`}>
+              <p className="text-2xl font-bold">{s.value}</p>
+              <p className="mt-0.5 text-xs font-medium">{s.label}</p>
+            </div>
+          ))}
+        </div>
+
+        <div>
+          <p className="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
+            Needs action
+          </p>
+          {pendingOrders.length === 0 ? (
+            <div className="rounded-2xl border border-[#6c5ce7]/10 bg-white px-4 py-8 text-center">
+              <p className="text-sm font-medium text-[#6f7291]">
+                No pending orders · Your store is ready
+              </p>
+            </div>
+          ) : (
+            pendingOrders.map((order) => (
+              <div
+                key={order.id}
+                className="mb-3 rounded-2xl border border-[#ead9c5] bg-[#fff8f0] px-4 py-4"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold text-[#1e1633]">
+                      {order.customer || "Customer"}
+                    </p>
+                    <p className="mt-0.5 text-sm text-[#6f7291]">
+                      {(order.items || []).slice(0, 3).map((i) => i.name || i.item).join(", ")}
+                      {(order.items || []).length > 3 ? ` +${(order.items || []).length - 3} more` : ""}
+                    </p>
+                    <p className="mt-1 text-xs text-[#8a8fab]">
+                      {order.totalAmount || order.amount || ""}
+                      {order.createdAt || order.created_at
+                        ? ` · ${Math.round(
+                            (Date.now() - new Date(order.createdAt || order.created_at)) / 60000
+                          )} min ago`
+                        : ""}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 flex-col gap-2">
+                    <button
+                      onClick={() => handleAccept(order.id)}
+                      className="rounded-xl bg-[#6c5ce7] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#5b4bd6]"
+                    >
+                      Accept
+                    </button>
+                    <button
+                      onClick={() => handleReject(order.id)}
+                      className="rounded-xl border border-[#fca5a5] bg-[#fef2f2] px-4 py-2 text-xs font-semibold text-[#dc2626] transition-colors hover:bg-[#fee2e2]"
+                    >
+                      Reject
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        {activeOwnerOrders.length > 0 && (
+          <div>
+            <p className="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
+              In progress
+            </p>
+            {activeOwnerOrders.map((order) => (
+              <div
+                key={order.id}
+                className="mb-3 rounded-2xl border border-[#bbf7d0] bg-[#f0fdf4] px-4 py-4"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold text-[#1e1633]">
+                      {order.customer || "Customer"}
+                    </p>
+                    <p className="mt-0.5 text-xs text-[#6f7291]">{order.status}</p>
+                  </div>
+                  {(order.status === "confirmed" ||
+                    order.status === "Confirmed" ||
+                    order.status === "preparing" ||
+                    order.status === "Preparing") && (
+                    <button
+                      onClick={async () => {
+                        try {
+                          await updateBackendOrderStatus(
+                            order.backendOrderId || order.id,
+                            { status: "ready_for_pickup", note: "Order ready for pickup." },
+                            "store_owner"
+                          );
+                          await refreshOwnerDashboard();
+                          window.dispatchEvent(new Event("blipout-demo-sync"));
+                        } catch (e) {
+                          showDemoToast("Could not update order status.", "error");
+                        }
+                      }}
+                      className="shrink-0 rounded-xl bg-[#1e1633] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#2a2147]"
+                    >
+                      Mark Ready
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div>
+          <p className="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
+            Completed · Last 7 days
+          </p>
+          {recentCompleted.length === 0 ? (
+            <p className="text-sm text-[#8a8fab]">No completed orders in the last 7 days.</p>
+          ) : (
+            recentCompleted.map((order) => (
+              <div
+                key={order.id}
+                className="mb-2 flex items-center justify-between rounded-xl border border-[#6c5ce7]/8 bg-white px-4 py-3 text-sm"
+              >
+                <span className="max-w-[60%] truncate font-medium text-[#1e1633]">
+                  {order.customer || "Customer"}
+                </span>
+                <span className="text-[#6f7291]">{order.totalAmount || order.amount || ""}</span>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+    );
+  };
+
   // Main render function - renders the appropriate content based on activeTab
   const renderMainContent = () => {
     switch (activeTab) {
       case "dashboard":
         return renderDashboardContent();
+      case "orders":
+        return renderOrdersContent();
       case "inventory":
         return renderInventoryContent();
       case "settings":
@@ -5837,15 +6091,15 @@ const StoreOwnerDashboard = () => {
   };
 
   return (
-    <div className="min-h-screen max-w-[100vw] overflow-x-hidden bg-[linear-gradient(180deg,#fbf7f1_0%,#f1e8dc_100%)] font-['Plus_Jakarta_Sans',sans-serif] text-[#171b1a] safe-area-inset-bottom touch-manipulation">
+    <div className="min-h-screen max-w-[100vw] overflow-x-hidden bg-[linear-gradient(180deg,#f7f5ff_0%,#eef1ff_100%)] font-['Plus_Jakarta_Sans',sans-serif] text-[#171b1a] safe-area-inset-bottom touch-manipulation">
       {/* Header - Mobile Optimized */}
-      <header className="safe-area-inset-top sticky top-0 z-40 border-b border-[#171b1a]/8 bg-[#fffaf4]/88 px-3 py-2 shadow-[0_18px_45px_rgba(24,25,24,0.06)] backdrop-blur-xl sm:p-4">
+      <header className="safe-area-inset-top sticky top-0 z-40 border-b border-[#1e1633]/8 bg-[rgba(245,246,250,0.92)] px-3 py-2 shadow-[0_18px_45px_rgba(30,22,51,0.08)] backdrop-blur-xl sm:p-4">
         <div className="flex justify-between items-center max-w-[100vw]">
           <div className="flex items-center">
             <Button
               variant="ghost"
               size="icon"
-              className="mr-2 flex h-12 w-12 items-center justify-center touch-manipulation transition-colors active:bg-[#eadfd1]"
+              className="mr-2 flex h-12 w-12 items-center justify-center touch-manipulation transition-colors active:bg-[#ece8ff]"
               onClick={() => setIsSidebarOpen(!isSidebarOpen)}
               aria-label="Toggle sidebar"
             >
@@ -5864,19 +6118,51 @@ const StoreOwnerDashboard = () => {
                 />
               </svg>
             </Button>
-            <h1 className="flex items-center truncate text-lg font-bold tracking-[-0.04em] text-[#1f2b27] sm:text-xl md:text-2xl">
-              <span className="mr-1.5 text-xl text-[#a5633f] sm:mr-2 sm:text-2xl">🏪</span>
-              <span className="truncate max-w-[120px] xs:max-w-[150px] sm:max-w-[200px] md:max-w-full">
-                {storeName}
-              </span>
-            </h1>
+            <button
+              onClick={() => setActiveTab("dashboard")}
+              className="flex items-center truncate rounded-xl px-2 py-1 transition-colors hover:bg-[#f1eeff] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2"
+              aria-label="Go to store dashboard"
+            >
+              <div className="flex min-w-0 items-center gap-4">
+                <BlipOutWordmark className="scale-[0.68] origin-left sm:scale-[0.76]" />
+                <div className="min-w-0">
+                  <h1 className="truncate text-lg font-bold tracking-[-0.04em] text-[#1e1633] sm:text-xl md:text-2xl">
+                    {storeName}
+                  </h1>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="truncate text-xs font-medium text-[#6f7291] sm:text-sm">
+                      Store Owner
+                    </p>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                        backendOnline
+                          ? "bg-[#ece8ff] text-[#5b4bd6]"
+                          : "bg-[#fff1ef] text-[#c04b3e]"
+                      }`}
+                    >
+                      {ownerBackendStatusLabel}
+                    </span>
+                    <span className="hidden text-[11px] font-medium text-[#8a8fab] sm:inline">
+                      {ownerLastSyncedLabel}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </button>
           </div>
           <div className="flex items-center space-x-3 sm:space-x-4">
             <Button
               variant="ghost"
+              onClick={refreshOwnerDashboard}
+              className="hidden rounded-full border border-[#6c5ce7]/14 bg-white px-3 py-2 text-xs font-semibold text-[#5b4bd6] shadow-sm hover:bg-[#f4f1ff] sm:flex"
+            >
+              Refresh
+            </Button>
+            <Button
+              variant="ghost"
               size="icon"
               onClick={() => setOwnerChatOpen(true)}
-              className="relative flex h-12 w-12 items-center justify-center touch-manipulation transition-colors active:bg-[#eadfd1]"
+              className="relative flex h-12 w-12 items-center justify-center touch-manipulation transition-colors active:bg-[#ece8ff]"
               aria-label="Open assistant"
             >
               <MessageSquare className="h-5 w-5 sm:h-6 sm:w-6" />
@@ -5886,7 +6172,7 @@ const StoreOwnerDashboard = () => {
                 variant="ghost"
                 size="icon"
                 onClick={() => setShowNotificationPanel(!showNotificationPanel)}
-                className="relative flex h-12 w-12 items-center justify-center touch-manipulation transition-colors active:bg-[#eadfd1]"
+                className="relative flex h-12 w-12 items-center justify-center touch-manipulation transition-colors active:bg-[#ece8ff]"
                 aria-label="Notifications"
               >
                 <svg
@@ -5904,7 +6190,7 @@ const StoreOwnerDashboard = () => {
                   />
                 </svg>
                 {notificationCount > 0 && (
-                  <span className="absolute top-0 right-0 flex h-6 w-6 items-center justify-center rounded-full bg-[#a5633f] text-xs font-bold text-white shadow-sm animate-pulse">
+                  <span className="absolute top-0 right-0 flex h-6 w-6 items-center justify-center rounded-full bg-[#6c5ce7] text-xs font-bold text-white shadow-sm animate-pulse">
                     {notificationCount}
                   </span>
                 )}
@@ -5941,8 +6227,8 @@ const StoreOwnerDashboard = () => {
                             <div
                               key={notification.id}
                               className={`p-3 sm:p-4 ${
-                                notification.read ? "" : "bg-[#f6eee4]"
-                              } border-b ${theme.border} hover:bg-[#efe6da]`}
+                                notification.read ? "" : "bg-[#f5f2ff]"
+                              } border-b ${theme.border} hover:bg-[#f1eeff]`}
                             >
                               <div className="flex items-start">
                                 <div
@@ -5956,10 +6242,10 @@ const StoreOwnerDashboard = () => {
                                           : "bg-green-500"
                                   } text-white text-xs`}
                                 >
-                                  {notification.type === "maintenance" && "🔧"}
-                                  {notification.type === "weather" && "🌤️"}
-                                  {notification.type === "system" && "🖥️"}
-                                  {notification.type === "order" && "📦"}
+                                  {notification.type === "maintenance" && "MT"}
+                                  {notification.type === "weather" && "WX"}
+                                  {notification.type === "system" && "SY"}
+                                  {notification.type === "order" && "OR"}
                                 </div>
                                 <div>
                                   <h4
@@ -5995,7 +6281,7 @@ const StoreOwnerDashboard = () => {
             <div className="flex items-center space-x-1 sm:space-x-2">
                 <Avatar className="h-10 w-10 border-2 border-[#eadfd1] shadow-sm sm:h-12 sm:w-12">
                 <AvatarImage src="" />
-                <AvatarFallback className="bg-[#1f2b27] text-base font-bold text-white sm:text-lg">
+                <AvatarFallback className="bg-[#6c5ce7] text-base font-bold text-white sm:text-lg">
                   {ownerInitial}
                 </AvatarFallback>
               </Avatar>
@@ -6016,7 +6302,7 @@ const StoreOwnerDashboard = () => {
         <div
           className={`${
             isSidebarOpen ? "w-40 sm:w-64" : "w-0 md:w-12 lg:w-16"
-          } min-h-[calc(100vh-56px)] bg-[linear-gradient(180deg,#f7f1e8_0%,#efe5d8_100%)] shadow-[18px_0_45px_rgba(24,25,24,0.05)] transition-all duration-300 sm:min-h-[calc(100vh-64px)] ${
+          } min-h-[calc(100vh-56px)] bg-[linear-gradient(180deg,#f7f5ff_0%,#eef1ff_100%)] shadow-[18px_0_45px_rgba(30,22,51,0.05)] transition-all duration-300 sm:min-h-[calc(100vh-64px)] ${
             isMobile && !isSidebarOpen ? "hidden" : ""
           }`}
         >
@@ -6041,6 +6327,27 @@ const StoreOwnerDashboard = () => {
                     strokeLinejoin="round"
                     strokeWidth={2}
                     d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"
+                  />
+                </svg>
+              </Button>
+
+              <Button
+                variant={activeTab === "orders" ? "default" : "ghost"}
+                className="w-full p-2 sm:p-3 justify-center"
+                onClick={() => setActiveTab("orders")}
+              >
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  className="h-5 w-5 sm:h-6 sm:w-6"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2 M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"
                   />
                 </svg>
               </Button>
@@ -7311,33 +7618,138 @@ const StoreOwnerDashboard = () => {
 
       {/* Add Product Modal */}
       <Dialog open={showAddProductModal} onOpenChange={setShowAddProductModal}>
-        <DialogContent className="sm:max-w-[700px] md:max-w-[700px] max-w-[95vw] bg-[#f8f6f0]">
-          <DialogHeader className="border-b border-gray-200 pb-4">
-            <DialogTitle className="text-[#2b3939] font-['Satoshi',sans-serif] text-xl sm:text-2xl font-bold">
-              Add New Product
+        <DialogContent className="max-w-[96vw] overflow-hidden border border-white/12 bg-[linear-gradient(180deg,#f7f8fc_0%,#eef0f9_100%)] sm:max-w-[860px]">
+          <DialogHeader className="border-b border-[#1e1633]/10 pb-4">
+            <DialogTitle className="text-xl font-bold text-[#1e1633] sm:text-2xl">
+              Add a Product
             </DialogTitle>
-            <DialogDescription className="text-gray-600 text-sm sm:text-base">
-              Add a new product to your inventory
+            <DialogDescription className="text-sm text-[#6f7291] sm:text-base">
+              Start with a quick note, voice clip, or camera photo. We&apos;ll help shape it into a clean listing.
             </DialogDescription>
           </DialogHeader>
 
-          <Tabs defaultValue="basic" className="mt-2">
-            <TabsList className="grid w-full grid-cols-3 mb-4">
+          <Tabs value={addProductTab} onValueChange={setAddProductTab} className="mt-2">
+            <div className="mb-5 rounded-[28px] border border-[#1e1633]/10 bg-white/80 p-4 shadow-[0_16px_40px_rgba(30,22,51,0.08)]">
+              <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                <div className="max-w-xl">
+                  <div className="inline-flex items-center gap-2 rounded-full bg-[#6c5ce7]/10 px-3 py-1 text-xs font-semibold text-[#6c5ce7]">
+                    <Sparkles className="size-3.5" />
+                    Smart product draft
+                  </div>
+                  <h3 className="mt-3 text-lg font-semibold text-[#1e1633]">
+                    Tell BlipOut what you&apos;re adding
+                  </h3>
+                  <p className="mt-1 text-sm leading-6 text-[#6f7291]">
+                    Type in English or your local language. You can also speak the product out loud or snap a quick photo for the preview.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => startVoiceCapture("aiPrompt")}
+                  >
+                    <Mic className={`size-4 ${voiceCaptureTarget === "aiPrompt" ? "text-[#e74c3c]" : ""}`} />
+                    {voiceCaptureTarget === "aiPrompt" ? "Listening..." : "Speak"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => productCameraInputRef.current?.click()}
+                  >
+                    <Camera className="size-4" />
+                    Take photo
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={handleProductAiAssist}
+                    disabled={productAssistLoading}
+                  >
+                    {productAssistLoading ? (
+                      <Loader2 className="size-4 animate-spin" />
+                    ) : (
+                      <Wand2 className="size-4" />
+                    )}
+                    Assist me
+                  </Button>
+                </div>
+              </div>
+
+              <div className="mt-4 grid gap-4 lg:grid-cols-[1.35fr_0.65fr]">
+                <div className="space-y-3">
+                  <Label htmlFor="aiPrompt" className="text-sm font-semibold text-[#1e1633]">
+                    Quick product note
+                  </Label>
+                  <Textarea
+                    id="aiPrompt"
+                    name="aiPrompt"
+                    value={newProduct.aiPrompt}
+                    onChange={handleProductFormChange}
+                    placeholder="Example: Fresh tomatoes, Telugu name too, ₹40 per kg, from local farm, bright red and good for curry."
+                    className="min-h-[110px] border-[#1e1633]/10 bg-white/90 text-sm"
+                  />
+                  <div className="flex flex-wrap gap-2 text-xs text-[#6f7291]">
+                    <span className="rounded-full bg-[#6c5ce7]/10 px-2.5 py-1">English first</span>
+                    <span className="rounded-full bg-[#3498db]/10 px-2.5 py-1">Local name optional</span>
+                    <span className="rounded-full bg-[#2ecc71]/10 px-2.5 py-1">Price per unit</span>
+                  </div>
+                </div>
+
+                <div className="rounded-[24px] border border-[#1e1633]/10 bg-[linear-gradient(180deg,#2a2147_0%,#1e1633_100%)] p-4 text-[#f5f6fa]">
+                  <div className="flex items-center gap-2 text-sm font-semibold">
+                    <Languages className="size-4" />
+                    Local language
+                  </div>
+                  <Select
+                    value={newProduct.localLanguage}
+                    onValueChange={(value) =>
+                      setNewProduct((prev) => ({ ...prev, localLanguage: value }))
+                    }
+                  >
+                    <SelectTrigger className="mt-3 border-white/10 bg-white/10 text-white">
+                      <SelectValue placeholder="Choose language" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {OWNER_LANGUAGE_OPTIONS.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="mt-3 text-xs leading-5 text-white/72">
+                    English stays primary for the listing. The local-language name is optional and helpful for your store team.
+                  </p>
+                </div>
+              </div>
+
+              <input
+                ref={productCameraInputRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                className="hidden"
+                onChange={handleAddProductImage}
+              />
+            </div>
+
+            <TabsList className="mb-4 grid w-full grid-cols-3 bg-white/70">
               <TabsTrigger
                 value="basic"
-                className="font-['Satoshi',sans-serif] text-xs sm:text-sm md:text-base py-1.5 sm:py-2 sm:py-3"
+                className="py-2 text-xs sm:text-sm md:text-base"
               >
                 Basic Info
               </TabsTrigger>
               <TabsTrigger
                 value="details"
-                className="font-['Satoshi',sans-serif] text-xs sm:text-sm md:text-base py-1.5 sm:py-2 sm:py-3"
+                className="py-2 text-xs sm:text-sm md:text-base"
               >
                 Details
               </TabsTrigger>
               <TabsTrigger
                 value="storage"
-                className="font-['Satoshi',sans-serif] text-xs sm:text-sm md:text-base py-1.5 sm:py-2 sm:py-3"
+                className="py-2 text-xs sm:text-sm md:text-base"
               >
                 Storage & Display
               </TabsTrigger>
@@ -7347,10 +7759,7 @@ const StoreOwnerDashboard = () => {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
                 <div className="space-y-3 sm:space-y-4">
                   <div className="space-y-1 sm:space-y-2">
-                    <Label
-                      htmlFor="name"
-                      className="font-['Satoshi',sans-serif] text-xs sm:text-sm md:text-base font-medium"
-                    >
+                    <Label htmlFor="name" className="text-xs font-medium sm:text-sm md:text-base">
                       Product Name <span className="text-rose-500">*</span>
                     </Label>
                     <Input
@@ -7359,15 +7768,37 @@ const StoreOwnerDashboard = () => {
                       value={newProduct.name}
                       onChange={handleProductFormChange}
                       placeholder="Fresh Apples"
-                      className="border-gray-200 bg-white focus:border-blue-300 focus:ring-blue-300 h-8 sm:h-9 md:h-10 text-xs sm:text-sm md:text-base"
+                      className="h-10 border-[#1e1633]/10 bg-white"
                     />
                   </div>
 
                   <div className="space-y-1 sm:space-y-2">
-                    <Label
-                      htmlFor="category"
-                      className="font-['Satoshi',sans-serif] text-xs sm:text-sm md:text-base font-medium"
-                    >
+                    <div className="flex items-center justify-between gap-3">
+                      <Label htmlFor="localName" className="text-xs font-medium sm:text-sm md:text-base">
+                        Local-language name
+                      </Label>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => startVoiceCapture("localName")}
+                      >
+                        <Mic className={`size-3.5 ${voiceCaptureTarget === "localName" ? "text-[#e74c3c]" : ""}`} />
+                        Speak
+                      </Button>
+                    </div>
+                    <Input
+                      id="localName"
+                      name="localName"
+                      value={newProduct.localName}
+                      onChange={handleProductFormChange}
+                      placeholder="Optional local-language name"
+                      className="h-10 border-[#1e1633]/10 bg-white"
+                    />
+                  </div>
+
+                  <div className="space-y-1 sm:space-y-2">
+                    <Label htmlFor="category" className="text-xs font-medium sm:text-sm md:text-base">
                       Category <span className="text-rose-500">*</span>
                     </Label>
                     <Select
@@ -7376,7 +7807,7 @@ const StoreOwnerDashboard = () => {
                         setNewProduct((prev) => ({ ...prev, category: value }))
                       }
                     >
-                      <SelectTrigger className="border-gray-200 bg-white focus:ring-blue-300 h-8 sm:h-9 md:h-10 text-xs sm:text-sm md:text-base">
+                      <SelectTrigger className="h-10 border-[#1e1633]/10 bg-white">
                         <SelectValue placeholder="Select a category" />
                       </SelectTrigger>
                       <SelectContent>
@@ -7396,10 +7827,7 @@ const StoreOwnerDashboard = () => {
                   </div>
 
                   <div className="space-y-1 sm:space-y-2">
-                    <Label
-                      htmlFor="description"
-                      className="font-['Satoshi',sans-serif] text-xs sm:text-sm md:text-base font-medium"
-                    >
+                    <Label htmlFor="description" className="text-xs font-medium sm:text-sm md:text-base">
                       Description
                     </Label>
                     <Textarea
@@ -7408,18 +7836,15 @@ const StoreOwnerDashboard = () => {
                       value={newProduct.description}
                       onChange={handleProductFormChange}
                       placeholder="Brief description of the product"
-                      className="min-h-[60px] sm:min-h-[70px] md:min-h-[80px] border-gray-200 bg-white focus:border-blue-300 focus:ring-blue-300 text-xs sm:text-sm md:text-base"
+                      className="min-h-[82px] border-[#1e1633]/10 bg-white text-xs sm:text-sm md:text-base"
                     />
                   </div>
                 </div>
 
                 <div className="space-y-3 sm:space-y-4">
                   <div className="space-y-1 sm:space-y-2">
-                    <Label
-                      htmlFor="price"
-                      className="font-['Satoshi',sans-serif] text-xs sm:text-sm md:text-base font-medium"
-                    >
-                      Price (₹) <span className="text-rose-500">*</span>
+                    <Label htmlFor="price" className="text-xs font-medium sm:text-sm md:text-base">
+                      Price per unit (₹) <span className="text-rose-500">*</span>
                     </Label>
                     <Input
                       id="price"
@@ -7427,15 +7852,15 @@ const StoreOwnerDashboard = () => {
                       value={newProduct.price}
                       onChange={handleProductFormChange}
                       placeholder="120"
-                      className="border-gray-200 bg-white focus:border-blue-300 focus:ring-blue-300 h-8 sm:h-9 md:h-10 text-xs sm:text-sm md:text-base"
+                      className="h-10 border-[#1e1633]/10 bg-white"
                     />
+                    <p className="text-xs text-[#6f7291]">
+                      Keep this as the base price for one kg, one litre, one piece, or your selected unit.
+                    </p>
                   </div>
 
                   <div className="space-y-1 sm:space-y-2">
-                    <Label
-                      htmlFor="supplier"
-                      className="font-['Satoshi',sans-serif] text-xs sm:text-sm md:text-base font-medium"
-                    >
+                    <Label htmlFor="supplier" className="text-xs font-medium sm:text-sm md:text-base">
                       Supplier
                     </Label>
                     <Select
@@ -7444,7 +7869,7 @@ const StoreOwnerDashboard = () => {
                         setNewProduct((prev) => ({ ...prev, supplier: value }))
                       }
                     >
-                      <SelectTrigger className="border-gray-200 bg-white focus:ring-blue-300 h-8 sm:h-9 md:h-10 text-xs sm:text-sm md:text-base">
+                      <SelectTrigger className="h-10 border-[#1e1633]/10 bg-white">
                         <SelectValue placeholder="Select a supplier" />
                       </SelectTrigger>
                       <SelectContent>
@@ -7465,10 +7890,7 @@ const StoreOwnerDashboard = () => {
                   </div>
 
                   <div className="space-y-1 sm:space-y-2">
-                    <Label
-                      htmlFor="barcode"
-                      className="font-['Satoshi',sans-serif] text-xs sm:text-sm md:text-base font-medium"
-                    >
+                    <Label htmlFor="barcode" className="text-xs font-medium sm:text-sm md:text-base">
                       Barcode
                     </Label>
                     <Input
@@ -7477,16 +7899,13 @@ const StoreOwnerDashboard = () => {
                       value={newProduct.barcode}
                       onChange={handleProductFormChange}
                       placeholder="Enter barcode or leave empty"
-                      className="border-gray-200 bg-white focus:border-blue-300 focus:ring-blue-300 h-8 sm:h-9 md:h-10 text-xs sm:text-sm md:text-base"
+                      className="h-10 border-[#1e1633]/10 bg-white"
                     />
                   </div>
 
-                  <div className="grid grid-cols-[90px_1fr] gap-2">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-[90px_1fr]">
                     <div className="space-y-1 sm:space-y-2">
-                      <Label
-                        htmlFor="emoji"
-                        className="font-['Satoshi',sans-serif] text-xs sm:text-sm md:text-base font-medium"
-                      >
+                      <Label htmlFor="emoji" className="text-xs font-medium sm:text-sm md:text-base">
                         Emoji
                       </Label>
                       <Input
@@ -7496,24 +7915,37 @@ const StoreOwnerDashboard = () => {
                         onChange={handleProductFormChange}
                         placeholder="🥫"
                         maxLength={2}
-                        className="border-gray-200 bg-white focus:border-blue-300 focus:ring-blue-300 h-8 sm:h-9 md:h-10 text-center text-lg"
+                        className="h-10 border-[#1e1633]/10 bg-white text-center text-lg"
                       />
                     </div>
                     <div className="space-y-1 sm:space-y-2">
-                      <Label
-                        htmlFor="imageUrl"
-                        className="font-['Satoshi',sans-serif] text-xs sm:text-sm md:text-base font-medium"
-                      >
-                        Product Image URL
+                      <Label htmlFor="imageUrl" className="text-xs font-medium sm:text-sm md:text-base">
+                        Product image
                       </Label>
-                      <Input
-                        id="imageUrl"
-                        name="imageUrl"
-                        value={newProduct.imageUrl}
-                        onChange={handleProductFormChange}
-                        placeholder="https://images.unsplash.com/..."
-                        className="border-gray-200 bg-white focus:border-blue-300 focus:ring-blue-300 h-8 sm:h-9 md:h-10 text-xs sm:text-sm md:text-base"
-                      />
+                      <div className="flex flex-col gap-2 sm:flex-row">
+                        <Input
+                          id="imageUrl"
+                          name="imageUrl"
+                          value={newProduct.imageUrl}
+                          onChange={handleProductFormChange}
+                          placeholder="Paste image URL or use camera"
+                          className="h-10 border-[#1e1633]/10 bg-white text-xs sm:text-sm md:text-base"
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="shrink-0"
+                          onClick={() => productCameraInputRef.current?.click()}
+                        >
+                          <Camera className="size-4" />
+                          Capture
+                        </Button>
+                      </div>
+                      {newProduct.photoFileName ? (
+                        <p className="text-xs text-[#6f7291]">
+                          Attached photo: {newProduct.photoFileName}
+                        </p>
+                      ) : null}
                     </div>
                   </div>
                 </div>
@@ -7524,23 +7956,20 @@ const StoreOwnerDashboard = () => {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
                 <div className="space-y-3 sm:space-y-4">
                   <div className="space-y-2">
-                    <Label
-                      htmlFor="stockLevel"
-                      className="font-['Satoshi',sans-serif] text-xs sm:text-sm md:text-base font-medium text-[#2b3939]"
-                    >
+                    <Label htmlFor="stockLevel" className="text-xs font-medium text-[#1e1633] sm:text-sm md:text-base">
                       Initial Stock Level (%)
                     </Label>
-                    <div className="p-2 sm:p-3 md:p-4 bg-white border border-gray-200 rounded-lg shadow-sm">
+                    <div className="rounded-2xl border border-[#1e1633]/10 bg-white p-3 shadow-sm sm:p-4">
                       <div className="flex items-center justify-between mb-1 sm:mb-2 md:mb-3">
-                        <span className="text-xs sm:text-sm font-medium text-[#2b3939]">
+                        <span className="text-xs font-medium text-[#1e1633] sm:text-sm">
                           Current: {newProduct.stockLevel}%
                         </span>
                         <Badge
                           className={`text-xs py-0.5 px-1.5 sm:py-0.5 sm:px-2 md:py-1 md:px-3 ${
                             parseInt(newProduct.stockLevel) > 50
-                              ? "bg-[#2b3939] text-white"
+                              ? "bg-[#2ecc71] text-white"
                               : parseInt(newProduct.stockLevel) > 20
-                                ? "bg-[#fdd6fd] text-[#060808]"
+                                ? "bg-[#f39c12]/15 text-[#9a6400]"
                                 : "bg-rose-500 text-white"
                           }`}
                         >
@@ -7561,16 +7990,16 @@ const StoreOwnerDashboard = () => {
                           step="5"
                           value={newProduct.stockLevel}
                           onChange={handleProductFormChange}
-                          className="w-full accent-[#2b3939]"
+                            className="w-full accent-[#6c5ce7]"
                         />
                       </div>
                       <div className="h-1.5 sm:h-2 w-full bg-[#f8f6f0] rounded-full mt-1.5 sm:mt-2 md:mt-3 overflow-hidden">
                         <div
                           className={`h-1.5 sm:h-2 ${
                             parseInt(newProduct.stockLevel) > 50
-                              ? "bg-[#2b3939]"
+                              ? "bg-[#2ecc71]"
                               : parseInt(newProduct.stockLevel) > 20
-                                ? "bg-[#fdd6fd]"
+                                ? "bg-[#f39c12]"
                                 : "bg-rose-500"
                           }`}
                           style={{ width: `${newProduct.stockLevel}%` }}
@@ -7580,11 +8009,8 @@ const StoreOwnerDashboard = () => {
                   </div>
 
                   <div className="space-y-1 sm:space-y-2">
-                    <Label
-                      htmlFor="weight"
-                      className="font-['Satoshi',sans-serif] text-xs sm:text-sm md:text-base font-medium"
-                    >
-                      Weight
+                    <Label htmlFor="weight" className="text-xs font-medium sm:text-sm md:text-base">
+                      Quantity & unit
                     </Label>
                     <div className="flex space-x-2">
                       <Input
@@ -7593,7 +8019,7 @@ const StoreOwnerDashboard = () => {
                         value={newProduct.weight}
                         onChange={handleProductFormChange}
                         placeholder="500"
-                        className="flex-grow border-gray-200 bg-white focus:border-blue-300 focus:ring-blue-300 h-8 sm:h-9 md:h-10 text-xs sm:text-sm md:text-base"
+                        className="h-10 flex-grow border-[#1e1633]/10 bg-white"
                       />
                       <Select
                         value={newProduct.weightUnit}
@@ -7604,7 +8030,7 @@ const StoreOwnerDashboard = () => {
                           }))
                         }
                       >
-                        <SelectTrigger className="w-14 sm:w-16 md:w-24 border-gray-200 bg-white focus:ring-blue-300 h-8 sm:h-9 md:h-10 text-xs sm:text-sm md:text-base">
+                        <SelectTrigger className="h-10 w-20 border-[#1e1633]/10 bg-white sm:w-24">
                           <SelectValue placeholder="Unit" />
                         </SelectTrigger>
                         <SelectContent>
@@ -7612,6 +8038,7 @@ const StoreOwnerDashboard = () => {
                           <SelectItem value="kg">kg</SelectItem>
                           <SelectItem value="ml">ml</SelectItem>
                           <SelectItem value="L">L</SelectItem>
+                          <SelectItem value="pc">pc</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>
@@ -7620,10 +8047,7 @@ const StoreOwnerDashboard = () => {
 
                 <div className="space-y-3 sm:space-y-4">
                   <div className="space-y-1 sm:space-y-2">
-                    <Label
-                      htmlFor="shelfLife"
-                      className="font-['Satoshi',sans-serif] text-xs sm:text-sm md:text-base font-medium"
-                    >
+                    <Label htmlFor="shelfLife" className="text-xs font-medium sm:text-sm md:text-base">
                       Shelf Life
                     </Label>
                     <Input
@@ -7632,19 +8056,19 @@ const StoreOwnerDashboard = () => {
                       value={newProduct.shelfLife}
                       onChange={handleProductFormChange}
                       placeholder="14 days"
-                      className="border-gray-200 bg-white focus:border-blue-300 focus:ring-blue-300 h-8 sm:h-9 md:h-10 text-xs sm:text-sm md:text-base"
+                      className="h-10 border-[#1e1633]/10 bg-white"
                     />
                   </div>
 
                   <div className="pt-1 sm:pt-2 md:pt-4">
-                    <Label className="font-['Satoshi',sans-serif] text-xs sm:text-sm md:text-base font-medium mb-1 sm:mb-2 md:mb-3 block">
+                    <Label className="mb-1 block text-xs font-medium sm:mb-2 md:mb-3 sm:text-sm md:text-base">
                       Status
                     </Label>
                     <div className="grid grid-cols-3 gap-1 sm:gap-2">
-                      <Badge className="py-1 sm:py-1.5 md:py-2 justify-center bg-[#2b3939] text-xs sm:text-sm">
+                      <Badge className="justify-center bg-[#2ecc71] py-1 text-xs sm:py-1.5 sm:text-sm md:py-2">
                         In Stock
                       </Badge>
-                      <Badge className="py-1 sm:py-1.5 md:py-2 justify-center bg-[#fdd6fd] text-[#060808] text-xs sm:text-sm">
+                      <Badge className="justify-center bg-[#f39c12]/15 py-1 text-xs text-[#9a6400] sm:py-1.5 sm:text-sm md:py-2">
                         Low Stock
                       </Badge>
                       <Badge className="py-1 sm:py-1.5 md:py-2 justify-center bg-rose-100 text-rose-600 text-xs sm:text-sm">
@@ -7663,10 +8087,7 @@ const StoreOwnerDashboard = () => {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
                 <div className="space-y-3 sm:space-y-4">
                   <div className="space-y-1 sm:space-y-2">
-                    <Label
-                      htmlFor="storageInstructions"
-                      className="font-['Satoshi',sans-serif] text-xs sm:text-sm md:text-base font-medium"
-                    >
+                    <Label htmlFor="storageInstructions" className="text-xs font-medium sm:text-sm md:text-base">
                       Storage Instructions
                     </Label>
                     <Textarea
@@ -7675,7 +8096,7 @@ const StoreOwnerDashboard = () => {
                       value={newProduct.storageInstructions}
                       onChange={handleProductFormChange}
                       placeholder="Store in a cool, dry place"
-                      className="min-h-[60px] sm:min-h-[70px] md:min-h-[80px] border-gray-200 bg-white focus:border-blue-300 focus:ring-blue-300 text-xs sm:text-sm md:text-base"
+                      className="min-h-[80px] border-[#1e1633]/10 bg-white text-xs sm:text-sm md:text-base"
                     />
                   </div>
 
@@ -7689,7 +8110,7 @@ const StoreOwnerDashboard = () => {
                           featured: checked,
                         }))
                       }
-                      className="data-[state=checked]:bg-[#2b3939]"
+                      className="data-[state=checked]:bg-[#6c5ce7]"
                     />
                     <Label
                       htmlFor="featured"
@@ -7701,11 +8122,11 @@ const StoreOwnerDashboard = () => {
                 </div>
 
                 <div className="space-y-3 sm:space-y-4">
-                  <div className="border rounded-md p-2 sm:p-3 md:p-4 bg-white border-gray-200 shadow-sm">
-                    <h3 className="font-['Satoshi',sans-serif] font-medium mb-2 text-xs sm:text-sm md:text-base text-[#2b3939]">
+                  <div className="rounded-[24px] border border-[#1e1633]/10 bg-white p-3 shadow-sm sm:p-4">
+                    <h3 className="mb-2 text-xs font-medium text-[#1e1633] sm:text-sm md:text-base">
                       Product Preview
                     </h3>
-                    <div className="bg-gray-100 rounded-md p-2 sm:p-3 md:p-4 text-[#060808] border border-gray-200">
+                    <div className="rounded-2xl border border-[#1e1633]/10 bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_100%)] p-3 text-[#1e1633] sm:p-4">
                       <div className="flex items-center space-x-2 sm:space-x-3">
                         {newProduct.imageUrl ? (
                           <img
@@ -7736,27 +8157,32 @@ const StoreOwnerDashboard = () => {
                           </div>
                         )}
                         <div>
-                          <h4 className="font-medium text-xs sm:text-sm md:text-base text-[#2b3939]">
+                          <h4 className="text-xs font-medium text-[#1e1633] sm:text-sm md:text-base">
                             {newProduct.name || "Product Name"}
                           </h4>
-                          <p className="text-xs sm:text-sm text-gray-600">
+                          <p className="text-xs text-[#6f7291] sm:text-sm">
                             {newProduct.category || "Category"}
                           </p>
+                          {newProduct.localName ? (
+                            <p className="text-xs font-medium text-[#6c5ce7] sm:text-sm">
+                              {newProduct.localName}
+                            </p>
+                          ) : null}
                         </div>
                       </div>
-                      <div className="mt-2 sm:mt-3 md:mt-4 bg-white p-1.5 sm:p-2 md:p-3 rounded-md border border-gray-200">
+                      <div className="mt-3 rounded-2xl border border-[#1e1633]/10 bg-white p-3">
                         <div className="flex justify-between items-center mb-1 sm:mb-2">
-                          <p className="text-xs sm:text-sm font-medium text-[#2b3939]">
+                          <p className="text-xs font-medium text-[#1e1633] sm:text-sm">
                             Price:
                           </p>
                           <p className="text-xs sm:text-sm font-bold">
                             {newProduct.price
-                              ? `₹${newProduct.price}`
+                              ? `₹${newProduct.price}/${newProduct.weightUnit || "unit"}`
                               : "₹0.00"}
                           </p>
                         </div>
                         <div className="flex justify-between items-center">
-                          <p className="text-xs sm:text-sm font-medium text-[#2b3939]">
+                          <p className="text-xs font-medium text-[#1e1633] sm:text-sm">
                             Stock Level:
                           </p>
                           <p className="text-xs sm:text-sm font-bold">
@@ -7764,7 +8190,7 @@ const StoreOwnerDashboard = () => {
                           </p>
                         </div>
                         {newProduct.featured && (
-                          <Badge className="mt-1.5 sm:mt-2 md:mt-3 bg-[#bce5ff] text-[#060808] hover:bg-[#a0d8ff] text-xs sm:text-sm">
+                          <Badge className="mt-1.5 bg-[#3498db]/12 text-[#2370a8] hover:bg-[#3498db]/18 sm:mt-2 md:mt-3 text-xs sm:text-sm">
                             Featured Product
                           </Badge>
                         )}
@@ -7776,33 +8202,23 @@ const StoreOwnerDashboard = () => {
             </TabsContent>
           </Tabs>
 
-          <DialogFooter className="pt-4 sm:pt-6 mt-3 sm:mt-4 border-t border-gray-200 flex-col sm:flex-row space-y-2 sm:space-y-0 gap-2">
+          <DialogFooter className="mt-3 flex-col gap-2 border-t border-[#1e1633]/10 pt-4 sm:mt-4 sm:flex-row sm:pt-6">
             <Button
               variant="outline"
-              onClick={() => setShowAddProductModal(false)}
-              className="w-full sm:w-auto border-gray-200 text-[#2b3939] hover:bg-gray-100 hover:text-[#2b3939] text-xs sm:text-sm md:text-base py-1.5 sm:py-2 h-8 sm:h-9 md:h-10"
+              onClick={() => {
+                resetNewProductDraft();
+                setShowAddProductModal(false);
+              }}
+              className="w-full sm:w-auto text-xs sm:text-sm md:text-base"
             >
               Cancel
             </Button>
             <Button
               onClick={handleAddProduct}
-              className="w-full sm:w-auto bg-[#2b3939] hover:bg-[#1e2a2a] text-white px-3 sm:px-4 md:px-8 py-1.5 sm:py-2 md:py-3 text-xs sm:text-sm md:text-base font-medium shadow-sm h-8 sm:h-9 md:h-10"
+              className="w-full sm:w-auto px-3 text-xs sm:px-4 sm:text-sm md:px-8 md:text-base"
             >
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                className="h-3.5 w-3.5 sm:h-4 sm:w-4 md:h-5 md:w-5 mr-1 sm:mr-2"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M12 6v6m0 0v6m0-6h6m-6 0H6"
-                />
-              </svg>
-              Add Product
+              <ScanSearch className="size-4" />
+              Add product to store
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -8100,27 +8516,17 @@ const StoreOwnerDashboard = () => {
           side="right"
           className="h-full w-full overflow-y-auto border-l border-[#171b1a]/8 bg-[linear-gradient(180deg,#fffdfa_0%,#f6ede1_100%)] p-0 sm:w-[26rem]"
         >
-          <SheetHeader className="border-b border-[#171b1a]/8 px-5 py-4">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#1f2b27] text-white">
-                  <Sparkles size={18} />
-                </div>
-                <div>
-                  <SheetTitle className="text-left text-[#171b1a]">BlipOut Assistant</SheetTitle>
-                  <SheetDescription className="text-left">
-                    Ask about orders, payouts, inventory, and store flow.
-                  </SheetDescription>
-                </div>
+          <SheetHeader className="border-b border-[#171b1a]/8 px-5 py-4 pr-12">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#1f2b27] text-white">
+                <Sparkles size={18} />
               </div>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => setOwnerChatOpen(false)}
-                aria-label="Close assistant"
-              >
-                <X size={18} />
-              </Button>
+              <div>
+                <SheetTitle className="text-left text-[#171b1a]">BlipOut Assistant</SheetTitle>
+                <SheetDescription className="text-left">
+                  Ask about orders, payouts, inventory, and store flow.
+                </SheetDescription>
+              </div>
             </div>
           </SheetHeader>
 

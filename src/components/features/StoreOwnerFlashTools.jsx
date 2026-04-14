@@ -1,18 +1,18 @@
 import { useState } from "react";
 // eslint-disable-next-line no-unused-vars
 import { motion, AnimatePresence } from "framer-motion";
-import { Zap, Tag, X, ChevronDown } from "lucide-react";
+import { BadgePercent, ChevronDown, PackageCheck, X, Zap } from "lucide-react";
 import { emitDemoSync } from "@/lib/demo-state";
 
 const DEAL_KEY = "blipout_demo_deal_windows";
 const DROP_KEY = "blipout_demo_flash_drops";
 
-function displayGlyph(value, fallback = "📦") {
+function displayGlyph(value, fallback = "BL") {
   if (!value || typeof value !== "string") return fallback;
   return value.startsWith("http") || value.startsWith("data:") ? fallback : value;
 }
 
-function Modal({ title, emoji, onClose, children }) {
+function Modal({ title, icon, onClose, children }) {
   return (
     <motion.div
       initial={{ opacity: 0 }}
@@ -26,12 +26,14 @@ function Modal({ title, emoji, onClose, children }) {
         animate={{ y: 0, opacity: 1 }}
         exit={{ y: 60, opacity: 0 }}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm rounded-t-3xl sm:rounded-3xl bg-white p-6 shadow-2xl"
+        className="w-full max-w-sm rounded-t-3xl sm:rounded-3xl border border-[#d8d3ff] bg-[linear-gradient(180deg,#ffffff_0%,#f6f3ff_100%)] p-6 shadow-2xl"
       >
         <div className="flex items-center justify-between mb-5">
           <div className="flex items-center gap-2">
-            <span className="text-xl">{emoji}</span>
-            <h3 className="text-base font-bold text-[#2b3939]">{title}</h3>
+            <span className="flex h-9 w-9 items-center justify-center rounded-2xl bg-[#f1eeff] text-[#6c5ce7]">
+              {icon}
+            </span>
+            <h3 className="text-base font-bold text-[#1e1633]">{title}</h3>
           </div>
           <button
             onClick={onClose}
@@ -62,7 +64,7 @@ function CreateDealModal({ inventory, onClose }) {
       const newDeal = {
         id: `deal-owner-${now}`,
         name: selected?.name || "Product",
-        emoji: displayGlyph(selected?.image, "📦"),
+        emoji: displayGlyph(selected?.image, "BL"),
         storeName: "Fresh Basket Market",
         dealPrice,
         originalPrice,
@@ -86,11 +88,11 @@ function CreateDealModal({ inventory, onClose }) {
           <select
             value={selectedId}
             onChange={(e) => setSelectedId(e.target.value)}
-            className="w-full appearance-none rounded-xl border border-[#e8ddd1] bg-[#fffaf4] px-3 py-2.5 text-sm text-[#2b3939] outline-none focus:border-[#a5633f] pr-8"
+            className="w-full appearance-none rounded-xl border border-[#d8d3ff] bg-[#f8f7ff] px-3 py-2.5 pr-8 text-sm text-[#1e1633] outline-none focus:border-[#6c5ce7]"
           >
             {inventory.map((p) => (
               <option key={p.id} value={p.id}>
-                {displayGlyph(p.image, "📦")} {p.name} — ₹{p.price}
+                {displayGlyph(p.image, "BL")} {p.name} — ₹{p.price}
               </option>
             ))}
           </select>
@@ -102,7 +104,7 @@ function CreateDealModal({ inventory, onClose }) {
       <div>
         <div className="flex justify-between mb-1.5">
           <label className="text-xs font-semibold text-gray-500">Discount</label>
-          <span className="text-xs font-bold text-[#a5633f]">{discount}% off → ₹{dealPrice}</span>
+          <span className="text-xs font-bold text-[#6c5ce7]">{discount}% off → ₹{dealPrice}</span>
         </div>
         <input
           type="range"
@@ -111,7 +113,7 @@ function CreateDealModal({ inventory, onClose }) {
           step={5}
           value={discount}
           onChange={(e) => setDiscount(Number(e.target.value))}
-          className="w-full accent-[#a5633f]"
+          className="w-full accent-[#6c5ce7]"
         />
         <div className="flex justify-between text-xs text-gray-300 mt-0.5">
           <span>5%</span><span>60%</span>
@@ -128,8 +130,8 @@ function CreateDealModal({ inventory, onClose }) {
               onClick={() => setHours(h)}
               className={`flex-1 py-2 rounded-xl text-xs font-bold border transition-colors ${
                 hours === h
-                  ? "bg-[#2b3939] text-white border-[#2b3939]"
-                  : "bg-white text-gray-500 border-[#e8ddd1]"
+                  ? "bg-[#6c5ce7] text-white border-[#6c5ce7]"
+                  : "bg-white text-gray-500 border-[#d8d3ff]"
               }`}
             >
               {h}h
@@ -141,9 +143,9 @@ function CreateDealModal({ inventory, onClose }) {
       <motion.button
         whileTap={{ scale: 0.96 }}
         onClick={handleCreate}
-        className="w-full py-3 rounded-2xl bg-[#2b3939] text-white text-sm font-bold"
+        className="w-full rounded-2xl bg-[#6c5ce7] py-3 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#5847dc]"
       >
-        🏷️ Launch Deal
+        Launch Deal
       </motion.button>
     </div>
   );
@@ -167,7 +169,7 @@ function CreateDropModal({ inventory, onClose }) {
         id: `drop-owner-${now}`,
         name: selected?.name || "Product",
         subtitle: `${qty} units · Flash`,
-        emoji: displayGlyph(selected?.image, "📦"),
+        emoji: displayGlyph(selected?.image, "BL"),
         storeName: "Fresh Basket Market",
         dropPrice,
         originalPrice,
@@ -192,11 +194,11 @@ function CreateDropModal({ inventory, onClose }) {
           <select
             value={selectedId}
             onChange={(e) => setSelectedId(e.target.value)}
-            className="w-full appearance-none rounded-xl border border-[#e8ddd1] bg-[#fffaf4] px-3 py-2.5 text-sm text-[#2b3939] outline-none focus:border-[#a5633f] pr-8"
+            className="w-full appearance-none rounded-xl border border-[#d8d3ff] bg-[#f8f7ff] px-3 py-2.5 pr-8 text-sm text-[#1e1633] outline-none focus:border-[#6c5ce7]"
           >
             {inventory.map((p) => (
               <option key={p.id} value={p.id}>
-                {displayGlyph(p.image, "📦")} {p.name} — ₹{p.price}
+                {displayGlyph(p.image, "BL")} {p.name} — ₹{p.price}
               </option>
             ))}
           </select>
@@ -232,7 +234,7 @@ function CreateDropModal({ inventory, onClose }) {
               className={`flex-1 py-2 rounded-xl text-xs font-bold border transition-colors ${
                 minutes === m
                   ? "bg-red-500 text-white border-red-500"
-                  : "bg-white text-gray-500 border-[#e8ddd1]"
+                  : "bg-white text-gray-500 border-[#d8d3ff]"
               }`}
             >
               {m}m
@@ -247,14 +249,14 @@ function CreateDropModal({ inventory, onClose }) {
         <div className="flex items-center gap-3">
           <button
             onClick={() => setQty((q) => Math.max(1, q - 5))}
-            className="w-9 h-9 rounded-xl border border-[#e8ddd1] text-lg font-bold text-[#2b3939]"
+            className="h-9 w-9 rounded-xl border border-[#d8d3ff] text-lg font-bold text-[#1e1633]"
           >
             −
           </button>
-          <span className="flex-1 text-center text-lg font-black text-[#2b3939]">{qty}</span>
+          <span className="flex-1 text-center text-lg font-black text-[#1e1633]">{qty}</span>
           <button
             onClick={() => setQty((q) => Math.min(50, q + 5))}
-            className="w-9 h-9 rounded-xl border border-[#e8ddd1] text-lg font-bold text-[#2b3939]"
+            className="h-9 w-9 rounded-xl border border-[#d8d3ff] text-lg font-bold text-[#1e1633]"
           >
             +
           </button>
@@ -264,9 +266,9 @@ function CreateDropModal({ inventory, onClose }) {
       <motion.button
         whileTap={{ scale: 0.96 }}
         onClick={handleCreate}
-        className="w-full py-3 rounded-2xl bg-gradient-to-r from-red-500 to-red-600 text-white text-sm font-bold"
+        className="w-full rounded-2xl bg-gradient-to-r from-[#e74c3c] to-[#c63f31] py-3 text-sm font-bold text-white shadow-sm"
       >
-        ⚡ Launch Flash Drop
+        Launch Flash Drop
       </motion.button>
     </div>
   );
@@ -285,9 +287,9 @@ export default function StoreOwnerFlashTools({ inventory = [] }) {
         <motion.button
           whileTap={{ scale: 0.94 }}
           onClick={() => setModal("deal")}
-          className="flex-1 flex items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[#a5633f]/40 bg-[#fffaf4] py-3 text-sm font-bold text-[#a5633f] hover:border-[#a5633f] transition-colors"
+          className="flex-1 flex items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[#6c5ce7]/35 bg-[linear-gradient(180deg,#ffffff_0%,#f5f2ff_100%)] py-3 text-sm font-bold text-[#6c5ce7] transition-colors hover:border-[#6c5ce7]"
         >
-          <Tag size={15} />
+          <BadgePercent size={15} />
           Create Deal
         </motion.button>
         <motion.button
@@ -302,12 +304,12 @@ export default function StoreOwnerFlashTools({ inventory = [] }) {
 
       <AnimatePresence>
         {modal === "deal" && (
-          <Modal title="Create Time Deal" emoji="🏷️" onClose={() => setModal(null)}>
+          <Modal title="Create Time Deal" icon={<BadgePercent size={18} />} onClose={() => setModal(null)}>
             <CreateDealModal inventory={usableInventory} onClose={() => setModal(null)} />
           </Modal>
         )}
         {modal === "drop" && (
-          <Modal title="Launch Flash Drop" emoji="⚡" onClose={() => setModal(null)}>
+          <Modal title="Launch Flash Drop" icon={<PackageCheck size={18} />} onClose={() => setModal(null)}>
             <CreateDropModal inventory={usableInventory} onClose={() => setModal(null)} />
           </Modal>
         )}

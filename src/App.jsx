@@ -235,15 +235,15 @@ export default function App() {
                 </CardContent>
               </Card>
 
-              <Card className="border-[#171b1a]/8 bg-[linear-gradient(135deg,#1f2b27_0%,#2f3f39_100%)] text-[#f8f1ea] shadow-[0_28px_70px_rgba(31,43,39,0.2)]">
+              <Card className="border-white/12 bg-[linear-gradient(135deg,#1e1633_0%,#2a2147_58%,#6c5ce7_100%)] text-[#f5f6fa] shadow-[0_28px_70px_rgba(30,22,51,0.28)]">
                 <CardContent className="p-6">
-                  <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#e7dfd5]">
+                  <p className="text-xs font-semibold uppercase tracking-[0.22em] text-white/72">
                     For store owners
                   </p>
                   <h3 className="mt-4 text-2xl font-semibold tracking-[-0.03em] text-white">
                     Keep products, pricing, and visibility in sync.
                   </h3>
-                  <p className="mt-3 text-sm leading-7 text-[#efe6dd]">
+                  <p className="mt-3 text-sm leading-7 text-white/82">
                     Manage the customer-facing side of your store and the operational side of your local order flow.
                   </p>
                 </CardContent>

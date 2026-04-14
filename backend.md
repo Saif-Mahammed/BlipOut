@@ -20,7 +20,7 @@
 ## Current Backend Behavior
 
 - `GET /api/v1/profile/me` returns the normalized session profile
-- `GET /api/v1/profile/bootstrap` returns profile bootstrap data such as wallet, addresses, and owned stores
+- `GET /api/v1/profile/bootstrap` now returns real session bootstrap data such as wallet, addresses, owned stores, and rider profile data when relevant
 - `PATCH /api/v1/profile/me` updates core profile fields
 - `PATCH /api/v1/stores/:storeId` updates store-owner-facing store details
 - `GET /api/v1/products?storeId=...` supports owner inventory fetch
@@ -28,6 +28,7 @@
 - wallet-backed order placement remains transactional
 - order comments, disputes, and proof upload routes are available and used by the dashboards
 - AI chat is backend-driven through Gemini primary and Groq fallback
+- store-owner status updates to `ready_for_pickup` now auto-assign the nearest available rider in the demo operations flow
 
 ## Roles Supported
 
@@ -56,7 +57,8 @@ The backend now supports a delivery-partner workflow:
 
 - dev auth bypass remains active for local testing through `x-dev-*` headers
 - local startup can seed demo identities, wallet balance, store data, products, and delivery-partner data
-- demo sync state is still used by the frontend as a continuity bridge even when backend data is available
+- demo sync state still exists in the frontend, but current work is actively moving production-critical wallet/order/bootstrap behavior away from it
+- latest local cleanup also moves customer/store-owner dashboard startup behavior away from demo-seeded state so the backend can stay the primary source of truth
 
 ## Production Notes
 
@@ -81,3 +83,10 @@ The backend now supports a delivery-partner workflow:
 - `npm run build` passes in the repo root
 - `npm run lint` passes with warnings only
 - production API root and health routes are now expected to respond cleanly
+
+## Latest Backend-First Cleanup
+
+- order payloads now include delivery-partner identity fields so customer/store-owner/rider surfaces can reflect the same assignment story
+- customer payment-critical flows are being tightened toward backend-only behavior; silent local fallback success is being removed from wallet top-up and checkout paths
+- store-owner order progress actions are also being moved toward backend-only behavior so non-backed orders no longer create false local reflection
+- customer/store-owner dashboard startup state is also being moved toward backend-only defaults instead of demo-seeded values

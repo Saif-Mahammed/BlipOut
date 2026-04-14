@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 // eslint-disable-next-line no-unused-vars
 import { motion, AnimatePresence } from "framer-motion";
-import { Zap, X } from "lucide-react";
+import { CircleDashed, PackageCheck, X } from "lucide-react";
 import {
   DEMO_SYNC_EVENT,
   emitDemoSync,
@@ -18,7 +18,7 @@ function freshDrops() {
       id: "drop-001",
       name: "Alphonso Mangoes",
       subtitle: "1 kg box · Ratnagiri",
-      emoji: "🥭",
+      emoji: "AM",
       storeName: "Fresh Basket Market",
       dropPrice: 199,
       originalPrice: 350,
@@ -30,7 +30,7 @@ function freshDrops() {
       id: "drop-002",
       name: "Greek Yogurt",
       subtitle: "400 g · Chilled",
-      emoji: "🥛",
+      emoji: "GY",
       storeName: "Fresh Basket Market",
       dropPrice: 38,
       originalPrice: 65,
@@ -99,7 +99,7 @@ function StockBar({ remaining, total }) {
       </div>
       <div className="h-1.5 rounded-full bg-white/20 overflow-hidden">
         <motion.div
-          className={`h-full rounded-full ${low ? "bg-red-400" : "bg-green-400"}`}
+          className={`h-full rounded-full ${low ? "bg-[#e74c3c]" : "bg-[#2ecc71]"}`}
           initial={{ width: 0 }}
           animate={{ width: `${pct}%` }}
           transition={{ duration: 0.6, ease: "easeOut" }}
@@ -149,7 +149,7 @@ export default function ParachuteDrops() {
     saveDrops(updated);
     setDrops(updated);
 
-    setToast({ type: "ok", msg: `⚡ ${drop.name} grabbed! ₹${drop.dropPrice} deducted.` });
+    setToast({ type: "ok", msg: `${drop.name} grabbed. ₹${drop.dropPrice} deducted.` });
     setTimeout(() => {
       setGrabbed((prev) => ({ ...prev, [drop.id]: false }));
       setToast(null);
@@ -171,7 +171,7 @@ export default function ParachuteDrops() {
             exit={{ opacity: 0 }}
             className={`mb-3 flex items-center justify-between rounded-xl px-4 py-2.5 text-sm ${
               toast.type === "ok"
-                ? "bg-[#2b3939] text-white"
+                ? "bg-[#1e1633] text-white"
                 : "border border-red-200 bg-red-50 text-red-700"
             }`}
           >
@@ -184,15 +184,15 @@ export default function ParachuteDrops() {
       </AnimatePresence>
 
       <div className="flex items-center gap-2 mb-3">
-        <motion.span
+        <motion.div
           animate={{ y: [0, -4, 0] }}
           transition={{ repeat: Infinity, duration: 1.4 }}
-          className="text-xl"
+          className="flex h-9 w-9 items-center justify-center rounded-2xl bg-[#fff4de] text-[#F39C12]"
         >
-          🪂
-        </motion.span>
-        <h2 className="text-base font-bold tracking-tight text-[#2b3939]">Parachute Drops</h2>
-        <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-600">
+          <CircleDashed size={18} />
+        </motion.div>
+        <h2 className="text-base font-bold tracking-tight text-[#1e1633]">Parachute Drops</h2>
+        <span className="rounded-full bg-[#fdecef] px-2 py-0.5 text-xs font-medium text-[#e74c3c]">
           Flash Only
         </span>
       </div>
@@ -212,18 +212,20 @@ export default function ParachuteDrops() {
               animate={{ opacity: 1, scale: 1 }}
               className={`flex-shrink-0 w-48 rounded-2xl p-4 shadow-md ${
                 urgent
-                  ? "bg-gradient-to-br from-red-600 to-red-800"
-                  : "bg-gradient-to-br from-[#2b3939] to-[#1a2828]"
+                  ? "bg-gradient-to-br from-[#e74c3c] to-[#b7392d]"
+                  : "bg-gradient-to-br from-[#8e81f4] via-[#6c5ce7] to-[#4f46c7]"
               }`}
             >
               <div className="flex items-start justify-between mb-2">
-                <span className="text-2xl">{drop.emoji}</span>
+                <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white/18 text-xs font-semibold tracking-[0.12em] text-white">
+                  {String(drop.emoji || "BL").slice(0, 2).toUpperCase()}
+                </span>
                 <div className="flex flex-col items-end gap-0.5">
-                  <span className="rounded-full bg-yellow-400 px-1.5 py-0.5 text-xs font-black text-[#2b3939]">
+                  <span className="rounded-full bg-[#f39c12] px-1.5 py-0.5 text-xs font-black text-white">
                     -{pct}%
                   </span>
                   <div className="flex items-center gap-1">
-                    <Zap size={9} className="text-yellow-300" />
+                    <PackageCheck size={9} className="text-[#ffd36b]" />
                     <DropTimer endsAt={drop.endsAt} urgent={urgent} />
                   </div>
                 </div>
@@ -233,7 +235,7 @@ export default function ParachuteDrops() {
               <p className="text-xs text-white/50 mb-2">{drop.subtitle}</p>
 
               <div className="flex items-baseline gap-1.5 mb-1">
-                <span className="text-base font-black text-yellow-300">₹{drop.dropPrice}</span>
+                <span className="text-base font-black text-[#ffd36b]">₹{drop.dropPrice}</span>
                 <span className="text-xs text-white/40 line-through">₹{drop.originalPrice}</span>
               </div>
 
@@ -245,13 +247,13 @@ export default function ParachuteDrops() {
                 disabled={!!isGrabbed}
                 className={`mt-3 w-full rounded-xl py-1.5 text-xs font-bold transition-colors ${
                   isGrabbed
-                    ? "bg-green-500 text-white"
+                    ? "bg-[#2ecc71] text-white"
                     : canBuy
-                    ? "bg-yellow-400 text-[#2b3939] hover:bg-yellow-300"
+                    ? "bg-[#f39c12] text-white hover:bg-[#d68910]"
                     : "cursor-not-allowed bg-white/10 text-white/30"
                 }`}
               >
-                {isGrabbed ? "✓ Grabbed!" : canBuy ? "⚡ Grab It" : "Low ₹"}
+                {isGrabbed ? "Added" : canBuy ? "Reserve now" : "Low ₹"}
               </motion.button>
             </motion.div>
           );

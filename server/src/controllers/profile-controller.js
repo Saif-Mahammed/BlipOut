@@ -1,5 +1,4 @@
-import { getDemoBootstrap } from "../services/demo-service.js";
-import { updateProfile } from "../services/profile-service.js";
+import { getSessionBootstrapData, updateProfile } from "../services/profile-service.js";
 
 export async function getCurrentSessionProfile(req, res) {
   res.json({
@@ -23,7 +22,7 @@ export async function updateCurrentSessionProfile(req, res) {
 }
 
 export async function getCurrentSessionBootstrap(req, res) {
-  const data = await getDemoBootstrap(req.auth.profile);
+  const data = await getSessionBootstrapData(req.auth.profile);
 
   res.json({
     success: true,

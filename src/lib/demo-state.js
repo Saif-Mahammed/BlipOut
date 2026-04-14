@@ -4,7 +4,7 @@ export const DEMO_DEFAULT_WALLET_BALANCE = 1000;
 export const DEMO_DEFAULT_OWNER_WALLET_BALANCE = 2500;
 export const DEMO_SYNC_EVENT = "blipout-demo-sync";
 export const DEMO_LINKED_STORE_ID = 1;
-export const DEMO_STATE_VERSION = "2026-04-13-wallet-fix-v5";
+export const DEMO_STATE_VERSION = "2026-04-13-reset-v6";
 
 const buildEmojiPlaceholderImage = (emoji) =>
   `data:image/svg+xml;charset=utf-8,${encodeURIComponent(

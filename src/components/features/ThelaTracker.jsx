@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 // eslint-disable-next-line no-unused-vars
 import { motion } from "framer-motion";
-import { Bell, BellOff, MapPin } from "lucide-react";
+import { Bell, BellOff, MapPin, Route, ShieldCheck } from "lucide-react";
 import { CircleMarker, MapContainer, Popup, TileLayer } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 
@@ -11,12 +11,12 @@ const VENDOR_ROUTES = [
   {
     id: "vendor-1",
     name: "Raju Sabziwala",
-    emoji: "🥬",
+    emoji: "RS",
     selling: "Tomatoes, onions, coriander",
     freshness: "Confirmed here 12 min ago",
     confirmer: "A-504",
     price: "₹28/kg",
-    color: "#5d8f51",
+    color: "#2ECC71",
     route: [
       [13.6287, 79.4192],
       [13.6305, 79.4214],
@@ -27,12 +27,12 @@ const VENDOR_ROUTES = [
   {
     id: "vendor-2",
     name: "Mango Cart",
-    emoji: "🥭",
+    emoji: "MC",
     selling: "Mangoes, bananas, muskmelon",
     freshness: "Seen just now",
     confirmer: "C-103",
     price: "₹85/dozen",
-    color: "#d88732",
+    color: "#F39C12",
     route: [
       [13.6246, 79.4176],
       [13.6261, 79.4198],
@@ -43,12 +43,12 @@ const VENDOR_ROUTES = [
   {
     id: "vendor-3",
     name: "Chaat Express",
-    emoji: "🥟",
+    emoji: "CE",
     selling: "Pani puri, chaat, samosa",
     freshness: "Confirmed 8 min ago",
     confirmer: "B-201",
     price: "₹40/plate",
-    color: "#9c5445",
+    color: "#E74C3C",
     route: [
       [13.6318, 79.4149],
       [13.6328, 79.4175],
@@ -114,31 +114,31 @@ export default function ThelaTracker() {
   };
 
   return (
-    <section className="rounded-[28px] border border-[#1d1714]/8 bg-[linear-gradient(180deg,#fffdfa_0%,#f6eee3_100%)] p-4 shadow-[0_18px_45px_rgba(31,24,20,0.06)] sm:p-5">
+    <section className="rounded-[28px] border border-[#1e1633]/8 bg-[linear-gradient(180deg,#ffffff_0%,#f4f1ff_100%)] p-4 shadow-[0_18px_45px_rgba(30,22,51,0.08)] sm:p-5">
       <div className="mb-4 flex items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
-            <motion.span
-              className="text-xl"
+            <motion.div
+              className="flex h-9 w-9 items-center justify-center rounded-2xl bg-[#eef3ff] text-[#3498DB]"
               animate={{ y: [0, -3, 0] }}
               transition={{ repeat: Infinity, duration: 1.8 }}
             >
-              🛺
-            </motion.span>
-            <h2 className="text-base font-bold tracking-tight text-[#2b3939]">
+              <Route size={18} />
+            </motion.div>
+            <h2 className="text-base font-bold tracking-tight text-[#1e1633]">
               Thela Tracker
             </h2>
           </div>
-          <p className="mt-1 text-sm text-[#6c5b52]">
+          <p className="mt-1 text-sm text-[#6f7291]">
             Live mobile vendors around your block, refreshed like a local colony feed.
           </p>
         </div>
-        <div className="rounded-full bg-[#f0e2d2] px-3 py-1 text-xs font-semibold text-[#8d5d3f]">
+        <div className="rounded-full bg-[#eef3ff] px-3 py-1 text-xs font-semibold text-[#3498db]">
           Live map
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-[24px] border border-[#d9c6b3] bg-white">
+      <div className="overflow-hidden rounded-[24px] border border-[#d8d3ff] bg-white">
         <div className="h-64 w-full">
           <MapContainer
             center={[13.6304, 79.4212]}
@@ -169,12 +169,13 @@ export default function ThelaTracker() {
               >
                 <Popup>
                   <div className="min-w-[180px] text-sm">
-                    <div className="mb-1 font-semibold text-[#2b3939]">
-                      {vendor.emoji} {vendor.name}
+                    <div className="mb-1 font-semibold text-[#1e1633]">
+                      {vendor.name}
                     </div>
-                    <p className="text-xs text-[#6c5b52]">{vendor.selling}</p>
-                    <p className="mt-1 text-xs text-[#8d5d3f]">{vendor.price}</p>
-                    <p className="mt-2 text-xs text-gray-500">
+                    <p className="text-xs text-[#6f7291]">{vendor.selling}</p>
+                    <p className="mt-1 text-xs text-[#6c5ce7]">{vendor.price}</p>
+                    <p className="mt-2 flex items-center gap-1 text-xs text-gray-500">
+                      <ShieldCheck size={11} className="text-[#6c5ce7]" />
                       {vendor.freshness} by {vendor.confirmer}
                     </p>
                   </div>
@@ -191,22 +192,27 @@ export default function ThelaTracker() {
           return (
             <div
               key={vendor.id}
-              className="rounded-[22px] border border-[#e8ddd1] bg-white px-4 py-3 shadow-sm"
+              className="rounded-[22px] border border-[#d8d3ff] bg-white px-4 py-3 shadow-sm"
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <div className="text-lg">{vendor.emoji}</div>
-                  <h3 className="mt-1 text-sm font-semibold text-[#2b3939]">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-[linear-gradient(180deg,#f7f5ff_0%,#ece8ff_100%)] text-xs font-semibold tracking-[0.12em] text-[#6C5CE7] shadow-sm">
+                    {String(vendor.emoji || "BL").slice(0, 2).toUpperCase()}
+                  </div>
+                  <h3 className="mt-1 text-sm font-semibold text-[#1e1633]">
                     {vendor.name}
                   </h3>
-                  <p className="mt-1 text-xs text-[#6c5b52]">{vendor.selling}</p>
+                  <p className="mt-1 text-xs text-[#6f7291]">{vendor.selling}</p>
+                  <p className="mt-2 text-[11px] font-medium text-[#8b84b3]">
+                    Verified by {vendor.confirmer}
+                  </p>
                 </div>
                 <button
                   onClick={() => handleToggleAlert(vendor.id)}
                   className={`inline-flex h-9 w-9 items-center justify-center rounded-full transition-colors ${
                     enabled
-                      ? "bg-[#243430] text-white"
-                      : "bg-[#f6eee3] text-[#8d5d3f]"
+                      ? "bg-[#6c5ce7] text-white"
+                      : "bg-[#f3efff] text-[#6c5ce7]"
                   }`}
                   aria-label={enabled ? "Disable vendor alert" : "Enable vendor alert"}
                 >
@@ -214,11 +220,11 @@ export default function ThelaTracker() {
                 </button>
               </div>
               <div className="mt-3 flex items-center justify-between text-xs">
-                <span className="inline-flex items-center text-[#6c5b52]">
+                <span className="inline-flex items-center text-[#6f7291]">
                   <MapPin size={12} className="mr-1" />
                   {vendor.freshness}
                 </span>
-                <span className="font-semibold text-[#8d5d3f]">{vendor.price}</span>
+                <span className="font-semibold text-[#1e1633]">{vendor.price}</span>
               </div>
             </div>
           );

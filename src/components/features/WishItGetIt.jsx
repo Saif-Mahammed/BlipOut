@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 // eslint-disable-next-line no-unused-vars
 import { motion, AnimatePresence } from "framer-motion";
-import { Plus, X, Sparkles } from "lucide-react";
+import { HandHelping, Plus, Sparkles, X } from "lucide-react";
 import { DEMO_SYNC_EVENT, emitDemoSync } from "@/lib/demo-state";
 
 const STORAGE_KEY = "blipout_demo_customer_wants";
@@ -12,7 +12,7 @@ const DEFAULT_WANTS = [
     item: "Kashmiri Saffron",
     note: "Pure grade, small quantity",
     flat: "A-504",
-    emoji: "🌸",
+    emoji: "KS",
     votes: 7,
     ts: Date.now() - 40 * 60 * 1000,
   },
@@ -21,7 +21,7 @@ const DEFAULT_WANTS = [
     item: "Organic Jaggery",
     note: "Will pay ₹95 for 500 g",
     flat: "B-201",
-    emoji: "🍯",
+    emoji: "OJ",
     votes: 4,
     ts: Date.now() - 15 * 60 * 1000,
   },
@@ -30,7 +30,7 @@ const DEFAULT_WANTS = [
     item: "Fresh Methi",
     note: "Need at least 2 bunches",
     flat: "C-103",
-    emoji: "🌿",
+    emoji: "FM",
     votes: 3,
     ts: Date.now() - 5 * 60 * 1000,
   },
@@ -61,12 +61,12 @@ function timeAgo(ts) {
   return `${Math.floor(diff / 3600)}h ago`;
 }
 
-const EMOJI_OPTIONS = ["🛒", "🌿", "🥩", "🥚", "🍞", "🥛", "🌾", "🫘", "🥭", "🌸", "🍯", "🥬"];
+const GLYPH_OPTIONS = ["BL", "FM", "EG", "BR", "ML", "OJ", "KS", "VG", "GR", "SP", "MC", "RT"];
 
 export default function WishItGetIt() {
   const [wants, setWants] = useState([]);
   const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState({ item: "", note: "", flat: "", emoji: "🛒" });
+  const [form, setForm] = useState({ item: "", note: "", flat: "", emoji: "BL" });
   const [voted, setVoted] = useState({});
 
   const refresh = useCallback(() => {
@@ -103,29 +103,29 @@ export default function WishItGetIt() {
     const updated = [newWant, ...wants];
     saveWants(updated);
     setWants(updated);
-    setForm({ item: "", note: "", flat: "", emoji: "🛒" });
+    setForm({ item: "", note: "", flat: "", emoji: "BL" });
     setShowForm(false);
     emitDemoSync();
   };
 
   return (
-    <div className="mb-6">
-      <div className="flex items-center justify-between mb-3">
+    <div>
+      <div className="mb-3 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <motion.span
+          <motion.div
             animate={{ scale: [1, 1.15, 1] }}
             transition={{ repeat: Infinity, duration: 2 }}
-            className="text-xl"
+            className="flex h-9 w-9 items-center justify-center rounded-2xl bg-[#eef3ff] text-[#3498DB]"
           >
-            ✋
-          </motion.span>
-          <h2 className="text-base font-bold tracking-tight text-[#2b3939]">Wish It, Get It</h2>
-          <span className="text-xs text-gray-400 font-normal">Neighbours want</span>
+            <HandHelping size={18} />
+          </motion.div>
+          <h2 className="text-base font-bold tracking-tight text-[#1e1633]">Wish It, Get It</h2>
+          <span className="text-xs text-[#6f7291] font-normal">Neighbours want</span>
         </div>
         <motion.button
           whileTap={{ scale: 0.9 }}
           onClick={() => setShowForm((v) => !v)}
-          className="flex items-center gap-1 rounded-full bg-[#2b3939] px-3 py-1 text-xs font-semibold text-white"
+          className="flex items-center gap-1 rounded-full bg-[#6c5ce7] px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[#5847dc]"
         >
           <Plus size={12} />
           Post a Want
@@ -141,25 +141,24 @@ export default function WishItGetIt() {
             exit={{ height: 0, opacity: 0 }}
             className="overflow-hidden"
           >
-            <div className="mb-3 rounded-2xl border border-[#e8ddd1] bg-[#fffaf4] p-4">
+            <div className="mb-3 rounded-2xl border border-[#d8d3ff] bg-[linear-gradient(180deg,#ffffff_0%,#f5f2ff_100%)] p-4 shadow-sm">
               <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-1.5">
-                  <Sparkles size={13} className="text-[#a5633f]" />
-                  <span className="text-xs font-semibold text-[#2b3939]">What do you need?</span>
+                  <Sparkles size={13} className="text-[#6c5ce7]" />
+                  <span className="text-xs font-semibold text-[#1e1633]">What do you need?</span>
                 </div>
                 <button onClick={() => setShowForm(false)}>
                   <X size={14} className="text-gray-400" />
                 </button>
               </div>
 
-              {/* Emoji picker */}
               <div className="flex gap-1.5 mb-3 flex-wrap">
-                {EMOJI_OPTIONS.map((e) => (
+                {GLYPH_OPTIONS.map((e) => (
                   <button
                     key={e}
                     onClick={() => setForm((f) => ({ ...f, emoji: e }))}
-                    className={`w-8 h-8 rounded-lg text-base transition-all ${
-                      form.emoji === e ? "bg-[#2b3939] scale-110 shadow-sm" : "bg-white border border-[#e8ddd1]"
+                    className={`flex h-8 w-8 items-center justify-center rounded-lg text-[10px] font-semibold tracking-[0.1em] transition-all ${
+                      form.emoji === e ? "bg-[#6c5ce7] scale-110 text-white shadow-sm" : "bg-white border border-[#e8ddd1] text-[#6c5ce7]"
                     }`}
                   >
                     {e}
@@ -168,20 +167,20 @@ export default function WishItGetIt() {
               </div>
 
               <input
-                className="w-full rounded-xl border border-[#e8ddd1] bg-white px-3 py-2 text-sm text-[#2b3939] placeholder-gray-400 mb-2 outline-none focus:border-[#a5633f]"
+                className="mb-2 w-full rounded-xl border border-[#d8d3ff] bg-white px-3 py-2 text-sm text-[#1e1633] placeholder-gray-400 outline-none focus:border-[#6c5ce7]"
                 placeholder="Item name (e.g. Organic Turmeric)"
                 value={form.item}
                 onChange={(e) => setForm((f) => ({ ...f, item: e.target.value }))}
               />
               <input
-                className="w-full rounded-xl border border-[#e8ddd1] bg-white px-3 py-2 text-sm text-[#2b3939] placeholder-gray-400 mb-2 outline-none focus:border-[#a5633f]"
+                className="mb-2 w-full rounded-xl border border-[#d8d3ff] bg-white px-3 py-2 text-sm text-[#1e1633] placeholder-gray-400 outline-none focus:border-[#6c5ce7]"
                 placeholder="Note / price you'll pay (optional)"
                 value={form.note}
                 onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))}
               />
               <div className="flex gap-2">
                 <input
-                  className="flex-1 rounded-xl border border-[#e8ddd1] bg-white px-3 py-2 text-sm text-[#2b3939] placeholder-gray-400 outline-none focus:border-[#a5633f]"
+                  className="flex-1 rounded-xl border border-[#d8d3ff] bg-white px-3 py-2 text-sm text-[#1e1633] placeholder-gray-400 outline-none focus:border-[#6c5ce7]"
                   placeholder="Flat / block (e.g. B-202)"
                   value={form.flat}
                   onChange={(e) => setForm((f) => ({ ...f, flat: e.target.value }))}
@@ -190,7 +189,7 @@ export default function WishItGetIt() {
                   whileTap={{ scale: 0.92 }}
                   onClick={handlePost}
                   disabled={!form.item.trim()}
-                  className="rounded-xl bg-[#2b3939] px-4 py-2 text-xs font-bold text-white disabled:opacity-40"
+                  className="rounded-xl bg-[#6c5ce7] px-4 py-2 text-xs font-bold text-white disabled:opacity-40"
                 >
                   Post
                 </motion.button>
@@ -211,30 +210,32 @@ export default function WishItGetIt() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, height: 0 }}
               transition={{ delay: i * 0.04 }}
-              className="flex items-center gap-3 rounded-2xl border border-[#e8ddd1] bg-white px-4 py-3"
+              className="flex items-center gap-3 rounded-2xl border border-[#d8d3ff] bg-white px-3.5 py-3 shadow-sm"
             >
-              <div className="flex-shrink-0 w-10 h-10 rounded-xl bg-[#fffaf4] border border-[#e8ddd1] flex items-center justify-center text-xl">
+              <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl border border-[#d8d3ff] bg-[#f5f6fa] text-[10px] font-semibold tracking-[0.12em] text-[#6C5CE7]">
                 {w.emoji}
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-xs font-semibold text-[#2b3939] truncate">{w.item}</p>
+                <p className="text-xs font-semibold text-[#1e1633] truncate">{w.item}</p>
                 {w.note && (
-                  <p className="text-xs text-gray-400 truncate">{w.note}</p>
+                  <p className="text-xs text-[#6f7291] truncate">{w.note}</p>
                 )}
-                <p className="text-xs text-gray-300 mt-0.5">
+                <p className="mt-0.5 text-xs text-[#a0a4b8]">
                   {w.flat} · {timeAgo(w.ts)}
                 </p>
               </div>
               <motion.button
                 whileTap={{ scale: 0.85 }}
                 onClick={() => handleVote(w.id)}
-                className={`flex-shrink-0 flex flex-col items-center gap-0.5 rounded-xl px-2 py-1.5 transition-colors ${
+                className={`flex-shrink-0 flex min-w-[56px] flex-col items-center gap-0.5 rounded-xl px-2 py-1.5 transition-colors ${
                   voted[w.id]
-                    ? "bg-[#2b3939] text-white"
-                    : "bg-[#f5f0ea] text-[#a5633f] hover:bg-[#ede8e0]"
+                    ? "bg-[#6c5ce7] text-white"
+                    : "bg-[#f1eeff] text-[#6c5ce7] hover:bg-[#e8e2ff]"
                 }`}
               >
-                <span className="text-sm leading-none">👍</span>
+                <span className="text-[10px] font-semibold uppercase tracking-[0.12em] leading-none">
+                  Vote
+                </span>
                 <span className="text-xs font-bold leading-none">{w.votes}</span>
               </motion.button>
             </motion.div>

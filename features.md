@@ -27,6 +27,7 @@
 - operational dashboard
 - order progression workflow
 - inventory editing and restocking
+- guided add-product composer with AI drafting, voice input, camera capture, and optional local-language naming
 - low-stock alerts
 - store settings editor
 - proof upload, comments, and dispute actions

@@ -128,7 +128,7 @@ export default function Signup() {
             initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -14 }}
-            className="rounded-[1.7rem] bg-[#1f2b27] px-6 py-7 text-[#f8f1ea]"
+            className="rounded-[1.7rem] bg-[linear-gradient(135deg,#1e1633_0%,#2a2147_58%,#6c5ce7_100%)] px-6 py-7 text-[#f5f6fa]"
           >
             <Badge className="rounded-full bg-white/10 px-3 py-1 text-[0.68rem] uppercase tracking-[0.22em] text-[#f8f1ea]">
               Welcome
@@ -136,7 +136,7 @@ export default function Signup() {
             <h3 className="mt-4 text-2xl font-semibold tracking-[-0.04em]">
               Account created.
             </h3>
-            <p className="mt-3 text-sm leading-7 text-[#ddd0c4]">
+            <p className="mt-3 text-sm leading-7 text-white/78">
               Sending you into BlipOut now.
             </p>
           </motion.div>
@@ -149,7 +149,7 @@ export default function Signup() {
             className="grid gap-4"
           >
             {roleLockError ? (
-              <div className="rounded-[1.4rem] border border-[#c98e73]/30 bg-[#fff1e9] px-5 py-4 text-sm text-[#8f553b]">
+              <div className="rounded-[1.4rem] border border-[#6c5ce7]/20 bg-[#f3f0ff] px-5 py-4 text-sm text-[#6c5ce7]">
                 <p>{roleLockError}</p>
                 <Button
                   type="button"
@@ -162,7 +162,7 @@ export default function Signup() {
               </div>
             ) : null}
             {roleLockNotice ? (
-              <div className="rounded-[1.4rem] border border-[#171b1a]/8 bg-white/75 px-5 py-4 text-sm text-[#5f625f]">
+              <div className="rounded-[1.4rem] border border-[#1e1633]/8 bg-white/78 px-5 py-4 text-sm text-[#6f7291]">
                 {roleLockNotice}
               </div>
             ) : null}
@@ -174,20 +174,20 @@ export default function Signup() {
                 <motion.div
                   key={choice.role}
                   whileHover={{ y: -3 }}
-                  className="rounded-[1.8rem] border border-[#171b1a]/8 bg-[linear-gradient(180deg,rgba(255,252,248,0.98),rgba(248,243,237,0.92))] p-6 shadow-[0_24px_52px_rgba(37,23,19,0.05)]"
+                  className="rounded-[1.8rem] border border-[#1e1633]/8 bg-[linear-gradient(180deg,rgba(255,255,255,0.98),rgba(245,246,250,0.92))] p-6 shadow-[0_24px_52px_rgba(30,22,51,0.08)]"
                 >
                   <div className="flex flex-col gap-6 xl:flex-row xl:items-center xl:justify-between">
                     <div className="max-w-xl">
                       <div className="flex items-center gap-3">
-                        <div className="flex size-12 items-center justify-center rounded-2xl bg-[#efe0d2] text-[#a5633f]">
+                        <div className="flex size-12 items-center justify-center rounded-2xl bg-[#ede9ff] text-[#6c5ce7]">
                           <Icon className="size-5" />
                         </div>
-                        <h3 className="text-[2rem] font-semibold tracking-[-0.04em] text-[#171b1a]">
+                        <h3 className="text-[2rem] font-semibold tracking-[-0.04em] text-[#1e1633]">
                           {choice.title}
                         </h3>
                       </div>
 
-                      <p className="mt-4 text-base leading-8 text-[#5f625f]">
+                      <p className="mt-4 text-base leading-8 text-[#6f7291]">
                         {choice.subtitle}
                       </p>
 
@@ -195,9 +195,9 @@ export default function Signup() {
                         {choice.points.map((point) => (
                           <div
                             key={point}
-                            className="inline-flex items-center gap-2 rounded-full border border-[#171b1a]/8 bg-white/80 px-3 py-2 text-sm text-[#4c4f4d]"
+                            className="inline-flex items-center gap-2 rounded-full border border-[#1e1633]/8 bg-white/84 px-3 py-2 text-sm text-[#5d6389]"
                           >
-                            <CircleCheckBig className="size-4 text-[#a5633f]" />
+                            <CircleCheckBig className="size-4 text-[#6c5ce7]" />
                             <span>{point}</span>
                           </div>
                         ))}
@@ -216,7 +216,7 @@ export default function Signup() {
                       </Button>
                       <Link
                         to={choice.loginRoute}
-                        className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-[#171b1a]"
+                        className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-[#1e1633]"
                       >
                         {choice.loginLabel}
                         <ArrowRight className="size-4" />

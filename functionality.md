@@ -26,6 +26,7 @@
 - view incoming, active, and past orders
 - move orders through staged status flow
 - manage inventory
+- add products through a guided composer with AI draft help, voice input, and camera/photo support
 - see low-stock alerts
 - edit store settings
 - reply in order threads
@@ -42,6 +43,16 @@
 - start trips
 - mark deliveries as delivered
 - view completed delivery history
+- open delivery details
+- upload pickup / handover proofs
+- add rider notes through order comments
+- work from backend-driven available / assigned / completed scopes
+- follow a clearer in-app 5-step workflow:
+  - claim pickup
+  - open details
+  - upload proof
+  - add note
+  - complete delivery
 
 ## Sync / Demo Behavior
 
@@ -49,6 +60,7 @@
 - owner-side store settings and inventory can reflect on the customer side
 - customer wallet orders for linked demo flows can appear on the owner side
 - demo sync still exists for resilience even when backend endpoints are available
+- but the main wallet/order/store-owner dashboard flow is being pushed harder toward backend-only behavior instead of silent local success
 
 ## Customer Experience Additions
 
@@ -87,11 +99,48 @@
 - disputes
 - proof uploads
 - AI chat
+- product images now accept either standard URLs or `data:image/...` payloads through validation, which helps camera-capture-based listing flows
 
 ## Current Verification
 
 - `npm run build` passes
 - `npm run lint` passes with warnings only
+- latest UI continuity pass kept build/lint clean while updating customer helper palette, delivery-partner shell branding, and multiple customer home feature modules
+- latest delivery-partner pass kept build/lint clean while turning the rider dashboard into a stronger backend-backed operations board
+- latest frontend polish pass also kept build/lint clean while improving typography, customer dashboard hero clarity, quick actions, and rider workflow readability
+- latest cleanup pass also:
+  - added a rider assistant chat entry
+  - reduced customer background sync while major overlays are open
+  - moved key customer placeholder visuals away from emoji-based fallback treatment
+- latest feature-module cleanup pass also:
+  - replaced several customer-facing emoji treatments with branded text glyphs and icon chips
+  - tightened live-deal CTA wording and palette consistency in `ParachuteDrops` and `ShaamKiChai`
+  - improved `ThelaTracker` card verification/readability
+  - cleaned `WishItGetIt` into a more product-like request surface
+- latest deeper dashboard cleanup pass also:
+  - upgraded `StoreOwnerFlashTools` to the production palette and removed more emoji-like affordances
+  - moved more owner inventory placeholder logic to glyph-based fallback treatment
+  - updated customer store-detail tabs, filters, and product-empty states to the shared purple palette
+- latest backend-first stabilization pass also:
+  - switched session bootstrap away from the demo bootstrap helper and onto real backend session data
+  - moved owner wallet visibility closer to the real backend wallet
+  - stopped customer production order/cart flows from silently pretending local checkout succeeded after backend failure
+  - added backend-side nearest available rider assignment when orders move to `ready_for_pickup`
+  - added clearer live sync visibility on the main customer/store-owner dashboard surfaces
+  - added explicit manual refresh actions so users can request a fresh backend sync instead of relying only on silent polling
+- latest dashboard reliability pass also:
+  - fixed the Radix `Select.Item` runtime crash caused by empty string values in store-owner filters
+  - stopped owner sync from forcing `activeTab` into a non-rendered `orders` state, which was making inventory/settings bounce back to dashboard
+  - switched the shared wordmark/favicons onto the uploaded real BlipOut logo asset
+  - simplified `DukaanDiary` into a clearer status-oriented customer surface
+- latest frontend performance/polish pass also:
+  - lazy-loaded the heavier customer home feature modules
+  - reduced visual dead space in the customer home layout without removing those modules
+  - moved the customer shell/navigation away from the old beige/orange palette
+  - moved the owner dashboard’s first-screen stat surfaces away from the older beige-heavy treatment
+- latest home-layout cleanup also:
+  - stopped key customer home grids from stretching modules into unnecessary equal-height whitespace
+  - compacted `Street Status` and `Wish It, Get It` without removing their functionality
 
 ## Known Live Gaps
 
@@ -100,3 +149,19 @@ As of `2026-04-13 11:52 IST`:
 - deployed wallet behavior still needs debugging
 - deployed order behavior still needs another stabilization pass
 - the docs should be treated as codebase truth first, and live production truth second until the next fix/deploy cycle is complete
+
+## What Not To Do Next
+
+- do not add more new demo modules before the UI and core production feel are cleaned up
+- do not do a reckless full demo-state deletion in one pass
+- do not claim the live wallet reflection flow is fully fixed until production testing confirms it
+
+## Latest Backend-First Cleanup
+
+- customer wallet top-up now depends on the backend instead of silently crediting a local fallback balance
+- customer wallet/cart checkout now fails loudly when the backend cannot complete the order instead of creating local-only success
+- store-owner accept/reject/progress/complete actions now reject non-backend orders instead of mutating local-only state
+- assigned rider identity is now included in backend order payloads and surfaced more clearly in the customer order view
+- customer dashboard now starts from cleaner backend-first defaults for its main wallet/order/profile state
+- store-owner dashboard now starts from cleaner backend-first defaults for its main wallet/order/inventory/settings state
+- owner settings save messaging is now backend-truthful instead of implying a local save path

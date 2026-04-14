@@ -5,18 +5,18 @@ import { cva } from "class-variance-authority";
 import { cn } from "@/lib/utils"
 
 const badgeVariants = cva(
-  "inline-flex w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-full border px-2.5 py-1 text-xs font-semibold whitespace-nowrap [&>svg]:pointer-events-none [&>svg]:size-3 transition-[color,box-shadow,background-color] focus-visible:ring-[3px] focus-visible:ring-[#e46c52]/20",
+  "inline-flex w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-full border px-2.5 py-1 text-xs font-semibold whitespace-nowrap [&>svg]:pointer-events-none [&>svg]:size-3 transition-[color,box-shadow,background-color] focus-visible:ring-[3px] focus-visible:ring-[#6c5ce7]/20",
   {
     variants: {
       variant: {
         default:
-          "border-transparent bg-[#201915] text-[#f9f2ea] [a&]:hover:bg-[#2e2320]",
+          "border-transparent bg-[#1e1633] text-[#f5f6fa] [a&]:hover:bg-[#2a2147]",
         secondary:
-          "border-transparent bg-[#f1dbcf] text-[#a0503c] [a&]:hover:bg-[#ecd0c3]",
+          "border-transparent bg-[#ede9ff] text-[#6c5ce7] [a&]:hover:bg-[#e3ddff]",
         destructive:
           "border-transparent bg-[#c94d37] text-white [a&]:hover:bg-[#b9412c]",
         outline:
-          "border-[#191412]/10 bg-white/72 text-[#65564d] [a&]:hover:bg-white [a&]:hover:text-[#191412]",
+          "border-[#1e1633]/10 bg-white/80 text-[#6f7291] [a&]:hover:bg-white [a&]:hover:text-[#1e1633]",
       },
     },
     defaultVariants: {

@@ -133,31 +133,31 @@ export default function Login({ role: initialRole }) {
       supportCards={[]}
     >
       {isRedirecting && isSignedIn ? (
-        <div className="rounded-[1.7rem] bg-[#1f2b27] px-6 py-7 text-[#f8f1ea]">
+        <div className="rounded-[1.7rem] bg-[linear-gradient(135deg,#1e1633_0%,#2a2147_58%,#6c5ce7_100%)] px-6 py-7 text-[#f5f6fa]">
           <Badge className="rounded-full bg-white/10 px-3 py-1 text-[0.68rem] uppercase tracking-[0.22em] text-[#f8f1ea]">
             Signed in
           </Badge>
           <h3 className="mt-4 text-2xl font-semibold tracking-[-0.04em]">
             Taking you in.
           </h3>
-          <p className="mt-3 text-sm leading-7 text-[#ddd0c4]">
+          <p className="mt-3 text-sm leading-7 text-white/78">
             Routing you to the correct dashboard now.
           </p>
         </div>
       ) : (
         <div className="space-y-5">
-          <div className="rounded-[1.7rem] border border-[#171b1a]/8 bg-white/80 p-5 sm:p-6">
+          <div className="rounded-[1.7rem] border border-[#1e1633]/8 bg-white/88 p-5 sm:p-6">
             <div className="flex items-center gap-3">
-              <div className="flex size-11 items-center justify-center rounded-2xl bg-[#efe0d2] text-[#a5633f]">
+              <div className="flex size-11 items-center justify-center rounded-2xl bg-[#ede9ff] text-[#6c5ce7]">
                 <CurrentIcon className="size-5" />
               </div>
               <div className="flex flex-wrap gap-2">
                 {currentMeta.bullets.map((bullet) => (
                   <span
                     key={bullet}
-                    className="inline-flex items-center gap-2 rounded-full border border-[#171b1a]/8 bg-[#fbf8f3] px-3 py-2 text-sm text-[#4c4f4d]"
+                    className="inline-flex items-center gap-2 rounded-full border border-[#1e1633]/8 bg-[#f5f6fa] px-3 py-2 text-sm text-[#5d6389]"
                   >
-                    <CircleCheckBig className="size-4 text-[#a5633f]" />
+                    <CircleCheckBig className="size-4 text-[#6c5ce7]" />
                     {bullet}
                   </span>
                 ))}
@@ -174,10 +174,10 @@ export default function Login({ role: initialRole }) {
             <ArrowRight className="size-4" />
           </Button>
 
-          <div className="rounded-[1.6rem] border border-[#171b1a]/8 bg-white/68 px-5 py-4 text-sm text-[#5f625f]">
+          <div className="rounded-[1.6rem] border border-[#1e1633]/8 bg-white/72 px-5 py-4 text-sm text-[#6f7291]">
             {lockedRole && lockedRole !== role ? (
               <div className="space-y-3">
-                <span className="block font-medium text-[#8f553b]">
+                <span className="block font-medium text-[#6c5ce7]">
                   This demo account is locked to the {formatRoleLabel(lockedRole)} flow.
                 </span>
                 <Button
@@ -189,19 +189,19 @@ export default function Login({ role: initialRole }) {
                   Switch this browser to {formatRoleLabel(role)}
                 </Button>
                 {roleLockNotice ? (
-                  <p className="text-xs text-[#6b5a50]">{roleLockNotice}</p>
+                  <p className="text-xs text-[#6f7291]">{roleLockNotice}</p>
                 ) : null}
               </div>
             ) : (
-              <Link className="font-semibold text-[#171b1a]" to={currentMeta.alternateRoute}>
+              <Link className="font-semibold text-[#1e1633]" to={currentMeta.alternateRoute}>
                 {currentMeta.alternateCta}
               </Link>
             )}
           </div>
 
-          <div className="rounded-[1.6rem] border border-[#171b1a]/8 bg-white/68 px-5 py-4 text-sm text-[#5f625f]">
+          <div className="rounded-[1.6rem] border border-[#1e1633]/8 bg-white/72 px-5 py-4 text-sm text-[#6f7291]">
             New to BlipOut?{" "}
-            <Link className="font-semibold text-[#171b1a]" to={ROUTES.SIGNUP}>
+            <Link className="font-semibold text-[#1e1633]" to={ROUTES.SIGNUP}>
               Create your account
             </Link>
           </div>
