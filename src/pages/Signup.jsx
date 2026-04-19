@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowRight, CircleCheckBig, Compass, Store, Truck } from "lucide-react";
+import { ArrowRight, Bike, CircleCheckBig, Compass, Eye, EyeOff, ShoppingBag, Store, Truck } from "lucide-react";
 import { useAuth, useHostedAuthActions } from "@/lib/auth";
 import { AuthShell } from "@/components/brand/AuthShell";
 import { Badge } from "@/components/ui/badge";
@@ -67,6 +67,13 @@ export default function Signup() {
   const [pendingRole, setPendingRole] = useState(null);
   const [roleLockError, setRoleLockError] = useState("");
   const [roleLockNotice, setRoleLockNotice] = useState("");
+  const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [signupLoading, setSignupLoading] = useState(false);
+  const [signupError, setSignupError] = useState("");
+  const [selectedRole, setSelectedRole] = useState(USER_ROLES.CUSTOMER);
   const lockedRole = normalizeRole(localStorage.getItem(STORAGE_KEYS.ROLE_LOCK));
 
   useEffect(() => {
@@ -109,6 +116,26 @@ export default function Signup() {
     setRoleLockNotice(
       `This browser is now ready for the ${formatRoleLabel(role)} flow.`
     );
+  };
+
+  const handleSignup = async () => {
+    setSignupLoading(true);
+    setSignupError("");
+    try {
+      localStorage.setItem(STORAGE_KEYS.ROLE_LOCK, selectedRole);
+      localStorage.setItem(STORAGE_KEYS.USER_ROLE, selectedRole);
+      await register({
+        email,
+        password,
+        given_name: fullName.split(" ")[0],
+        family_name: fullName.split(" ").slice(1).join(" ") || "",
+      });
+      localStorage.setItem("blipout_pending_role", selectedRole);
+    } catch (err) {
+      setSignupError(err.message || "Sign up failed. Please try again.");
+    } finally {
+      setSignupLoading(false);
+    }
   };
 
   return (
@@ -166,66 +193,95 @@ export default function Signup() {
                 {roleLockNotice}
               </div>
             ) : null}
-            {signupChoices.map((choice) => {
-              const Icon = choice.icon;
-              const isPending = pendingRole === choice.role;
+            <div className="mx-auto w-full max-w-sm rounded-[2rem] border border-[#1e1633]/8 bg-white p-6 shadow-[0_24px_60px_rgba(30,22,51,0.08)]">
+              <img
+                src="/blipout-logo-mark.jpg"
+                alt="BlipOut"
+                className="mx-auto h-14 w-14 rounded-2xl object-cover"
+              />
+              <h2 className="mt-5 text-center text-2xl font-bold text-[#1e1633]">
+                Create account
+              </h2>
+              <p className="mt-1 text-center text-sm text-[#6f7291]">
+                Choose your role and get started
+              </p>
 
-              return (
-                <motion.div
-                  key={choice.role}
-                  whileHover={{ y: -3 }}
-                  className="rounded-[1.8rem] border border-[#1e1633]/8 bg-[linear-gradient(180deg,rgba(255,255,255,0.98),rgba(245,246,250,0.92))] p-6 shadow-[0_24px_52px_rgba(30,22,51,0.08)]"
-                >
-                  <div className="flex flex-col gap-6 xl:flex-row xl:items-center xl:justify-between">
-                    <div className="max-w-xl">
-                      <div className="flex items-center gap-3">
-                        <div className="flex size-12 items-center justify-center rounded-2xl bg-[#ede9ff] text-[#6c5ce7]">
-                          <Icon className="size-5" />
-                        </div>
-                        <h3 className="text-[2rem] font-semibold tracking-[-0.04em] text-[#1e1633]">
-                          {choice.title}
-                        </h3>
-                      </div>
+              {signupError ? (
+                <div className="mt-4 rounded-xl border border-[#fca5a5] bg-[#fff5f5] px-4 py-3 text-sm text-[#dc2626]">
+                  {signupError}
+                </div>
+              ) : null}
 
-                      <p className="mt-4 text-base leading-8 text-[#6f7291]">
-                        {choice.subtitle}
-                      </p>
+              <div className="mt-5 space-y-3">
+                <input
+                  type="text"
+                  placeholder="Full name"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  className="w-full rounded-2xl border border-[#1e1633]/10 px-4 py-3 focus:border-[#6c5ce7] focus:outline-none"
+                />
+                <input
+                  type="email"
+                  placeholder="Email address"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="w-full rounded-2xl border border-[#1e1633]/10 px-4 py-3 focus:border-[#6c5ce7] focus:outline-none"
+                />
+                <div className="relative">
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    placeholder="Password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="w-full rounded-2xl border border-[#1e1633]/10 px-4 py-3 pr-12 focus:border-[#6c5ce7] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    className="absolute right-4 top-1/2 -translate-y-1/2 text-[#6f7291]"
+                  >
+                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                  </button>
+                </div>
+              </div>
 
-                      <div className="mt-5 flex flex-wrap gap-2">
-                        {choice.points.map((point) => (
-                          <div
-                            key={point}
-                            className="inline-flex items-center gap-2 rounded-full border border-[#1e1633]/8 bg-white/84 px-3 py-2 text-sm text-[#5d6389]"
-                          >
-                            <CircleCheckBig className="size-4 text-[#6c5ce7]" />
-                            <span>{point}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
+              <div className="mt-4 grid grid-cols-3 gap-2">
+                {[
+                  { id: USER_ROLES.CUSTOMER, label: "Customer", Icon: ShoppingBag },
+                  { id: USER_ROLES.STORE_OWNER, label: "Store Owner", Icon: Store },
+                  { id: USER_ROLES.LOCAL_MOBILITY_PROVIDER, label: "Delivery Partner", Icon: Bike },
+                ].map(({ id, label, Icon }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setSelectedRole(id)}
+                    className={`rounded-2xl px-3 py-3 text-xs font-semibold transition-colors ${
+                      selectedRole === id
+                        ? "bg-[#6c5ce7] text-white"
+                        : "bg-[#f1eeff] text-[#6c5ce7]"
+                    }`}
+                  >
+                    <Icon size={16} className="mx-auto mb-1" />
+                    {label}
+                  </button>
+                ))}
+              </div>
 
-                    <div className="w-full xl:max-w-[18rem]">
-                      <Button
-                        size="lg"
-                        className="w-full justify-between"
-                        disabled={Boolean(pendingRole)}
-                        onClick={() => handleCreateAccount(choice.role)}
-                      >
-                        {isPending ? "Opening sign up..." : choice.cta}
-                        <ArrowRight className="size-4" />
-                      </Button>
-                      <Link
-                        to={choice.loginRoute}
-                        className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-[#1e1633]"
-                      >
-                        {choice.loginLabel}
-                        <ArrowRight className="size-4" />
-                      </Link>
-                    </div>
-                  </div>
-                </motion.div>
-              );
-            })}
+              <button
+                type="button"
+                onClick={handleSignup}
+                className="mt-4 w-full rounded-2xl bg-[#6c5ce7] py-3 font-semibold text-white transition-colors hover:bg-[#5b4bd6]"
+              >
+                {signupLoading ? "Creating account..." : "Create account"}
+              </button>
+
+              <div className="mt-5 text-center text-sm text-[#6f7291]">
+                Already have an account?{" "}
+                <Link className="font-semibold text-[#6c5ce7]" to="/login">
+                  Sign in
+                </Link>
+              </div>
+            </div>
           </motion.div>
         )}
       </AnimatePresence>

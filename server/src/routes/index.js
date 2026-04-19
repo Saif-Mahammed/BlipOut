@@ -6,8 +6,11 @@ import engagementRoutes from "./engagement-routes.js";
 import orderRoutes from "./order-routes.js";
 import productRoutes from "./product-routes.js";
 import profileRoutes from "./profile-routes.js";
+import razorpayRoutes from "./razorpay-routes.js";
 import storeRoutes from "./store-routes.js";
 import walletRoutes from "./wallet-routes.js";
+import { query } from "../db/pool.js";
+import { asyncHandler } from "../utils/async-handler.js";
 
 const router = Router();
 
@@ -17,8 +20,21 @@ router.use("/stores", storeRoutes);
 router.use("/products", productRoutes);
 router.use("/orders", orderRoutes);
 router.use("/wallet", walletRoutes);
+router.use("/payments/razorpay", razorpayRoutes);
 router.use("/disputes", disputeRoutes);
 router.use("/engagement", engagementRoutes);
 router.use("/profile", profileRoutes);
+
+if (process.env.ENABLE_DEV_AUTH_BYPASS === "true") {
+  router.post("/dev/reset-demo-data", asyncHandler(async (req, res) => {
+    await query(`delete from order_items where order_id in
+      (select id from orders where created_at < now() - interval '1 hour')`);
+    await query(`delete from wallet_transactions where created_at
+      < now() - interval '1 hour' and transaction_type != 'topup'`);
+    await query(`delete from orders where created_at
+      < now() - interval '1 hour'`);
+    res.json({ success: true, message: "Demo data cleared." });
+  }));
+}
 
 export default router;

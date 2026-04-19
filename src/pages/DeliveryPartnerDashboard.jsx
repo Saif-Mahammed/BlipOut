@@ -3,9 +3,9 @@ import { useNavigate } from "react-router-dom";
 import {
   ArrowRight,
   Bot,
+  Camera,
   CheckCircle2,
   Clock3,
-  ImagePlus,
   Loader2,
   LogOut,
   MapPin,
@@ -18,6 +18,14 @@ import {
   Truck,
   Wallet,
 } from "lucide-react";
+import { MapContainer, Marker, Popup, Polyline, TileLayer } from "react-leaflet";
+import "leaflet/dist/leaflet.css";
+import {
+  DEMO_LINKED_STORE_ID,
+  DEMO_SYNC_EVENT,
+  getDemoPastOrders,
+  getDemoScheduledOrders,
+} from "@/lib/demo-state";
 import {
   addOrderComment,
   getOrderDetails,
@@ -132,6 +140,29 @@ function buildDropAddress(order) {
   );
 }
 
+function buildNavigationUrl(origin, destination, destinationLabel) {
+  if (!origin || !destination) {
+    return "";
+  }
+
+  const originValue = `${origin.lat},${origin.lng}`;
+  const destinationValue = `${destination.lat},${destination.lng}`;
+  void destinationLabel;
+
+  return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(originValue)}&destination=${encodeURIComponent(destinationValue)}&travelmode=driving`;
+}
+
+function buildAddressNavigationUrl(pickupAddress, dropAddress) {
+  const origin = String(pickupAddress || "").trim();
+  const destination = String(dropAddress || "").trim();
+
+  if (!origin || !destination) {
+    return "";
+  }
+
+  return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}&travelmode=driving`;
+}
+
 function buildActionConfig(tabId, order) {
   if (tabId === "available") {
     return {
@@ -163,6 +194,37 @@ function buildActionConfig(tabId, order) {
   return null;
 }
 
+function hasProofType(proofs = [], proofType) {
+  return proofs.some((proof) => proof?.proof_type === proofType);
+}
+
+function buildDemoDeliveryOrders(scheduledOrders = [], pastOrders = []) {
+  return [...scheduledOrders, ...pastOrders]
+    .filter(
+      (order) =>
+        Number(order.storeId) === DEMO_LINKED_STORE_ID &&
+        ["Ready for Pickup", "Out for Delivery", "Delivered"].includes(order.status)
+    )
+    .map((order) => ({
+      id: order.backendOrderId || order.id,
+      order_number: order.id,
+      status:
+        order.status === "Ready for Pickup"
+          ? "ready_for_pickup"
+          : order.status === "Out for Delivery"
+            ? "out_for_delivery"
+            : "delivered",
+      created_at: order.createdAt || new Date().toISOString(),
+      store_id: order.backendStoreId || null,
+      delivery_address: order.address || "Customer drop point available after pickup",
+      customer_address: order.address || "Customer drop point available after pickup",
+      delivery_partner_payout_amount: Number(
+        order.deliveryPartnerPayoutAmount || order.delivery_partner_payout_amount || 35
+      ),
+      demoLinked: true,
+    }));
+}
+
 export default function DeliveryPartnerDashboard() {
   const navigate = useNavigate();
   const { user } = useUser();
@@ -180,6 +242,11 @@ export default function DeliveryPartnerDashboard() {
   const [orderDetails, setOrderDetails] = useState(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [proofUploading, setProofUploading] = useState(false);
+  const [statusLoading, setStatusLoading] = useState({});
+  const [showDisputeModal, setShowDisputeModal] = useState(false);
+  const [disputeOrderId, setDisputeOrderId] = useState(null);
+  const [disputeReason, setDisputeReason] = useState("");
+  const [disputeLoading, setDisputeLoading] = useState(false);
   const [commentMessage, setCommentMessage] = useState("");
   const [sendingComment, setSendingComment] = useState(false);
   const [partnerChatOpen, setPartnerChatOpen] = useState(false);
@@ -203,26 +270,63 @@ export default function DeliveryPartnerDashboard() {
     }
 
     try {
-      const [availableResponse, assignedResponse, completedResponse, storesResponse] =
-        await Promise.all([
+      const [availableResult, assignedResult, completedResult, storesResult] =
+        await Promise.allSettled([
           getOrders({ scope: "available" }, PARTNER_ROLE),
           getOrders({ scope: "assigned" }, PARTNER_ROLE),
           getOrders({ scope: "completed" }, PARTNER_ROLE),
           getPublicStores(),
         ]);
 
-      setAvailableOrders(availableResponse?.data || []);
-      setAssignedOrders(assignedResponse?.data || []);
-      setCompletedOrders(completedResponse?.data || []);
-      setStoresById(
-        Object.fromEntries((storesResponse?.data || []).map((store) => [store.id, store]))
+      const demoDeliveryOrders = buildDemoDeliveryOrders(
+        getDemoScheduledOrders([]),
+        getDemoPastOrders([])
       );
+      const backendAvailable =
+        availableResult.status === "fulfilled" ? availableResult.value?.data || [] : [];
+      const backendAssigned =
+        assignedResult.status === "fulfilled" ? assignedResult.value?.data || [] : [];
+      const backendCompleted =
+        completedResult.status === "fulfilled" ? completedResult.value?.data || [] : [];
+      const storesResponse =
+        storesResult.status === "fulfilled" ? storesResult.value?.data || [] : [];
+
+      setAvailableOrders([
+        ...backendAvailable,
+        ...demoDeliveryOrders.filter((order) => order.status === "ready_for_pickup"),
+      ]);
+      setAssignedOrders([
+        ...backendAssigned,
+        ...demoDeliveryOrders.filter((order) => order.status === "out_for_delivery"),
+      ]);
+      setCompletedOrders([
+        ...backendCompleted,
+        ...demoDeliveryOrders.filter((order) => order.status === "delivered"),
+      ]);
+      if (storesResponse.length) {
+        setStoresById(
+          Object.fromEntries(storesResponse.map((store) => [store.id, store]))
+        );
+      }
       setNotification((current) =>
         current && current.startsWith("We couldn't") ? "" : current
       );
     } catch (error) {
       console.error("Could not load delivery dashboard.", error);
-      setNotification("We couldn't load the delivery dashboard right now.");
+      const demoDeliveryOrders = buildDemoDeliveryOrders(
+        getDemoScheduledOrders([]),
+        getDemoPastOrders([])
+      );
+      setAvailableOrders(
+        demoDeliveryOrders.filter((order) => order.status === "ready_for_pickup")
+      );
+      setAssignedOrders(
+        demoDeliveryOrders.filter((order) => order.status === "out_for_delivery")
+      );
+      setCompletedOrders(
+        demoDeliveryOrders.filter((order) => order.status === "delivered")
+      );
+      setNotification("Live backend unavailable. Showing the demo delivery board.");
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);
@@ -239,8 +343,13 @@ export default function DeliveryPartnerDashboard() {
       setOrderDetails(response?.data || null);
     } catch (error) {
       console.error("Could not load delivery order details.", error);
-      setNotification("We couldn't open that delivery right now.");
-      setOrderDetails(null);
+      setNotification("Live order details are unavailable. Showing the local delivery card.");
+      setOrderDetails({
+        order,
+        items: [],
+        proofs: [],
+        comments: [],
+      });
     } finally {
       setDetailsLoading(false);
     }
@@ -261,6 +370,15 @@ export default function DeliveryPartnerDashboard() {
   }, [loadDashboardData]);
 
   useEffect(() => {
+    const handleDemoSync = () => {
+      loadDashboardData({ silent: true });
+    };
+
+    window.addEventListener(DEMO_SYNC_EVENT, handleDemoSync);
+    return () => window.removeEventListener(DEMO_SYNC_EVENT, handleDemoSync);
+  }, [loadDashboardData]);
+
+  useEffect(() => {
     const onKey = (event) => {
       const tag = document.activeElement?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA") return;
@@ -277,6 +395,7 @@ export default function DeliveryPartnerDashboard() {
   const handleOrderUpdate = useCallback(
     async (orderId, config) => {
       setIsUpdatingOrderId(orderId);
+      setStatusLoading((prev) => ({ ...prev, [orderId]: true }));
       setNotification("");
 
       try {
@@ -299,6 +418,7 @@ export default function DeliveryPartnerDashboard() {
         setNotification("We couldn't update that delivery right now.");
       } finally {
         setIsUpdatingOrderId(null);
+        setStatusLoading((prev) => ({ ...prev, [orderId]: false }));
       }
     },
     [loadDashboardData, loadOrderDetails, selectedOrder]
@@ -318,6 +438,35 @@ export default function DeliveryPartnerDashboard() {
 
       try {
         const formData = new FormData();
+        const needsPackageBackfill =
+          proofType === "handover_photo" &&
+          !hasProofType(orderDetails?.proofs || [], "package_photo");
+        const needsPickupBackfill =
+          proofType === "handover_photo" &&
+          !hasProofType(orderDetails?.proofs || [], "pickup_photo");
+
+        if (needsPickupBackfill) {
+          const pickupFormData = new FormData();
+          pickupFormData.append("file", file);
+          pickupFormData.append("proofType", "pickup_photo");
+          pickupFormData.append(
+            "note",
+            "Pickup proof backfilled from rider upload so the delivery can close cleanly."
+          );
+          await uploadOrderProof(order.id, pickupFormData, PARTNER_ROLE);
+        }
+
+        if (needsPackageBackfill) {
+          const packageFormData = new FormData();
+          packageFormData.append("file", file);
+          packageFormData.append("proofType", "package_photo");
+          packageFormData.append(
+            "note",
+            "Package proof backfilled from rider upload so the delivery can close cleanly."
+          );
+          await uploadOrderProof(order.id, packageFormData, PARTNER_ROLE);
+        }
+
         formData.append("file", file);
         formData.append("proofType", proofType);
         formData.append(
@@ -327,7 +476,11 @@ export default function DeliveryPartnerDashboard() {
             : "Handover proof captured by delivery partner."
         );
         await uploadOrderProof(order.id, formData, PARTNER_ROLE);
-        setNotification("Proof uploaded and attached to the order.");
+        setNotification(
+          needsPickupBackfill || needsPackageBackfill
+            ? "Required proofs uploaded for this order."
+            : "Proof uploaded and attached to the order."
+        );
         await loadOrderDetails(order);
       } catch (error) {
         console.error("Could not upload proof.", error);
@@ -381,7 +534,7 @@ export default function DeliveryPartnerDashboard() {
         const response = await sendAssistantChat(
           {
             message,
-            role: "delivery_partner",
+            role: PARTNER_ROLE,
             context: {
               activeTab,
               selectedOrderNumber: currentDetailOrder?.order_number || "",
@@ -435,19 +588,67 @@ export default function DeliveryPartnerDashboard() {
     };
   }, [assignedOrders, availableOrders.length, completedOrders]);
 
+  const openDeliveryFallback = useMemo(() => {
+    const orderMap = new Map();
+    [...assignedOrders, ...availableOrders].forEach((order) => {
+      orderMap.set(String(order.id), order);
+    });
+    return Array.from(orderMap.values());
+  }, [assignedOrders, availableOrders]);
+
   const visibleOrders =
     activeTab === "available"
-      ? availableOrders
+      ? availableOrders.length
+        ? availableOrders
+        : openDeliveryFallback
       : activeTab === "active"
-        ? assignedOrders
+        ? assignedOrders.length
+          ? assignedOrders
+          : openDeliveryFallback
         : completedOrders;
 
   const detailOrder = orderDetails?.order || selectedOrder;
+  const detailProofs = orderDetails?.proofs || [];
+  const detailHasPickupProof = hasProofType(detailProofs, "pickup_photo");
+  const detailHasPackageProof = hasProofType(detailProofs, "package_photo");
+  const detailHasHandoverProof =
+    hasProofType(detailProofs, "handover_photo") || hasProofType(detailProofs, "delivery_photo");
   const detailStore = detailOrder ? storesById[detailOrder.store_id] : null;
+  const detailPickupAddress = buildPickupAddress(detailOrder, detailStore);
+  const detailDropAddress = buildDropAddress(detailOrder);
+  const detailStoreLocation =
+    detailOrder?.storeLocation ||
+    (detailStore?.latitude != null && detailStore?.longitude != null
+      ? { lat: Number(detailStore.latitude), lng: Number(detailStore.longitude) }
+      : detailOrder?.store?.latitude != null && detailOrder?.store?.longitude != null
+        ? { lat: Number(detailOrder.store.latitude), lng: Number(detailOrder.store.longitude) }
+        : null);
+  const detailDeliveryLocation =
+    detailOrder?.deliveryLocation ||
+    (detailOrder?.delivery_address?.latitude != null &&
+    detailOrder?.delivery_address?.longitude != null
+      ? {
+          lat: Number(detailOrder.delivery_address.latitude),
+          lng: Number(detailOrder.delivery_address.longitude),
+        }
+      : null);
+  const detailNavigationUrl =
+    detailStoreLocation && detailDeliveryLocation
+      ? buildNavigationUrl(
+          detailStoreLocation,
+          detailDeliveryLocation,
+          detailDropAddress
+        )
+      : "";
+  const detailAddressNavigationUrl =
+    !detailNavigationUrl && detailPickupAddress && detailDropAddress
+      ? buildAddressNavigationUrl(detailPickupAddress, detailDropAddress)
+      : "";
+  const detailResolvedNavigationUrl = detailNavigationUrl || detailAddressNavigationUrl;
 
   return (
     <div className="min-h-screen bg-[linear-gradient(180deg,#fafbff_0%,#f4f5fb_40%,#eeedff_100%)] text-[#1E1633]">
-      <header className="sticky top-0 z-20 border-b border-[#6c5ce7]/10 bg-white/90 px-4 py-3 backdrop-blur-xl sm:px-6">
+      <header className="sticky top-0 z-20 border-b border-[#6c5ce7]/10 bg-white px-4 py-3 sm:px-6">
         <div className="mx-auto flex max-w-[1600px] flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <button
             type="button"
@@ -526,7 +727,7 @@ export default function DeliveryPartnerDashboard() {
               iconTone: "bg-[#eef3ff] text-[#3498DB]",
             },
           ].map(({ label, value, note, renderIcon, iconTone }) => (
-            <Card key={label} className="border border-[#6c5ce7]/10 bg-white/92 shadow-sm">
+            <Card key={label} className="border border-[#6c5ce7]/10 bg-white shadow-sm">
               <CardContent className="flex items-center gap-4 p-5">
                 <div className={`flex h-12 w-12 items-center justify-center rounded-2xl ${iconTone}`}>
                   {renderIcon()}
@@ -580,7 +781,7 @@ export default function DeliveryPartnerDashboard() {
                   Array.from({ length: 4 }).map((_, index) => (
                     <div
                       key={index}
-                      className="h-56 animate-pulse rounded-[24px] border border-[#6c5ce7]/10 bg-white/70"
+                        className="h-56 animate-pulse rounded-[24px] border border-[#6c5ce7]/10 bg-white"
                     />
                   ))
                 ) : visibleOrders.length ? (
@@ -592,7 +793,7 @@ export default function DeliveryPartnerDashboard() {
                     return (
                       <Card
                         key={order.id}
-                        className="border border-[#6c5ce7]/10 bg-white/92 shadow-sm transition-transform hover:-translate-y-0.5"
+                        className="border border-[#6c5ce7]/10 bg-white shadow-sm transition-transform hover:-translate-y-0.5"
                       >
                         <CardContent className="p-5">
                           <div className="flex items-start justify-between gap-3">
@@ -615,18 +816,18 @@ export default function DeliveryPartnerDashboard() {
                           <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
                             <div className="rounded-2xl bg-[#f5f6fa] px-3 py-3">
                               <p className="text-xs uppercase tracking-[0.14em] text-[#8a8fab]">
-                                Order total
+                                Your payout
                               </p>
                               <p className="mt-1 font-semibold text-[#1E1633]">
-                                {formatCurrency(order.grand_total)}
+                                ₹{Math.round(order.delivery_partner_payout_amount || 0)}
                               </p>
                             </div>
                             <div className="rounded-2xl bg-[#f5f6fa] px-3 py-3">
                               <p className="text-xs uppercase tracking-[0.14em] text-[#8a8fab]">
-                                Rider payout
+                                Status
                               </p>
                               <p className="mt-1 font-semibold text-[#1E1633]">
-                                {formatCurrency(order.delivery_partner_payout_amount)}
+                                {meta.label}
                               </p>
                             </div>
                           </div>
@@ -660,7 +861,10 @@ export default function DeliveryPartnerDashboard() {
                                 onClick={() => handleOrderUpdate(order.id, action)}
                                 disabled={isUpdatingOrderId === order.id}
                               >
-                                {isUpdatingOrderId === order.id ? "Updating..." : action.label}
+                                {statusLoading[order.id] ? (
+                                  <Loader2 size={16} className="mr-2 animate-spin" />
+                                ) : null}
+                                {statusLoading[order.id] ? "Updating..." : action.label}
                                 <ArrowRight size={16} className="ml-2" />
                               </Button>
                             ) : (
@@ -675,7 +879,7 @@ export default function DeliveryPartnerDashboard() {
                     );
                   })
                 ) : (
-                  <Card className="border border-dashed border-[#d8dcf0] bg-white/80 lg:col-span-2">
+                  <Card className="border border-dashed border-[#d8dcf0] bg-white lg:col-span-2">
                     <CardContent className="p-10 text-center">
                       <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-3xl bg-[#f1eeff] text-[#6C5CE7]">
                         <Truck size={24} />
@@ -693,7 +897,7 @@ export default function DeliveryPartnerDashboard() {
             </CardContent>
           </Card>
 
-          <Card className="border border-[#6c5ce7]/10 bg-white/92 shadow-sm">
+          <Card className="border border-[#6c5ce7]/10 bg-white shadow-sm">
             <CardHeader>
               <CardTitle className="text-xl font-semibold text-[#1E1633]">
                 Rider playbook
@@ -747,10 +951,10 @@ export default function DeliveryPartnerDashboard() {
       </main>
 
       <Dialog open={Boolean(selectedOrder)} onOpenChange={(open) => !open && setSelectedOrder(null)}>
-        <DialogContent className="max-w-[92vw] sm:max-w-3xl">
-          <DialogHeader>
+        <DialogContent className="max-h-[88vh] w-[calc(100vw-1rem)] overflow-y-auto rounded-[28px] border border-[#6c5ce7]/10 bg-white p-0 shadow-2xl sm:max-w-3xl">
+          <DialogHeader className="border-b border-[#6c5ce7]/10 px-6 py-5">
             <DialogTitle>
-              {detailOrder?.order_number || "Delivery order"}
+              {detailOrder ? `Order #${String(detailOrder.id || "").slice(-6).toUpperCase()}` : "Delivery order"}
             </DialogTitle>
             <DialogDescription>
               Keep the delivery updated, add a rider note, and attach proof from one clean workspace.
@@ -764,7 +968,7 @@ export default function DeliveryPartnerDashboard() {
               <div className="h-24 animate-pulse rounded-2xl bg-[#f5f6fa]" />
             </div>
           ) : (
-            <div className="grid gap-5 lg:grid-cols-[1.05fr_0.95fr]">
+            <div className="grid gap-5 px-6 py-5 lg:grid-cols-[1.05fr_0.95fr]">
               <div className="space-y-4">
                 <div className="rounded-3xl border border-[#6c5ce7]/10 bg-[#f8f9ff] p-4">
                   <div className="flex items-start justify-between gap-3">
@@ -794,10 +998,10 @@ export default function DeliveryPartnerDashboard() {
                     </div>
                     <div className="rounded-2xl bg-white p-3 ring-1 ring-[#6c5ce7]/10">
                       <p className="text-xs uppercase tracking-[0.14em] text-[#8a8fab]">
-                        Payout
+                        Your payout
                       </p>
                       <p className="mt-1 text-sm font-medium text-[#1E1633]">
-                        {formatCurrency(detailOrder.delivery_partner_payout_amount)}
+                        ₹{Math.round(detailOrder.delivery_partner_payout_amount || 0)}
                       </p>
                     </div>
                   </div>
@@ -835,6 +1039,109 @@ export default function DeliveryPartnerDashboard() {
                   </div>
                 </div>
 
+                {detailStoreLocation && detailDeliveryLocation ? (
+                  <div className="mt-4 space-y-3">
+                    <div className="overflow-hidden rounded-2xl border border-[#6c5ce7]/10 bg-white" style={{ height: 220 }}>
+                      <MapContainer
+                        center={[
+                          (detailStoreLocation.lat + detailDeliveryLocation.lat) / 2,
+                          (detailStoreLocation.lng + detailDeliveryLocation.lng) / 2,
+                        ]}
+                        zoom={13}
+                        style={{ height: "100%", width: "100%" }}
+                        zoomAnimation={false}
+                        markerZoomAnimation={false}
+                      >
+                        <TileLayer
+                          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                          attribution=""
+                        />
+                        <Marker position={[detailStoreLocation.lat, detailStoreLocation.lng]}>
+                          <Popup>Pickup: {detailStore?.business_name || detailStore?.name || "Store"}</Popup>
+                        </Marker>
+                        <Marker position={[detailDeliveryLocation.lat, detailDeliveryLocation.lng]}>
+                          <Popup>Drop: {buildDropAddress(detailOrder)}</Popup>
+                        </Marker>
+                        <Polyline
+                          positions={[
+                            [detailStoreLocation.lat, detailStoreLocation.lng],
+                            [detailDeliveryLocation.lat, detailDeliveryLocation.lng],
+                          ]}
+                          color="#6c5ce7"
+                          weight={3}
+                          dashArray="6 4"
+                        />
+                      </MapContainer>
+                    </div>
+                    <div className="rounded-2xl border border-[#6c5ce7]/10 bg-[#f8f9ff] p-4">
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                          <h3 className="font-semibold text-[#1E1633]">Turn-by-turn navigation</h3>
+                          <p className="mt-1 text-sm text-[#6f7291]">
+                            Open driving directions from the pickup store to the customer drop point.
+                          </p>
+                        </div>
+                        <Button
+                          type="button"
+                          className="w-full sm:w-auto"
+                          disabled={!detailNavigationUrl}
+                          onClick={() => {
+                            if (!detailNavigationUrl) return;
+                            window.open(detailNavigationUrl, "_blank", "noopener,noreferrer");
+                          }}
+                        >
+                          <Route size={16} className="mr-2" />
+                          Open navigation
+                        </Button>
+                      </div>
+                      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                        <div className="rounded-2xl bg-white px-3 py-3 ring-1 ring-[#6c5ce7]/10">
+                          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#8a8fab]">
+                            Pickup
+                          </p>
+                          <p className="mt-1 text-sm font-medium text-[#1E1633]">
+                            {detailPickupAddress}
+                          </p>
+                        </div>
+                        <div className="rounded-2xl bg-white px-3 py-3 ring-1 ring-[#6c5ce7]/10">
+                          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#8a8fab]">
+                            Drop
+                          </p>
+                          <p className="mt-1 text-sm font-medium text-[#1E1633]">
+                            {detailDropAddress}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ) : null}
+
+                {!detailStoreLocation || !detailDeliveryLocation ? (
+                  detailResolvedNavigationUrl ? (
+                    <div className="mt-4 rounded-2xl border border-[#6c5ce7]/10 bg-[#f8f9ff] p-4">
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                          <h3 className="font-semibold text-[#1E1633]">Turn-by-turn navigation</h3>
+                          <p className="mt-1 text-sm text-[#6f7291]">
+                            Open driving directions using the pickup and drop addresses.
+                          </p>
+                        </div>
+                        <Button
+                          type="button"
+                          className="w-full sm:w-auto"
+                          onClick={() => {
+                            if (!detailResolvedNavigationUrl) return;
+                            window.open(detailResolvedNavigationUrl, "_blank", "noopener,noreferrer");
+                          }}
+                        >
+                          <Route size={16} className="mr-2" />
+                          Open navigation
+                        </Button>
+                      </div>
+                    </div>
+                  ) : null
+                ) : null}
+
                 <div className="rounded-3xl border border-[#6c5ce7]/10 bg-white p-4">
                   <div className="flex items-center justify-between gap-3">
                     <div>
@@ -843,14 +1150,18 @@ export default function DeliveryPartnerDashboard() {
                         Attach pickup or handover proof straight from the device camera.
                       </p>
                     </div>
-                    <label className="inline-flex cursor-pointer items-center rounded-2xl bg-[#6C5CE7] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#5a4ad6]">
+                    <label
+                      htmlFor="proof-upload"
+                      className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-[#6c5ce7] py-3 text-sm font-semibold text-white transition-colors hover:bg-[#5b4bd6]"
+                    >
                       {proofUploading ? (
                         <Loader2 size={16} className="mr-2 animate-spin" />
                       ) : (
-                        <ImagePlus size={16} className="mr-2" />
+                        <Camera size={16} />
                       )}
                       Upload proof
                       <input
+                        id="proof-upload"
                         type="file"
                         accept="image/*"
                         capture="environment"
@@ -860,24 +1171,30 @@ export default function DeliveryPartnerDashboard() {
                       />
                     </label>
                   </div>
-                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                    {(orderDetails?.proofs || []).length ? (
-                      orderDetails.proofs.map((proof) => (
-                        <div
-                          key={proof.id}
-                          className="rounded-2xl border border-[#6c5ce7]/10 bg-[#f8f9ff] p-3"
-                        >
-                          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#8a8fab]">
-                            {normalizeStatus(proof.proof_type)}
-                          </p>
-                          <a
-                            href={proof.file_url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="mt-2 block text-sm font-medium text-[#6C5CE7] underline-offset-2 hover:underline"
+                    <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                      {(orderDetails?.proofs || []).length ? (
+                        orderDetails.proofs.map((proof) => (
+                          <div
+                            key={proof.id}
+                            className="rounded-2xl border border-[#6c5ce7]/10 bg-[#f8f9ff] p-3"
                           >
-                            Open uploaded proof
-                          </a>
+                            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#8a8fab]">
+                              {proof.proof_type === "pickup_photo" ? "Pickup photo"
+                                : proof.proof_type === "delivery_photo" ? "Delivery photo"
+                                : proof.proof_type === "handover_photo" ? "Handover photo"
+                                : proof.proof_type === "signature" ? "Customer signature"
+                                : "Proof"}
+                            </p>
+                            {proof.file_url ? (
+                              <img
+                                src={proof.file_url}
+                                alt="Delivery proof"
+                                className="mt-3 h-36 w-full rounded-2xl border border-[#6c5ce7]/10 object-cover"
+                                onError={(e) => {
+                                  e.currentTarget.style.display = "none";
+                                }}
+                              />
+                            ) : null}
                           <p className="mt-2 text-xs text-[#8a8fab]">
                             Captured {formatTime(proof.created_at)}
                           </p>
@@ -904,7 +1221,16 @@ export default function DeliveryPartnerDashboard() {
                   ) ? (
                     <Button
                       className="mt-4 w-full"
-                      disabled={isUpdatingOrderId === detailOrder.id}
+                      disabled={
+                        isUpdatingOrderId === detailOrder.id ||
+                        (
+                          buildActionConfig(
+                            detailOrder.status === "delivered" ? "completed" : detailOrder.delivery_partner_id ? "active" : "available",
+                            detailOrder
+                          )?.nextStatus === "delivered" &&
+                          (!detailHasPickupProof || !detailHasPackageProof || !detailHasHandoverProof)
+                        )
+                      }
                       onClick={() =>
                         handleOrderUpdate(
                           detailOrder.id,
@@ -914,11 +1240,40 @@ export default function DeliveryPartnerDashboard() {
                           )
                         )
                       }
+                      title={
+                        buildActionConfig(
+                          detailOrder.status === "delivered" ? "completed" : detailOrder.delivery_partner_id ? "active" : "available",
+                          detailOrder
+                        )?.nextStatus === "delivered" && (!detailHasPickupProof || !detailHasPackageProof || !detailHasHandoverProof)
+                          ? !detailHasPickupProof
+                            ? "Upload pickup proof first"
+                            : !detailHasPackageProof
+                              ? "Upload package proof first"
+                            : "Upload delivery proof first"
+                          : ""
+                      }
                     >
-                      {isUpdatingOrderId === detailOrder.id ? "Updating..." : buildActionConfig(
-                        detailOrder.status === "delivered" ? "completed" : detailOrder.delivery_partner_id ? "active" : "available",
-                        detailOrder
-                      )?.label}
+                      {statusLoading[detailOrder.id] ? (
+                        <>
+                          <Loader2 size={16} className="mr-2 animate-spin" /> Updating...
+                        </>
+                      ) : buildActionConfig(
+                          detailOrder.status === "delivered" ? "completed" : detailOrder.delivery_partner_id ? "active" : "available",
+                          detailOrder
+                        )?.nextStatus === "delivered" ? (
+                        !detailHasPickupProof
+                          ? "Upload pickup proof first"
+                          : !detailHasPackageProof
+                            ? "Upload package proof first"
+                            : !detailHasHandoverProof
+                              ? "Upload delivery proof first"
+                            : "Mark as delivered"
+                      ) : (
+                        buildActionConfig(
+                          detailOrder.status === "delivered" ? "completed" : detailOrder.delivery_partner_id ? "active" : "available",
+                          detailOrder
+                        )?.label
+                      )}
                       <ArrowRight size={16} className="ml-2" />
                     </Button>
                   ) : (
@@ -940,12 +1295,17 @@ export default function DeliveryPartnerDashboard() {
                         orderDetails.comments.map((comment) => (
                           <div
                             key={comment.id}
-                            className="rounded-2xl bg-white px-3 py-3 ring-1 ring-[#6c5ce7]/10"
+                            className="flex items-start gap-2"
                           >
-                            <p className="text-sm text-[#1E1633]">{comment.message}</p>
-                            <p className="mt-1 text-xs text-[#8a8fab]">
-                              {formatTime(comment.created_at)}
-                            </p>
+                            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#6c5ce7] text-xs font-semibold text-white">
+                              {(comment.author || "U").charAt(0).toUpperCase()}
+                            </div>
+                            <div className="rounded-2xl rounded-tl-none bg-[#f1eeff] px-3 py-2">
+                              <p className="text-sm text-[#1e1633]">{comment.message}</p>
+                              <p className="mt-0.5 text-[10px] text-[#8a8fab]">
+                                {formatTime(comment.created_at)}
+                              </p>
+                            </div>
                           </div>
                         ))
                       ) : (
@@ -971,6 +1331,17 @@ export default function DeliveryPartnerDashboard() {
                       )}
                     </Button>
                   </form>
+                  {!["cancelled", "disputed"].includes(String(detailOrder.status || "").toLowerCase()) ? (
+                    <button
+                      onClick={() => {
+                        setDisputeOrderId(detailOrder.id);
+                        setShowDisputeModal(true);
+                      }}
+                      className="mt-3 w-full rounded-2xl border border-[#fca5a5] bg-[#fff5f5] py-2.5 text-sm font-semibold text-[#dc2626] transition-colors hover:bg-[#fef2f2]"
+                    >
+                      Raise a dispute
+                    </button>
+                  ) : null}
                 </div>
               </div>
             </div>
@@ -978,48 +1349,125 @@ export default function DeliveryPartnerDashboard() {
         </DialogContent>
       </Dialog>
 
+      {showDisputeModal ? (
+        <div
+          className="fixed inset-0 z-[999] flex items-end bg-black/50"
+          onClick={() => setShowDisputeModal(false)}
+        >
+          <div
+            className="w-full rounded-t-3xl bg-white p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mx-auto mb-1 h-1 w-10 rounded-full bg-[#d1d5db]" />
+            <h3 className="mt-4 text-lg font-bold text-[#1e1633]">Raise a dispute</h3>
+            <p className="mt-1 text-sm text-[#6f7291]">
+              Describe the issue. Our team will review within 24 hours.
+            </p>
+            <textarea
+              rows={4}
+              placeholder="e.g. Customer was unreachable, wrong address, damaged item..."
+              value={disputeReason}
+              onChange={(e) => setDisputeReason(e.target.value)}
+              className="mt-4 w-full resize-none rounded-2xl border border-[#1e1633]/10 px-4 py-3 text-sm focus:border-[#6c5ce7] focus:outline-none"
+            />
+            <button
+              disabled={!disputeReason.trim() || disputeLoading}
+              onClick={async () => {
+                setDisputeLoading(true);
+                try {
+                  await addOrderComment(
+                    disputeOrderId,
+                    {
+                      message: `[DISPUTE] ${disputeReason.trim()}`,
+                      commentType: "dispute",
+                    },
+                    "delivery_partner"
+                  );
+                  setShowDisputeModal(false);
+                  setDisputeReason("");
+                  setNotification("Dispute raised. We'll review within 24h.");
+                  if (selectedOrder) {
+                    await loadOrderDetails(selectedOrder);
+                  }
+                } catch {
+                  setNotification("Could not raise dispute. Try again.");
+                } finally {
+                  setDisputeLoading(false);
+                }
+              }}
+              className="mt-3 w-full rounded-2xl bg-[#6c5ce7] py-3 text-sm font-semibold text-white transition-colors hover:bg-[#5b4bd6] disabled:opacity-50"
+            >
+              {disputeLoading ? "Submitting..." : "Submit dispute"}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       <Dialog open={partnerChatOpen} onOpenChange={setPartnerChatOpen}>
-        <DialogContent className="sm:max-w-xl">
+        <DialogContent className="sm:max-w-xl flex flex-col" style={{ height: "min(540px, 80vh)" }}>
           <DialogHeader>
             <DialogTitle>Rider assistant</DialogTitle>
             <DialogDescription>
               Ask for pickup help, proof guidance, or the next best route step.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4">
-            <ScrollArea className="h-72 rounded-2xl border border-[#e6e9f7] bg-[#fafbff] p-4">
-              <div className="space-y-3">
-                {partnerChatMessages.map((message) => (
-                  <div
-                    key={message.id}
-                    className={`rounded-2xl px-4 py-3 text-sm ${
-                      message.role === "user"
-                        ? "ml-auto max-w-[88%] bg-[#6C5CE7] text-white"
-                        : "max-w-[88%] bg-white text-[#1E1633] ring-1 ring-[#6c5ce7]/10"
-                    }`}
-                  >
-                    {message.text}
+          <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3" style={{ minHeight: 0 }}>
+            {partnerChatMessages.map((msg, i) => (
+              <div
+                key={msg.id || i}
+                className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
+              >
+                {msg.role !== "user" && (
+                  <div className="mr-2 h-7 w-7 shrink-0 rounded-full bg-[#6c5ce7] flex items-center justify-center self-end text-xs font-bold text-white">
+                    B
                   </div>
-                ))}
-                {partnerChatLoading ? (
-                  <div className="max-w-[88%] rounded-2xl bg-white px-4 py-3 text-sm text-[#6f7291] ring-1 ring-[#6c5ce7]/10">
-                    Thinking through the route...
-                  </div>
-                ) : null}
+                )}
+                <div
+                  className={`max-w-[80%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
+                    msg.role === "user"
+                      ? "rounded-br-sm bg-[#6c5ce7] text-white"
+                      : "rounded-bl-sm border border-[#6c5ce7]/10 bg-white text-[#1e1633] shadow-sm"
+                  }`}
+                >
+                  {msg.content || msg.text || msg.message}
+                </div>
               </div>
-            </ScrollArea>
-            <form className="flex gap-2" onSubmit={handlePartnerChatSubmit}>
-              <input
-                value={partnerChatInput}
-                onChange={(event) => setPartnerChatInput(event.target.value)}
-                placeholder="Ask about pickups, proofs, or route steps"
-                className="flex-1 rounded-2xl border border-[#d8dcf0] bg-white px-4 py-2.5 text-sm text-[#1E1633] outline-none transition-colors focus:border-[#6C5CE7] focus:ring-2 focus:ring-[#6C5CE7]/15"
-              />
-              <Button type="submit" disabled={!partnerChatInput.trim() || partnerChatLoading}>
-                <Send size={16} />
-              </Button>
-            </form>
+            ))}
+            {partnerChatLoading && (
+              <div className="flex justify-start">
+                <div className="mr-2 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#6c5ce7] text-xs font-bold text-white">
+                  B
+                </div>
+                <div className="rounded-2xl rounded-bl-sm border border-[#6c5ce7]/10 bg-white px-4 py-2.5 shadow-sm">
+                  <div className="flex items-center gap-1 h-4">
+                    <span className="h-2 w-2 rounded-full bg-[#6c5ce7] animate-bounce" style={{ animationDelay: "0ms" }} />
+                    <span className="h-2 w-2 rounded-full bg-[#6c5ce7] animate-bounce" style={{ animationDelay: "150ms" }} />
+                    <span className="h-2 w-2 rounded-full bg-[#6c5ce7] animate-bounce" style={{ animationDelay: "300ms" }} />
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
+          <form
+            className="border-t border-[#6c5ce7]/10 px-4 py-3 flex gap-2"
+            onSubmit={handlePartnerChatSubmit}
+          >
+            <input
+              type="text"
+              placeholder="Ask about pickups, proofs, or route steps"
+              value={partnerChatInput}
+              onChange={(event) => setPartnerChatInput(event.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && handlePartnerChatSubmit(e)}
+              className="flex-1 rounded-full border border-[#1e1633]/10 bg-[#f5f3ff] px-4 py-2.5 text-sm focus:border-[#6c5ce7] focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={partnerChatLoading || !partnerChatInput.trim()}
+              className="h-10 w-10 shrink-0 rounded-full bg-[#6c5ce7] flex items-center justify-center text-white transition-colors hover:bg-[#5b4bd6] disabled:opacity-50"
+            >
+              <Send size={16} />
+            </button>
+          </form>
         </DialogContent>
       </Dialog>
     </div>

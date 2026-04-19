@@ -4,7 +4,7 @@ const imageUrlSchema = z
   .string()
   .refine(
     (value) =>
-      /^https?:\/\//i.test(value) || /^data:image\/[a-zA-Z]+;base64,/.test(value),
+      /^https?:\/\//i.test(value) || /^data:image\/[a-zA-Z+.-]+(?:;[^,]+)?,/i.test(value),
     "Expected a valid image URL or data image."
   );
 

@@ -30,7 +30,18 @@ async function main() {
 }
 
 main().catch((error) => {
-  console.error("Migration run failed.");
-  console.error(error);
+  if (
+    error.code === "ECONNREFUSED" ||
+    error.code === "ENOTFOUND" ||
+    error.code === "ETIMEDOUT"
+  ) {
+    console.error("Migration run failed because Postgres is not reachable.");
+    console.error(
+      "Start the local database with `npm run localdb:start`, then rerun `npm run server:migrate`."
+    );
+  } else {
+    console.error("Migration run failed.");
+    console.error(error);
+  }
   process.exit(1);
 });

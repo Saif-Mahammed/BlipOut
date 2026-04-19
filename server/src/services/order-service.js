@@ -65,7 +65,12 @@ async function assignNearestAvailablePartner(client, order) {
   const store = await loadStore(client, order.store_id);
   const availablePartnersResult = await client.query(
     `
-      select dp.*, p.full_name, p.phone as profile_phone
+      select
+        dp.*,
+        p.full_name,
+        p.phone as profile_phone,
+        p.kinde_user_id,
+        case when p.kinde_user_id = 'local-delivery_partner' then true else false end as is_local_demo_partner
       from delivery_partners dp
       join profiles p on p.id = dp.user_id
       where dp.is_available = true
@@ -93,6 +98,16 @@ async function assignNearestAvailablePartner(client, order) {
       };
     })
     .sort((left, right) => {
+      if (process.env.ENABLE_DEV_AUTH_BYPASS === "true") {
+        if (left.is_local_demo_partner && !right.is_local_demo_partner) {
+          return -1;
+        }
+
+        if (!left.is_local_demo_partner && right.is_local_demo_partner) {
+          return 1;
+        }
+      }
+
       if (left.demo_distance_km !== right.demo_distance_km) {
         return left.demo_distance_km - right.demo_distance_km;
       }

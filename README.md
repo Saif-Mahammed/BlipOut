@@ -98,6 +98,34 @@ npm run build
 npm run lint
 ```
 
+## Local Database Quickstart
+
+BlipOut now supports a local-first Postgres dev path out of the box.
+
+If you have Docker:
+
+```bash
+cd /Users/saifm/Developer/BlipOut
+cp server/.env.example server/.env
+npm run localdb:start
+npm run server:migrate
+npm run server:dev
+```
+
+The backend now defaults to:
+
+```bash
+postgresql://postgres:postgres@127.0.0.1:5432/blipout_local
+```
+
+in development when `DATABASE_URL` is not explicitly set.
+
+If you already have Postgres installed locally, create a database named
+`blipout_local` and either:
+
+- leave the default local URL in place, or
+- set `LOCAL_DATABASE_URL` / `DATABASE_URL` in `server/.env`
+
 ## Local URLs
 
 - frontend: `http://localhost:5173`

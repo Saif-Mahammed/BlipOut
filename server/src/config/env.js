@@ -14,6 +14,9 @@ const envCandidates = [
 
 let envLoaded = false;
 
+const DEFAULT_LOCAL_DATABASE_URL =
+  "postgresql://postgres:postgres@127.0.0.1:5432/blipout_local";
+
 for (const candidate of envCandidates) {
   if (fs.existsSync(candidate)) {
     dotenv.config({ path: candidate });
@@ -30,7 +33,12 @@ export const env = {
   nodeEnv: process.env.NODE_ENV || "development",
   port: Number(process.env.PORT || 4000),
   appUrl: process.env.APP_URL || "http://localhost:5173",
-  databaseUrl: process.env.DATABASE_URL || "",
+  localDatabaseUrl: process.env.LOCAL_DATABASE_URL || DEFAULT_LOCAL_DATABASE_URL,
+  databaseUrl:
+    process.env.DATABASE_URL ||
+    (process.env.NODE_ENV === "production"
+      ? ""
+      : process.env.LOCAL_DATABASE_URL || DEFAULT_LOCAL_DATABASE_URL),
   kindeIssuerUrl: process.env.KINDE_ISSUER_URL || "",
   kindeApiAudience: process.env.KINDE_API_AUDIENCE || "",
   enableDevAuthBypass: process.env.ENABLE_DEV_AUTH_BYPASS === "true",
@@ -46,7 +54,7 @@ export const env = {
 export function assertServerEnv() {
   if (!env.databaseUrl) {
     throw new Error(
-      "DATABASE_URL is required for the BlipOut backend. Add it to server/.env.",
+      "DATABASE_URL is required in production. For local development, start Postgres on 127.0.0.1:5432 or set LOCAL_DATABASE_URL / DATABASE_URL in server/.env.",
     );
   }
 }

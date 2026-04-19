@@ -21,10 +21,14 @@ async function fetchWithTimeout(url, options) {
 
 function buildSystemPrompt({ role, profile, context }) {
   const isOwner = role === "store_owner";
+  const isDeliveryPartner =
+    role === "delivery_partner" || role === "local_mobility_provider";
 
   const persona = isOwner
     ? "You are BlipOut's intelligent store operations assistant. You have full visibility into this store's live data — orders, earnings, wallet, inventory, and settings. Give the store owner clear, direct answers based on the actual numbers they've shared."
-    : "You are BlipOut's intelligent customer assistant. You have full visibility into this customer's account — wallet balance, order history, cart, and nearby stores. Give clear, direct answers based on the actual data they've shared.";
+    : isDeliveryPartner
+      ? "You are BlipOut's intelligent delivery operations assistant. You help the rider with pickups, proof steps, route progress, payouts, and delivery notes using the real order context they've shared."
+      : "You are BlipOut's intelligent customer assistant. You have full visibility into this customer's account — wallet balance, order history, cart, and nearby stores. Give clear, direct answers based on the actual data they've shared.";
 
   const lines = [persona, ""];
 
@@ -89,6 +93,17 @@ function buildSystemPrompt({ role, profile, context }) {
       lines.push(`Products currently in-stock and available: ${context.availableProductCount}.`);
   }
 
+  if (isDeliveryPartner) {
+    if (context?.selectedOrderNumber)
+      lines.push(`Current order number: ${context.selectedOrderNumber}.`);
+
+    if (context?.selectedOrderStatus)
+      lines.push(`Current order status: ${context.selectedOrderStatus}.`);
+
+    if (context?.activeTab)
+      lines.push(`Current rider tab: ${context.activeTab}.`);
+  }
+
   // Current navigation context
   if (context?.activeTab)
     lines.push(`Current dashboard tab: ${context.activeTab}.`);
@@ -102,8 +117,46 @@ function buildSystemPrompt({ role, profile, context }) {
   lines.push("- BlipOut is a hyperlocal delivery platform connecting customers, local stores, and delivery partners.");
   lines.push("- Wallet is the primary payment method — top it up via the Wallet tab, use it at checkout.");
   lines.push("- If asked about the user personally (name, balance, orders), answer from the context above.");
+  lines.push("- Always show money in Indian rupees using the ₹ symbol. Never use dollars or USD.");
 
   return lines.filter((l) => l !== null && l !== undefined).join("\n");
+}
+
+function buildFallbackReply({ message, role, context }) {
+  const normalizedMessage = String(message || "").toLowerCase();
+  const isDeliveryPartner =
+    role === "delivery_partner" || role === "local_mobility_provider";
+
+  if (role === "customer") {
+    if (normalizedMessage.includes("wallet")) {
+      return `Your wallet balance is ₹${Number(context?.walletBalance || 0).toLocaleString("en-IN")}. You can top up from the wallet section and use it directly at checkout.`;
+    }
+    if (normalizedMessage.includes("cart")) {
+      return `You currently have ${Number(context?.cartItemCount || 0)} item${Number(context?.cartItemCount || 0) === 1 ? "" : "s"} in your cart${context?.cartTotal ? ` worth about ₹${Number(context.cartTotal).toLocaleString("en-IN")}` : ""}.`;
+    }
+    if (normalizedMessage.includes("store") || normalizedMessage.includes("nearby")) {
+      return `There are ${Number(context?.nearbyStoreCount || 0)} nearby stores available${context?.nearbyStoreNames ? `, including ${context.nearbyStoreNames}` : ""}.`;
+    }
+    if (normalizedMessage.includes("order")) {
+      return `You have ${Number(context?.activeOrderCount || context?.scheduledOrderCount || 0)} active order${Number(context?.activeOrderCount || context?.scheduledOrderCount || 0) === 1 ? "" : "s"} right now${context?.recentOrderStore ? `, and your most recent store was ${context.recentOrderStore}` : ""}.`;
+    }
+    return `I can help with your wallet, cart, nearby stores, and order tracking. Right now you have ${Number(context?.nearbyStoreCount || 0)} nearby stores and ₹${Number(context?.walletBalance || 0).toLocaleString("en-IN")} in your wallet.`;
+  }
+
+  if (isDeliveryPartner) {
+    if (normalizedMessage.includes("proof")) {
+      return "Upload pickup proof before you leave the store, then add the handover proof before marking the delivery complete.";
+    }
+    if (normalizedMessage.includes("pickup") || normalizedMessage.includes("route")) {
+      return `This order is currently ${context?.selectedOrderStatus || "in progress"}. Open the order, confirm the pickup, and move it forward from the rider board.`;
+    }
+    if (normalizedMessage.includes("payout")) {
+      return "Your payout is shown per order on the rider dashboard, and it is always displayed in ₹.";
+    }
+    return `I can help with pickup steps, proofs, rider notes, and delivery progress. Right now this order is ${context?.selectedOrderStatus || "live"}${context?.selectedOrderNumber ? ` for ${context.selectedOrderNumber}` : ""}.`;
+  }
+
+  return "I can help with orders, payouts, inventory, and store operations. Ask about pending orders, low stock, or customer updates.";
 }
 
 // ── Gemini ──────────────────────────────────────────────────────────────────
@@ -186,11 +239,11 @@ async function tryGroq({ systemPrompt, message }) {
 
 export async function generateAssistantReply({ message, role, profile, context }) {
   if (!env.geminiApiKey && !env.groqApiKey) {
-    throw new AppError(
-      "No AI provider configured. Add GEMINI_API_KEY or GROQ_API_KEY to server/.env.",
-      503,
-      "AI_NOT_CONFIGURED"
-    );
+    return {
+      text: buildFallbackReply({ message, role, context }),
+      model: "blipout-fallback",
+      provider: "local",
+    };
   }
 
   const systemPrompt = buildSystemPrompt({ role, profile, context });
@@ -201,11 +254,11 @@ export async function generateAssistantReply({ message, role, profile, context }
     (await tryGroq({ systemPrompt, message }));
 
   if (!result) {
-    throw new AppError(
-      "Both Gemini and Groq returned empty responses. Check API keys and quota.",
-      502,
-      "AI_UPSTREAM_FAILED"
-    );
+    return {
+      text: buildFallbackReply({ message, role, context }),
+      model: "blipout-fallback",
+      provider: "local",
+    };
   }
 
   return result;

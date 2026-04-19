@@ -3,6 +3,7 @@ import { asyncHandler } from "../utils/async-handler.js";
 import {
   boostProduct,
   createStoreProduct,
+  deleteStoreProduct,
   getStoreProducts,
   getPublicProducts,
   settleProductListingFee,
@@ -42,6 +43,11 @@ router.patch(
   requireRole(ROLES.STORE_OWNER, ROLES.ADMIN),
   validate({ body: updateProductSchema }),
   asyncHandler(updateStoreProduct)
+);
+router.delete(
+  "/:productId",
+  requireRole(ROLES.STORE_OWNER, ROLES.ADMIN),
+  asyncHandler(deleteStoreProduct)
 );
 
 export default router;

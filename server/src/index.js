@@ -1,10 +1,13 @@
 import app from "./app.js";
 import { assertServerEnv, env } from "./config/env.js";
+import { verifyDatabaseConnection } from "./db/pool.js";
 import { ensureDemoSeedData } from "./services/demo-service.js";
 
 assertServerEnv();
 
 async function startServer() {
+  await verifyDatabaseConnection();
+
   if (env.enableDevAuthBypass) {
     await ensureDemoSeedData();
   }
@@ -26,6 +29,19 @@ async function startServer() {
 }
 
 startServer().catch((error) => {
-  console.error("Could not start the BlipOut backend.", error);
+  if (
+    error.code === "ECONNREFUSED" ||
+    error.code === "ENOTFOUND" ||
+    error.code === "ETIMEDOUT"
+  ) {
+    console.error(
+      "Could not start the BlipOut backend. Local Postgres is not reachable yet."
+    );
+    console.error(
+      "Start Postgres on 127.0.0.1:5432 with database 'blipout_local', or set DATABASE_URL / LOCAL_DATABASE_URL in server/.env."
+    );
+  } else {
+    console.error("Could not start the BlipOut backend.", error);
+  }
   process.exit(1);
 });

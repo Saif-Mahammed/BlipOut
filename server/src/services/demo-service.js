@@ -84,7 +84,7 @@ const DEMO_PRODUCTS = [
     stockQty: 80,
     unit: "kg",
     imageUrl:
-      "https://images.unsplash.com/photo-1515543904379-3d757afe72e1?auto=format&fit=crop&w=900&q=80",
+      "https://images.unsplash.com/photo-1615485500551-a968b29b07fa?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=900",
     gstRate: 0,
     gstMode: "no_gst",
     categoryName: "Groceries",
@@ -98,7 +98,7 @@ const DEMO_PRODUCTS = [
     stockQty: 150,
     unit: "tray",
     imageUrl:
-      "https://images.unsplash.com/photo-1506976785307-8732e854ad03?auto=format&fit=crop&w=900&q=80",
+      "https://images.unsplash.com/photo-1685552285979-ec5e04a4efa1?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080",
     gstRate: 0,
     gstMode: "no_gst",
     categoryName: "Dairy",

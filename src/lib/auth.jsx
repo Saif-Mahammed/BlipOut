@@ -147,9 +147,44 @@ export function useClerk() {
 export function useHostedAuthActions() {
   const { login, register } = useKindeAuth();
 
+  const handleLogin = async (options = undefined) => {
+    if (options) {
+      try {
+        return await login(options);
+      } catch {
+        return login();
+      }
+    }
+    return login();
+  };
+
+  const handleRegister = async (options = undefined) => {
+    if (options) {
+      try {
+        return await register(options);
+      } catch {
+        return register();
+      }
+    }
+    return register();
+  };
+
+  const loginWithGoogle = async () => {
+    try {
+      return await login({
+        authUrlParams: {
+          connection_id: "google",
+        },
+      });
+    } catch {
+      return login();
+    }
+  };
+
   return {
-    login,
-    register,
+    login: handleLogin,
+    register: handleRegister,
+    loginWithGoogle,
   };
 }
 

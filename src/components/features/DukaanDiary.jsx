@@ -1,7 +1,18 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 // eslint-disable-next-line no-unused-vars
 import { motion } from "framer-motion";
-import { ActivitySquare, ArrowUpRight, ShieldCheck } from "lucide-react";
+import {
+  ActivitySquare,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUpRight,
+  Clock3,
+  ShieldCheck,
+  Store,
+  X,
+} from "lucide-react";
+
+const STORE_STATUS_STORAGE_KEY = "blipout_store_status_updates";
 
 const DEMO_STORIES = {
   default: {
@@ -36,30 +47,78 @@ const DEMO_STORIES = {
 };
 
 export default function DukaanDiary({ stores = [] }) {
-  const storyList = useMemo(
-    () =>
-      (stores.length > 0
-        ? stores.map((s, index) => ({
-            storeId: s.id,
-            storeName: s.name,
-            ownerName: s.owner_name || "Owner",
-            ownerEmoji: "BL",
-            since: s.established_year || 2018,
-            regulars: s.regulars_count || 40,
-            tagline: s.tagline || "Your trusted neighbourhood store.",
-            highlights: DEMO_STORIES.default.highlights,
-            status:
-              index === 0
-                ? "Busy now"
-                : index === 1
-                  ? "Restocked"
-                  : index === 2
-                    ? "Fast delivery"
-                    : "Steady orders",
-          }))
-        : [{ ...DEMO_STORIES.default, status: "Busy now" }]),
-    [stores]
-  );
+  const [statusUpdateMap, setStatusUpdateMap] = useState({});
+  const [selectedStoryIndex, setSelectedStoryIndex] = useState(null);
+
+  useEffect(() => {
+    const syncStatusUpdates = () => {
+      if (typeof window === "undefined") {
+        return;
+      }
+
+      try {
+        const raw = window.localStorage.getItem(STORE_STATUS_STORAGE_KEY);
+        setStatusUpdateMap(raw ? JSON.parse(raw) : {});
+      } catch {
+        setStatusUpdateMap({});
+      }
+    };
+
+    syncStatusUpdates();
+    window.addEventListener("blipout-demo-sync", syncStatusUpdates);
+
+    return () => window.removeEventListener("blipout-demo-sync", syncStatusUpdates);
+  }, []);
+
+  const storyList = useMemo(() => {
+    const resolvedStories =
+      stores.length > 0
+        ? stores.map((s, index) => {
+            const savedStatus = statusUpdateMap[String(s.id)] || statusUpdateMap[String(s.backendStoreId || "")];
+            const fallbackHighlight =
+              DEMO_STORIES.default.highlights[index % DEMO_STORIES.default.highlights.length];
+
+            return {
+              storeId: s.id,
+              backendStoreId: s.backendStoreId || null,
+              storeName: s.name,
+              ownerName: s.owner_name || "Owner",
+              ownerEmoji: String(s.name || "BL")
+                .split(" ")
+                .slice(0, 2)
+                .map((part) => part.charAt(0).toUpperCase())
+                .join("")
+                .slice(0, 2) || "BL",
+              since: s.established_year || 2018,
+              regulars: s.regulars_count || 40,
+              tagline: s.tagline || "Your trusted neighbourhood store.",
+              status: savedStatus?.status || (
+                index === 0
+                  ? "Busy now"
+                  : index === 1
+                    ? "Restocked"
+                    : index === 2
+                      ? "Fast delivery"
+                      : "Steady orders"
+              ),
+              highlights: [
+                {
+                  id: `${s.id}-live`,
+                  emoji: "UP",
+                  title: savedStatus?.title || fallbackHighlight.title,
+                  body: savedStatus?.body || fallbackHighlight.body,
+                },
+                ...DEMO_STORIES.default.highlights,
+              ],
+            };
+          })
+        : [{ ...DEMO_STORIES.default, status: "Busy now" }];
+
+    return resolvedStories;
+  }, [statusUpdateMap, stores]);
+
+  const selectedStory =
+    selectedStoryIndex === null ? null : storyList[selectedStoryIndex] || null;
 
   return (
     <div>
@@ -90,7 +149,8 @@ export default function DukaanDiary({ stores = [] }) {
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: i * 0.05 }}
-              className="min-w-[228px] flex-1 rounded-[22px] border border-[#d8d3ff] bg-[linear-gradient(180deg,#ffffff_0%,#f7f5ff_100%)] p-3.5 shadow-sm"
+              className="min-w-[228px] flex-1 cursor-pointer rounded-[22px] border border-[#d8d3ff] bg-[linear-gradient(180deg,#ffffff_0%,#f7f5ff_100%)] p-3.5 shadow-sm transition-transform hover:-translate-y-0.5"
+              onClick={() => setSelectedStoryIndex(i)}
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3">
@@ -123,7 +183,7 @@ export default function DukaanDiary({ stores = [] }) {
               <div className="mt-3 flex items-center justify-between text-xs">
                 <span className="text-[#6f7291]">{story.regulars} regulars nearby</span>
                 <span className="inline-flex items-center gap-1 font-semibold text-[#6c5ce7]">
-                  View store
+                  View status
                   <ArrowUpRight size={12} />
                 </span>
               </div>
@@ -131,6 +191,120 @@ export default function DukaanDiary({ stores = [] }) {
           );
         })}
       </div>
+
+      {selectedStory ? (
+        <div
+          className="fixed inset-0 z-[140] flex items-center justify-center bg-[#1e1633]/70 p-4"
+          onClick={() => setSelectedStoryIndex(null)}
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96, y: 10 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.98, y: 10 }}
+            transition={{ duration: 0.2 }}
+            className="relative flex max-h-[88vh] w-full max-w-[440px] flex-col overflow-hidden rounded-[32px] bg-white shadow-[0_28px_80px_rgba(16,14,27,0.28)]"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="absolute left-0 right-0 top-0 z-10 flex gap-1 px-5 pt-4">
+              {selectedStory.highlights.slice(0, 4).map((highlight, index) => (
+                <span
+                  key={highlight.id}
+                  className={`h-1.5 flex-1 rounded-full ${
+                    index === 0 ? "bg-white" : "bg-white/40"
+                  }`}
+                />
+              ))}
+            </div>
+
+            <div className="relative bg-[linear-gradient(180deg,#6c5ce7_0%,#4936c4_100%)] px-5 pb-6 pt-8 text-white">
+              <button
+                type="button"
+                onClick={() => setSelectedStoryIndex(null)}
+                className="absolute right-4 top-4 rounded-full bg-white/14 p-2 transition-colors hover:bg-white/22"
+                aria-label="Close status"
+              >
+                <X size={18} />
+              </button>
+              <div className="mt-3 flex items-center gap-3">
+                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/14 text-sm font-semibold tracking-[0.12em] text-white">
+                  {selectedStory.ownerEmoji}
+                </div>
+                <div>
+                  <p className="text-base font-semibold">{selectedStory.storeName}</p>
+                  <div className="mt-1 flex items-center gap-3 text-xs text-white/80">
+                    <span className="inline-flex items-center gap-1">
+                      <Store size={12} />
+                      Since {selectedStory.since}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <Clock3 size={12} />
+                      Updated now
+                    </span>
+                  </div>
+                </div>
+              </div>
+              <div className="mt-5 inline-flex items-center rounded-full bg-white/14 px-3 py-1 text-xs font-semibold">
+                {selectedStory.status}
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-5 py-5">
+              {selectedStory.highlights.slice(0, 4).map((highlight, index) => (
+                <div
+                  key={highlight.id}
+                  className={`rounded-[24px] px-4 py-4 ${
+                    index === 0
+                      ? "bg-[#f5f3ff] border border-[#6c5ce7]/10"
+                      : "mt-3 bg-[#fafafe] border border-[#1e1633]/6"
+                  }`}
+                >
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#8a8fab]">
+                    Status update
+                  </p>
+                  <h3 className="mt-2 text-lg font-semibold text-[#1e1633]">
+                    {highlight.title}
+                  </h3>
+                  <p className="mt-2 text-sm leading-6 text-[#6f7291]">
+                    {highlight.body}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            <div className="border-t border-[#6c5ce7]/10 bg-white px-5 py-4">
+              <div className="flex items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSelectedStoryIndex((prev) =>
+                      prev === null ? 0 : (prev - 1 + storyList.length) % storyList.length
+                    )
+                  }
+                  className="inline-flex items-center gap-2 rounded-full border border-[#6c5ce7]/10 px-4 py-2 text-sm font-semibold text-[#1e1633] transition-colors hover:bg-[#f5f3ff]"
+                >
+                  <ArrowLeft size={16} />
+                  Prev
+                </button>
+                <span className="text-xs text-[#8a8fab]">
+                  {selectedStory.regulars} regulars nearby
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSelectedStoryIndex((prev) =>
+                      prev === null ? 0 : (prev + 1) % storyList.length
+                    )
+                  }
+                  className="inline-flex items-center gap-2 rounded-full bg-[#6c5ce7] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#5b4bd6]"
+                >
+                  Next
+                  <ArrowRight size={16} />
+                </button>
+              </div>
+            </div>
+          </motion.div>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -89,7 +89,10 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
+  AlertTriangle,
+  Ban,
   Camera,
+  CheckCircle,
   Languages,
   Loader2,
   MessageSquare,
@@ -97,6 +100,7 @@ import {
   ScanSearch,
   Send,
   Sparkles,
+  Star,
   Wand2,
   X,
 } from "lucide-react";
@@ -111,6 +115,7 @@ import {
   addDisputeMessage,
   addOrderComment,
   createStoreProduct as createBackendStoreProduct,
+  deleteStoreProduct as deleteBackendStoreProduct,
   getBackendHealth,
   getOrders as getBackendOrders,
   getDisputeDetails,
@@ -130,6 +135,11 @@ import {
 } from "@/lib/api";
 import {
   DEMO_LINKED_STORE_ID,
+  getDemoPastOrders,
+  getDemoScheduledOrders,
+  setDemoPastOrders,
+  setDemoScheduledOrders,
+  setDemoStoreOrders,
 } from "@/lib/demo-state";
 import StoreOwnerFlashTools from "@/components/features/StoreOwnerFlashTools";
 import { BlipOutWordmark } from "@/components/brand/BlipOutWordmark";
@@ -198,6 +208,19 @@ const buildInventoryEmojiPlaceholder = (glyph = "BL") =>
     `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96"><rect width="96" height="96" rx="24" fill="#f5f6fa"/><rect x="8" y="8" width="80" height="80" rx="20" fill="#f1eeff"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" font-family="Outfit, Arial, sans-serif" font-size="24" font-weight="700" letter-spacing="2" fill="#6c5ce7">${glyph}</text></svg>`
   )}`;
 
+const KNOWN_INVENTORY_IMAGE_OVERRIDES = {
+  peanuts:
+    "https://images.unsplash.com/photo-1546545584-c03ac781caaf?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080",
+  tomato:
+    "https://images.unsplash.com/photo-1533499513792-8c4483a36c9a?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080",
+  "farm fresh eggs":
+    "https://images.unsplash.com/photo-1685552285979-ec5e04a4efa1?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080",
+  "organic toor dal":
+    "https://images.unsplash.com/photo-1615485500551-a968b29b07fa?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080",
+  "premium basmati rice":
+    "https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=900&q=80",
+};
+
 const OWNER_LANGUAGE_OPTIONS = [
   { value: "en", label: "English", speech: "en-IN" },
   { value: "hi", label: "Hindi", speech: "hi-IN" },
@@ -263,11 +286,22 @@ const getCategoryEmoji = (category = "") => {
   }
 };
 
+const getProductGlyph = (name = "", category = "") => {
+  const normalizedName = String(name || "").trim();
+  if (normalizedName) {
+    const compact = normalizedName.replace(/[^a-zA-Z0-9]/g, "");
+    if (compact) {
+      return compact.slice(0, 2).toUpperCase();
+    }
+  }
+  return getCategoryEmoji(category);
+};
+
 const mapBackendProductToInventoryItem = (product) => {
   const category = product.category_name || "Groceries";
   const unit = product.unit || "unit";
   const stockLevel = Math.max(0, Math.min(100, Number(product.stock_qty || 0)));
-  const image = getCategoryEmoji(category);
+  const image = getProductGlyph(product.name, category);
   const localName = extractLocalName(product.description);
 
   return {
@@ -288,7 +322,10 @@ const mapBackendProductToInventoryItem = (product) => {
     purchaseDate:
       product.created_at?.slice(0, 10) || new Date().toISOString().slice(0, 10),
     image,
-    imageUrl: product.image_url?.trim() || buildInventoryEmojiPlaceholder(image),
+    imageUrl:
+      product.image_url?.trim() ||
+      KNOWN_INVENTORY_IMAGE_OVERRIDES[String(product.name || "").trim().toLowerCase()] ||
+      buildInventoryEmojiPlaceholder(image),
     description:
       stripLocalNameFromDescription(product.description) ||
       `${product.name} - ${category}`,
@@ -797,7 +834,9 @@ const mapBackendOrderToOwnerCard = (order) => {
     status = "Rejected";
   }
 
-  const totalAmount = Number(order.grand_total || order.store_payout_amount || 0);
+  const totalAmount = Math.round(
+    Number(order.store_payout_amount || order.grand_total || 0)
+  );
   const priority =
     totalAmount >= 700 ? "High" : totalAmount >= 300 ? "Medium" : "Low";
 
@@ -1221,6 +1260,11 @@ const StoreOwnerDashboard = () => {
       }
     }
 
+    const demoOrders = buildOwnerDemoOrdersFromCustomerOrders(
+      getDemoScheduledOrders([]),
+      getDemoPastOrders([])
+    );
+
     if (ownerStore) {
       const [backendOrdersResponse, backendProductsResponse] = await Promise.all([
         getBackendOrders({ storeId: ownerStore.id }, "store_owner"),
@@ -1229,18 +1273,19 @@ const StoreOwnerDashboard = () => {
       const backendOrders = (backendOrdersResponse?.data || []).map(
         mapBackendOrderToOwnerCard
       );
+      const mergedOwnerOrders = mergeOrdersById(demoOrders, backendOrders);
       const backendInventory = (backendProductsResponse?.data || []).map(
         mapBackendProductToInventoryItem
       );
 
-      if (backendOrders.length > 0) {
+      if (mergedOwnerOrders.length > 0) {
         const nextOrders = mergeOrdersById(
           initialOrders,
-          backendOrders.filter((order) => order.status !== "Completed")
+          mergedOwnerOrders.filter((order) => order.status !== "Completed")
         );
         const nextCompletedOrders = mergeOrdersById(
           historicalOrders,
-          backendOrders.filter((order) => order.status === "Completed")
+          mergedOwnerOrders.filter((order) => order.status === "Completed")
         );
 
         setOrders(nextOrders);
@@ -1250,17 +1295,17 @@ const StoreOwnerDashboard = () => {
           nextOrders.filter((order) => ACTIVE_OWNER_STATUSES.includes(order.status)).length
         );
         setEarnings(getDisplayEarnings(nextCompletedOrders));
-        const payoutSummary = getStoreOwnerEarnings(backendOrders);
+        const payoutSummary = getStoreOwnerEarnings(mergedOwnerOrders);
         const nextOwnerWalletBalance = Number(
           walletResponse?.data?.wallet?.current_balance ??
             payoutSummary.captured + payoutSummary.settled
         );
         setOwnerWalletBalance(nextOwnerWalletBalance);
 
-        if (backendOrders.some((order) => order.status === "Pending")) {
+        if (mergedOwnerOrders.some((order) => order.status === "Pending")) {
           showDemoToast(
             `New order from ${
-              backendOrders.find(o =>
+              mergedOwnerOrders.find(o =>
                 o.status === 'Pending' || o.status === 'pending'
               )?.customer || 'a customer'
             }! Go to Orders to accept.`,
@@ -1275,6 +1320,22 @@ const StoreOwnerDashboard = () => {
       if (backendInventory.length > 0) {
         syncInventoryState(backendInventory);
       }
+    } else if (demoOrders.length > 0) {
+      const nextOrders = mergeOrdersById(
+        initialOrders,
+        demoOrders.filter((order) => order.status !== "Completed")
+      );
+      const nextCompletedOrders = mergeOrdersById(
+        historicalOrders,
+        demoOrders.filter((order) => order.status === "Completed")
+      );
+      setOrders(nextOrders);
+      setCompletedOrdersList(nextCompletedOrders);
+      setCompletedOrders(nextCompletedOrders.length);
+      setActiveOrders(
+        nextOrders.filter((order) => ACTIVE_OWNER_STATUSES.includes(order.status)).length
+      );
+      setEarnings(getDisplayEarnings(nextCompletedOrders));
     }
     setOwnerSyncStamp(Date.now());
     } finally {
@@ -1534,6 +1595,38 @@ const StoreOwnerDashboard = () => {
     notifications: true,
     autoAccept: false,
   }));
+  const [storeStatusDraft, setStoreStatusDraft] = useState(() => {
+    if (typeof window === "undefined") {
+      return {
+        status: "Steady orders",
+        title: "Fresh produce arriving daily",
+        body: "Direct from local farms with regular neighbourhood deliveries.",
+      };
+    }
+
+    try {
+      const raw = window.localStorage.getItem("blipout_store_status_updates");
+      const parsed = raw ? JSON.parse(raw) : {};
+      const saved =
+        parsed[String(DEMO_LINKED_STORE_ID)] ||
+        parsed[String(backendStoreId || "")] ||
+        null;
+
+      return {
+        status: saved?.status || "Steady orders",
+        title: saved?.title || "Fresh produce arriving daily",
+        body:
+          saved?.body ||
+          "Direct from local farms with regular neighbourhood deliveries.",
+      };
+    } catch {
+      return {
+        status: "Steady orders",
+        title: "Fresh produce arriving daily",
+        body: "Direct from local farms with regular neighbourhood deliveries.",
+      };
+    }
+  });
 
   // Store display name (synced with store settings)
   const [storeName, setStoreName] = useState(storeSettings.name);
@@ -1727,11 +1820,81 @@ const StoreOwnerDashboard = () => {
   const showDemoToast = showNotificationMsg;
 
   const updateDemoOrderRecords = (orderId, updater) => {
-    return null;
+    let nextActiveOrders = [];
+    let nextCompletedOrders = [];
+
+    setOrders((prevOrders) => {
+      const updatedOrders = prevOrders.map((order) =>
+        String(order.id) === String(orderId) ? updater(order) : order
+      );
+      nextActiveOrders = updatedOrders.filter((order) => order.status !== "Completed");
+      nextCompletedOrders = updatedOrders.filter((order) => order.status === "Completed");
+      return nextActiveOrders;
+    });
+
+    setCompletedOrdersList((prevCompleted) => {
+      const linkedActiveOrder = orders.find((order) => String(order.id) === String(orderId));
+      const nextCompleted =
+        linkedActiveOrder && nextCompletedOrders.some((order) => String(order.id) === String(orderId))
+          ? mergeOrdersById(prevCompleted, nextCompletedOrders)
+          : prevCompleted;
+      setCompletedOrders(nextCompleted.length);
+      setActiveOrders(
+        nextActiveOrders.filter((order) => ACTIVE_OWNER_STATUSES.includes(order.status)).length
+      );
+      setEarnings(getDisplayEarnings(nextCompleted));
+      setDemoStoreOrders([...nextActiveOrders, ...nextCompleted]);
+      return nextCompleted;
+    });
+
+    return true;
   };
 
   const syncCustomerOrderStatus = (orderId, status, storeOrder) => {
-    return;
+    const customerStatusMap = {
+      Accepted: "Confirmed",
+      Preparing: "Preparing",
+      "Ready for Pickup": "Ready for Pickup",
+      "Out for Delivery": "Out for Delivery",
+      Completed: "Delivered",
+      Rejected: "Cancelled",
+    };
+    const nextCustomerStatus = customerStatusMap[status] || status;
+    const syncOrderCollection = (collection = []) =>
+      collection.map((order) =>
+        String(order.id) === String(orderId)
+          ? {
+              ...order,
+              status: nextCustomerStatus,
+              backendOrderId: storeOrder?.backendOrderId || order.backendOrderId,
+              backendStoreId: storeOrder?.storeId || order.backendStoreId,
+            }
+          : order
+      );
+
+    const nextScheduledOrders = syncOrderCollection(getDemoScheduledOrders([]));
+    const nextPastOrders = syncOrderCollection(getDemoPastOrders([]));
+    setDemoScheduledOrders(nextScheduledOrders);
+    setDemoPastOrders(nextPastOrders);
+  };
+
+  const mapBackendStatusToCustomerStatus = (status) => {
+    switch (status) {
+      case "confirmed":
+        return "Confirmed";
+      case "preparing":
+        return "Preparing";
+      case "ready_for_pickup":
+        return "Ready for Pickup";
+      case "out_for_delivery":
+        return "Out for Delivery";
+      case "delivered":
+        return "Delivered";
+      case "cancelled":
+        return "Cancelled";
+      default:
+        return status;
+    }
   };
 
   const advanceBackendOrderStatus = useCallback(
@@ -1745,6 +1908,11 @@ const StoreOwnerDashboard = () => {
           targetOrder.backendOrderId,
           { status: nextBackendStatus, note: successMessage },
           "store_owner"
+        );
+        syncCustomerOrderStatus(
+          targetOrder.id,
+          mapBackendStatusToCustomerStatus(nextBackendStatus),
+          targetOrder
         );
         await syncOwnerBackendData();
         window.dispatchEvent(new Event("blipout-demo-sync"));
@@ -1786,16 +1954,19 @@ const StoreOwnerDashboard = () => {
     if (targetOrder.backendOrderId) {
       const updated = await advanceBackendOrderStatus(
         targetOrder,
-        "confirmed",
-        `Order ${targetOrder.orderNumber || orderId} accepted! Preparing for delivery.`
+        "ready_for_pickup",
+        `Order ${targetOrder.orderNumber || orderId} accepted and moved to rider pickup.`
       );
       if (updated) {
         return;
       }
     }
+    updateDemoOrderRecords(orderId, (order) => ({ ...order, status: "Ready for Pickup" }));
+    syncCustomerOrderStatus(orderId, "Ready for Pickup", targetOrder);
+    window.dispatchEvent(new Event("blipout-demo-sync"));
     showNotificationMsg(
-      "This order is not linked to a live backend record yet.",
-      "error"
+      `Order ${targetOrder.orderNumber || orderId} accepted and sent to rider pickup.`,
+      "success"
     );
   };
 
@@ -1822,9 +1993,12 @@ const StoreOwnerDashboard = () => {
       }
     }
 
+    updateDemoOrderRecords(orderId, (order) => ({ ...order, status: "Rejected" }));
+    syncCustomerOrderStatus(orderId, "Rejected", targetOrder);
+    window.dispatchEvent(new Event("blipout-demo-sync"));
     showNotificationMsg(
-      "This order is not linked to a live backend record yet.",
-      "error"
+      `Order ${targetOrder.orderNumber || orderId} rejected for the demo flow.`,
+      "info"
     );
   };
 
@@ -1865,10 +2039,10 @@ const StoreOwnerDashboard = () => {
       }
     }
 
-    showNotificationMsg(
-      "This order is not linked to a live backend record yet.",
-      "error"
-    );
+    updateDemoOrderRecords(orderId, (order) => ({ ...order, status: nextStatus }));
+    syncCustomerOrderStatus(orderId, nextStatus, targetOrder);
+    window.dispatchEvent(new Event("blipout-demo-sync"));
+    showNotificationMsg(nextStage.message, "success");
   };
 
   const handleComplete = async (orderId) => {
@@ -1886,9 +2060,12 @@ const StoreOwnerDashboard = () => {
       }
     }
 
+    updateDemoOrderRecords(orderId, (order) => ({ ...order, status: "Completed" }));
+    syncCustomerOrderStatus(orderId, "Completed", completedOrder);
+    window.dispatchEvent(new Event("blipout-demo-sync"));
     showNotificationMsg(
-      "This order is not linked to a live backend record yet.",
-      "error"
+      `Order ${completedOrder.orderNumber || orderId} completed for the demo flow.`,
+      "success"
     );
   };
 
@@ -2373,6 +2550,9 @@ const StoreOwnerDashboard = () => {
     }
 
     const normalizedPrice = String(newProduct.price).trim();
+    const fallbackProductImage =
+      newProduct.imageUrl?.trim() || buildInventoryEmojiPlaceholder(newProduct.emoji?.trim() || productEmoji);
+
     const productToAdd = {
       id: newId,
       name: newProduct.name,
@@ -2391,7 +2571,7 @@ const StoreOwnerDashboard = () => {
       shelfLife: newProduct.shelfLife || "30 days",
       purchaseDate: new Date().toISOString().split("T")[0],
       image: newProduct.emoji?.trim() || productEmoji,
-      imageUrl: newProduct.imageUrl?.trim() || "",
+      imageUrl: fallbackProductImage,
       description:
         buildProductDescription({
           localName: newProduct.localName,
@@ -2417,7 +2597,9 @@ const StoreOwnerDashboard = () => {
     };
 
     const persist = async () => {
-      if (!backendOnline || !backendStoreId) {
+      const resolvedBackendStoreId = backendStoreId || storeSettings.backendStoreId;
+
+      if (!backendOnline || !resolvedBackendStoreId) {
         showNotificationMsg(
           "Product creation needs the backend and a live store connection right now.",
           "error"
@@ -2428,7 +2610,7 @@ const StoreOwnerDashboard = () => {
       try {
         await createBackendStoreProduct(
           {
-            storeId: backendStoreId,
+            storeId: resolvedBackendStoreId,
             name: productToAdd.name,
             description: productToAdd.description,
             sku: productToAdd.id,
@@ -2451,8 +2633,15 @@ const StoreOwnerDashboard = () => {
       } catch (error) {
         console.error("Could not persist new product to backend.", error);
         resetNewProduct();
+        const errorMessage = String(error?.message || "");
+        const backendUnavailable =
+          errorMessage.includes("Failed to fetch") ||
+          errorMessage.includes("ERR_CONNECTION_REFUSED") ||
+          errorMessage.includes("Could not connect");
         showNotificationMsg(
-          "Saved locally, but the live backend product create did not complete.",
+          backendUnavailable
+            ? "Saved locally. The backend is offline right now, so the live product create could not run."
+            : "Saved locally, but the live backend product create did not complete.",
           "error"
         );
       }
@@ -2538,6 +2727,42 @@ const StoreOwnerDashboard = () => {
 
     persist();
   };
+
+  const handleDeleteProduct = useCallback(
+    async (product) => {
+      const nextInventory = inventory.filter((item) => item.id !== product.id);
+      syncInventoryState(nextInventory);
+
+      if (selectedProduct?.id === product.id) {
+        setSelectedProduct(null);
+        setShowEditProductModal(false);
+      }
+
+      if (backendOnline && product.backendProductId) {
+        try {
+          await deleteBackendStoreProduct(product.backendProductId, "store_owner");
+          await syncOwnerBackendData();
+        } catch (error) {
+          console.error("Could not persist product delete to backend.", error);
+          showNotificationMsg(
+            "Deleted locally, but the live backend delete did not complete.",
+            "error"
+          );
+          return;
+        }
+      }
+
+      showNotificationMsg(`${product.name} deleted successfully.`, "success");
+    },
+    [
+      backendOnline,
+      inventory,
+      selectedProduct,
+      showNotificationMsg,
+      syncOwnerBackendData,
+      syncInventoryState,
+    ]
+  );
 
   // Generate paths for active orders
   const generateDeliveryPaths = () => {
@@ -3193,6 +3418,32 @@ const StoreOwnerDashboard = () => {
           </Card>
         </div>
 
+        <Card className="border border-[#6c5ce7]/10 bg-white p-5">
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
+            Customer ratings
+          </p>
+          <div className="mt-3 flex items-center gap-3">
+            <p className="text-4xl font-bold text-[#1e1633]">
+              {storeSettings.rating || "4.5"}
+            </p>
+            <div>
+              <div className="flex gap-0.5">
+                {[1, 2, 3, 4, 5].map((s) => (
+                  <Star
+                    key={s}
+                    size={14}
+                    fill={s <= Math.round(storeSettings.rating || 4.5) ? "#f39c12" : "none"}
+                    className="text-[#f39c12]"
+                  />
+                ))}
+              </div>
+              <p className="mt-0.5 text-xs text-[#6f7291]">
+                Based on {completedOrders} orders
+              </p>
+            </div>
+          </div>
+        </Card>
+
         <Card className="overflow-hidden border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_100%)] shadow-[0_18px_42px_rgba(30,22,51,0.07)]">
           <CardHeader className="pb-3">
             <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
@@ -3506,7 +3757,7 @@ const StoreOwnerDashboard = () => {
                                   <div className="mb-4">
                                     <div className="text-gray-500 text-xs">Amount</div>
                                     <div className="font-semibold text-blue-600 text-lg">
-                                      ₹{Number(order.price || 0).toLocaleString("en-IN")}
+                                      ₹{Math.round(Number(order.price || 0)).toLocaleString("en-IN")}
                                     </div>
                                     <div className="text-xs text-[#6c5b52]">
                                       {order.paymentMethod || "Pending payment"}
@@ -3628,7 +3879,7 @@ const StoreOwnerDashboard = () => {
                                       <div>
                                         <div className="text-gray-500 text-xs">Amount received</div>
                                         <div className="font-semibold text-green-600 text-lg">
-                                          ₹{Number(order.price || 0).toLocaleString("en-IN")}
+                                          ₹{Math.round(Number(order.price || 0)).toLocaleString("en-IN")}
                                         </div>
                                         <div className="text-xs text-[#6c5b52]">
                                           {order.payoutStatus || order.paymentMethod || "Settlement pending"}
@@ -4666,7 +4917,7 @@ const StoreOwnerDashboard = () => {
           return (
             <div className="mb-5 rounded-2xl border border-[#fde68a] bg-[#fffbeb] px-4 py-3">
               <p className="text-sm font-semibold text-[#92400e]">
-                ⚠ {lowStock.length} product{lowStock.length > 1 ? "s are" : " is"} low
+                Low stock alert: {lowStock.length} product{lowStock.length > 1 ? "s are" : " is"} low
                 in stock: {lowStock.slice(0, 3).map((p) => p.name).join(", ")}
                 {lowStock.length > 3 ? ` and ${lowStock.length - 3} more` : ""}
               </p>
@@ -4702,7 +4953,7 @@ const StoreOwnerDashboard = () => {
         {/* Low-stock alert banner */}
         {inventory.filter((p) => p.stockLevel > 0 && p.stockLevel <= 5).length > 0 && (
           <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 flex items-start gap-3 mb-2">
-            <span className="text-lg mt-0.5">⚠️</span>
+            <AlertTriangle size={18} className="mt-0.5 text-red-500" />
             <div className="flex-1">
               <p className="text-sm font-bold text-red-700">Low Stock Alert</p>
               <p className="text-xs text-red-500 mt-0.5">
@@ -4713,7 +4964,7 @@ const StoreOwnerDashboard = () => {
         )}
         {inventory.filter((p) => p.stockLevel === 0).length > 0 && (
           <div className="rounded-2xl border border-orange-200 bg-orange-50 px-4 py-3 flex items-start gap-3 mb-4">
-            <span className="text-lg mt-0.5">🚫</span>
+            <Ban size={18} className="mt-0.5 text-orange-500" />
             <div className="flex-1">
               <p className="text-sm font-bold text-orange-700">Out of Stock</p>
               <p className="text-xs text-orange-500 mt-0.5">
@@ -4864,7 +5115,7 @@ const StoreOwnerDashboard = () => {
               </div>
             </div>
 
-            <div className="rounded-md border border-gray-200 overflow-auto">
+            <div className="overflow-x-auto rounded-md border border-gray-200">
               {isLoading ? (
                 <div className="p-4">
                   <Skeleton className="h-10 w-full bg-gray-200 mb-3" />
@@ -4876,7 +5127,7 @@ const StoreOwnerDashboard = () => {
                   ))}
                 </div>
               ) : (
-                <Table>
+                <Table className="min-w-[980px]">
                   <TableHeader className="bg-[#f8f6f0]">
                     <TableRow>
                       <TableHead className="text-[#2b3939] font-semibold text-sm sm:text-base py-3 sm:py-4">
@@ -4908,7 +5159,7 @@ const StoreOwnerDashboard = () => {
                         key={product.id}
                         className="hover:bg-gray-100"
                       >
-                        <TableCell className="py-3 sm:py-4">
+                        <TableCell className="min-w-[260px] py-3 sm:py-4">
                           <div className="flex items-center gap-2 sm:gap-3">
                             {product.imageUrl ? (
                               <img
@@ -4926,7 +5177,7 @@ const StoreOwnerDashboard = () => {
                               </div>
                             )}
                             <div>
-                              <p className="font-medium text-sm sm:text-base text-[#2b3939]">
+                              <p className="break-words font-medium text-sm sm:text-base text-[#2b3939]">
                                 {product.name}
                               </p>
                               {product.localName ? (
@@ -4935,7 +5186,7 @@ const StoreOwnerDashboard = () => {
                                 </p>
                               ) : null}
                               <p className="text-xs sm:text-sm text-gray-600">
-                                {product.id}
+                                PRD-{String(product.id || product.backendProductId || "").slice(-6).toUpperCase()}
                               </p>
                             </div>
                           </div>
@@ -4974,8 +5225,8 @@ const StoreOwnerDashboard = () => {
                         <TableCell className="text-sm sm:text-base py-3 sm:py-4 hidden md:table-cell">
                           {product.lastRestocked}
                         </TableCell>
-                        <TableCell className="py-3 sm:py-4">
-                          <div className="flex items-center gap-1 sm:gap-2">
+                        <TableCell className="min-w-[180px] py-3 sm:py-4">
+                          <div className="flex items-center gap-1 whitespace-nowrap sm:gap-2">
                             <Button
                               size="sm"
                               variant="outline"
@@ -5036,6 +5287,16 @@ const StoreOwnerDashboard = () => {
                               }}
                             >
                               Restock
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-8 sm:h-9 px-2 sm:px-3 text-xs sm:text-sm border-rose-200 text-rose-600 hover:bg-rose-50"
+                              onClick={() => {
+                                handleDeleteProduct(product);
+                              }}
+                            >
+                              Delete
                             </Button>
                           </div>
                         </TableCell>
@@ -5405,6 +5666,173 @@ const StoreOwnerDashboard = () => {
               }`}
             />
           </button>
+        </div>
+        <div className="rounded-2xl border border-[#6c5ce7]/10 bg-white p-5">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="font-semibold text-[#1e1633]">Neighbourhood status update</p>
+              <p className="mt-1 text-sm text-[#6f7291]">
+                Publish a short Street Status story that customers can open from the home feed.
+              </p>
+            </div>
+            <span className="rounded-full bg-[#f1eeff] px-3 py-1 text-xs font-semibold text-[#5b4bd6]">
+              Live on customer side
+            </span>
+          </div>
+          <div className="mt-4 grid gap-4 md:grid-cols-[220px_1fr]">
+            <div className="space-y-2">
+              {["Busy now", "Restocked", "Fast delivery", "Steady orders"].map((label) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={() =>
+                    setStoreStatusDraft((prev) => ({ ...prev, status: label }))
+                  }
+                  className={`w-full rounded-2xl border px-4 py-3 text-left text-sm font-semibold transition-colors ${
+                    storeStatusDraft.status === label
+                      ? "border-[#6c5ce7] bg-[#f1eeff] text-[#5b4bd6]"
+                      : "border-[#1e1633]/10 bg-[#fafafe] text-[#1e1633] hover:bg-[#f7f5ff]"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="space-y-3">
+              <div>
+                <label className="text-xs font-semibold uppercase tracking-[0.14em] text-[#6f7291]">
+                  Status title
+                </label>
+                <input
+                  type="text"
+                  value={storeStatusDraft.title}
+                  onChange={(event) =>
+                    setStoreStatusDraft((prev) => ({
+                      ...prev,
+                      title: event.target.value,
+                    }))
+                  }
+                  placeholder="Example: Fresh greens arrived this evening"
+                  className="mt-1 w-full rounded-xl border border-[#1e1633]/10 px-4 py-2.5 text-sm focus:border-[#6c5ce7] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold uppercase tracking-[0.14em] text-[#6f7291]">
+                  Story text
+                </label>
+                <textarea
+                  rows={4}
+                  value={storeStatusDraft.body}
+                  onChange={(event) =>
+                    setStoreStatusDraft((prev) => ({
+                      ...prev,
+                      body: event.target.value,
+                    }))
+                  }
+                  placeholder="Tell customers what is fresh, fast, or worth checking first."
+                  className="mt-1 w-full rounded-2xl border border-[#1e1633]/10 px-4 py-3 text-sm focus:border-[#6c5ce7] focus:outline-none resize-none"
+                />
+              </div>
+              <div className="rounded-2xl border border-[#6c5ce7]/10 bg-[#f7f5ff] p-4">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#8a8fab]">
+                  Preview
+                </p>
+                <p className="mt-2 inline-flex rounded-full bg-[#ece8ff] px-3 py-1 text-xs font-semibold text-[#5b4bd6]">
+                  {storeStatusDraft.status}
+                </p>
+                <h4 className="mt-3 text-base font-semibold text-[#1e1633]">
+                  {storeStatusDraft.title || "Your next status headline"}
+                </h4>
+                <p className="mt-2 text-sm leading-6 text-[#6f7291]">
+                  {storeStatusDraft.body || "Your neighbourhood update will show here."}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    const raw = window.localStorage.getItem(
+                      "blipout_store_status_updates"
+                    );
+                    const parsed = raw ? JSON.parse(raw) : {};
+                    const nextPayload = {
+                      status: storeStatusDraft.status,
+                      title: storeStatusDraft.title.trim(),
+                      body: storeStatusDraft.body.trim(),
+                      updatedAt: new Date().toISOString(),
+                    };
+                    const nextMap = {
+                      ...parsed,
+                      [String(DEMO_LINKED_STORE_ID)]: nextPayload,
+                      ...(backendStoreId
+                        ? { [String(backendStoreId)]: nextPayload }
+                        : {}),
+                    };
+                    window.localStorage.setItem(
+                      "blipout_store_status_updates",
+                      JSON.stringify(nextMap)
+                    );
+                    window.dispatchEvent(new Event("blipout-demo-sync"));
+                    showDemoToast("Street Status updated for customers.", "success");
+                  } catch {
+                    showDemoToast("Could not save store status update.", "error");
+                  }
+                }}
+                className="rounded-2xl bg-[#6c5ce7] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#5b4bd6]"
+              >
+                Publish status update
+              </button>
+            </div>
+          </div>
+        </div>
+        <div className="mt-4 rounded-2xl border border-[#6c5ce7]/10 bg-white p-5">
+          <p className="font-semibold text-[#1e1633]">Payout details</p>
+          <p className="mt-1 text-sm text-[#6f7291]">
+            BlipOut transfers your store earnings (after 10% platform fee)
+            to this UPI ID every settlement cycle.
+          </p>
+          <div className="mt-4 space-y-3">
+            <div>
+              <label className="text-xs font-semibold uppercase tracking-[0.14em] text-[#6f7291]">
+                UPI ID
+              </label>
+              <input
+                type="text"
+                placeholder="yourname@upi"
+                value={storeSettings.upiId || ""}
+                onChange={(e) =>
+                  setStoreSettings((prev) => ({
+                    ...prev,
+                    upiId: e.target.value,
+                  }))
+                }
+                className="mt-1 w-full rounded-xl border border-[#1e1633]/10 px-4 py-2.5 text-sm focus:border-[#6c5ce7] focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold uppercase tracking-[0.14em] text-[#6f7291]">
+                Account holder name
+              </label>
+              <input
+                type="text"
+                placeholder="Full name as per bank"
+                value={storeSettings.accountName || ""}
+                onChange={(e) =>
+                  setStoreSettings((prev) => ({
+                    ...prev,
+                    accountName: e.target.value,
+                  }))
+                }
+                className="mt-1 w-full rounded-xl border border-[#1e1633]/10 px-4 py-2.5 text-sm focus:border-[#6c5ce7] focus:outline-none"
+              />
+            </div>
+          </div>
+          <div className="mt-4 rounded-xl bg-[#f1eeff] px-4 py-3">
+            <p className="text-xs font-medium text-[#5b4bd6]">
+              Platform commission: 10% of each order subtotal
+              (already deducted from your payout amount shown on the dashboard)
+            </p>
+          </div>
         </div>
         <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3">
           <h2 className="text-2xl sm:text-3xl font-bold">Store Settings</h2>
@@ -5789,6 +6217,32 @@ const StoreOwnerDashboard = () => {
           </CardContent>
         </Card>
 
+        {import.meta.env.VITE_ENABLE_DEV_AUTH_BYPASS === "true" && (
+          <div className="mt-8 rounded-2xl border border-[#fde8e8] bg-[#fff5f5] p-5">
+            <p className="font-semibold text-[#b91c1c]">Developer tools</p>
+            <p className="mt-1 text-sm text-[#6f7291]">
+              Clear test orders and transactions older than 1 hour.
+            </p>
+            <button
+              onClick={async () => {
+                try {
+                  const res = await fetch(
+                    `${import.meta.env.VITE_API_URL}/api/v1/dev/reset-demo-data`,
+                    { method: "POST" }
+                  );
+                  const data = await res.json();
+                  if (data.success) showDemoToast("Test data cleared.", "success");
+                } catch {
+                  showDemoToast("Could not clear data.", "error");
+                }
+              }}
+              className="mt-3 rounded-xl border border-[#fca5a5] bg-white px-4 py-2 text-sm font-semibold text-[#dc2626] transition-colors hover:bg-[#fef2f2]"
+            >
+              Clear test data
+            </button>
+          </div>
+        )}
+
         {/* Developer Settings */}
         <Card>
           <CardHeader>
@@ -5912,6 +6366,7 @@ const StoreOwnerDashboard = () => {
   }, []);
 
   const renderOrdersContent = () => {
+    const ownerLoading = isLoading;
     const pendingOrders = orders.filter((o) =>
       o.status === "Pending" || o.status === "pending"
     );
@@ -5928,6 +6383,31 @@ const StoreOwnerDashboard = () => {
 
     return (
       <div className="space-y-6 p-4 sm:p-6">
+        {storeSettings.isOpen === false && (
+          <div className="mx-4 mt-4 flex items-center gap-3 rounded-2xl border border-[#fbbf24]/30 bg-[#fef3c7] px-4 py-3">
+            <AlertTriangle size={16} className="shrink-0 text-[#92400e]" />
+            <p className="text-sm font-medium text-[#92400e]">
+              Your store is currently closed. Customers cannot place orders.
+              <button
+                onClick={() => setActiveTab("settings")}
+                className="ml-2 font-semibold underline"
+              >
+                Open store
+              </button>
+            </p>
+          </div>
+        )}
+        {ownerLoading ? (
+          <div className="space-y-3 p-4">
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="rounded-2xl bg-white p-4 shadow-sm">
+                <div className="shimmer h-4 w-1/2 rounded-full" />
+                <div className="mt-2 shimmer h-3 w-1/3 rounded-full" />
+                <div className="mt-4 shimmer h-8 w-full rounded-xl" />
+              </div>
+            ))}
+          </div>
+        ) : null}
         <div className="grid grid-cols-3 gap-3">
           {[
             { label: "Pending", value: pendingOrders.length, color: "bg-[#fff7e8] text-[#b66b07]" },
@@ -6141,6 +6621,16 @@ const StoreOwnerDashboard = () => {
                       }`}
                     >
                       {ownerBackendStatusLabel}
+                    </span>
+                    <span
+                      className={`cursor-pointer rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                        storeSettings.isOpen !== false
+                          ? "bg-[#edf9f1] text-[#1f8f4f]"
+                          : "bg-[#fef3c7] text-[#92400e]"
+                      }`}
+                      onClick={() => setActiveTab("settings")}
+                    >
+                      {storeSettings.isOpen !== false ? "Open" : "Closed"}
                     </span>
                     <span className="hidden text-[11px] font-medium text-[#8a8fab] sm:inline">
                       {ownerLastSyncedLabel}
@@ -6508,12 +6998,12 @@ const StoreOwnerDashboard = () => {
 
       {/* Order Details Dialog */}
       <Dialog open={showOrderDetails} onOpenChange={setShowOrderDetails}>
-        <DialogContent className="sm:max-w-[600px] max-w-[95vw] bg-white">
+        <DialogContent className="max-h-[88vh] max-w-[96vw] overflow-y-auto bg-white sm:max-w-[720px] lg:max-w-[980px]">
           <DialogHeader>
             <DialogTitle>Order #{selectedOrder?.id} Details</DialogTitle>
           </DialogHeader>
           {selectedOrder && (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 overflow-x-hidden md:grid-cols-2">
               <div>
                 <h3 className="font-medium mb-2 text-sm">Order Information</h3>
                 <Card className="p-4">
@@ -6700,19 +7190,29 @@ const StoreOwnerDashboard = () => {
                 </div>
               </div>
 
-              <div className="md:col-span-2 grid grid-cols-1 gap-4 lg:grid-cols-3">
-                <Card className="p-4 lg:col-span-1">
+              <div className="md:col-span-2 grid grid-cols-1 gap-4 overflow-x-hidden lg:grid-cols-3">
+                <Card className="min-w-0 p-4 lg:col-span-1">
                   <h3 className="font-medium text-sm text-[#2b3939]">Order conversation</h3>
                   <div className="mt-3 space-y-2 max-h-52 overflow-y-auto">
                     {isOrderDetailLoading ? (
                       <p className="text-sm text-muted-foreground">Loading messages…</p>
                     ) : orderDetailState.comments.length ? (
                       orderDetailState.comments.map((comment) => (
-                        <div key={comment.id || comment.created_at} className="rounded-xl bg-[#f8f6f0] px-3 py-2">
-                          <p className="text-xs font-semibold uppercase tracking-wide text-[#7a665b]">
-                            {comment.sender_name || comment.sender_role || "BlipOut"}
-                          </p>
-                          <p className="mt-1 text-sm text-[#2b3939]">{comment.message}</p>
+                        <div key={comment.id || comment.created_at} className="my-1 flex items-start gap-2">
+                          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#6c5ce7] text-xs font-bold text-white">
+                            {(comment.sender_name || comment.sender_role || "U").charAt(0).toUpperCase()}
+                          </div>
+                          <div className="max-w-[85%] rounded-2xl rounded-tl-none bg-[#f1eeff] px-3 py-2">
+                            <p className="text-sm text-[#1e1633]">{comment.message || comment.text}</p>
+                            <p className="mt-0.5 text-[10px] text-[#8a8fab]">
+                              {comment.created_at
+                                ? new Date(comment.created_at).toLocaleTimeString("en-IN", {
+                                    hour: "2-digit",
+                                    minute: "2-digit",
+                                  })
+                                : ""}
+                            </p>
+                          </div>
                         </div>
                       ))
                     ) : (
@@ -6734,7 +7234,7 @@ const StoreOwnerDashboard = () => {
                   </Button>
                 </Card>
 
-                <Card className="p-4 lg:col-span-1">
+                <Card className="min-w-0 p-4 lg:col-span-1">
                   <h3 className="font-medium text-sm text-[#2b3939]">Delivery proofs</h3>
                   <p className="mt-1 text-xs text-muted-foreground">
                     Upload pickup, package, and handover proof so the customer can see them immediately.
@@ -6790,7 +7290,7 @@ const StoreOwnerDashboard = () => {
                   ) : null}
                 </Card>
 
-                <Card className="p-4 lg:col-span-1">
+                <Card className="min-w-0 p-4 lg:col-span-1">
                   <h3 className="font-medium text-sm text-[#2b3939]">Dispute status</h3>
                   {orderDetailState.dispute ? (
                     <>
@@ -6798,18 +7298,18 @@ const StoreOwnerDashboard = () => {
                         <p className="text-sm font-medium text-[#2b3939]">
                           {String(orderDetailState.dispute.status || "opened").replaceAll("_", " ")}
                         </p>
-                        <p className="mt-1 text-sm text-[#6c5b52]">
+                        <p className="mt-1 break-words text-sm text-[#6c5b52]">
                           {orderDetailState.dispute.description || "A dispute is attached to this order."}
                         </p>
                       </div>
                       <div className="mt-3 space-y-2 max-h-32 overflow-y-auto">
                         {orderDetailState.disputeMessages.length ? (
                           orderDetailState.disputeMessages.map((message) => (
-                            <div key={message.id || message.created_at} className="rounded-xl bg-white border border-[#eee1d6] px-3 py-2">
+                            <div key={message.id || message.created_at} className="rounded-xl border border-[#eee1d6] bg-white px-3 py-2">
                               <p className="text-xs font-semibold uppercase tracking-wide text-[#7a665b]">
                                 {message.sender_name || "Update"}
                               </p>
-                              <p className="mt-1 text-sm text-[#2b3939]">{message.message}</p>
+                              <p className="mt-1 break-words text-sm text-[#2b3939]">{message.message}</p>
                             </div>
                           ))
                         ) : (
@@ -6820,7 +7320,7 @@ const StoreOwnerDashboard = () => {
                         value={disputeReplyDraft}
                         onChange={(event) => setDisputeReplyDraft(event.target.value)}
                         placeholder="Add a clarification or resolution note."
-                        className="mt-3 min-h-20"
+                        className="mt-3 min-h-20 w-full"
                       />
                       <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
                         <Button
@@ -7618,7 +8118,7 @@ const StoreOwnerDashboard = () => {
 
       {/* Add Product Modal */}
       <Dialog open={showAddProductModal} onOpenChange={setShowAddProductModal}>
-        <DialogContent className="max-w-[96vw] overflow-hidden border border-white/12 bg-[linear-gradient(180deg,#f7f8fc_0%,#eef0f9_100%)] sm:max-w-[860px]">
+        <DialogContent className="max-h-[90vh] max-w-[96vw] overflow-y-auto overflow-x-hidden border border-white/12 bg-[linear-gradient(180deg,#f7f8fc_0%,#eef0f9_100%)] sm:max-w-[860px] lg:max-w-[980px]">
           <DialogHeader className="border-b border-[#1e1633]/10 pb-4">
             <DialogTitle className="text-xl font-bold text-[#1e1633] sm:text-2xl">
               Add a Product
@@ -7628,7 +8128,7 @@ const StoreOwnerDashboard = () => {
             </DialogDescription>
           </DialogHeader>
 
-          <Tabs value={addProductTab} onValueChange={setAddProductTab} className="mt-2">
+          <Tabs value={addProductTab} onValueChange={setAddProductTab} className="mt-2 min-w-0">
             <div className="mb-5 rounded-[28px] border border-[#1e1633]/10 bg-white/80 p-4 shadow-[0_16px_40px_rgba(30,22,51,0.08)]">
               <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                 <div className="max-w-xl">
@@ -7676,7 +8176,7 @@ const StoreOwnerDashboard = () => {
                 </div>
               </div>
 
-              <div className="mt-4 grid gap-4 lg:grid-cols-[1.35fr_0.65fr]">
+              <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(260px,0.65fr)]">
                 <div className="space-y-3">
                   <Label htmlFor="aiPrompt" className="text-sm font-semibold text-[#1e1633]">
                     Quick product note
@@ -7756,7 +8256,7 @@ const StoreOwnerDashboard = () => {
             </TabsList>
 
             <TabsContent value="basic" className="p-1">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
+              <div className="grid grid-cols-1 gap-4 sm:gap-6 md:grid-cols-2">
                 <div className="space-y-3 sm:space-y-4">
                   <div className="space-y-1 sm:space-y-2">
                     <Label htmlFor="name" className="text-xs font-medium sm:text-sm md:text-base">
@@ -7953,7 +8453,7 @@ const StoreOwnerDashboard = () => {
             </TabsContent>
 
             <TabsContent value="details" className="p-1">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
+              <div className="grid grid-cols-1 gap-4 sm:gap-6 md:grid-cols-2">
                 <div className="space-y-3 sm:space-y-4">
                   <div className="space-y-2">
                     <Label htmlFor="stockLevel" className="text-xs font-medium text-[#1e1633] sm:text-sm md:text-base">
@@ -8084,7 +8584,7 @@ const StoreOwnerDashboard = () => {
             </TabsContent>
 
             <TabsContent value="storage" className="p-1">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
+              <div className="grid grid-cols-1 gap-4 sm:gap-6 md:grid-cols-2">
                 <div className="space-y-3 sm:space-y-4">
                   <div className="space-y-1 sm:space-y-2">
                     <Label htmlFor="storageInstructions" className="text-xs font-medium sm:text-sm md:text-base">

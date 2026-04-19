@@ -23,6 +23,68 @@ function slugify(value) {
     .replace(/^-+|-+$/g, "");
 }
 
+async function buildUniqueProductSlug(client, storeId, name) {
+  const baseSlug = slugify(name) || "product";
+  const existing = await client.query(
+    `
+      select slug
+      from products
+      where store_id = $1
+        and deleted_at is null
+        and (
+          slug = $2
+          or slug like $3
+        )
+    `,
+    [storeId, baseSlug, `${baseSlug}-%`]
+  );
+
+  const existingSlugs = new Set(existing.rows.map((row) => row.slug));
+  if (!existingSlugs.has(baseSlug)) {
+    return baseSlug;
+  }
+
+  let suffix = 2;
+  while (existingSlugs.has(`${baseSlug}-${suffix}`)) {
+    suffix += 1;
+  }
+
+  return `${baseSlug}-${suffix}`;
+}
+
+const PRODUCT_IMAGE_OVERRIDES = {
+  peanuts:
+    "https://images.unsplash.com/photo-1546545584-c03ac781caaf?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080",
+  tomato:
+    "https://images.unsplash.com/photo-1533499513792-8c4483a36c9a?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080",
+  "farm fresh eggs":
+    "https://images.unsplash.com/photo-1685552285979-ec5e04a4efa1?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080",
+  "organic toor dal":
+    "https://images.unsplash.com/photo-1615485500551-a968b29b07fa?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080",
+  "premium basmati rice":
+    "https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=900&q=80",
+};
+
+function buildProductPlaceholderImage(name = "BlipOut Product") {
+  const safeName = String(name || "BlipOut Product").slice(0, 24);
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640" viewBox="0 0 640 640"><defs><linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#ffffff"/><stop offset="100%" stop-color="#eef1ff"/></linearGradient></defs><rect width="640" height="640" rx="56" fill="url(#bg)"/><rect x="34" y="34" width="572" height="572" rx="40" fill="#f1eeff"/><text x="50%" y="47%" dominant-baseline="middle" text-anchor="middle" font-family="Arial, sans-serif" font-size="42" font-weight="700" fill="#1e1633">${safeName}</text><text x="50%" y="61%" dominant-baseline="middle" text-anchor="middle" font-family="Arial, sans-serif" font-size="24" fill="#6c5ce7">BlipOut local</text></svg>`
+  )}`;
+}
+
+function resolveProductImage(product) {
+  const rawUrl = String(product?.image_url || "").trim();
+  if (rawUrl) {
+    return rawUrl;
+  }
+
+  const normalizedName = String(product?.name || "")
+    .trim()
+    .toLowerCase();
+
+  return PRODUCT_IMAGE_OVERRIDES[normalizedName] || buildProductPlaceholderImage(product?.name);
+}
+
 export async function createProduct(client, { actor, input }) {
   const businessConfig = await loadBusinessConfig(client);
   const listingFeePaid = !businessConfig.featureFlags.product_listing_fee_enabled;
@@ -33,52 +95,67 @@ export async function createProduct(client, { actor, input }) {
     throw new AppError("Store not found.", 404, "STORE_NOT_FOUND");
   }
 
-  const result = await client.query(
-    `
-      insert into products (
-        store_id,
-        category_id,
-        name,
-        slug,
-        description,
-        sku,
-        price,
-        compare_price,
-        stock_qty,
-        unit,
-        image_url,
-        is_active,
-        is_featured,
-        gst_rate,
-        gst_mode,
-        listing_fee_paid,
-        visibility_status
-      )
-      values (
-        $1, $2, $3, $4, $5, $6, $7, $8,
-        $9, $10, $11, $12, false, $13, $14, $15, $16
-      )
-      returning *
-    `,
-    [
-      input.storeId,
-      input.categoryId ?? null,
-      input.name,
-      slugify(input.name),
-      input.description ?? null,
-      input.sku ?? null,
-      input.price,
-      input.comparePrice ?? null,
-      input.stockQty,
-      input.unit,
-      input.imageUrl ?? null,
-      input.isActive ?? true,
-      input.gstRate ?? 0,
-      input.gstMode,
-      listingFeePaid,
-      visibilityStatus,
-    ]
-  );
+  const uniqueSlug = await buildUniqueProductSlug(client, input.storeId, input.name);
+
+  let result;
+  try {
+    result = await client.query(
+      `
+        insert into products (
+          store_id,
+          category_id,
+          name,
+          slug,
+          description,
+          sku,
+          price,
+          compare_price,
+          stock_qty,
+          unit,
+          image_url,
+          is_active,
+          is_featured,
+          gst_rate,
+          gst_mode,
+          listing_fee_paid,
+          visibility_status
+        )
+        values (
+          $1, $2, $3, $4, $5, $6, $7, $8,
+          $9, $10, $11, $12, false, $13, $14, $15, $16
+        )
+        returning *
+      `,
+      [
+        input.storeId,
+        input.categoryId ?? null,
+        input.name,
+        uniqueSlug,
+        input.description ?? null,
+        input.sku ?? null,
+        input.price,
+        input.comparePrice ?? null,
+        input.stockQty,
+        input.unit,
+        input.imageUrl ?? null,
+        input.isActive ?? true,
+        input.gstRate ?? 0,
+        input.gstMode,
+        listingFeePaid,
+        visibilityStatus,
+      ]
+    );
+  } catch (error) {
+    if (error?.code === "23505" && error?.constraint === "products_store_id_slug_key") {
+      throw new AppError(
+        "A product with a similar name already exists for this store. Please rename it and try again.",
+        409,
+        "PRODUCT_DUPLICATE_SLUG"
+      );
+    }
+
+    throw error;
+  }
 
   const product = result.rows[0];
 
@@ -154,7 +231,10 @@ export async function listStoreProducts(client, { actor, storeId }) {
     [storeId]
   );
 
-  return result.rows;
+  return result.rows.map((row) => ({
+    ...row,
+    image_url: resolveProductImage(row),
+  }));
 }
 
 export async function updateProductDetails(client, { actor, productId, input }) {
@@ -234,6 +314,56 @@ export async function updateProductDetails(client, { actor, productId, input }) 
     entityType: "product",
     entityId: productId,
     action: "product.updated",
+    before: currentProduct,
+    after: result.rows[0],
+  });
+
+  return result.rows[0];
+}
+
+export async function deleteProduct(client, { actor, productId }) {
+  const existing = await client.query(
+    `
+      select p.*, s.owner_user_id
+      from products p
+      join stores s on s.id = p.store_id
+      where p.id = $1
+        and p.deleted_at is null
+    `,
+    [productId]
+  );
+
+  if (!existing.rowCount) {
+    throw new AppError("Product not found.", 404, "PRODUCT_NOT_FOUND");
+  }
+
+  const currentProduct = existing.rows[0];
+  if (
+    actor.profile.default_role !== ROLES.ADMIN &&
+    String(currentProduct.owner_user_id) !== String(actor.profile.id)
+  ) {
+    throw new AppError(
+      "You do not have access to delete this product.",
+      403,
+      "PRODUCT_FORBIDDEN"
+    );
+  }
+
+  const result = await client.query(
+    `
+      update products
+      set deleted_at = now(), updated_at = now()
+      where id = $1
+      returning *
+    `,
+    [productId]
+  );
+
+  await writeAuditLog(client, {
+    actorUserId: actor.profile.id,
+    entityType: "product",
+    entityId: productId,
+    action: "product.deleted",
     before: currentProduct,
     after: result.rows[0],
   });
@@ -340,11 +470,16 @@ export async function listPublicProducts(client, filters = {}) {
     [filters.storeId ?? null, filters.categoryId ?? null]
   );
 
-  return result.rows.filter((row) =>
-    canProductBePublic({
-      businessConfig,
-      storeVisible: canStoreBePublic({ businessConfig, store: row }),
-      product: row,
-    })
-  );
+  return result.rows
+    .filter((row) =>
+      canProductBePublic({
+        businessConfig,
+        storeVisible: canStoreBePublic({ businessConfig, store: row }),
+        product: row,
+      })
+    )
+    .map((row) => ({
+      ...row,
+      image_url: resolveProductImage(row),
+    }));
 }

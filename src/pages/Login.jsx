@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import { ArrowRight, Building2, CircleCheckBig, Compass, Truck } from "lucide-react";
+import { ArrowRight, Building2, CircleCheckBig, Compass, Eye, EyeOff, Truck } from "lucide-react";
 import { useAuth, useHostedAuthActions, useUser } from "@/lib/auth";
 import { AuthShell } from "@/components/brand/AuthShell";
 import { Badge } from "@/components/ui/badge";
@@ -72,11 +72,16 @@ export default function Login({ role: initialRole }) {
   const navigate = useNavigate();
   const { isSignedIn } = useAuth();
   const { user } = useUser();
-  const { login } = useHostedAuthActions();
+  const { login, loginWithGoogle } = useHostedAuthActions();
   const role = normalizeRole(initialRole) || USER_ROLES.CUSTOMER;
   const lockedRole = normalizeRole(localStorage.getItem(STORAGE_KEYS.ROLE_LOCK));
   const [isRedirecting, setIsRedirecting] = useState(false);
   const [roleLockNotice, setRoleLockNotice] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [loginLoading, setLoginLoading] = useState(false);
+  const [loginError, setLoginError] = useState("");
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.USER_ROLE, role);
@@ -122,6 +127,18 @@ export default function Login({ role: initialRole }) {
     );
   };
 
+  const handleEmailLogin = async () => {
+    setLoginLoading(true);
+    setLoginError("");
+    try {
+      await login({ email, password });
+    } catch (err) {
+      setLoginError(err.message || "Sign in failed. Please try again.");
+    } finally {
+      setLoginLoading(false);
+    }
+  };
+
   return (
     <AuthShell
       eyebrow={currentMeta.eyebrow}
@@ -145,65 +162,114 @@ export default function Login({ role: initialRole }) {
           </p>
         </div>
       ) : (
-        <div className="space-y-5">
-          <div className="rounded-[1.7rem] border border-[#1e1633]/8 bg-white/88 p-5 sm:p-6">
-            <div className="flex items-center gap-3">
-              <div className="flex size-11 items-center justify-center rounded-2xl bg-[#ede9ff] text-[#6c5ce7]">
-                <CurrentIcon className="size-5" />
+        <div className="min-h-[70vh] bg-[#f5f3ff] px-4 py-8">
+          <div className="mx-auto w-full max-w-sm rounded-[2rem] border border-[#1e1633]/8 bg-white p-6 shadow-[0_24px_60px_rgba(30,22,51,0.08)]">
+            <img
+              src="/blipout-logo-mark.jpg"
+              alt="BlipOut"
+              className="mx-auto h-14 w-14 rounded-2xl object-cover"
+            />
+            <h2 className="mt-5 text-center text-2xl font-bold text-[#1e1633]">
+              Welcome back
+            </h2>
+            <p className="mt-1 text-center text-sm text-[#6f7291]">
+              Sign in to continue
+            </p>
+
+            {loginError ? (
+              <div className="mt-4 rounded-xl border border-[#fca5a5] bg-[#fff5f5] px-4 py-3 text-sm text-[#dc2626]">
+                {loginError}
               </div>
-              <div className="flex flex-wrap gap-2">
-                {currentMeta.bullets.map((bullet) => (
-                  <span
-                    key={bullet}
-                    className="inline-flex items-center gap-2 rounded-full border border-[#1e1633]/8 bg-[#f5f6fa] px-3 py-2 text-sm text-[#5d6389]"
-                  >
-                    <CircleCheckBig className="size-4 text-[#6c5ce7]" />
-                    {bullet}
-                  </span>
-                ))}
+            ) : null}
+
+            <div className="mt-5 space-y-3">
+              <input
+                type="email"
+                placeholder="Email address"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="w-full rounded-2xl border border-[#1e1633]/10 px-4 py-3 focus:border-[#6c5ce7] focus:outline-none"
+              />
+              <div className="relative">
+                <input
+                  type={showPassword ? "text" : "password"}
+                  placeholder="Password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full rounded-2xl border border-[#1e1633]/10 px-4 py-3 pr-12 focus:border-[#6c5ce7] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  className="absolute right-4 top-1/2 -translate-y-1/2 text-[#6f7291]"
+                >
+                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
               </div>
             </div>
-          </div>
 
-          <Button
-            size="lg"
-            className="w-full justify-between"
-            onClick={handleContinue}
-          >
-            {currentMeta.primaryCta}
-            <ArrowRight className="size-4" />
-          </Button>
+            <button
+              type="button"
+              onClick={handleEmailLogin}
+              className="mt-4 w-full rounded-2xl bg-[#6c5ce7] py-3 font-semibold text-white transition-colors hover:bg-[#5b4bd6]"
+            >
+              {loginLoading ? "Signing in..." : "Sign in"}
+            </button>
 
-          <div className="rounded-[1.6rem] border border-[#1e1633]/8 bg-white/72 px-5 py-4 text-sm text-[#6f7291]">
-            {lockedRole && lockedRole !== role ? (
-              <div className="space-y-3">
-                <span className="block font-medium text-[#6c5ce7]">
-                  This demo account is locked to the {formatRoleLabel(lockedRole)} flow.
-                </span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="w-full"
-                  onClick={handleSwitchDemoRole}
-                >
-                  Switch this browser to {formatRoleLabel(role)}
-                </Button>
-                {roleLockNotice ? (
-                  <p className="text-xs text-[#6f7291]">{roleLockNotice}</p>
-                ) : null}
-              </div>
-            ) : (
-              <Link className="font-semibold text-[#1e1633]" to={currentMeta.alternateRoute}>
-                {currentMeta.alternateCta}
+            <div className="my-5 flex items-center gap-3">
+              <div className="h-px flex-1 bg-[#1e1633]/10" />
+              <span className="text-xs uppercase tracking-[0.18em] text-[#6f7291]">or</span>
+              <div className="h-px flex-1 bg-[#1e1633]/10" />
+            </div>
+
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await loginWithGoogle();
+                } catch (err) {
+                  setLoginError(err.message || "Google sign in failed. Please try again.");
+                }
+              }}
+              className="flex w-full items-center justify-center gap-3 rounded-2xl border border-[#1e1633]/10 px-4 py-3 text-sm font-semibold text-[#1e1633]"
+            >
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#f1eeff] text-[#6c5ce7]">
+                G
+              </span>
+              Continue with Google
+            </button>
+
+            <div className="mt-5 text-center text-sm text-[#6f7291]">
+              Don't have an account?{" "}
+              <Link className="font-semibold text-[#6c5ce7]" to="/signup">
+                Sign up
               </Link>
-            )}
-          </div>
+            </div>
 
-          <div className="rounded-[1.6rem] border border-[#1e1633]/8 bg-white/72 px-5 py-4 text-sm text-[#6f7291]">
-            New to BlipOut?{" "}
-            <Link className="font-semibold text-[#1e1633]" to={ROUTES.SIGNUP}>
-              Create your account
-            </Link>
+            <div className="mt-5 rounded-[1.6rem] border border-[#1e1633]/8 bg-white/72 px-5 py-4 text-sm text-[#6f7291]">
+              {lockedRole && lockedRole !== role ? (
+                <div className="space-y-3">
+                  <span className="block font-medium text-[#6c5ce7]">
+                    This demo account is locked to the {formatRoleLabel(lockedRole)} flow.
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full"
+                    onClick={handleSwitchDemoRole}
+                  >
+                    Switch this browser to {formatRoleLabel(role)}
+                  </Button>
+                  {roleLockNotice ? (
+                    <p className="text-xs text-[#6f7291]">{roleLockNotice}</p>
+                  ) : null}
+                </div>
+              ) : (
+                <Link className="font-semibold text-[#1e1633]" to={currentMeta.alternateRoute}>
+                  {currentMeta.alternateCta}
+                </Link>
+              )}
+            </div>
           </div>
         </div>
       )}
