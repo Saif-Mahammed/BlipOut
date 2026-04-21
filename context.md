@@ -120,3 +120,16 @@ Latest launch-oriented context, kept additive to the earlier product story:
 - earlier product framing described BlipOut as investor-demo-ready while real backend behavior was being layered in
 - earlier notes also treated demo sync as important for cross-dashboard continuity
 - older customer checkout wording focused on wallet-first flow before the current Razorpay-to-wallet path became primary
+
+## Platform Hardening Addendum `2026-04-21`
+
+- backend control-plane work now includes:
+  - provider-based auth decoupling
+  - Redis-backed cache / rate-limit / queue primitives
+  - health and readiness probes
+  - graceful restart behavior for VPS hosting
+- production wallet crediting is now expected to happen only through verified backend payment flows, not direct manual top-up calls
+- repo-level VPS operational path now exists:
+  - `infra/vps/setup.sh` for first install
+  - `infra/vps/update.sh` for post-pull updates
+  - `infra/vps/run.txt` and `requirements.txt` for operator handoff

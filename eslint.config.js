@@ -12,6 +12,9 @@ export default [
       'src/pages/Signup.jsx',
       'src/pages/UserDashboard.jsx',
       'src/pages/StoreOwnerDashboard.jsx',
+      'src/pages/DeliveryPartnerDashboard.jsx',
+      'src/pages/ThelaDashboard.jsx',
+      'src/pages/ThelaVendorDashboard.jsx',
     ],
   },
   {

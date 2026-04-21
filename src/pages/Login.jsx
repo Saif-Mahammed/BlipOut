@@ -119,11 +119,11 @@ export default function Login({ role: initialRole }) {
     login();
   };
 
-  const handleSwitchDemoRole = () => {
+  const handlePrepareLocalRole = () => {
     localStorage.setItem(STORAGE_KEYS.ROLE_LOCK, role);
     localStorage.setItem(STORAGE_KEYS.USER_ROLE, role);
     setRoleLockNotice(
-      `Demo access switched to the ${formatRoleLabel(role)} flow for this browser.`
+      `This browser is now prepared for the ${formatRoleLabel(role)} flow.`
     );
   };
 
@@ -162,8 +162,8 @@ export default function Login({ role: initialRole }) {
           </p>
         </div>
       ) : (
-        <div className="min-h-[70vh] bg-[#f5f3ff] px-4 py-8">
-          <div className="mx-auto w-full max-w-sm rounded-[2rem] border border-[#1e1633]/8 bg-white p-6 shadow-[0_24px_60px_rgba(30,22,51,0.08)]">
+        <div className="min-h-[70vh] px-1 py-3 sm:px-0 sm:py-6">
+          <div className="mx-auto w-full max-w-md rounded-[2rem] border border-[#1e1633]/8 bg-[linear-gradient(180deg,rgba(255,255,255,0.98),rgba(247,245,255,0.95))] p-5 shadow-[0_24px_60px_rgba(30,22,51,0.08)] sm:p-6">
             <img
               src="/blipout-logo-mark.jpg"
               alt="BlipOut"
@@ -177,31 +177,49 @@ export default function Login({ role: initialRole }) {
             </p>
 
             {loginError ? (
-              <div className="mt-4 rounded-xl border border-[#fca5a5] bg-[#fff5f5] px-4 py-3 text-sm text-[#dc2626]">
+              <div
+                className="mt-4 rounded-xl border border-[#fca5a5] bg-[#fff5f5] px-4 py-3 text-sm text-[#dc2626]"
+                aria-live="polite"
+              >
                 {loginError}
               </div>
             ) : null}
 
             <div className="mt-5 space-y-3">
-              <input
-                type="email"
-                placeholder="Email address"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full rounded-2xl border border-[#1e1633]/10 px-4 py-3 focus:border-[#6c5ce7] focus:outline-none"
-              />
-              <div className="relative">
+              <label className="block">
+                <span className="mb-2 block text-sm font-medium text-[#4f5270]">Email</span>
                 <input
-                  type={showPassword ? "text" : "password"}
-                  placeholder="Password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full rounded-2xl border border-[#1e1633]/10 px-4 py-3 pr-12 focus:border-[#6c5ce7] focus:outline-none"
+                  type="email"
+                  name="email"
+                  autoComplete="email"
+                  spellCheck={false}
+                  inputMode="email"
+                  placeholder="you@blipout.com…"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="input-shell w-full px-4 py-3"
+                  aria-label="Email"
                 />
+              </label>
+              <div className="relative">
+                <label className="block">
+                  <span className="mb-2 block text-sm font-medium text-[#4f5270]">Password</span>
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    name="password"
+                    autoComplete="current-password"
+                    placeholder="Enter your password…"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="input-shell w-full px-4 py-3 pr-12"
+                    aria-label="Password"
+                  />
+                </label>
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
-                  className="absolute right-4 top-1/2 -translate-y-1/2 text-[#6f7291]"
+                  className="absolute right-4 top-[calc(50%+14px)] -translate-y-1/2 rounded-full p-1 text-[#6f7291] transition-colors hover:bg-[#f1eeff] hover:text-[#1e1633] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6c5ce7]/30"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
                 >
                   {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
@@ -211,9 +229,9 @@ export default function Login({ role: initialRole }) {
             <button
               type="button"
               onClick={handleEmailLogin}
-              className="mt-4 w-full rounded-2xl bg-[#6c5ce7] py-3 font-semibold text-white transition-colors hover:bg-[#5b4bd6]"
+              className="mt-4 w-full rounded-2xl bg-[#6c5ce7] py-3 font-semibold text-white transition-colors hover:bg-[#5b4bd6] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#6c5ce7]/20"
             >
-              {loginLoading ? "Signing in..." : "Sign in"}
+              {loginLoading ? "Signing in…" : "Sign In"}
             </button>
 
             <div className="my-5 flex items-center gap-3">
@@ -231,7 +249,7 @@ export default function Login({ role: initialRole }) {
                   setLoginError(err.message || "Google sign in failed. Please try again.");
                 }
               }}
-              className="flex w-full items-center justify-center gap-3 rounded-2xl border border-[#1e1633]/10 px-4 py-3 text-sm font-semibold text-[#1e1633]"
+              className="flex w-full items-center justify-center gap-3 rounded-2xl border border-[#1e1633]/10 bg-white/88 px-4 py-3 text-sm font-semibold text-[#1e1633] transition-colors hover:bg-[#f8f7ff] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#6c5ce7]/14"
             >
               <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#f1eeff] text-[#6c5ce7]">
                 G
@@ -240,7 +258,7 @@ export default function Login({ role: initialRole }) {
             </button>
 
             <div className="mt-5 text-center text-sm text-[#6f7291]">
-              Don't have an account?{" "}
+              Don’t have an account?{" "}
               <Link className="font-semibold text-[#6c5ce7]" to="/signup">
                 Sign up
               </Link>
@@ -250,13 +268,13 @@ export default function Login({ role: initialRole }) {
               {lockedRole && lockedRole !== role ? (
                 <div className="space-y-3">
                   <span className="block font-medium text-[#6c5ce7]">
-                    This demo account is locked to the {formatRoleLabel(lockedRole)} flow.
+                    This local account is locked to the {formatRoleLabel(lockedRole)} flow.
                   </span>
                   <Button
                     type="button"
                     variant="outline"
                     className="w-full"
-                    onClick={handleSwitchDemoRole}
+                    onClick={handlePrepareLocalRole}
                   >
                     Switch this browser to {formatRoleLabel(role)}
                   </Button>

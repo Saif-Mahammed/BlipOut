@@ -43,20 +43,17 @@ BlipOut is a **monorepo** with a React SPA (`/src/`) and an Express API (`/serve
 
 **API client** (`src/lib/api.js`) auto-injects `x-dev-*` headers when `VITE_ENABLE_DEV_AUTH_BYPASS=true`, enabling local dev without a real Kinde token. The backend reads these headers to create a dev session.
 
-**Demo sync layer** (`src/lib/demo-state.js`) is how the dashboards share state during an investor demo. Key mechanism:
-1. Any mutation calls `emitDemoSync()` which fires `window.dispatchEvent(new Event('blipout-demo-sync'))`
-2. Both dashboards listen on that event and refresh from `localStorage` (`blipout_demo_*` keys)
-3. This simulates real-time cross-dashboard sync without WebSockets
-
-Fresh Basket Market is the **intentionally linked demo store** — owner settings/inventory changes flow to the customer view via this mechanism, with backend-backed routes preferred where available.
+**Historical note:** older investor-demo guidance referenced `src/lib/demo-state.js` as an active sync bridge. Treat that as historical context rather than the active shipped runtime. Fresh Basket Market can still exist as the linked local-dev story, but customer/store-owner critical state should now be treated as backend-first.
 
 ### Backend
 
 Layered architecture: **Routes → Controllers → Services → DB**
 
-- `server/src/middleware/auth.js` — JWT verification (Kinde JWKS). When dev bypass is enabled, reads `x-dev-user-id`, `x-dev-email`, `x-dev-name`, `x-dev-role` headers (or `devRole` query param) and constructs a synthetic session. Falls back to seeded demo identities if no headers present.
+- `server/src/middleware/auth.js` — provider-based auth resolution. Current JWT/JWKS verification still supports Kinde, but the middleware is no longer directly coupled to a single provider and keeps the dev bypass path intact.
 - `server/src/middleware/require-role.js` — Checks `req.auth.profile.default_role`
 - All async route handlers use `asyncHandler()` from `utils/async-handler.js` to forward errors
+- Redis-backed runtime utilities now exist for cache, rate limiting, and queue primitives
+- `/api/health` and `/api/readiness` are now part of the expected backend ops surface
 
 **Order placement** (`server/src/services/order-service.js: placeOrder()`) runs inside a single DB transaction (`withTransaction`):
 1. Validates store visibility + product stock
@@ -82,7 +79,7 @@ Migrations are in `supabase/migrations/` and run via `npm run server:migrate`. T
 
 Frontend (`.env`): `VITE_KINDE_DOMAIN`, `VITE_KINDE_CLIENT_ID`, `VITE_KINDE_REDIRECT_URI`, `VITE_KINDE_LOGOUT_URI`, `VITE_API_URL`, `VITE_ENABLE_DEV_AUTH_BYPASS`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`
 
-Backend (`server/.env`): `DATABASE_URL`, `PORT`, `KINDE_ISSUER_URL`, `KINDE_API_AUDIENCE`, `ENABLE_DEV_AUTH_BYPASS`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`
+Backend (`server/.env`): `DATABASE_URL`, `PORT`, `HOST`, `CORS_ORIGINS`, `AUTH_PROVIDER`, `AUTH_ISSUER_URL`, `AUTH_AUDIENCE`, `AUTH_JWKS_URL`, `KINDE_ISSUER_URL`, `KINDE_API_AUDIENCE`, `ENABLE_DEV_AUTH_BYPASS`, `REDIS_URL`, `REDIS_PREFIX`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`
 
 ---
 
@@ -108,3 +105,10 @@ Use this as the newest interpretation without deleting the historical guidance a
 - latest validation on `2026-04-21`:
   - `npm run lint` passes
   - `npm run build` passes
+
+## Platform Addendum `2026-04-21`
+
+- container deployment assets now live in `infra/`
+- direct VPS bootstrap/service-management assets now live in `infra/vps/`
+- direct/manual wallet top-up should now be treated as local-dev-only behavior
+- production wallet crediting should happen through verified backend payment flows

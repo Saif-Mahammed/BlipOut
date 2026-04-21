@@ -111,6 +111,14 @@ Latest UI/UX launch notes:
 - remaining UI risk before full launch:
   - the owner dashboard still needs bundle-size reduction and another long-page responsive QA pass
 
+## Launch UX Addendum `2026-04-21`
+
+- production customer payment flows should no longer imply that wallet/manual fallback succeeded when the backend payment path failed
+- wallet top-up messaging should reflect the real environment:
+  - local dev may use direct backend top-up helpers
+  - production/VPS environments should route credits through verified payment flows
+- operational health/readiness work is backend-facing, but it supports a cleaner, more trustworthy UX by reducing silent failure and restart-related instability
+
 ## Historical Notes Preserved
 
 - earlier UI direction explicitly allowed demo modules to support the investor story without overwhelming the commerce UX

@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useCallback, Suspense, lazy, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { useUser, useClerk } from "@/lib/auth";
+import { normalizeStatusMedia } from "@/lib/status-media";
 import { MapContainer, TileLayer, Marker, Popup, Circle, Polyline } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
@@ -133,16 +134,9 @@ import {
   updateStoreProduct as updateBackendStoreProduct,
   updateOrderStatus as updateBackendOrderStatus,
 } from "@/lib/api";
-import {
-  DEMO_LINKED_STORE_ID,
-  getDemoPastOrders,
-  getDemoScheduledOrders,
-  setDemoPastOrders,
-  setDemoScheduledOrders,
-  setDemoStoreOrders,
-} from "@/lib/demo-state";
-import StoreOwnerFlashTools from "@/components/features/StoreOwnerFlashTools";
 import { BlipOutWordmark } from "@/components/brand/BlipOutWordmark";
+
+const LINKED_STORE_ID = 1;
 
 // Fix for Leaflet default icon issue
 delete L.Icon.Default.prototype._getIconUrl;
@@ -202,6 +196,44 @@ const franchiseHubIcon = createColoredIcon("yellow");
 const hubIcon = createColoredIcon("blue");
 const supplierIcon = createColoredIcon("black");
 const customerIcon = createColoredIcon("green");
+
+const formatAddressText = (value, fallback = "Address not available") => {
+  if (typeof value === "string") {
+    return value.trim() || fallback;
+  }
+
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? String(value) : fallback;
+  }
+
+  if (!value || typeof value !== "object") {
+    return fallback;
+  }
+
+  if (typeof value.address === "string" && value.address.trim()) {
+    return value.address.trim();
+  }
+
+  const latitude = value.latitude ?? value.lat;
+  const longitude = value.longitude ?? value.lng;
+
+  if (latitude != null || longitude != null) {
+    const latText = Number.isFinite(Number(latitude))
+      ? Number(latitude).toFixed(4)
+      : latitude;
+    const lngText = Number.isFinite(Number(longitude))
+      ? Number(longitude).toFixed(4)
+      : longitude;
+    return [latText, lngText].filter(Boolean).join(", ") || fallback;
+  }
+
+  const text = Object.values(value)
+    .filter((entry) => typeof entry === "string" || typeof entry === "number")
+    .join(", ")
+    .trim();
+
+  return text || fallback;
+};
 
 const buildInventoryEmojiPlaceholder = (glyph = "BL") =>
   `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
@@ -688,7 +720,7 @@ const mergeOrdersById = (primary, secondary) => {
 const isLinkedStoreWalletOrder = (order) =>
   order?.paymentMethod === "Wallet" &&
   (order.ownerDashboardLinked === true ||
-    Number(order.storeId) === DEMO_LINKED_STORE_ID ||
+    Number(order.storeId) === LINKED_STORE_ID ||
     order.storeName === "Fresh Basket Market");
 
 const getOrderPayoutAmount = (order) => {
@@ -749,75 +781,6 @@ const ACTIVE_OWNER_STATUSES = [
 const getDisplayEarnings = (orders = []) =>
   baseEarnings + getStoreOwnerEarnings(orders).settled;
 
-const buildOwnerDemoOrdersFromCustomerOrders = (
-  scheduledOrders = [],
-  pastOrders = []
-) => {
-  const sourceOrders = [...scheduledOrders, ...pastOrders].filter(
-    (order) =>
-      Number(order.storeId) === DEMO_LINKED_STORE_ID &&
-      (order.ownerDashboardLinked || order.store === "Fresh Basket Market")
-  );
-
-  return sourceOrders.map((order) => {
-    const numericAmount =
-      Number(order.storePayoutAmount ?? order.store_payout_amount) ||
-      Number(String(order.totalAmount || "").replace(/[^0-9.]/g, "")) ||
-      0;
-
-    let ownerStatus = "Pending";
-    if (order.status === "Confirmed" || order.status === "Accepted") {
-      ownerStatus = "Accepted";
-    } else if (order.status === "Preparing") {
-      ownerStatus = "Preparing";
-    } else if (order.status === "Ready for Pickup") {
-      ownerStatus = "Ready for Pickup";
-    } else if (order.status === "Out for Delivery") {
-      ownerStatus = "Out for Delivery";
-    } else if (order.status === "Delivered") {
-      ownerStatus = "Completed";
-    } else if (order.status === "Cancelled") {
-      ownerStatus = "Rejected";
-    }
-
-    return {
-      id: order.id,
-      customer: order.customerName || order.customer || "Customer",
-      location: [13.6347, 79.4212],
-      status: ownerStatus,
-      distance: order.distance || "1.4 km",
-      price: numericAmount,
-      priority:
-        numericAmount >= 700 ? "High" : numericAmount >= 300 ? "Medium" : "Low",
-      type: order.category || order.type || "Grocery",
-      quantity:
-        order.items?.map((item) => `${item.quantity} ${item.name}`).join(", ") ||
-        order.item ||
-        "Order items",
-      createdAt:
-        order.createdAt ||
-        `${order.date || new Date().toISOString().slice(0, 10)}T09:00:00.000Z`,
-      eta: order.time || "25 min",
-      customerPhone: order.phone || "+91 9876543210",
-      address: order.address || "Primary saved address",
-      specialInstructions: order.instructions || "Paid via demo wallet",
-      storeId: DEMO_LINKED_STORE_ID,
-      storeName: "Fresh Basket Market",
-      item: order.item || order.items?.[0]?.name || "Store order",
-      items: order.items || [],
-      paymentMethod: order.paymentMethod || "Wallet",
-      storePayoutAmount: numericAmount,
-      totalAmount: order.totalAmount || `₹${numericAmount.toLocaleString("en-IN")}`,
-      payoutStatus:
-        ownerStatus === "Completed"
-          ? `Received ₹${numericAmount.toLocaleString("en-IN")}`
-          : "Wallet captured from customer",
-      isDemo: true,
-      recoveredFromCustomerFlow: true,
-    };
-  });
-};
-
 const mapBackendOrderToOwnerCard = (order) => {
   let status = "Pending";
   if (order.status === "confirmed") {
@@ -843,7 +806,7 @@ const mapBackendOrderToOwnerCard = (order) => {
   return {
     id: order.id,
     orderNumber: order.order_number,
-    customer: "BlipOut Customer",
+    customer: order.customer_name || order.customerName || order.customer || "Customer",
     location: [13.6347, 79.4212],
     status,
     distance: "1.4 km",
@@ -853,7 +816,7 @@ const mapBackendOrderToOwnerCard = (order) => {
     quantity: `${Number(order.paid_via_wallet_amount || 0) > 0 ? "Wallet" : "Mixed"} payment`,
     createdAt: order.created_at || new Date().toISOString(),
     eta: "25 min",
-    customerPhone: "+91 9876543210",
+    customerPhone: order.customer_phone || order.phone || "+91 9876543210",
     address: "Primary saved address",
     specialInstructions: "Live backend order",
     storeId: order.store_id,
@@ -1260,11 +1223,6 @@ const StoreOwnerDashboard = () => {
       }
     }
 
-    const demoOrders = buildOwnerDemoOrdersFromCustomerOrders(
-      getDemoScheduledOrders([]),
-      getDemoPastOrders([])
-    );
-
     if (ownerStore) {
       const [backendOrdersResponse, backendProductsResponse] = await Promise.all([
         getBackendOrders({ storeId: ownerStore.id }, "store_owner"),
@@ -1273,7 +1231,7 @@ const StoreOwnerDashboard = () => {
       const backendOrders = (backendOrdersResponse?.data || []).map(
         mapBackendOrderToOwnerCard
       );
-      const mergedOwnerOrders = mergeOrdersById(demoOrders, backendOrders);
+      const mergedOwnerOrders = backendOrders;
       const backendInventory = (backendProductsResponse?.data || []).map(
         mapBackendProductToInventoryItem
       );
@@ -1303,7 +1261,7 @@ const StoreOwnerDashboard = () => {
         setOwnerWalletBalance(nextOwnerWalletBalance);
 
         if (mergedOwnerOrders.some((order) => order.status === "Pending")) {
-          showDemoToast(
+          showToast(
             `New order from ${
               mergedOwnerOrders.find(o =>
                 o.status === 'Pending' || o.status === 'pending'
@@ -1320,22 +1278,12 @@ const StoreOwnerDashboard = () => {
       if (backendInventory.length > 0) {
         syncInventoryState(backendInventory);
       }
-    } else if (demoOrders.length > 0) {
-      const nextOrders = mergeOrdersById(
-        initialOrders,
-        demoOrders.filter((order) => order.status !== "Completed")
-      );
-      const nextCompletedOrders = mergeOrdersById(
-        historicalOrders,
-        demoOrders.filter((order) => order.status === "Completed")
-      );
-      setOrders(nextOrders);
-      setCompletedOrdersList(nextCompletedOrders);
-      setCompletedOrders(nextCompletedOrders.length);
-      setActiveOrders(
-        nextOrders.filter((order) => ACTIVE_OWNER_STATUSES.includes(order.status)).length
-      );
-      setEarnings(getDisplayEarnings(nextCompletedOrders));
+    } else {
+      setOrders([]);
+      setCompletedOrdersList([]);
+      setCompletedOrders(0);
+      setActiveOrders(0);
+      setEarnings(getDisplayEarnings([]));
     }
     setOwnerSyncStamp(Date.now());
     } finally {
@@ -1352,14 +1300,32 @@ const StoreOwnerDashboard = () => {
       return "Offline";
     }
 
+    if (
+      ownerSyncStamp ||
+      backendProfile ||
+      orders.length > 0 ||
+      inventory.length > 0 ||
+      backendStoreId
+    ) {
+      return "Live";
+    }
+
     if (!ownerSyncStamp) {
       return "Connecting";
     }
 
     return "Live";
-  }, [backendOnline, ownerSyncStamp]);
+  }, [backendOnline, backendProfile, backendStoreId, inventory.length, orders.length, ownerSyncStamp]);
 
   const ownerLastSyncedLabel = useMemo(() => {
+    if (
+      !ownerSyncStamp &&
+      backendOnline &&
+      (backendProfile || orders.length > 0 || inventory.length > 0 || backendStoreId)
+    ) {
+      return "Updated just now";
+    }
+
     if (!ownerSyncStamp) {
       return "Waiting for live data";
     }
@@ -1368,7 +1334,7 @@ const StoreOwnerDashboard = () => {
       hour: "numeric",
       minute: "2-digit",
     })}`;
-  }, [ownerSyncStamp]);
+  }, [backendOnline, backendProfile, backendStoreId, inventory.length, orders.length, ownerSyncStamp]);
 
   useEffect(() => {
     let isMounted = true;
@@ -1601,6 +1567,8 @@ const StoreOwnerDashboard = () => {
         status: "Steady orders",
         title: "Fresh produce arriving daily",
         body: "Direct from local farms with regular neighbourhood deliveries.",
+        mediaType: "image",
+        mediaUrl: "",
       };
     }
 
@@ -1608,7 +1576,7 @@ const StoreOwnerDashboard = () => {
       const raw = window.localStorage.getItem("blipout_store_status_updates");
       const parsed = raw ? JSON.parse(raw) : {};
       const saved =
-        parsed[String(DEMO_LINKED_STORE_ID)] ||
+        parsed[String(LINKED_STORE_ID)] ||
         parsed[String(backendStoreId || "")] ||
         null;
 
@@ -1618,12 +1586,16 @@ const StoreOwnerDashboard = () => {
         body:
           saved?.body ||
           "Direct from local farms with regular neighbourhood deliveries.",
+        mediaType: saved?.mediaType || "image",
+        mediaUrl: saved?.mediaUrl || "",
       };
     } catch {
       return {
         status: "Steady orders",
         title: "Fresh produce arriving daily",
         body: "Direct from local farms with regular neighbourhood deliveries.",
+        mediaType: "image",
+        mediaUrl: "",
       };
     }
   });
@@ -1817,85 +1789,7 @@ const StoreOwnerDashboard = () => {
     setNotification({ message, type });
     setTimeout(() => setNotification(null), 5000);
   };
-  const showDemoToast = showNotificationMsg;
-
-  const updateDemoOrderRecords = (orderId, updater) => {
-    let nextActiveOrders = [];
-    let nextCompletedOrders = [];
-
-    setOrders((prevOrders) => {
-      const updatedOrders = prevOrders.map((order) =>
-        String(order.id) === String(orderId) ? updater(order) : order
-      );
-      nextActiveOrders = updatedOrders.filter((order) => order.status !== "Completed");
-      nextCompletedOrders = updatedOrders.filter((order) => order.status === "Completed");
-      return nextActiveOrders;
-    });
-
-    setCompletedOrdersList((prevCompleted) => {
-      const linkedActiveOrder = orders.find((order) => String(order.id) === String(orderId));
-      const nextCompleted =
-        linkedActiveOrder && nextCompletedOrders.some((order) => String(order.id) === String(orderId))
-          ? mergeOrdersById(prevCompleted, nextCompletedOrders)
-          : prevCompleted;
-      setCompletedOrders(nextCompleted.length);
-      setActiveOrders(
-        nextActiveOrders.filter((order) => ACTIVE_OWNER_STATUSES.includes(order.status)).length
-      );
-      setEarnings(getDisplayEarnings(nextCompleted));
-      setDemoStoreOrders([...nextActiveOrders, ...nextCompleted]);
-      return nextCompleted;
-    });
-
-    return true;
-  };
-
-  const syncCustomerOrderStatus = (orderId, status, storeOrder) => {
-    const customerStatusMap = {
-      Accepted: "Confirmed",
-      Preparing: "Preparing",
-      "Ready for Pickup": "Ready for Pickup",
-      "Out for Delivery": "Out for Delivery",
-      Completed: "Delivered",
-      Rejected: "Cancelled",
-    };
-    const nextCustomerStatus = customerStatusMap[status] || status;
-    const syncOrderCollection = (collection = []) =>
-      collection.map((order) =>
-        String(order.id) === String(orderId)
-          ? {
-              ...order,
-              status: nextCustomerStatus,
-              backendOrderId: storeOrder?.backendOrderId || order.backendOrderId,
-              backendStoreId: storeOrder?.storeId || order.backendStoreId,
-            }
-          : order
-      );
-
-    const nextScheduledOrders = syncOrderCollection(getDemoScheduledOrders([]));
-    const nextPastOrders = syncOrderCollection(getDemoPastOrders([]));
-    setDemoScheduledOrders(nextScheduledOrders);
-    setDemoPastOrders(nextPastOrders);
-  };
-
-  const mapBackendStatusToCustomerStatus = (status) => {
-    switch (status) {
-      case "confirmed":
-        return "Confirmed";
-      case "preparing":
-        return "Preparing";
-      case "ready_for_pickup":
-        return "Ready for Pickup";
-      case "out_for_delivery":
-        return "Out for Delivery";
-      case "delivered":
-        return "Delivered";
-      case "cancelled":
-        return "Cancelled";
-      default:
-        return status;
-    }
-  };
+  const showToast = showNotificationMsg;
 
   const advanceBackendOrderStatus = useCallback(
     async (targetOrder, nextBackendStatus, successMessage) => {
@@ -1909,13 +1803,7 @@ const StoreOwnerDashboard = () => {
           { status: nextBackendStatus, note: successMessage },
           "store_owner"
         );
-        syncCustomerOrderStatus(
-          targetOrder.id,
-          mapBackendStatusToCustomerStatus(nextBackendStatus),
-          targetOrder
-        );
         await syncOwnerBackendData();
-        window.dispatchEvent(new Event("blipout-demo-sync"));
         showNotificationMsg(successMessage, "success");
         return true;
       } catch (error) {
@@ -1961,13 +1849,7 @@ const StoreOwnerDashboard = () => {
         return;
       }
     }
-    updateDemoOrderRecords(orderId, (order) => ({ ...order, status: "Ready for Pickup" }));
-    syncCustomerOrderStatus(orderId, "Ready for Pickup", targetOrder);
-    window.dispatchEvent(new Event("blipout-demo-sync"));
-    showNotificationMsg(
-      `Order ${targetOrder.orderNumber || orderId} accepted and sent to rider pickup.`,
-      "success"
-    );
+    showNotificationMsg("This order is not connected to the live backend yet.", "error");
   };
 
   const handleReject = async (orderId) => {
@@ -1980,7 +1862,6 @@ const StoreOwnerDashboard = () => {
           "store_owner"
         );
         await syncOwnerBackendData();
-        window.dispatchEvent(new Event("blipout-demo-sync"));
         showNotificationMsg(
           `Order ${targetOrder.orderNumber || orderId} rejected.`,
           "info"
@@ -1993,13 +1874,7 @@ const StoreOwnerDashboard = () => {
       }
     }
 
-    updateDemoOrderRecords(orderId, (order) => ({ ...order, status: "Rejected" }));
-    syncCustomerOrderStatus(orderId, "Rejected", targetOrder);
-    window.dispatchEvent(new Event("blipout-demo-sync"));
-    showNotificationMsg(
-      `Order ${targetOrder.orderNumber || orderId} rejected for the demo flow.`,
-      "info"
-    );
+    showNotificationMsg("This order is not connected to the live backend yet.", "error");
   };
 
   const handleAdvanceOrderStage = async (orderId, nextStatus) => {
@@ -2039,10 +1914,7 @@ const StoreOwnerDashboard = () => {
       }
     }
 
-    updateDemoOrderRecords(orderId, (order) => ({ ...order, status: nextStatus }));
-    syncCustomerOrderStatus(orderId, nextStatus, targetOrder);
-    window.dispatchEvent(new Event("blipout-demo-sync"));
-    showNotificationMsg(nextStage.message, "success");
+    showNotificationMsg("This order is not connected to the live backend yet.", "error");
   };
 
   const handleComplete = async (orderId) => {
@@ -2060,13 +1932,7 @@ const StoreOwnerDashboard = () => {
       }
     }
 
-    updateDemoOrderRecords(orderId, (order) => ({ ...order, status: "Completed" }));
-    syncCustomerOrderStatus(orderId, "Completed", completedOrder);
-    window.dispatchEvent(new Event("blipout-demo-sync"));
-    showNotificationMsg(
-      `Order ${completedOrder.orderNumber || orderId} completed for the demo flow.`,
-      "success"
-    );
+    showNotificationMsg("This order is not connected to the live backend yet.", "error");
   };
 
   // View order details
@@ -2204,7 +2070,7 @@ const StoreOwnerDashboard = () => {
           },
         ],
       }));
-      showNotificationMsg(`${proofType.replaceAll("_", " ")} saved for the demo order.`, "success");
+      showNotificationMsg(`${proofType.replaceAll("_", " ")} saved for the order.`, "success");
       return;
     }
 
@@ -3444,23 +3310,73 @@ const StoreOwnerDashboard = () => {
           </div>
         </Card>
 
-        <Card className="overflow-hidden border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_100%)] shadow-[0_18px_42px_rgba(30,22,51,0.07)]">
-          <CardHeader className="pb-3">
-            <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-              <div>
-                <CardTitle className="text-xl font-bold text-[#1e1633]">Instant Demand Tools</CardTitle>
-                <CardDescription className="text-[#6f7291]">
-                  Launch time-boxed deals and flash drops without leaving the dashboard.
-                </CardDescription>
-              </div>
-              <Badge className="w-fit border-[#ece8ff] bg-[#f1eeff] text-[#5b4bd6]">
-                Live owner tools
-              </Badge>
+        <Card className="border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#f8f7ff_100%)] p-5 shadow-[0_18px_42px_rgba(30,22,51,0.07)]">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
+                Work faster
+              </p>
+              <h3 className="mt-2 text-xl font-semibold text-[#1e1633]">
+                Jump into the next store task
+              </h3>
             </div>
-          </CardHeader>
-          <CardContent className="pt-0">
-            <StoreOwnerFlashTools inventory={inventory} />
-          </CardContent>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <button
+                onClick={() => {
+                  setActiveTab("orders");
+                  setOrdersTab("pending");
+                }}
+                className="rounded-2xl border border-[#6c5ce7]/10 bg-white px-4 py-4 text-left transition-all hover:-translate-y-0.5 hover:shadow-sm"
+              >
+                <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#fff7e8] text-[#b66b07]">
+                  <AlertTriangle size={18} />
+                </div>
+                <p className="mt-3 font-semibold text-[#1e1633]">Review pending orders</p>
+                <p className="mt-1 text-sm text-[#6f7291]">
+                  {orders.filter((order) => order.status === "Pending" || order.status === "pending").length} waiting for action
+                </p>
+              </button>
+
+              <button
+                onClick={() => setActiveTab("inventory")}
+                className="rounded-2xl border border-[#6c5ce7]/10 bg-white px-4 py-4 text-left transition-all hover:-translate-y-0.5 hover:shadow-sm"
+              >
+                <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#eef9f1] text-[#1f8f4f]">
+                  <CheckCircle size={18} />
+                </div>
+                <p className="mt-3 font-semibold text-[#1e1633]">Update inventory</p>
+                <p className="mt-1 text-sm text-[#6f7291]">
+                  Keep products, stock, and pricing accurate
+                </p>
+              </button>
+
+              <button
+                onClick={() => setActiveTab("settings")}
+                className="rounded-2xl border border-[#6c5ce7]/10 bg-white px-4 py-4 text-left transition-all hover:-translate-y-0.5 hover:shadow-sm"
+              >
+                <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#f1eeff] text-[#6c5ce7]">
+                  <Sparkles size={18} />
+                </div>
+                <p className="mt-3 font-semibold text-[#1e1633]">Publish store status</p>
+                <p className="mt-1 text-sm text-[#6f7291]">
+                  Update neighbourhood messaging and store visibility
+                </p>
+              </button>
+
+              <button
+                onClick={() => setOwnerChatOpen(true)}
+                className="rounded-2xl border border-[#6c5ce7]/10 bg-white px-4 py-4 text-left transition-all hover:-translate-y-0.5 hover:shadow-sm"
+              >
+                <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#eef3ff] text-[#3498db]">
+                  <MessageSquare size={18} />
+                </div>
+                <p className="mt-3 font-semibold text-[#1e1633]">Ask assistant</p>
+                <p className="mt-1 text-sm text-[#6f7291]">
+                  Get help with pricing, stock, or order handling
+                </p>
+              </button>
+            </div>
+          </div>
         </Card>
 
         {/* Main Dashboard Grid */}
@@ -5644,13 +5560,13 @@ const StoreOwnerDashboard = () => {
                   { visibilityActive: next },
                   "store_owner"
                 );
-                showDemoToast(
+                showToast(
                   next ? "Store is now visible to customers." : "Store is now hidden.",
                   "success"
                 );
               } catch (e) {
                 setStoreSettings((s) => ({ ...s, isOpen: prev }));
-                showDemoToast("Could not update store visibility.", "error");
+                showToast("Could not update store visibility.", "error");
               }
             }}
             disabled={!backendOnline || !backendStoreId}
@@ -5733,10 +5649,86 @@ const StoreOwnerDashboard = () => {
                   className="mt-1 w-full rounded-2xl border border-[#1e1633]/10 px-4 py-3 text-sm focus:border-[#6c5ce7] focus:outline-none resize-none"
                 />
               </div>
+              <div className="grid gap-3 md:grid-cols-[160px_1fr]">
+                <div>
+                  <label className="text-xs font-semibold uppercase tracking-[0.14em] text-[#6f7291]">
+                    Media type
+                  </label>
+                  <select
+                    value={storeStatusDraft.mediaType}
+                    onChange={(event) =>
+                      setStoreStatusDraft((prev) => ({
+                        ...prev,
+                        mediaType: event.target.value,
+                      }))
+                    }
+                    className="mt-1 w-full rounded-xl border border-[#1e1633]/10 px-4 py-2.5 text-sm focus:border-[#6c5ce7] focus:outline-none"
+                  >
+                    <option value="image">Image</option>
+                    <option value="video">Video</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs font-semibold uppercase tracking-[0.14em] text-[#6f7291]">
+                    Media URL
+                  </label>
+                  <input
+                    type="url"
+                    value={storeStatusDraft.mediaUrl}
+                    onChange={(event) =>
+                      setStoreStatusDraft((prev) => ({
+                        ...prev,
+                        mediaUrl: event.target.value,
+                      }))
+                    }
+                    placeholder="Paste an image or video URL for the status card"
+                    className="mt-1 w-full rounded-xl border border-[#1e1633]/10 px-4 py-2.5 text-sm focus:border-[#6c5ce7] focus:outline-none"
+                  />
+                </div>
+              </div>
               <div className="rounded-2xl border border-[#6c5ce7]/10 bg-[#f7f5ff] p-4">
+                {(() => {
+                  const previewMedia = normalizeStatusMedia(
+                    storeStatusDraft.mediaType,
+                    storeStatusDraft.mediaUrl
+                  );
+
+                  return (
+                    <>
                 <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#8a8fab]">
                   Preview
                 </p>
+                {previewMedia ? (
+                  <div className="mt-3 overflow-hidden rounded-2xl border border-[#ece8ff] bg-white">
+                    {previewMedia.kind === "embed" ? (
+                      <iframe
+                        src={previewMedia.src}
+                        title={storeStatusDraft.title || "Street status video preview"}
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                        allowFullScreen
+                        className="h-48 w-full"
+                      />
+                    ) : previewMedia.kind === "video" ? (
+                      <video
+                        src={previewMedia.src}
+                        controls
+                        muted
+                        playsInline
+                        className="h-48 w-full object-cover"
+                      />
+                    ) : previewMedia.kind === "unsupported" ? (
+                      <div className="flex h-48 items-center justify-center bg-[#1e1633] px-6 text-center text-sm font-medium text-white/88">
+                        This link is not a direct video file or supported embed. Use a YouTube, Vimeo, or direct MP4/WebM link.
+                      </div>
+                    ) : (
+                      <img
+                        src={previewMedia.src}
+                        alt={storeStatusDraft.title || "Street status media"}
+                        className="h-48 w-full object-cover"
+                      />
+                    )}
+                  </div>
+                ) : null}
                 <p className="mt-2 inline-flex rounded-full bg-[#ece8ff] px-3 py-1 text-xs font-semibold text-[#5b4bd6]">
                   {storeStatusDraft.status}
                 </p>
@@ -5746,6 +5738,9 @@ const StoreOwnerDashboard = () => {
                 <p className="mt-2 text-sm leading-6 text-[#6f7291]">
                   {storeStatusDraft.body || "Your neighbourhood update will show here."}
                 </p>
+                    </>
+                  );
+                })()}
               </div>
               <button
                 type="button"
@@ -5759,11 +5754,13 @@ const StoreOwnerDashboard = () => {
                       status: storeStatusDraft.status,
                       title: storeStatusDraft.title.trim(),
                       body: storeStatusDraft.body.trim(),
+                      mediaType: storeStatusDraft.mediaType,
+                      mediaUrl: storeStatusDraft.mediaUrl.trim(),
                       updatedAt: new Date().toISOString(),
                     };
                     const nextMap = {
                       ...parsed,
-                      [String(DEMO_LINKED_STORE_ID)]: nextPayload,
+                    [String(LINKED_STORE_ID)]: nextPayload,
                       ...(backendStoreId
                         ? { [String(backendStoreId)]: nextPayload }
                         : {}),
@@ -5772,10 +5769,9 @@ const StoreOwnerDashboard = () => {
                       "blipout_store_status_updates",
                       JSON.stringify(nextMap)
                     );
-                    window.dispatchEvent(new Event("blipout-demo-sync"));
-                    showDemoToast("Street Status updated for customers.", "success");
+                    showToast("Street Status updated for customers.", "success");
                   } catch {
-                    showDemoToast("Could not save store status update.", "error");
+                    showToast("Could not save store status update.", "error");
                   }
                 }}
                 className="rounded-2xl bg-[#6c5ce7] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#5b4bd6]"
@@ -6217,117 +6213,6 @@ const StoreOwnerDashboard = () => {
           </CardContent>
         </Card>
 
-        {import.meta.env.VITE_ENABLE_DEV_AUTH_BYPASS === "true" && (
-          <div className="mt-8 rounded-2xl border border-[#fde8e8] bg-[#fff5f5] p-5">
-            <p className="font-semibold text-[#b91c1c]">Developer tools</p>
-            <p className="mt-1 text-sm text-[#6f7291]">
-              Clear test orders and transactions older than 1 hour.
-            </p>
-            <button
-              onClick={async () => {
-                try {
-                  const res = await fetch(
-                    `${import.meta.env.VITE_API_URL}/api/v1/dev/reset-demo-data`,
-                    { method: "POST" }
-                  );
-                  const data = await res.json();
-                  if (data.success) showDemoToast("Test data cleared.", "success");
-                } catch {
-                  showDemoToast("Could not clear data.", "error");
-                }
-              }}
-              className="mt-3 rounded-xl border border-[#fca5a5] bg-white px-4 py-2 text-sm font-semibold text-[#dc2626] transition-colors hover:bg-[#fef2f2]"
-            >
-              Clear test data
-            </button>
-          </div>
-        )}
-
-        {/* Developer Settings */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Developer Settings</CardTitle>
-            <CardDescription>Advanced configuration options</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div className="space-y-2">
-                <Label className="text-sm sm:text-base">API Access Token</Label>
-                <div className="flex flex-wrap gap-2">
-                  <Input
-                    value="••••••••••••••••••••••••••••••"
-                    readOnly
-                    className="flex-1 h-10 sm:h-12 text-sm sm:text-base"
-                  />
-                  <Button
-                    variant="outline"
-                    className="h-10 sm:h-12 text-sm sm:text-base"
-                  >
-                    Copy
-                  </Button>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  Use this token to access the {APP_NAME} API
-                </p>
-              </div>
-              <div className="space-y-2">
-                <Label className="text-sm sm:text-base">Webhook URL</Label>
-                <Input
-                  placeholder="https://your-service.com/webhook"
-                  className="h-10 sm:h-12 text-sm sm:text-base"
-                />
-                <p className="text-xs text-muted-foreground">
-                  Receive real-time updates about store events
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-6">
-              <h3 className="text-sm sm:text-base font-medium mb-2">
-                Integration Status
-              </h3>
-              <div className="space-y-2">
-                <div className="flex justify-between items-center p-2 border rounded-md flex-wrap gap-2">
-                  <div className="flex items-center gap-2">
-                    <Badge variant="outline" className={theme.secondaryText}>
-                      Active
-                    </Badge>
-                    <span className="text-sm sm:text-base">
-                      Payment Gateway Integration
-                    </span>
-                  </div>
-                  <Button variant="ghost" size="sm">
-                    Configure
-                  </Button>
-                </div>
-                <div className="flex justify-between items-center p-2 border rounded-md flex-wrap gap-2">
-                  <div className="flex items-center gap-2">
-                    <Badge variant="outline" className={theme.secondaryText}>
-                      Active
-                    </Badge>
-                    <span className="text-sm sm:text-base">Inventory Sync</span>
-                  </div>
-                  <Button variant="ghost" size="sm">
-                    Configure
-                  </Button>
-                </div>
-                <div className="flex justify-between items-center p-2 border rounded-md flex-wrap gap-2">
-                  <div className="flex items-center gap-2">
-                    <Badge variant="outline" className={theme.accentText}>
-                      Inactive
-                    </Badge>
-                    <span className="text-sm sm:text-base">
-                      Email Marketing Integration
-                    </span>
-                  </div>
-                  <Button variant="ghost" size="sm">
-                    Enable
-                  </Button>
-                </div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
       </div>
     );
   };
@@ -6364,6 +6249,10 @@ const StoreOwnerDashboard = () => {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [activeTab, ordersTab]);
 
   const renderOrdersContent = () => {
     const ownerLoading = isLoading;
@@ -6514,9 +6403,8 @@ const StoreOwnerDashboard = () => {
                             "store_owner"
                           );
                           await refreshOwnerDashboard();
-                          window.dispatchEvent(new Event("blipout-demo-sync"));
                         } catch (e) {
-                          showDemoToast("Could not update order status.", "error");
+                          showToast("Could not update order status.", "error");
                         }
                       }}
                       className="shrink-0 rounded-xl bg-[#1e1633] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#2a2147]"
@@ -6574,8 +6462,8 @@ const StoreOwnerDashboard = () => {
     <div className="min-h-screen max-w-[100vw] overflow-x-hidden bg-[linear-gradient(180deg,#f7f5ff_0%,#eef1ff_100%)] font-['Plus_Jakarta_Sans',sans-serif] text-[#171b1a] safe-area-inset-bottom touch-manipulation">
       {/* Header - Mobile Optimized */}
       <header className="safe-area-inset-top sticky top-0 z-40 border-b border-[#1e1633]/8 bg-[rgba(245,246,250,0.92)] px-3 py-2 shadow-[0_18px_45px_rgba(30,22,51,0.08)] backdrop-blur-xl sm:p-4">
-        <div className="flex justify-between items-center max-w-[100vw]">
-          <div className="flex items-center">
+        <div className="mx-auto flex max-w-[1680px] flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0 flex flex-1 items-center">
             <Button
               variant="ghost"
               size="icon"
@@ -6600,7 +6488,7 @@ const StoreOwnerDashboard = () => {
             </Button>
             <button
               onClick={() => setActiveTab("dashboard")}
-              className="flex items-center truncate rounded-xl px-2 py-1 transition-colors hover:bg-[#f1eeff] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2"
+              className="flex min-w-0 items-center truncate rounded-xl px-2 py-1 transition-colors hover:bg-[#f1eeff] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2"
               aria-label="Go to store dashboard"
             >
               <div className="flex min-w-0 items-center gap-4">
@@ -6640,7 +6528,7 @@ const StoreOwnerDashboard = () => {
               </div>
             </button>
           </div>
-          <div className="flex items-center space-x-3 sm:space-x-4">
+          <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto sm:gap-3">
             <Button
               variant="ghost"
               onClick={refreshOwnerDashboard}
@@ -6680,7 +6568,7 @@ const StoreOwnerDashboard = () => {
                   />
                 </svg>
                 {notificationCount > 0 && (
-                  <span className="absolute top-0 right-0 flex h-6 w-6 items-center justify-center rounded-full bg-[#6c5ce7] text-xs font-bold text-white shadow-sm animate-pulse">
+                  <span className="absolute top-0 right-0 flex h-6 w-6 items-center justify-center rounded-full bg-[#6c5ce7] text-xs font-bold text-white shadow-sm">
                     {notificationCount}
                   </span>
                 )}
@@ -6689,8 +6577,8 @@ const StoreOwnerDashboard = () => {
               {showNotificationPanel && (
                 <>
                   {/* Backdrop overlay */}
-                  <div 
-                    className="fixed inset-0 bg-black/20 backdrop-blur-sm z-40"
+                  <div
+                    className="fixed inset-0 z-40 bg-transparent"
                     onClick={() => setShowNotificationPanel(false)}
                   ></div>
                   
@@ -7101,7 +6989,7 @@ const StoreOwnerDashboard = () => {
                         Address
                       </span>
                       <p className="font-medium text-sm">
-                        {selectedOrder.address || "N/A"}
+                        {formatAddressText(selectedOrder.address, "N/A")}
                       </p>
                     </div>
                     <div>
@@ -7162,7 +7050,7 @@ const StoreOwnerDashboard = () => {
                           <div className="text-black text-sm">
                             <p className="font-bold">Delivery Destination</p>
                             <p>Customer: {selectedOrder.customer}</p>
-                            <p>Address: {selectedOrder.address || "N/A"}</p>
+                            <p>Address: {formatAddressText(selectedOrder.address, "N/A")}</p>
                           </div>
                         </Popup>
                       </Marker>
@@ -7499,7 +7387,7 @@ const StoreOwnerDashboard = () => {
                         Address
                       </span>
                       <p className="font-medium text-sm">
-                        {selectedLocation.address}
+                        {formatAddressText(selectedLocation.address)}
                       </p>
                     </div>
                     <div>
@@ -7731,7 +7619,7 @@ const StoreOwnerDashboard = () => {
                             <p className="font-bold">{selectedLocation.name}</p>
                             <p>{selectedLocation.description}</p>
                             <p className="text-xs mt-1">
-                              {selectedLocation.address}
+                              {formatAddressText(selectedLocation.address)}
                             </p>
                           </div>
                         </Popup>

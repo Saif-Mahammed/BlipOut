@@ -53,6 +53,18 @@ Use this as the latest additive note set:
 - do not expose dev reset controls or fake-success UI in normal production surfaces
 - local dev bypass and backend seed/bootstrap behavior remain valid for local testing
 
+## Platform Addendum `2026-04-21`
+
+- backend control-plane hardening is now part of the current repo reality:
+  - provider-based auth boundary
+  - Redis-backed cache / rate-limit / queue primitives
+  - request IDs, structured logs, health and readiness probes
+  - graceful restart handling for VPS/service restarts
+- the repo now contains two deployment-ready backend paths:
+  - `infra/` for container/reverse-proxy deployment assets
+  - `infra/vps/` for direct VPS bootstrap with systemd + Caddy + Redis
+- direct/manual wallet credit paths should be treated as local-dev-only helpers, not production behavior
+
 ## Historical Notes Preserved
 
 - keep the investor-demo flows stable

@@ -24,7 +24,7 @@ function buildDevAuthHeaders(roleOverride) {
     roleOverride ||
     normalizeRole(localStorage.getItem(STORAGE_KEYS.USER_ROLE)) ||
     USER_ROLES.CUSTOMER;
-  const demoIdentityByRole = {
+  const devIdentityByRole = {
     [USER_ROLES.CUSTOMER]: {
       userId: "local-customer",
       email: "customer@blipout.local",
@@ -41,15 +41,15 @@ function buildDevAuthHeaders(roleOverride) {
       name: snapshot?.fullName || snapshot?.name || "BlipOut Rider",
     },
   };
-  const demoIdentity = demoIdentityByRole[role] || demoIdentityByRole[USER_ROLES.CUSTOMER];
+  const devIdentity = devIdentityByRole[role] || devIdentityByRole[USER_ROLES.CUSTOMER];
 
   return {
-    "x-dev-user-id": demoIdentity.userId,
+    "x-dev-user-id": devIdentity.userId,
     "x-dev-email":
       snapshot?.primaryEmailAddress?.emailAddress ||
       snapshot?.email ||
-      demoIdentity.email,
-    "x-dev-name": demoIdentity.name,
+      devIdentity.email,
+    "x-dev-name": devIdentity.name,
     "x-dev-role": role,
   };
 }

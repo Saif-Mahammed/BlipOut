@@ -30,7 +30,7 @@ Use this file as the current-state handoff for any follow-up work on this reposi
 ## Current Build State
 
 - `npm run build` passes
-- `npm run lint` passes with warnings only
+- `npm run lint` passes
 - latest validated slice includes:
   - shared palette refresh in `src/index.css`
   - broad hardcoded accent remapping in `src/index.css` for legacy green/beige utility classes
@@ -49,12 +49,24 @@ Use this file as the current-state handoff for any follow-up work on this reposi
     - `src/pages/Signup.jsx`
     - `src/pages/DeliveryPartnerDashboard.jsx`
   - store-owner product composer upgrades in `src/pages/StoreOwnerDashboard.jsx`
-  - product image validator support for `data:image/...` in `server/src/validators/product.js`
+- product image validator support for `data:image/...` in `server/src/validators/product.js`
   - customer, store-owner, and delivery-partner headers are now much closer to one shared brand system
   - customer-side inline helper palette in `src/pages/UserDashboard.jsx` has been moved much closer to the final purple-first system
   - `BazaarPulse`, `DukaanDiary`, and `ThelaTracker` were visually cleaned toward the final product palette
   - customer dashboard still contains many hardcoded legacy beige/green colors
-  - several feature modules still contain legacy beige/green colors
+- several feature modules still contain legacy beige/green colors
+
+## Latest Platform / Backend State
+
+- backend auth is now provider-based rather than directly Kinde-wired in middleware
+- Redis is now wired for:
+  - public catalog caching
+  - rate limiting
+  - queue primitives
+- health and readiness endpoints are now part of the backend control plane
+- Razorpay verification is now idempotent on gateway transaction id
+- direct wallet top-up is now local-dev-only, not production behavior
+- direct VPS bootstrap/update assets now live in `infra/vps/`
 
 ## Current Live Status
 
@@ -105,7 +117,7 @@ As of `2026-04-13 11:52 IST`:
 ## Important Product Truths
 
 - `Fresh Basket Market` is still the linked demo store
-- demo sync still exists in code, but the main wallet/order/store-owner dashboard path should no longer be treated as its source of truth
+- older demo-sync guidance should be treated as historical context; the main wallet/order/store-owner dashboard path should no longer be treated as demo-sync-driven
 - backend-backed behavior is preferred whenever the route already exists
 - cart is now grouped across stores on the frontend, but checkout still creates one order per store because the backend order model is store-scoped
 - AI chat is backend-driven:
@@ -119,11 +131,14 @@ As of `2026-04-13 11:52 IST`:
 - `/Users/saifm/Developer/BlipOut/src/pages/StoreOwnerDashboard.jsx`
 - `/Users/saifm/Developer/BlipOut/src/pages/DeliveryPartnerDashboard.jsx`
 - `/Users/saifm/Developer/BlipOut/src/lib/api.js`
-- `/Users/saifm/Developer/BlipOut/src/lib/demo-state.js`
 - `/Users/saifm/Developer/BlipOut/src/lib/app-config.js`
 - `/Users/saifm/Developer/BlipOut/server/src/services/order-service.js`
 - `/Users/saifm/Developer/BlipOut/server/src/services/ai-service.js`
 - `/Users/saifm/Developer/BlipOut/server/src/middleware/auth.js`
+- `/Users/saifm/Developer/BlipOut/server/src/lib/redis.js`
+- `/Users/saifm/Developer/BlipOut/server/src/services/health-service.js`
+- `/Users/saifm/Developer/BlipOut/infra/vps/setup.sh`
+- `/Users/saifm/Developer/BlipOut/infra/vps/update.sh`
 
 ## Investor Demo Modules Present In Code
 
@@ -138,11 +153,12 @@ As of `2026-04-13 11:52 IST`:
 ## Guardrails
 
 - do not reintroduce the old browser-side scripted AI
-- do not break the `blipout-demo-sync` bridge
 - do not assume dark mode is the primary UX direction
 - keep production API calls free of local `x-dev-*` headers
 - keep mobile behavior stable when adding UI
 - do not claim the live wallet/order flow is fully done until production is verified again after fixes
+- do not remove dev auth bypass from local development
+- do not reopen production fake-success payment paths
 
 ## Immediate UX Problems Still Visible
 
@@ -248,6 +264,18 @@ As of `2026-04-13 11:52 IST`:
 - `src/pages/DeliveryPartnerDashboard.jsx`
   - rider assistant chat entry is now present
   - the dashboard can now guide pickup/proof/note/route questions through backend AI chat
+
+## VPS Handoff Addendum `2026-04-21`
+
+- first-time backend setup on a VPS:
+  - `cp server/.env.example server/.env`
+  - fill env values
+  - `bash infra/vps/setup.sh`
+- deployment update after `git pull`:
+  - `bash infra/vps/update.sh`
+- operator reference files:
+  - `/Users/saifm/Developer/BlipOut/infra/vps/requirements.txt`
+  - `/Users/saifm/Developer/BlipOut/infra/vps/run.txt`
 
 ## Latest Feature-Module Cleanup Progress
 

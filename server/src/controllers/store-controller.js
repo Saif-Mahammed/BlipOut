@@ -1,5 +1,6 @@
 import { query } from "../db/pool.js";
 import { withTransaction } from "../db/transaction.js";
+import { getCachedJson, setCachedJson } from "../services/cache-service.js";
 import {
   activateStoreVisibility,
   createStore,
@@ -16,11 +17,21 @@ export async function registerStore(req, res) {
 }
 
 export async function getPublicStores(req, res) {
+  const cacheKey = `public-stores:${req.query.localityId || "all"}`;
+  const cached = await getCachedJson(cacheKey);
+
+  if (cached) {
+    res.json({ success: true, data: cached, meta: { cache: "hit" } });
+    return;
+  }
+
   const data = await withTransaction((client) =>
     listPublicStores(client, { localityId: req.query.localityId })
   );
 
-  res.json({ success: true, data });
+  await setCachedJson(cacheKey, data);
+
+  res.json({ success: true, data, meta: { cache: "miss" } });
 }
 
 export async function payStoreVisibility(req, res) {

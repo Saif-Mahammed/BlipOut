@@ -1,18 +1,23 @@
-import cors from "cors";
 import express from "express";
 import helmet from "helmet";
-import morgan from "morgan";
 import path from "path";
+import cors from "cors";
+import { getLivenessStatus, getReadinessStatus } from "./services/health-service.js";
 import apiRoutes from "./routes/index.js";
 import publicRoutes from "./routes/public-routes.js";
 import { requireAuth } from "./middleware/auth.js";
 import { errorHandler } from "./middleware/error-handler.js";
+import { notFoundHandler } from "./middleware/not-found.js";
+import { attachRequestContext } from "./middleware/request-context.js";
+import { requestLogger } from "./middleware/request-logger.js";
+import { createRateLimiter } from "./middleware/rate-limit.js";
 import { env } from "./config/env.js";
 
 const app = express();
 
 const allowedOrigins = [
   env.appUrl,
+  ...env.corsOrigins,
   "https://www.blipout.com",
   "https://blipout.com",
   "http://localhost:5173",
@@ -45,16 +50,26 @@ const corsOptions = {
   ],
 };
 
+app.disable("x-powered-by");
+app.set("trust proxy", env.trustProxy);
+app.use(attachRequestContext);
 app.use(cors(corsOptions));
 app.options("*", cors(corsOptions));
 app.use(helmet());
 app.use(express.json({ limit: "2mb" }));
 app.use(express.urlencoded({ extended: true }));
-app.use(morgan("dev"));
+app.use(requestLogger);
 app.use(
   "/uploads",
   express.static(path.resolve("server/uploads"), {
     maxAge: "1d",
+  }),
+);
+app.use(
+  "/api",
+  createRateLimiter({
+    prefix: "api",
+    skip: (req) => req.path === "/health" || req.path === "/readiness",
   }),
 );
 
@@ -82,12 +97,29 @@ app.get("/api", (req, res) => {
   });
 });
 
-app.get("/api/health", (req, res) => {
-  res.json({ success: true, data: { status: "ok" } });
+app.get("/api/health", async (req, res, next) => {
+  try {
+    res.json({ success: true, data: await getLivenessStatus() });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.get("/api/readiness", async (req, res, next) => {
+  try {
+    const readiness = await getReadinessStatus();
+    res.status(readiness.ready ? 200 : 503).json({
+      success: readiness.ready,
+      data: readiness,
+    });
+  } catch (error) {
+    next(error);
+  }
 });
 
 app.use("/api/v1/public", publicRoutes);
 app.use("/api/v1", requireAuth, apiRoutes);
+app.use(notFoundHandler);
 app.use(errorHandler);
 
 export default app;

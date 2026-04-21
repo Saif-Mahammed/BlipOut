@@ -31,8 +31,15 @@ if (!envLoaded) {
 
 export const env = {
   nodeEnv: process.env.NODE_ENV || "development",
+  appVersion: process.env.npm_package_version || "0.0.0",
+  host: process.env.HOST || "0.0.0.0",
   port: Number(process.env.PORT || 4000),
   appUrl: process.env.APP_URL || "http://localhost:5173",
+  corsOrigins: String(process.env.CORS_ORIGINS || "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean),
+  trustProxy: process.env.TRUST_PROXY || "loopback",
   localDatabaseUrl: process.env.LOCAL_DATABASE_URL || DEFAULT_LOCAL_DATABASE_URL,
   databaseUrl:
     process.env.DATABASE_URL ||
@@ -41,7 +48,28 @@ export const env = {
       : process.env.LOCAL_DATABASE_URL || DEFAULT_LOCAL_DATABASE_URL),
   kindeIssuerUrl: process.env.KINDE_ISSUER_URL || "",
   kindeApiAudience: process.env.KINDE_API_AUDIENCE || "",
+  authProvider: process.env.AUTH_PROVIDER || "kinde",
+  authIssuerUrl:
+    process.env.AUTH_ISSUER_URL || process.env.KINDE_ISSUER_URL || "",
+  authAudience:
+    process.env.AUTH_AUDIENCE || process.env.KINDE_API_AUDIENCE || "",
+  authJwksUrl:
+    process.env.AUTH_JWKS_URL ||
+    (process.env.KINDE_ISSUER_URL
+      ? `${process.env.KINDE_ISSUER_URL}/.well-known/jwks.json`
+      : ""),
   enableDevAuthBypass: process.env.ENABLE_DEV_AUTH_BYPASS === "true",
+  redisUrl: process.env.REDIS_URL || "",
+  redisPrefix: process.env.REDIS_PREFIX || "blipout",
+  redisConnectTimeoutMs: Number(process.env.REDIS_CONNECT_TIMEOUT_MS || 5000),
+  cacheTtlSeconds: Number(process.env.CACHE_TTL_SECONDS || 30),
+  rateLimitWindowMs: Number(process.env.RATE_LIMIT_WINDOW_MS || 60000),
+  rateLimitMax: Number(process.env.RATE_LIMIT_MAX || 120),
+  rateLimitAuthMax: Number(process.env.RATE_LIMIT_AUTH_MAX || 60),
+  rateLimitAiMax: Number(process.env.RATE_LIMIT_AI_MAX || 20),
+  rateLimitPaymentMax: Number(process.env.RATE_LIMIT_PAYMENT_MAX || 15),
+  rateLimitWalletMax: Number(process.env.RATE_LIMIT_WALLET_MAX || 20),
+  shutdownGraceMs: Number(process.env.SHUTDOWN_GRACE_MS || 10000),
   supabaseUrl: process.env.SUPABASE_URL || "",
   supabaseServiceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY || "",
   geminiApiKey: process.env.GEMINI_API_KEY || "",
@@ -55,6 +83,17 @@ export function assertServerEnv() {
   if (!env.databaseUrl) {
     throw new Error(
       "DATABASE_URL is required in production. For local development, start Postgres on 127.0.0.1:5432 or set LOCAL_DATABASE_URL / DATABASE_URL in server/.env.",
+    );
+  }
+
+  if (
+    env.nodeEnv === "production" &&
+    !env.enableDevAuthBypass &&
+    env.authProvider !== "placeholder" &&
+    (!env.authIssuerUrl || !env.authJwksUrl)
+  ) {
+    throw new Error(
+      "Auth provider configuration is incomplete. Set AUTH_PROVIDER / AUTH_ISSUER_URL / AUTH_JWKS_URL (or the Kinde equivalents) before starting production.",
     );
   }
 }

@@ -9,6 +9,10 @@
 - backend API on Express
 - Supabase-backed schema and services
 - Kinde auth plus local dev bypass for backend-backed demos
+- provider-abstracted backend auth boundary for future OIDC/auth-provider swaps
+- Redis-backed cache / rate-limit / queue primitives
+- health, readiness, and restart-safe backend operations support
+- VPS bootstrap assets with systemd/Caddy/Redis setup scripts
 
 ### Customer Features
 
@@ -75,6 +79,15 @@ Latest feature-surface clarification:
   - Thela role pages
   - demo-only home modules
   - demo-sync-based cross-dashboard behavior
+
+## Platform Feature Addendum `2026-04-21`
+
+- active backend platform features now include:
+  - request tracing via request IDs
+  - structured operational logs
+  - idempotent Razorpay wallet-credit verification
+  - Redis-backed rate limiting on sensitive routes
+  - direct VPS deployment helpers under `infra/vps/`
 
 ## Historical Notes Preserved
 

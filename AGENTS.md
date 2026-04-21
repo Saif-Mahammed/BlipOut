@@ -51,9 +51,12 @@ Fresh Basket Market is still the main linked local-dev store used across custome
 
 Layered architecture: **Routes → Controllers → Services → DB**
 
-- `server/src/middleware/auth.js` — JWT verification (Kinde JWKS). When dev bypass is enabled, reads `x-dev-user-id`, `x-dev-email`, `x-dev-name`, `x-dev-role` headers (or `devRole` query param) and constructs a synthetic session. Falls back to seeded demo identities if no headers present.
+- `server/src/middleware/auth.js` — provider-based auth resolution. JWT/JWKS-backed Kinde verification remains supported, but the middleware is now decoupled from the provider and still preserves the dev bypass path.
 - `server/src/middleware/require-role.js` — Checks `req.auth.profile.default_role`
 - All async route handlers use `asyncHandler()` from `utils/async-handler.js` to forward errors
+- `server/src/lib/redis.js` — shared Redis connection for cache, rate limiting, and queue primitives
+- `server/src/services/health-service.js` — liveness/readiness checks for VPS/container operations
+- `server/src/middleware/request-context.js` + `request-logger.js` — request IDs and structured operational logs
 
 **Order placement** (`server/src/services/order-service.js: placeOrder()`) runs inside a single DB transaction (`withTransaction`):
 1. Validates store visibility + product stock
@@ -79,7 +82,7 @@ Migrations are in `supabase/migrations/` and run via `npm run server:migrate`. T
 
 Frontend (`.env`): `VITE_KINDE_DOMAIN`, `VITE_KINDE_CLIENT_ID`, `VITE_KINDE_REDIRECT_URI`, `VITE_KINDE_LOGOUT_URI`, `VITE_API_URL`, `VITE_ENABLE_DEV_AUTH_BYPASS`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`
 
-Backend (`server/.env`): `DATABASE_URL`, `PORT`, `KINDE_ISSUER_URL`, `KINDE_API_AUDIENCE`, `ENABLE_DEV_AUTH_BYPASS`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`
+Backend (`server/.env`): `DATABASE_URL`, `PORT`, `HOST`, `CORS_ORIGINS`, `AUTH_PROVIDER`, `AUTH_ISSUER_URL`, `AUTH_AUDIENCE`, `AUTH_JWKS_URL`, `KINDE_ISSUER_URL`, `KINDE_API_AUDIENCE`, `ENABLE_DEV_AUTH_BYPASS`, `REDIS_URL`, `REDIS_PREFIX`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`
 
 ---
 
@@ -115,6 +118,16 @@ This addendum supplements the historical notes above without removing them.
 - verified locally on `2026-04-21`
 - `npm run lint` passes
 - `npm run build` passes
+
+### Backend Control Plane Truth
+
+- `/api/health` and `/api/readiness` are now part of the expected backend surface
+- public product/store reads can now use short-TTL Redis caching
+- rate limiting is now active on API, AI, wallet top-up, and Razorpay-sensitive paths
+- direct backend wallet top-up is now local-dev-only; production wallet credits should come from verified payment flows
+- the repo now includes:
+  - `infra/` for compose/reverse-proxy deployment
+  - `infra/vps/` for direct VPS setup, updates, and service management
 
 ## Historical Notes Preserved
 

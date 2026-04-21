@@ -162,6 +162,34 @@ Backend `server/.env` uses values such as:
 - Run the backend separately on Utho VPS and proxy it through `api.blipout.com`
 - Production frontend must point to `https://api.blipout.com`
 
+## Backend Operations Update `2026-04-21`
+
+- backend auth is now routed through a provider abstraction rather than being hard-wired only to Kinde middleware
+- Redis is now part of the backend runtime for:
+  - short-TTL public catalog caching
+  - request rate limiting
+  - queue/job primitives
+- backend operational endpoints now include:
+  - `GET /api/health`
+  - `GET /api/readiness`
+- wallet/payment hardening now includes:
+  - local-dev-only direct wallet top-up path
+  - idempotent Razorpay verification on gateway transaction id
+  - DB uniqueness protection for gateway payment ids
+
+## VPS Quick Path `2026-04-21`
+
+- direct VPS bootstrap files now live under `/Users/saifm/Developer/BlipOut/infra/vps`
+- first-time VPS setup:
+  - `cp server/.env.example server/.env`
+  - fill production values
+  - `bash infra/vps/setup.sh`
+- post-deploy update after `git pull`:
+  - `bash infra/vps/update.sh`
+- operator-facing docs:
+  - [/Users/saifm/Developer/BlipOut/infra/vps/requirements.txt](/Users/saifm/Developer/BlipOut/infra/vps/requirements.txt)
+  - [/Users/saifm/Developer/BlipOut/infra/vps/run.txt](/Users/saifm/Developer/BlipOut/infra/vps/run.txt)
+
 ## Current Verification
 
 - `npm run build` passes
@@ -233,3 +261,12 @@ This section is additive and does not replace the earlier investor-demo/project-
   - `npm run build` passes
 - remaining launch risk:
   - `src/pages/StoreOwnerDashboard.jsx` is still the heaviest bundle chunk and needs another code-splitting pass
+
+## Latest Platform Validation `2026-04-21`
+
+- backend control-plane hardening landed without breaking build/lint
+- lint passes
+- build passes
+- repo now contains both:
+  - compose/reverse-proxy deployment assets in `infra/`
+  - direct VPS bootstrap/service assets in `infra/vps/`

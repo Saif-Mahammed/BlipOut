@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components */
 import {
   KindeProvider,
   useKindeAuth,
@@ -58,6 +59,26 @@ function writeAuthSnapshot(user) {
     STORAGE_KEYS.AUTH_SNAPSHOT,
     JSON.stringify({
       ...mapped,
+      persistedAt: Date.now(),
+    })
+  );
+}
+
+export function updateLocalAuthSnapshot(patch) {
+  if (typeof window === "undefined") {
+    return;
+  }
+
+  const current = readAuthSnapshot();
+  if (!current) {
+    return;
+  }
+
+  localStorage.setItem(
+    STORAGE_KEYS.AUTH_SNAPSHOT,
+    JSON.stringify({
+      ...current,
+      ...patch,
       persistedAt: Date.now(),
     })
   );

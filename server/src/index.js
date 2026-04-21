@@ -1,20 +1,50 @@
 import app from "./app.js";
 import { assertServerEnv, env } from "./config/env.js";
-import { verifyDatabaseConnection } from "./db/pool.js";
+import { closeDatabasePool, verifyDatabaseConnection } from "./db/pool.js";
+import { closeRedisConnection, ensureRedisConnection } from "./lib/redis.js";
 import { ensureDemoSeedData } from "./services/demo-service.js";
+import { getReadinessStatus } from "./services/health-service.js";
+import {
+  getLocalDatabaseUrl,
+  isConnectionError,
+  printLocalDbHelp,
+} from "../scripts/localdb-utils.js";
 
 assertServerEnv();
 
+let server;
+
+async function shutdown(signal) {
+  console.log(`[shutdown] received ${signal}`);
+
+  if (server) {
+    await new Promise((resolve) => {
+      server.close(() => resolve());
+    });
+  }
+
+  await Promise.allSettled([closeDatabasePool(), closeRedisConnection()]);
+  process.exit(0);
+}
+
 async function startServer() {
   await verifyDatabaseConnection();
+  await ensureRedisConnection();
 
   if (env.enableDevAuthBypass) {
     await ensureDemoSeedData();
   }
 
-  const server = app.listen(env.port, () => {
-    console.log(`BlipOut backend running on http://localhost:${env.port}`);
+  const readiness = await getReadinessStatus();
+
+  server = app.listen(env.port, env.host, () => {
+    console.log(
+      `BlipOut backend running on http://${env.host}:${env.port} (ready=${readiness.ready})`,
+    );
   });
+  server.keepAliveTimeout = 65000;
+  server.headersTimeout = 66000;
+  server.requestTimeout = 30000;
 
   server.on("error", (error) => {
     if (error.code === "EADDRINUSE") {
@@ -26,20 +56,29 @@ async function startServer() {
 
     throw error;
   });
+
+  process.once("SIGINT", () => {
+    shutdown("SIGINT").catch((error) => {
+      console.error("[shutdown:error]", error);
+      process.exit(1);
+    });
+  });
+
+  process.once("SIGTERM", () => {
+    shutdown("SIGTERM").catch((error) => {
+      console.error("[shutdown:error]", error);
+      process.exit(1);
+    });
+  });
 }
 
 startServer().catch((error) => {
-  if (
-    error.code === "ECONNREFUSED" ||
-    error.code === "ENOTFOUND" ||
-    error.code === "ETIMEDOUT"
-  ) {
+  if (isConnectionError(error)) {
     console.error(
       "Could not start the BlipOut backend. Local Postgres is not reachable yet."
     );
-    console.error(
-      "Start Postgres on 127.0.0.1:5432 with database 'blipout_local', or set DATABASE_URL / LOCAL_DATABASE_URL in server/.env."
-    );
+    console.error(`Expected local database: ${getLocalDatabaseUrl()}`);
+    printLocalDbHelp();
   } else {
     console.error("Could not start the BlipOut backend.", error);
   }

@@ -1,13 +1,7 @@
+/* eslint-disable react-refresh/only-export-components */
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter as Router, Navigate, Route, Routes } from "react-router-dom";
-import App from "./App";
-import StoreOwnerDashboard from "./pages/StoreOwnerDashboard";
-import UserDashboard from "./pages/UserDashboard";
-import DeliveryPartnerDashboard from "./pages/DeliveryPartnerDashboard";
-import Login from "./pages/Login";
-import Signup from "./pages/Signup";
-import AuthCallback from "./pages/AuthCallback";
 import "./index.css";
 import { AuthProvider, useAuth } from "@/lib/auth";
 import {
@@ -17,6 +11,14 @@ import {
   getDashboardRoute,
   normalizeRole,
 } from "@/lib/app-config";
+
+const App = React.lazy(() => import("./App"));
+const StoreOwnerDashboard = React.lazy(() => import("./pages/StoreOwnerDashboard"));
+const UserDashboard = React.lazy(() => import("./pages/UserDashboard"));
+const DeliveryPartnerDashboard = React.lazy(() => import("./pages/DeliveryPartnerDashboard"));
+const Login = React.lazy(() => import("./pages/Login"));
+const Signup = React.lazy(() => import("./pages/Signup"));
+const AuthCallback = React.lazy(() => import("./pages/AuthCallback"));
 
 const RouteLoader = () => (
   <div className="flex min-h-screen items-center justify-center bg-[#f5f6fa] px-6">
@@ -82,7 +84,8 @@ const LegacyDashboardRedirect = () => {
 ReactDOM.createRoot(document.getElementById("root")).render(
   <AuthProvider>
     <Router>
-      <Routes>
+      <React.Suspense fallback={<RouteLoader />}>
+        <Routes>
           <Route path={ROUTES.HOME} element={<App />} />
           <Route path={ROUTES.CALLBACK} element={<AuthCallback />} />
 
@@ -132,7 +135,6 @@ ReactDOM.createRoot(document.getElementById("root")).render(
               </ProtectedRoute>
             }
           />
-
           <Route path={ROUTES.DASHBOARD} element={<LegacyDashboardRedirect />} />
           <Route
             path={ROUTES.LOGIN}
@@ -152,7 +154,8 @@ ReactDOM.createRoot(document.getElementById("root")).render(
           />
 
           <Route path="*" element={<Navigate to={ROUTES.HOME} replace />} />
-      </Routes>
+        </Routes>
+      </React.Suspense>
     </Router>
   </AuthProvider>
 );

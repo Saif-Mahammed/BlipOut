@@ -3,6 +3,7 @@ export const ROLES = {
   STORE_OWNER: "store_owner",
   ADMIN: "admin",
   LOCAL_MOBILITY_PROVIDER: "local_mobility_provider",
+  THELA_VENDOR: "thela_vendor",
 };
 
 export const FEATURE_FLAGS = {

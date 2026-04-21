@@ -1,0 +1,18 @@
+__API_DOMAIN__ {
+  encode zstd gzip
+
+  handle /api/* {
+    reverse_proxy 127.0.0.1:4000
+  }
+
+  handle /uploads/* {
+    reverse_proxy 127.0.0.1:4000
+  }
+
+  handle / {
+    respond 200 {
+      body "{\"success\":true,\"data\":{\"service\":\"BlipOut API edge\",\"api\":\"https://__API_DOMAIN__/api/health\"}}"
+      close
+    }
+  }
+}

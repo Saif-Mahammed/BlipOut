@@ -89,6 +89,16 @@
 - AI chat
 - product images now accept either standard URLs or `data:image/...` payloads through validation, which helps camera-capture-based listing flows
 
+## Backend Control Plane Functionality
+
+- request IDs and structured logs for API requests
+- liveness endpoint at `/api/health`
+- readiness endpoint at `/api/readiness`
+- Redis-backed public catalog caching
+- Redis-backed request rate limiting for API, AI, wallet, and payment-sensitive routes
+- graceful restart-safe backend shutdown behavior for VPS/systemd/container use
+- direct VPS bootstrap scripts for installing and running the backend as a persistent system service
+
 ## Current Verification
 
 - `npm run build` passes (as of 2026-04-19)
@@ -166,6 +176,18 @@ Latest live-surface behavior clarification:
   - backend-first wallet state
   - backend-first order state
   - backend-first dispute/comment/proof state
+
+## Deployment Addendum `2026-04-21`
+
+- the repo now includes a VPS-oriented backend bootstrap path in `infra/vps/`
+- `infra/vps/setup.sh` is the one-shot install path for:
+  - Node.js
+  - Redis
+  - Caddy
+  - npm dependencies
+  - migrations
+  - systemd backend service installation
+- `infra/vps/update.sh` is the post-`git pull` update path for production VPS deployments
 
 ## Historical Notes Preserved
 

@@ -9,6 +9,8 @@ import {
   normalizeRole,
 } from "@/lib/app-config";
 
+void apiRequest;
+
 const AuthCallback = () => {
   const navigate = useNavigate();
   const { isLoaded, isSignedIn } = useAuth();
@@ -36,10 +38,10 @@ const AuthCallback = () => {
           "Content-Type": "application/json",
         };
         if (import.meta.env.VITE_ENABLE_DEV_AUTH_BYPASS === "true") {
-          headers["x-dev-user-id"] = "demo-customer";
+          headers["x-dev-user-id"] = "local-customer";
           headers["x-dev-role"] = pendingRole;
           headers["x-dev-email"] = "customer@blipout.dev";
-          headers["x-dev-name"] = "Demo Customer";
+          headers["x-dev-name"] = "Local Customer";
         }
         await fetch(`${import.meta.env.VITE_API_URL}/api/v1/profile/role`, {
           method: "POST",

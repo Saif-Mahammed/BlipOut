@@ -21,12 +21,6 @@ import {
 import { MapContainer, Marker, Popup, Polyline, TileLayer } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import {
-  DEMO_LINKED_STORE_ID,
-  DEMO_SYNC_EVENT,
-  getDemoPastOrders,
-  getDemoScheduledOrders,
-} from "@/lib/demo-state";
-import {
   addOrderComment,
   getOrderDetails,
   getOrders,
@@ -89,6 +83,44 @@ function normalizeStatus(value = "") {
     .replace(/\b\w/g, (match) => match.toUpperCase());
 }
 
+function formatAddressText(value, fallback = "Address not available") {
+  if (typeof value === "string") {
+    return value.trim() || fallback;
+  }
+
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? String(value) : fallback;
+  }
+
+  if (!value || typeof value !== "object") {
+    return fallback;
+  }
+
+  if (typeof value.address === "string" && value.address.trim()) {
+    return value.address.trim();
+  }
+
+  const latitude = value.latitude ?? value.lat;
+  const longitude = value.longitude ?? value.lng;
+
+  if (latitude != null || longitude != null) {
+    const latText = Number.isFinite(Number(latitude))
+      ? Number(latitude).toFixed(4)
+      : latitude;
+    const lngText = Number.isFinite(Number(longitude))
+      ? Number(longitude).toFixed(4)
+      : longitude;
+    return [latText, lngText].filter(Boolean).join(", ") || fallback;
+  }
+
+  const text = Object.values(value)
+    .filter((entry) => typeof entry === "string" || typeof entry === "number")
+    .join(", ")
+    .trim();
+
+  return text || fallback;
+}
+
 function statusMeta(status) {
   switch (status) {
     case "ready_for_pickup":
@@ -126,16 +158,14 @@ function buildPickupAddress(order, store) {
   const parts = [
     store?.business_name || store?.name,
     store?.specialization,
-    order?.pickup_address,
+    formatAddressText(order?.pickup_address, ""),
   ].filter(Boolean);
   return parts.join(" • ") || "Pickup point shared by the store";
 }
 
 function buildDropAddress(order) {
-  return (
-    order?.delivery_address ||
-    order?.customer_address ||
-    order?.address_label ||
+  return formatAddressText(
+    order?.delivery_address || order?.customer_address || order?.address_label,
     "Customer drop point available after pickup"
   );
 }
@@ -198,33 +228,6 @@ function hasProofType(proofs = [], proofType) {
   return proofs.some((proof) => proof?.proof_type === proofType);
 }
 
-function buildDemoDeliveryOrders(scheduledOrders = [], pastOrders = []) {
-  return [...scheduledOrders, ...pastOrders]
-    .filter(
-      (order) =>
-        Number(order.storeId) === DEMO_LINKED_STORE_ID &&
-        ["Ready for Pickup", "Out for Delivery", "Delivered"].includes(order.status)
-    )
-    .map((order) => ({
-      id: order.backendOrderId || order.id,
-      order_number: order.id,
-      status:
-        order.status === "Ready for Pickup"
-          ? "ready_for_pickup"
-          : order.status === "Out for Delivery"
-            ? "out_for_delivery"
-            : "delivered",
-      created_at: order.createdAt || new Date().toISOString(),
-      store_id: order.backendStoreId || null,
-      delivery_address: order.address || "Customer drop point available after pickup",
-      customer_address: order.address || "Customer drop point available after pickup",
-      delivery_partner_payout_amount: Number(
-        order.deliveryPartnerPayoutAmount || order.delivery_partner_payout_amount || 35
-      ),
-      demoLinked: true,
-    }));
-}
-
 export default function DeliveryPartnerDashboard() {
   const navigate = useNavigate();
   const { user } = useUser();
@@ -278,10 +281,6 @@ export default function DeliveryPartnerDashboard() {
           getPublicStores(),
         ]);
 
-      const demoDeliveryOrders = buildDemoDeliveryOrders(
-        getDemoScheduledOrders([]),
-        getDemoPastOrders([])
-      );
       const backendAvailable =
         availableResult.status === "fulfilled" ? availableResult.value?.data || [] : [];
       const backendAssigned =
@@ -291,18 +290,9 @@ export default function DeliveryPartnerDashboard() {
       const storesResponse =
         storesResult.status === "fulfilled" ? storesResult.value?.data || [] : [];
 
-      setAvailableOrders([
-        ...backendAvailable,
-        ...demoDeliveryOrders.filter((order) => order.status === "ready_for_pickup"),
-      ]);
-      setAssignedOrders([
-        ...backendAssigned,
-        ...demoDeliveryOrders.filter((order) => order.status === "out_for_delivery"),
-      ]);
-      setCompletedOrders([
-        ...backendCompleted,
-        ...demoDeliveryOrders.filter((order) => order.status === "delivered"),
-      ]);
+      setAvailableOrders(backendAvailable);
+      setAssignedOrders(backendAssigned);
+      setCompletedOrders(backendCompleted);
       if (storesResponse.length) {
         setStoresById(
           Object.fromEntries(storesResponse.map((store) => [store.id, store]))
@@ -313,20 +303,10 @@ export default function DeliveryPartnerDashboard() {
       );
     } catch (error) {
       console.error("Could not load delivery dashboard.", error);
-      const demoDeliveryOrders = buildDemoDeliveryOrders(
-        getDemoScheduledOrders([]),
-        getDemoPastOrders([])
-      );
-      setAvailableOrders(
-        demoDeliveryOrders.filter((order) => order.status === "ready_for_pickup")
-      );
-      setAssignedOrders(
-        demoDeliveryOrders.filter((order) => order.status === "out_for_delivery")
-      );
-      setCompletedOrders(
-        demoDeliveryOrders.filter((order) => order.status === "delivered")
-      );
-      setNotification("Live backend unavailable. Showing the demo delivery board.");
+      setAvailableOrders([]);
+      setAssignedOrders([]);
+      setCompletedOrders([]);
+      setNotification("Live backend unavailable. Delivery data could not be loaded.");
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);
@@ -370,15 +350,6 @@ export default function DeliveryPartnerDashboard() {
   }, [loadDashboardData]);
 
   useEffect(() => {
-    const handleDemoSync = () => {
-      loadDashboardData({ silent: true });
-    };
-
-    window.addEventListener(DEMO_SYNC_EVENT, handleDemoSync);
-    return () => window.removeEventListener(DEMO_SYNC_EVENT, handleDemoSync);
-  }, [loadDashboardData]);
-
-  useEffect(() => {
     const onKey = (event) => {
       const tag = document.activeElement?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA") return;
@@ -391,6 +362,10 @@ export default function DeliveryPartnerDashboard() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [loadDashboardData]);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [activeTab, selectedOrder]);
 
   const handleOrderUpdate = useCallback(
     async (orderId, config) => {
@@ -489,7 +464,7 @@ export default function DeliveryPartnerDashboard() {
         setProofUploading(false);
       }
     },
-    [loadOrderDetails]
+    [loadOrderDetails, orderDetails?.proofs]
   );
 
   const handleCommentSubmit = useCallback(
@@ -648,8 +623,8 @@ export default function DeliveryPartnerDashboard() {
 
   return (
     <div className="min-h-screen bg-[linear-gradient(180deg,#fafbff_0%,#f4f5fb_40%,#eeedff_100%)] text-[#1E1633]">
-      <header className="sticky top-0 z-20 border-b border-[#6c5ce7]/10 bg-white px-4 py-3 sm:px-6">
-        <div className="mx-auto flex max-w-[1600px] flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <header className="sticky top-0 z-20 border-b border-[#6c5ce7]/10 bg-[rgba(255,255,255,0.94)] px-4 py-3 backdrop-blur-lg sm:px-6">
+        <div className="mx-auto flex max-w-[1680px] flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <button
             type="button"
             onClick={() => navigate(ROUTES.HOME)}
@@ -668,12 +643,12 @@ export default function DeliveryPartnerDashboard() {
             </div>
           </button>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" onClick={() => setPartnerChatOpen(true)}>
+          <div className="grid w-full grid-cols-3 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
+            <Button variant="outline" className="min-h-11" onClick={() => setPartnerChatOpen(true)}>
               <Bot size={16} className="mr-2" />
               Chat
             </Button>
-            <Button variant="outline" onClick={() => loadDashboardData({ silent: true })}>
+            <Button variant="outline" className="min-h-11" onClick={() => loadDashboardData({ silent: true })}>
               {isRefreshing ? (
                 <Loader2 size={16} className="mr-2 animate-spin" />
               ) : (
@@ -683,6 +658,7 @@ export default function DeliveryPartnerDashboard() {
             </Button>
             <Button
               variant="ghost"
+              className="min-h-11"
               onClick={async () => {
                 await signOut();
                 navigate(ROUTES.HOME);
@@ -740,6 +716,76 @@ export default function DeliveryPartnerDashboard() {
               </CardContent>
             </Card>
           ))}
+        </section>
+
+        <section className="mt-6 rounded-[28px] border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#f8f7ff_100%)] p-4 shadow-[0_18px_42px_rgba(30,22,51,0.08)]">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#8a8fab]">
+                Work faster
+              </p>
+              <h2 className="mt-2 text-xl font-semibold text-[#1E1633]">
+                Jump into the next delivery step
+              </h2>
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <button
+                type="button"
+                onClick={() => setActiveTab("available")}
+                className="rounded-2xl border border-[#6c5ce7]/10 bg-white px-4 py-4 text-left transition-all hover:-translate-y-0.5 hover:shadow-sm"
+              >
+                <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#fff4de] text-[#F39C12]">
+                  <Package size={18} />
+                </div>
+                <p className="mt-3 font-semibold text-[#1E1633]">Review ready pickups</p>
+                <p className="mt-1 text-sm text-[#6f7291]">{summary.available} waiting to be claimed</p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab("active")}
+                className="rounded-2xl border border-[#6c5ce7]/10 bg-white px-4 py-4 text-left transition-all hover:-translate-y-0.5 hover:shadow-sm"
+              >
+                <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#f1eeff] text-[#6C5CE7]">
+                  <Truck size={18} />
+                </div>
+                <p className="mt-3 font-semibold text-[#1E1633]">Continue active runs</p>
+                <p className="mt-1 text-sm text-[#6f7291]">{summary.active} deliveries currently on route</p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const focusOrder = assignedOrders[0] || availableOrders[0] || null;
+                  if (!focusOrder) {
+                    setNotification("No delivery route is ready yet. Check back in a moment.");
+                    return;
+                  }
+                  setActiveTab(focusOrder.delivery_partner_id ? "active" : "available");
+                  loadOrderDetails(focusOrder);
+                }}
+                className="rounded-2xl border border-[#6c5ce7]/10 bg-white px-4 py-4 text-left transition-all hover:-translate-y-0.5 hover:shadow-sm"
+              >
+                <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#eef3ff] text-[#3498DB]">
+                  <Route size={18} />
+                </div>
+                <p className="mt-3 font-semibold text-[#1E1633]">Open navigation</p>
+                <p className="mt-1 text-sm text-[#6f7291]">Jump straight into the next route details</p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setPartnerChatOpen(true)}
+                className="rounded-2xl border border-[#6c5ce7]/10 bg-white px-4 py-4 text-left transition-all hover:-translate-y-0.5 hover:shadow-sm"
+              >
+                <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#edf9f1] text-[#2ECC71]">
+                  <Bot size={18} />
+                </div>
+                <p className="mt-3 font-semibold text-[#1E1633]">Ask rider assistant</p>
+                <p className="mt-1 text-sm text-[#6f7291]">Get quick help for proofs, notes, and handovers</p>
+              </button>
+            </div>
+          </div>
         </section>
 
         <section className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-[1.6fr_1fr]">

@@ -97,7 +97,7 @@ export default function Signup() {
   const handleCreateAccount = (role) => {
     if (lockedRole && lockedRole !== role) {
       setRoleLockError(
-        `This demo account is already set up as a ${formatRoleLabel(lockedRole)}.`
+        `This local account is already set up as a ${formatRoleLabel(lockedRole)}.`
       );
       return;
     }
@@ -109,7 +109,7 @@ export default function Signup() {
     register();
   };
 
-  const handleSwitchDemoRole = (role) => {
+  const handlePrepareLocalRole = (role) => {
     localStorage.setItem(STORAGE_KEYS.ROLE_LOCK, role);
     localStorage.setItem(STORAGE_KEYS.USER_ROLE, role);
     setRoleLockError("");
@@ -182,7 +182,7 @@ export default function Signup() {
                   type="button"
                   variant="outline"
                   className="mt-3 w-full"
-                  onClick={() => handleSwitchDemoRole(USER_ROLES.STORE_OWNER)}
+                  onClick={() => handlePrepareLocalRole(USER_ROLES.STORE_OWNER)}
                 >
                   Switch this browser to store owner
                 </Button>

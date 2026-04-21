@@ -13,18 +13,10 @@ export const STORAGE_KEYS = {
   USER_LOCATION: "blipout_user_location",
   USER_PREFERENCES: "blipout_user_preferences",
   AUTH_SNAPSHOT: "blipout_auth_snapshot",
-  DEMO_WALLET_BALANCE: "blipout_demo_wallet_balance",
-  DEMO_SCHEDULED_ORDERS: "blipout_demo_scheduled_orders",
-  DEMO_PAST_ORDERS: "blipout_demo_past_orders",
-  DEMO_STORE_ORDERS: "blipout_demo_store_orders",
-  DEMO_FAVORITE_STORES: "blipout_demo_favorite_stores",
-  DEMO_STORE_REVIEWS: "blipout_demo_store_reviews",
-  DEMO_USER_PROFILE: "blipout_demo_user_profile",
-  DEMO_STORE_SETTINGS: "blipout_demo_store_settings",
-  DEMO_STORE_INVENTORY: "blipout_demo_store_inventory",
-  DEMO_CART: "blipout_demo_cart",
-  DEMO_OWNER_WALLET_BALANCE: "blipout_demo_owner_wallet_balance",
-  DEMO_STATE_VERSION: "blipout_demo_state_version",
+  FAVORITE_STORES: "blipout_favorite_stores",
+  STORE_REVIEWS: "blipout_store_reviews",
+  USER_PROFILE_CACHE: "blipout_user_profile_cache",
+  CART: "blipout_cart",
 };
 
 export const ROUTES = {

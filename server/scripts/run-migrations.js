@@ -2,6 +2,11 @@ import fs from "fs/promises";
 import path from "path";
 import { fileURLToPath } from "url";
 import { getPool } from "../src/db/pool.js";
+import {
+  getLocalDatabaseUrl,
+  isConnectionError,
+  printLocalDbHelp,
+} from "./localdb-utils.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -30,15 +35,10 @@ async function main() {
 }
 
 main().catch((error) => {
-  if (
-    error.code === "ECONNREFUSED" ||
-    error.code === "ENOTFOUND" ||
-    error.code === "ETIMEDOUT"
-  ) {
+  if (isConnectionError(error)) {
     console.error("Migration run failed because Postgres is not reachable.");
-    console.error(
-      "Start the local database with `npm run localdb:start`, then rerun `npm run server:migrate`."
-    );
+    console.error(`Expected local database: ${getLocalDatabaseUrl()}`);
+    printLocalDbHelp();
   } else {
     console.error("Migration run failed.");
     console.error(error);

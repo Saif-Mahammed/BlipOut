@@ -1,13 +1,14 @@
-import React, { useState, useEffect, useRef, useMemo, useCallback, lazy, Suspense } from "react";
+import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { getDistance } from "geolib";
 import { MapContainer, TileLayer, Marker, Popup, Circle, Polyline, useMap } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
-import { useClerk, useUser } from "@/lib/auth";
+import { updateLocalAuthSnapshot, useClerk, useUser } from "@/lib/auth";
 import { useNavigate } from "react-router-dom";
 import { APP_NAME, ROUTES, STORAGE_KEYS } from "@/lib/app-config";
 import {
+  apiRequest,
   addOrderComment,
   getBackendHealth,
   getDisputes,
@@ -31,14 +32,6 @@ import {
   topupWallet,
   updateSessionProfile,
 } from "@/lib/api";
-import {
-  DEMO_LINKED_STORE_ID,
-  DEMO_SYNC_EVENT,
-  getDemoPastOrders,
-  getDemoScheduledOrders,
-  getDemoStoreInventory,
-  getDemoStoreSettings,
-} from "@/lib/demo-state";
 import { BlipOutWordmark } from "@/components/brand/BlipOutWordmark";
 import {
   Sheet,
@@ -117,12 +110,8 @@ import {
   Loader2,
 } from "lucide-react";
 
-const BazaarPulse = lazy(() => import("@/components/features/BazaarPulse"));
-const ShaamKiChai = lazy(() => import("@/components/features/ShaamKiChai"));
-const ParachuteDrops = lazy(() => import("@/components/features/ParachuteDrops"));
-const DukaanDiary = lazy(() => import("@/components/features/DukaanDiary"));
-const ThelaTracker = lazy(() => import("@/components/features/ThelaTracker"));
-const WishItGetIt = lazy(() => import("@/components/features/WishItGetIt"));
+const LINKED_STORE_ID = 1;
+
 
 function RatingWidget({ orderId, storeId, onSubmit, onToast }) {
   const [hovered, setHovered] = React.useState(0);
@@ -341,6 +330,91 @@ const writeStoredJson = (key, value) => {
     localStorage.setItem(key, JSON.stringify(value));
   }
 };
+
+const formatAddressValue = (value) => {
+  if (typeof value === "string") {
+    return value.trim();
+  }
+
+  if (!value || typeof value !== "object") {
+    return "";
+  }
+
+  if (typeof value.address === "string") {
+    return value.address.trim();
+  }
+
+  const coordinatePairs = [
+    value.latitude != null || value.longitude != null
+      ? [value.latitude, value.longitude]
+      : null,
+    value.lat != null || value.lng != null
+      ? [value.lat, value.lng]
+      : null,
+  ].filter(Boolean);
+
+  if (coordinatePairs.length > 0) {
+    const [lat, lng] = coordinatePairs[0];
+    const latText = Number.isFinite(Number(lat)) ? Number(lat).toFixed(4) : lat;
+    const lngText = Number.isFinite(Number(lng)) ? Number(lng).toFixed(4) : lng;
+    return [latText, lngText].filter(Boolean).join(", ");
+  }
+
+  return Object.values(value)
+    .filter((entry) => typeof entry === "string" || typeof entry === "number")
+    .join(", ")
+    .trim();
+};
+
+const normalizeSavedLocation = (location, index = 0) => {
+  const coords =
+    location?.coords &&
+    Number.isFinite(Number(location.coords.lat)) &&
+    Number.isFinite(Number(location.coords.lng))
+      ? {
+          lat: Number(location.coords.lat),
+          lng: Number(location.coords.lng),
+        }
+      : undefined;
+
+  return {
+    name:
+      (typeof location?.name === "string" && location.name.trim()) ||
+      `Saved Place ${index + 1}`,
+    address:
+      formatAddressValue(location?.address || location?.coords || location) ||
+      "Address not added",
+    ...(coords ? { coords } : {}),
+  };
+};
+
+const normalizeOrderAddress = (value, fallback = "Address not added") =>
+  formatAddressValue(value) || fallback;
+
+const formatRenderableValue = (value, fallback = "Not available") => {
+  if (typeof value === "string") {
+    return value.trim() || fallback;
+  }
+
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? String(value) : fallback;
+  }
+
+  if (typeof value === "boolean") {
+    return value ? "Yes" : "No";
+  }
+
+  if (value && typeof value === "object") {
+    return formatAddressValue(value) || fallback;
+  }
+
+  return fallback;
+};
+
+const normalizeOrderRecord = (order) => ({
+  ...order,
+  address: normalizeOrderAddress(order?.address),
+});
 
 const HomeModuleFallback = ({ title, compact = false }) => (
   <div
@@ -1416,7 +1490,9 @@ const UserDashboard = () => {
     publicStores: [],
     publicProducts: [],
   });
-  const [profileOverrides, setProfileOverrides] = useState({});
+  const [profileOverrides, setProfileOverrides] = useState(() =>
+    readStoredJson(STORAGE_KEYS.USER_PROFILE_CACHE, {}) || {}
+  );
   const [showProfileEditor, setShowProfileEditor] = useState(false);
   const [profileDraft, setProfileDraft] = useState({
     name: "",
@@ -1425,23 +1501,21 @@ const UserDashboard = () => {
     address: "",
     preferredPayment: "",
   });
-  const [demoWalletBalance, setDemoWalletBalanceState] = useState(0);
+  const [walletBalance, setWalletBalanceState] = useState(0);
   const [walletLoading, setWalletLoading] = useState(true);
   const [walletTransactions, setWalletTransactions] = useState([]);
   const [showWalletSheet, setShowWalletSheet] = useState(false);
   const [scheduledOrdersState, setScheduledOrdersState] = useState([]);
   const [pastOrdersState, setPastOrdersState] = useState([]);
   const [favoriteStoreIds, setFavoriteStoreIds] = useState(() =>
-    readStoredJson(STORAGE_KEYS.DEMO_FAVORITE_STORES, [])
+    readStoredJson(STORAGE_KEYS.FAVORITE_STORES, [])
   );
   const [backendFavoriteStoreIds, setBackendFavoriteStoreIds] = useState([]);
   const [backendFavoriteRecords, setBackendFavoriteRecords] = useState([]);
   const [storeReviewsMap, setStoreReviewsMap] = useState(() =>
-    readStoredJson(STORAGE_KEYS.DEMO_STORE_REVIEWS, {})
+    readStoredJson(STORAGE_KEYS.STORE_REVIEWS, {})
   );
   const [backendStoreReviewsMap, setBackendStoreReviewsMap] = useState({});
-  const [demoStoreSettingsState, setDemoStoreSettingsState] = useState(null);
-  const [demoStoreInventoryState, setDemoStoreInventoryState] = useState([]);
   const isSyncingBackendRef = useRef(false);
   const isSyncingEngagementRef = useRef(false);
   const lastBackendSyncAtRef = useRef(0);
@@ -1465,12 +1539,20 @@ const UserDashboard = () => {
         userProfileData.email,
       phone:
         profileOverrides?.phone ||
+        backendProfile?.phone ||
         user?.phone ||
         user?.phone_number ||
         userProfileData.phone,
-      address: profileOverrides?.address || userProfileData.address,
+      address: formatAddressValue(profileOverrides?.address || userProfileData.address) || "Address not added",
       preferredPayment:
-        profileOverrides?.preferredPayment || userProfileData.preferredPayment,
+        profileOverrides?.preferredPayment ||
+        backendProfile?.preferred_payment ||
+        userProfileData.preferredPayment,
+      savedLocations: (
+        profileOverrides?.savedLocations ||
+        userProfileData.savedLocations ||
+        []
+      ).map((location, index) => normalizeSavedLocation(location, index)),
       membershipTier: "Member",
     }),
     [backendProfile, profileOverrides, user]
@@ -1479,7 +1561,16 @@ const UserDashboard = () => {
     () => currentUserProfile.name?.trim()?.charAt(0)?.toUpperCase() || "C",
     [currentUserProfile.name]
   );
-  const useDemoFallback = localMode && !backendOnline;
+  useEffect(() => {
+    writeStoredJson(STORAGE_KEYS.USER_PROFILE_CACHE, profileOverrides);
+    if (profileOverrides?.name || profileOverrides?.email) {
+      updateLocalAuthSnapshot({
+        fullName: profileOverrides.name,
+        name: profileOverrides.name,
+        email: profileOverrides.email,
+      });
+    }
+  }, [profileOverrides]);
 
   const buildEmojiPlaceholderImage = useCallback((label) => {
     const cleanLabel = String(label || "BlipOut").slice(0, 18);
@@ -1488,10 +1579,8 @@ const UserDashboard = () => {
   }, []);
 
   const resolvedStoreListings = useMemo(() => {
-    const freshBasketStaticStore = baseStoreListings.find((store) => store.id === DEMO_LINKED_STORE_ID);
-    const demoStoreSettings = useDemoFallback ? demoStoreSettingsState : null;
-    const demoStoreInventory = useDemoFallback ? demoStoreInventoryState : [];
-    const linkedBackendStoreId = demoStoreSettings?.backendStoreId || null;
+    const freshBasketStaticStore = baseStoreListings.find((store) => store.name === "Fresh Basket Market");
+    const linkedBackendStoreId = null;
     const freshBasketBackendStore = backendCatalog.publicStores.find((store) =>
       linkedBackendStoreId
         ? String(store.id) === String(linkedBackendStoreId)
@@ -1515,56 +1604,36 @@ const UserDashboard = () => {
         category: product.category_name || "Groceries",
         image: product.image_url || buildEmojiPlaceholderImage(product.name || "Product"),
         description: product.description,
-        storeId: DEMO_LINKED_STORE_ID,
+        storeId: LINKED_STORE_ID,
       }));
 
-    const syncedProducts =
-      useDemoFallback && demoStoreInventory.length > 0
-        ? demoStoreInventory.map((product) => ({
-            id: `${product.id}`,
-            name: product.name,
-            price: `₹${String(product.price || "").replace(" units", "")}`,
-            category: product.category || "Groceries",
-            image:
-              product.imageUrl?.trim() || buildEmojiPlaceholderImage(product.image),
-            description:
-              product.description || `${product.name} from Fresh Basket Market`,
-            storeId: DEMO_LINKED_STORE_ID,
-          }))
-        : backendProducts;
+    const syncedProducts = backendProducts;
 
     const syncedStoreName =
-      (useDemoFallback ? demoStoreSettings?.name : null) ||
-      freshBasketBackendStore?.business_name ||
-      freshBasketStaticStore.name;
+      freshBasketBackendStore?.business_name || freshBasketStaticStore.name;
     const syncedAddress =
-      (useDemoFallback ? demoStoreSettings?.address : null) ||
-      freshBasketBackendStore?.address_line_1 ||
-      freshBasketStaticStore.address;
+      freshBasketBackendStore?.address_line_1 || freshBasketStaticStore.address;
     const syncedOpenHours =
-      (useDemoFallback ? demoStoreSettings?.operatingHours : null) || freshBasketStaticStore.openHours;
+      freshBasketStaticStore.openHours;
     const syncedPhone =
-      (useDemoFallback ? demoStoreSettings?.phone : null) || freshBasketStaticStore.phone;
+      freshBasketStaticStore.phone;
     const syncedEmail =
-      (useDemoFallback ? demoStoreSettings?.email : null) || freshBasketStaticStore.email;
+      freshBasketStaticStore.email;
 
     return baseStoreListings.map((store) =>
-      store.id === DEMO_LINKED_STORE_ID
+      store.id === LINKED_STORE_ID
         ? {
             ...store,
             name: syncedStoreName,
-            description:
-              (useDemoFallback ? demoStoreSettings?.description : null) ||
-              freshBasketBackendStore?.description ||
-              store.description,
+            description: freshBasketBackendStore?.description || store.description,
             address: syncedAddress,
             phone: syncedPhone,
             email: syncedEmail,
             backendStoreId:
               freshBasketBackendStore?.id || linkedBackendStoreId || null,
             openHours: syncedOpenHours,
-            offers: (useDemoFallback ? demoStoreSettings?.offers : null) || store.offers,
-            discounts: (useDemoFallback ? demoStoreSettings?.discounts : null) || store.discounts,
+            offers: store.offers,
+            discounts: store.discounts,
             location: {
               latitude: Number(
                 freshBasketBackendStore?.latitude || store.location.latitude
@@ -1581,9 +1650,6 @@ const UserDashboard = () => {
     backendCatalog.publicProducts,
     backendCatalog.publicStores,
     buildEmojiPlaceholderImage,
-    demoStoreInventoryState,
-    demoStoreSettingsState,
-    useDemoFallback,
   ]);
 
   const storeListings = resolvedStoreListings;
@@ -1646,12 +1712,19 @@ const UserDashboard = () => {
     (orders, storesById, resolvedAddress) => {
       const scheduled = [];
       const past = [];
+      const fallbackAddress = normalizeOrderAddress(resolvedAddress);
 
       orders.forEach((order) => {
         const storeName =
           storesById[order.store_id]?.business_name ||
           storesById[order.store_id]?.name ||
           "Local store";
+        const orderAddress = normalizeOrderAddress(
+          order.delivery_address ||
+          order.deliveryAddress ||
+          order.address,
+          fallbackAddress
+        );
         const orderCard = {
           id: order.order_number || order.id,
           backendOrderId: order.id,
@@ -1677,8 +1750,8 @@ const UserDashboard = () => {
                   : order.status === "cancelled"
                     ? "Cancelled"
                     : order.status.replaceAll("_", " "),
-          address: resolvedAddress,
-          storeId: Number(storesById[order.store_id]?.frontend_id || DEMO_LINKED_STORE_ID),
+          address: orderAddress,
+          storeId: Number(storesById[order.store_id]?.frontend_id || LINKED_STORE_ID),
           items: [],
           totalAmount: formatDisplayRupees(order.grand_total || 0),
           paymentMethod:
@@ -1689,18 +1762,18 @@ const UserDashboard = () => {
                 : "Gateway",
           deliveryPerson: order.delivery_partner_name || null,
           deliveryPartnerPhone: order.delivery_partner_phone || null,
-          instructions: "Placed through the BlipOut backend demo flow.",
+          instructions: "Placed through the BlipOut backend order flow.",
           ownerDashboardLinked:
             storesById[order.store_id]?.business_name === "Fresh Basket Market",
         };
 
         if (["delivered", "cancelled"].includes(order.status)) {
-          past.push({
+          past.push(normalizeOrderRecord({
             ...orderCard,
             amount: orderCard.totalAmount,
-          });
+          }));
         } else {
-          scheduled.push(orderCard);
+          scheduled.push(normalizeOrderRecord(orderCard));
         }
       });
 
@@ -1753,7 +1826,7 @@ const UserDashboard = () => {
           ...store,
           frontend_id:
             store.business_name === "Fresh Basket Market"
-              ? DEMO_LINKED_STORE_ID
+              ? LINKED_STORE_ID
               : null,
         },
       ])
@@ -1788,42 +1861,44 @@ const UserDashboard = () => {
       publicProducts: productsResponse?.data || [],
     });
 
-    setDemoWalletBalanceState(nextWalletBalance);
+    setWalletBalanceState(nextWalletBalance);
     setWalletTransactions(walletResponse?.data?.transactions || bootstrapResponse?.data?.wallet?.transactions || []);
     setWalletLoading(false);
 
-    const primaryAddress = bootstrapResponse?.data?.addresses?.[0];
-    const resolvedAddress = primaryAddress
-      ? `${primaryAddress.address_line_1}, ${primaryAddress.locality}`
-      : "Primary saved address";
-    if (primaryAddress) {
-      const nextAddress = `${primaryAddress.address_line_1}${primaryAddress.address_line_2 ? `, ${primaryAddress.address_line_2}` : ""}, ${primaryAddress.locality}`;
-      const nextSavedLocationAddress = `${primaryAddress.address_line_1}, ${primaryAddress.locality}`;
+    const backendAddresses = bootstrapResponse?.data?.addresses || [];
+    const primaryAddress =
+      backendAddresses.find((address) => address.is_default) || backendAddresses[0] || null;
+    const nextPreferredPayment = profileResponse?.data?.profile?.preferred_payment;
+
+    if (primaryAddress || nextPreferredPayment) {
+      const nextSavedLocations = backendAddresses.map((address, index) => ({
+        name: address.label || (index === 0 ? "Home" : `Saved Place ${index + 1}`),
+        address: `${address.address_line_1}${address.address_line_2 ? `, ${address.address_line_2}` : ""}, ${address.locality}`,
+        coords: {
+          lat: Number(address.latitude || 13.6288),
+          lng: Number(address.longitude || 79.4192),
+        },
+      }));
+      const nextAddress = primaryAddress
+        ? `${primaryAddress.address_line_1}${primaryAddress.address_line_2 ? `, ${primaryAddress.address_line_2}` : ""}, ${primaryAddress.locality}`
+        : undefined;
 
       setProfileOverrides((prev) => {
-        if (
-          prev.address === nextAddress &&
-          prev.savedLocations?.[0]?.address === nextSavedLocationAddress
-        ) {
-          return prev;
-        }
-
-        return {
+        const candidate = {
           ...prev,
-          address: nextAddress,
-          savedLocations: [
-            {
-              name: primaryAddress.label || "Home",
-              address: nextSavedLocationAddress,
-              coords: {
-                lat: Number(primaryAddress.latitude || 13.63),
-                lng: Number(primaryAddress.longitude || 79.42),
-              },
-            },
-          ],
+          ...(nextAddress ? { address: nextAddress } : {}),
+          ...(nextSavedLocations.length ? { savedLocations: nextSavedLocations } : {}),
+          ...(nextPreferredPayment ? { preferredPayment: nextPreferredPayment } : {}),
         };
+        return JSON.stringify(candidate) === JSON.stringify(prev) ? prev : candidate;
       });
     }
+
+    const resolvedAddress = normalizeOrderAddress(
+      primaryAddress
+        ? `${primaryAddress.address_line_1}${primaryAddress.address_line_2 ? `, ${primaryAddress.address_line_2}` : ""}, ${primaryAddress.locality}`
+        : profileResponse?.data?.profile?.address
+    );
 
     const mappedOrders = mapBackendOrdersToDashboard(
       ordersResponse?.data || [],
@@ -1872,7 +1947,7 @@ const UserDashboard = () => {
         }
 
         if (backendStore.business_name === "Fresh Basket Market") {
-          return DEMO_LINKED_STORE_ID;
+          return LINKED_STORE_ID;
         }
 
         const matchingStaticStore = baseStoreListings.find(
@@ -1939,6 +2014,7 @@ const UserDashboard = () => {
   const [sortOption, setSortOption] = useState("relevance");
   const [showFilters, setShowFilters] = useState(false);
   const [orderViewFilter, setOrderViewFilter] = useState("all");
+  const [walletCustomAmount, setWalletCustomAmount] = useState("");
 
   // Product and store viewing states
   const [showProductView, setShowProductView] = useState(false);
@@ -1967,7 +2043,7 @@ const UserDashboard = () => {
   const [isSubmittingOrderComment, setIsSubmittingOrderComment] = useState(false);
   const [isSubmittingOrderDispute, setIsSubmittingOrderDispute] = useState(false);
   const [cartItems, setCartItems] = useState(() =>
-    readStoredJson(STORAGE_KEYS.DEMO_CART, [])
+    readStoredJson(STORAGE_KEYS.CART, [])
   );
 
   // Chat states
@@ -2015,10 +2091,10 @@ const UserDashboard = () => {
   });
 
   useEffect(() => {
-    if (activeTab !== "home") {
-      setShowRichHomeModules(false);
-      return undefined;
-    }
+    // Once revealed, keep rich modules mounted forever — avoids the re-mount
+    // flash every time the user navigates back to the home tab.
+    if (showRichHomeModules) return undefined;
+    if (activeTab !== "home") return undefined;
 
     let cancelled = false;
     const revealModules = () => {
@@ -2040,7 +2116,7 @@ const UserDashboard = () => {
       cancelled = true;
       window.clearTimeout(timeoutId);
     };
-  }, [activeTab]);
+  }, [activeTab, showRichHomeModules]);
 
   useEffect(() => {
     let isMounted = true;
@@ -2122,46 +2198,6 @@ const UserDashboard = () => {
   ]);
 
   useEffect(() => {
-    if (!useDemoFallback) {
-      return undefined;
-    }
-
-    const syncDemoState = () => {
-      setFavoriteStoreIds(readStoredJson(STORAGE_KEYS.DEMO_FAVORITE_STORES, []));
-      setStoreReviewsMap(readStoredJson(STORAGE_KEYS.DEMO_STORE_REVIEWS, {}));
-      setDemoStoreSettingsState(getDemoStoreSettings(null));
-      setDemoStoreInventoryState(getDemoStoreInventory([]));
-
-      setProfileOverrides({});
-      setDemoWalletBalanceState(0);
-      setWalletLoading(false);
-      setScheduledOrdersState(getDemoScheduledOrders(scheduledOrders));
-      setPastOrdersState(getDemoPastOrders(pastOrders));
-    };
-
-    syncDemoState();
-    window.addEventListener(DEMO_SYNC_EVENT, syncDemoState);
-    window.addEventListener("storage", syncDemoState);
-
-    return () => {
-      window.removeEventListener(DEMO_SYNC_EVENT, syncDemoState);
-      window.removeEventListener("storage", syncDemoState);
-    };
-  }, [pastOrders, scheduledOrders, useDemoFallback]);
-
-  useEffect(() => {
-    const handleBackendRefreshOnDemoSync = () => {
-      syncBackendData().catch(() => {});
-    };
-
-    window.addEventListener(DEMO_SYNC_EVENT, handleBackendRefreshOnDemoSync);
-
-    return () => {
-      window.removeEventListener(DEMO_SYNC_EVENT, handleBackendRefreshOnDemoSync);
-    };
-  }, [syncBackendData]);
-
-  useEffect(() => {
     if (
       !showCustomerOrderDetails ||
       selectedCustomerOrder?.status !== "Out for Delivery"
@@ -2189,10 +2225,10 @@ const UserDashboard = () => {
   }, [showProductModal, showStoreDetails]);
 
   useEffect(() => {
-    writeStoredJson(STORAGE_KEYS.DEMO_CART, cartItems);
+    writeStoredJson(STORAGE_KEYS.CART, cartItems);
   }, [cartItems]);
 
-  const showDemoToast = useCallback((message, tone = "success") => {
+  const showToast = useCallback((message, tone = "success") => {
     const toast = document.createElement("div");
     const themeMap = {
       success:
@@ -2218,8 +2254,16 @@ const UserDashboard = () => {
         return;
       }
 
+      if (!isLocalApiUrl()) {
+        showToast(
+          "Wallet top-ups run through Razorpay on this environment.",
+          "info"
+        );
+        return;
+      }
+
       if (!backendOnline) {
-        showDemoToast(
+        showToast(
           "Wallet top-up needs the backend right now. Please try again in a moment.",
           "error"
         );
@@ -2235,38 +2279,20 @@ const UserDashboard = () => {
           },
           "customer"
         );
-        const expectedBalance = demoWalletBalance + amount;
-        setDemoWalletBalanceState(expectedBalance);
+        const expectedBalance = walletBalance + amount;
+        setWalletBalanceState(expectedBalance);
         await syncBackendData();
-        showDemoToast(`₹${amount.toLocaleString("en-IN")} added to your wallet.`);
+        showToast(`₹${amount.toLocaleString("en-IN")} added to your wallet.`);
       } catch (error) {
         console.error("Could not top up wallet through backend.", error);
-        showDemoToast(
+        showToast(
           "Wallet top-up needs the backend right now. Please try again in a moment.",
           "error"
         );
       }
     },
-    [backendOnline, demoWalletBalance, showDemoToast, syncBackendData]
+    [backendOnline, walletBalance, showToast, syncBackendData]
   );
-
-  const pushLocalDebitTransaction = useCallback((amount, note) => {
-    if (!Number.isFinite(amount) || amount <= 0) {
-      return;
-    }
-
-    setWalletTransactions((prev) => [
-      {
-        id: `demo-debit-${Date.now()}-${Math.round(amount)}`,
-        transaction_type: "purchase",
-        direction: "debit",
-        amount,
-        note,
-        created_at: new Date().toISOString(),
-      },
-      ...prev,
-    ].slice(0, 20));
-  }, []);
 
   const markNotificationRead = useCallback((notificationId) => {
     setNotificationItems((prev) =>
@@ -2278,8 +2304,8 @@ const UserDashboard = () => {
 
   const markAllNotificationsRead = useCallback(() => {
     setNotificationItems((prev) => prev.map((item) => ({ ...item, read: true })));
-    showDemoToast("All notifications marked as read.");
-  }, [showDemoToast]);
+    showToast("All notifications marked as read.");
+  }, [showToast]);
 
   const handleNotificationAction = useCallback((notification) => {
     markNotificationRead(notification.id);
@@ -2287,7 +2313,7 @@ const UserDashboard = () => {
     if (notification.orderId) {
       setActiveTab("orders");
       setShowNotifications(false);
-      showDemoToast("Opened your orders for tracking.");
+      showToast("Opened your orders for tracking.");
       return;
     }
 
@@ -2300,8 +2326,8 @@ const UserDashboard = () => {
     }
 
     setShowNotifications(false);
-    showDemoToast(notification.actionText || "Notification opened.");
-  }, [markNotificationRead, showDemoToast]);
+    showToast(notification.actionText || "Notification opened.");
+  }, [markNotificationRead, showToast]);
 
   const openOrdersTab = useCallback(() => {
     setShowProductModal(false);
@@ -2336,7 +2362,10 @@ const UserDashboard = () => {
   const handleOpenOrderDetails = useCallback(
     async (order) => {
       openOrdersTab();
-      setSelectedCustomerOrder(order);
+      setSelectedCustomerOrder({
+        ...order,
+        address: normalizeOrderAddress(order.address),
+      });
       setShowCustomerOrderDetails(true);
       setOrderCommentDraft("");
       setOrderDisputeDraft("");
@@ -2385,7 +2414,7 @@ const UserDashboard = () => {
       } catch (error) {
         console.error("Could not load live order details.", error);
         setCustomerOrderDetailState(buildLocalOrderDetailState(order));
-        showDemoToast(
+        showToast(
           "Live order details could not be loaded, so we showed the local order view instead.",
           "info"
         );
@@ -2393,7 +2422,7 @@ const UserDashboard = () => {
         setIsOrderDetailLoading(false);
       }
     },
-    [buildLocalOrderDetailState, openOrdersTab, showDemoToast]
+    [buildLocalOrderDetailState, openOrdersTab, showToast]
   );
 
   const toggleFavoriteStore = useCallback(async (storeId) => {
@@ -2408,11 +2437,11 @@ const UserDashboard = () => {
       const next = prev.includes(storeId)
         ? prev.filter((id) => id !== storeId)
         : [...prev, storeId];
-      writeStoredJson(STORAGE_KEYS.DEMO_FAVORITE_STORES, next);
+      writeStoredJson(STORAGE_KEYS.FAVORITE_STORES, next);
       return next;
     });
 
-    showDemoToast(
+    showToast(
       isAlreadyFavorite
         ? "Store removed from favorites."
         : "Store saved to favorites."
@@ -2431,7 +2460,7 @@ const UserDashboard = () => {
       await syncEngagementData();
     } catch (error) {
       console.error("Could not sync favorite with backend.", error);
-      showDemoToast(
+      showToast(
         "Favorite was saved locally, but backend sync needs another try.",
         "info"
       );
@@ -2441,14 +2470,14 @@ const UserDashboard = () => {
     backendOnline,
     mergedFavoriteStoreIds,
     resolvedStoreListings,
-    showDemoToast,
+    showToast,
     syncEngagementData,
   ]);
 
   const submitStoreReview = useCallback(async (storeId, rating, comment) => {
     const trimmedComment = comment.trim();
     if (!trimmedComment) {
-      showDemoToast("Add a short review before submitting.", "error");
+      showToast("Add a short review before submitting.", "error");
       return false;
     }
 
@@ -2464,7 +2493,7 @@ const UserDashboard = () => {
           ...(prev[storeId] || []),
         ],
       };
-      writeStoredJson(STORAGE_KEYS.DEMO_STORE_REVIEWS, next);
+      writeStoredJson(STORAGE_KEYS.STORE_REVIEWS, next);
       return next;
     });
 
@@ -2482,20 +2511,20 @@ const UserDashboard = () => {
         await syncEngagementData();
       } catch (error) {
         console.error("Could not sync review with backend.", error);
-        showDemoToast(
+        showToast(
           "Review was saved locally, but backend sync needs another try.",
           "info"
         );
       }
     }
 
-    showDemoToast("Review submitted.");
+    showToast("Review submitted.");
     return true;
   }, [
     backendOnline,
     currentUserProfile.name,
     resolvedStoreListings,
-    showDemoToast,
+    showToast,
     syncEngagementData,
   ]);
 
@@ -2529,14 +2558,14 @@ const UserDashboard = () => {
         ],
       }));
       setOrderCommentDraft("");
-      showDemoToast("Order note sent successfully.");
+      showToast("Order note sent successfully.");
     } catch (error) {
       console.error("Could not send order comment.", error);
-      showDemoToast("We couldn't send that note right now.", "error");
+      showToast("We couldn't send that note right now.", "error");
     } finally {
       setIsSubmittingOrderComment(false);
     }
-  }, [currentUserProfile.name, orderCommentDraft, selectedCustomerOrder, showDemoToast]);
+  }, [currentUserProfile.name, orderCommentDraft, selectedCustomerOrder, showToast]);
 
   const handleSubmitOrderDispute = useCallback(async () => {
     const trimmedDescription = orderDisputeDraft.trim();
@@ -2545,26 +2574,10 @@ const UserDashboard = () => {
     }
 
     if (!selectedCustomerOrder.backendOrderId) {
-      setCustomerOrderDetailState((prev) => ({
-        ...prev,
-        dispute: {
-          id: `demo-dispute-${Date.now()}`,
-          status: "opened",
-          description: trimmedDescription,
-          dispute_type: "delivery_issue",
-          created_at: new Date().toISOString(),
-        },
-        disputeMessages: [
-          {
-            id: `demo-dispute-message-${Date.now()}`,
-            message: trimmedDescription,
-            created_at: new Date().toISOString(),
-            sender_name: currentUserProfile.name,
-          },
-        ],
-      }));
-      setOrderDisputeDraft("");
-      showDemoToast("Demo dispute raised for this order.");
+      showToast(
+        "Disputes are only available for live orders synced to the backend.",
+        "error"
+      );
       return;
     }
 
@@ -2593,10 +2606,10 @@ const UserDashboard = () => {
       }));
       setOrderDisputeDraft("");
       await syncBackendData();
-      showDemoToast("Dispute raised successfully.");
+      showToast("Dispute raised successfully.");
     } catch (error) {
       console.error("Could not raise dispute.", error);
-      showDemoToast("We couldn't raise the dispute right now.", "error");
+      showToast("We couldn't raise the dispute right now.", "error");
     } finally {
       setIsSubmittingOrderDispute(false);
     }
@@ -2605,7 +2618,7 @@ const UserDashboard = () => {
     getDisputeDetails,
     orderDisputeDraft,
     selectedCustomerOrder,
-    showDemoToast,
+    showToast,
     syncBackendData,
   ]);
 
@@ -2626,33 +2639,81 @@ const UserDashboard = () => {
     currentUserProfile.preferredPayment,
   ]);
 
+  const persistProfileSettings = useCallback(
+    async (nextProfile, successMessage) => {
+      setProfileOverrides(nextProfile);
+
+      try {
+        await updateSessionProfile(
+          {
+            fullName: nextProfile.name,
+            email: nextProfile.email,
+            phone: nextProfile.phone,
+            address: nextProfile.address,
+            preferredPayment: nextProfile.preferredPayment,
+            savedLocations: (nextProfile.savedLocations || []).map((location) => ({
+              name: location.name,
+              address: location.address,
+              coords:
+                location.coords &&
+                Number.isFinite(Number(location.coords.lat)) &&
+                Number.isFinite(Number(location.coords.lng))
+                  ? {
+                      lat: Number(location.coords.lat),
+                      lng: Number(location.coords.lng),
+                    }
+                  : undefined,
+            })),
+          },
+          "customer"
+        );
+        await syncBackendData();
+      } catch {
+        // Keep the profile cache durable locally even when the backend is unavailable.
+      }
+
+      if (successMessage) {
+        showToast(successMessage);
+      }
+    },
+    [showToast, syncBackendData]
+  );
+
   const saveProfileDetails = useCallback(async () => {
+    const nextPrimaryAddress = profileDraft.address.trim() || currentUserProfile.address;
+    const existingSavedLocations = [
+      ...(profileOverrides.savedLocations || currentUserProfile.savedLocations || []),
+    ];
+    const nextSavedLocations = existingSavedLocations.length
+      ? existingSavedLocations.map((location, index) =>
+          index === 0
+            ? {
+                ...location,
+                name: location.name || "Home",
+                address: nextPrimaryAddress,
+              }
+            : location
+        )
+      : [
+          {
+            name: "Home",
+            address: nextPrimaryAddress,
+            coords: { lat: 13.6288, lng: 79.4192 },
+          },
+        ];
     const nextProfile = {
       ...profileOverrides,
       name: profileDraft.name.trim() || currentUserProfile.name,
       email: profileDraft.email.trim() || currentUserProfile.email,
       phone: profileDraft.phone.trim() || currentUserProfile.phone,
-      address: profileDraft.address.trim() || currentUserProfile.address,
+      address: nextPrimaryAddress,
       preferredPayment:
         profileDraft.preferredPayment.trim() || currentUserProfile.preferredPayment,
+      savedLocations: nextSavedLocations,
     };
 
-    setProfileOverrides(nextProfile);
-    try {
-      await updateSessionProfile(
-        {
-          fullName: nextProfile.name,
-          email: nextProfile.email,
-          phone: nextProfile.phone,
-        },
-        "customer"
-      );
-    } catch {
-      // Keep demo profile changes locally even if the backend save is unavailable.
-    }
-
+    await persistProfileSettings(nextProfile, "Profile updated successfully.");
     setShowProfileEditor(false);
-    showDemoToast("Profile updated successfully.");
   }, [
     currentUserProfile.address,
     currentUserProfile.email,
@@ -2665,78 +2726,96 @@ const UserDashboard = () => {
     profileDraft.phone,
     profileDraft.preferredPayment,
     profileOverrides,
-    showDemoToast,
+    persistProfileSettings,
   ]);
 
-  const handleAddSavedLocation = useCallback(() => {
-    setProfileOverrides((prev) => {
-      const existingLocations = prev.savedLocations || currentUserProfile.savedLocations || [];
-      const nextLocation = {
-        name: `Saved Place ${existingLocations.length + 1}`,
-        address:
-          currentUserProfile.address ||
-          existingLocations[0]?.address ||
-          "Add your address from profile details",
-        coords: existingLocations[0]?.coords || {
-          lat: 13.6288,
-          lng: 79.4192,
-        },
-      };
-      const nextProfile = {
-        ...prev,
+  const handleAddSavedLocation = useCallback(async () => {
+    const existingLocations = [
+      ...(profileOverrides.savedLocations || currentUserProfile.savedLocations || []),
+    ];
+    const nextLocation = {
+      name: `Saved Place ${existingLocations.length + 1}`,
+      address:
+        currentUserProfile.address ||
+        existingLocations[0]?.address ||
+        "Add your address from profile details",
+      coords: existingLocations[0]?.coords || {
+        lat: 13.6288,
+        lng: 79.4192,
+      },
+    };
+
+    await persistProfileSettings(
+      {
+        ...profileOverrides,
         savedLocations: [...existingLocations, nextLocation],
-      };
-      return nextProfile;
-    });
-    showDemoToast("Saved a new location for quick checkout.");
-  }, [currentUserProfile.address, currentUserProfile.savedLocations, showDemoToast]);
+      },
+      "Saved a new location for quick checkout."
+    );
+  }, [
+    currentUserProfile.address,
+    currentUserProfile.savedLocations,
+    persistProfileSettings,
+    profileOverrides,
+  ]);
 
-  const handleEditSavedLocation = useCallback((index) => {
-    setProfileOverrides((prev) => {
-      const existingLocations = [...(prev.savedLocations || currentUserProfile.savedLocations || [])];
-      if (!existingLocations[index]) {
-        return prev;
-      }
+  const handleEditSavedLocation = useCallback(async (index) => {
+    const existingLocations = [
+      ...(profileOverrides.savedLocations || currentUserProfile.savedLocations || []),
+    ];
+    if (!existingLocations[index]) {
+      return;
+    }
 
-      const currentLocation = existingLocations[index];
-      existingLocations[index] = {
-        ...currentLocation,
-        name: currentLocation.name.includes("Updated")
-          ? currentLocation.name
-          : `${currentLocation.name} Updated`,
-      };
+    const currentLocation = existingLocations[index];
+    existingLocations[index] = {
+      ...currentLocation,
+      name: currentLocation.name.includes("Updated")
+        ? currentLocation.name
+        : `${currentLocation.name} Updated`,
+    };
 
-      const nextProfile = {
-        ...prev,
+    await persistProfileSettings(
+      {
+        ...profileOverrides,
         savedLocations: existingLocations,
-      };
-      return nextProfile;
-    });
-    showDemoToast("Location label updated.");
-  }, [currentUserProfile.savedLocations, showDemoToast]);
+      },
+      "Location label updated."
+    );
+  }, [currentUserProfile.savedLocations, persistProfileSettings, profileOverrides]);
 
-  const handleDeleteSavedLocation = useCallback((index) => {
-    setProfileOverrides((prev) => {
-      const existingLocations = [...(prev.savedLocations || currentUserProfile.savedLocations || [])];
-      if (existingLocations.length <= 1) {
-        showDemoToast("Keep at least one saved location for deliveries.", "error");
-        return prev;
-      }
+  const handleDeleteSavedLocation = useCallback(async (index) => {
+    const existingLocations = [
+      ...(profileOverrides.savedLocations || currentUserProfile.savedLocations || []),
+    ];
+    if (existingLocations.length <= 1) {
+      showToast("Keep at least one saved location for deliveries.", "error");
+      return;
+    }
 
-      existingLocations.splice(index, 1);
-      const nextProfile = {
-        ...prev,
+    existingLocations.splice(index, 1);
+    await persistProfileSettings(
+      {
+        ...profileOverrides,
         savedLocations: existingLocations,
-        address: existingLocations[0]?.address || prev.address,
-      };
-      return nextProfile;
-    });
-    showDemoToast("Location removed.");
-  }, [currentUserProfile.savedLocations, showDemoToast]);
+        address:
+          existingLocations[0]?.address ||
+          profileOverrides.address ||
+          currentUserProfile.address,
+      },
+      "Location removed."
+    );
+  }, [
+    currentUserProfile.address,
+    currentUserProfile.savedLocations,
+    persistProfileSettings,
+    profileOverrides,
+    showToast,
+  ]);
 
   const handleUpgradeMembership = useCallback(() => {
-    showDemoToast("Membership upgrades will open in the next release. Your current perks stay active.");
-  }, [showDemoToast]);
+    showToast("Membership upgrades will open in the next release. Your current perks stay active.");
+  }, [showToast]);
 
   const handleEmailSupport = useCallback(() => {
     window.location.href = "mailto:support@blipout.com?subject=BlipOut%20Support";
@@ -2758,15 +2837,15 @@ const UserDashboard = () => {
 
     try {
       await navigator.clipboard.writeText(shareText);
-      showDemoToast("Review copied to your clipboard.");
+      showToast("Review copied to your clipboard.");
     } catch {
-      showDemoToast("We couldn't share that review right now.", "error");
+      showToast("We couldn't share that review right now.", "error");
     }
-  }, [showDemoToast]);
+  }, [showToast]);
 
   const handleReviewHelpful = useCallback(() => {
-    showDemoToast("Thanks — that review was marked as helpful.");
-  }, [showDemoToast]);
+    showToast("Thanks — that review was marked as helpful.");
+  }, [showToast]);
 
   // Performance-optimized fetch user location and initialize data
   useEffect(() => {
@@ -3131,14 +3210,42 @@ const UserDashboard = () => {
       return "Offline";
     }
 
+    if (
+      backendSyncStamp ||
+      backendProfile ||
+      backendCatalog.publicStores.length > 0 ||
+      backendCatalog.publicProducts.length > 0 ||
+      !walletLoading
+    ) {
+      return "Live";
+    }
+
     if (!backendSyncStamp) {
       return "Connecting";
     }
 
     return "Live";
-  }, [backendOnline, backendSyncStamp]);
+  }, [
+    backendCatalog.publicProducts.length,
+    backendCatalog.publicStores.length,
+    backendOnline,
+    backendProfile,
+    backendSyncStamp,
+    walletLoading,
+  ]);
 
   const lastSyncedLabel = useMemo(() => {
+    if (
+      !backendSyncStamp &&
+      backendOnline &&
+      (backendProfile ||
+        backendCatalog.publicStores.length > 0 ||
+        backendCatalog.publicProducts.length > 0 ||
+        !walletLoading)
+    ) {
+      return "Updated just now";
+    }
+
     if (!backendSyncStamp) {
       return "Waiting for live data";
     }
@@ -3147,7 +3254,14 @@ const UserDashboard = () => {
       hour: "numeric",
       minute: "2-digit",
     })}`;
-  }, [backendSyncStamp]);
+  }, [
+    backendCatalog.publicProducts.length,
+    backendCatalog.publicStores.length,
+    backendOnline,
+    backendProfile,
+    backendSyncStamp,
+    walletLoading,
+  ]);
 
   const refreshCustomerDashboard = useCallback(() => {
     syncBackendData().catch(() => {});
@@ -3179,7 +3293,7 @@ const UserDashboard = () => {
 
   const addToCart = useCallback((product, quantity = 1) => {
     if (!product?.storeId) {
-      showDemoToast("This product cannot be added to cart right now.", "error");
+      showToast("This product cannot be added to cart right now.", "error");
       return;
     }
 
@@ -3217,11 +3331,8 @@ const UserDashboard = () => {
 
     setShowProductModal(false);
     setSelectedProduct(null);
-    setTimeout(() => {
-      setShowCartSheet(true);
-    }, 0);
-    showDemoToast(`${product.name} added to cart.`);
-  }, [showDemoToast]);
+    showToast(`${product.name} added to cart. Tap the cart to review it.`);
+  }, [showToast]);
 
   const updateCartItemQuantity = useCallback((productId, nextQuantity) => {
     setCartItems((prev) =>
@@ -3245,12 +3356,12 @@ const UserDashboard = () => {
     const orderTotal = parsePriceString(product.price) * quantity;
 
     if (orderTotal <= 0) {
-      showDemoToast("This item cannot be paid from the wallet right now.", "error");
+      showToast("This item cannot be paid from the wallet right now.", "error");
       return false;
     }
 
-    if (demoWalletBalance < orderTotal) {
-      showDemoToast("Not enough wallet balance for this demo payment.", "error");
+    if (walletBalance < orderTotal) {
+      showToast("Not enough wallet balance for this payment.", "error");
       return false;
     }
 
@@ -3259,8 +3370,8 @@ const UserDashboard = () => {
 
     if (backendOnline && backendCatalog.addressId && backendProduct) {
       try {
-        const optimisticWalletBalance = Math.max(0, demoWalletBalance - orderTotal);
-        setDemoWalletBalanceState(optimisticWalletBalance);
+        const optimisticWalletBalance = Math.max(0, walletBalance - orderTotal);
+        setWalletBalanceState(optimisticWalletBalance);
         setShowProductModal(false);
         setSelectedProduct(null);
         await createBackendOrder(
@@ -3276,19 +3387,19 @@ const UserDashboard = () => {
         );
 
         await syncBackendData();
-        showDemoToast(
+        showToast(
           `${product.name} ordered successfully through the live local backend.`
         );
         return true;
       } catch (error) {
-        setDemoWalletBalanceState(demoWalletBalance);
+        setWalletBalanceState(walletBalance);
         setShowProductModal(true);
         setSelectedProduct(product);
         console.error("Backend wallet order failed.", error);
       }
     }
 
-    showDemoToast(
+    showToast(
       "Order placement depends on the backend right now. Please try again in a moment.",
       "error"
     );
@@ -3297,27 +3408,27 @@ const UserDashboard = () => {
     backendCatalog.addressId,
     backendCatalog.productsByKey,
     backendOnline,
-    demoWalletBalance,
+    walletBalance,
     parsePriceString,
-    showDemoToast,
+    showToast,
     syncBackendData,
     toCatalogKey,
   ]);
 
   const placeCartOrder = useCallback(async () => {
     if (!cartItems.length) {
-      showDemoToast("Your cart is empty right now.", "error");
+      showToast("Your cart is empty right now.", "error");
       return false;
     }
 
     if (cartSubtotal <= 0) {
-      showDemoToast("Your cart total is not valid yet.", "error");
+      showToast("Your cart total is not valid yet.", "error");
       return false;
     }
 
-    if (demoWalletBalance < cartSubtotal) {
-      showDemoToast(
-        `You need ₹${(cartSubtotal - demoWalletBalance).toLocaleString("en-IN")} more to place this order.`,
+    if (walletBalance < cartSubtotal) {
+      showToast(
+        `You need ₹${(cartSubtotal - walletBalance).toLocaleString("en-IN")} more to place this order.`,
         "error"
       );
       return false;
@@ -3351,8 +3462,8 @@ const UserDashboard = () => {
       )
     ) {
       try {
-        const optimisticWalletBalance = Math.max(0, demoWalletBalance - cartSubtotal);
-        setDemoWalletBalanceState(optimisticWalletBalance);
+        const optimisticWalletBalance = Math.max(0, walletBalance - cartSubtotal);
+        setWalletBalanceState(optimisticWalletBalance);
         for (const group of backendCartGroups) {
           await createBackendOrder(
             {
@@ -3373,17 +3484,17 @@ const UserDashboard = () => {
         await syncBackendData();
         setCartItems([]);
         setShowCartSheet(false);
-        showDemoToast(
+        showToast(
           `Cart checkout placed ${backendCartGroups.length} ${backendCartGroups.length === 1 ? "order" : "orders"} through the live backend.`
         );
         return true;
       } catch (error) {
-        setDemoWalletBalanceState(demoWalletBalance);
+        setWalletBalanceState(walletBalance);
         console.error("Backend cart order failed.", error);
       }
     }
 
-    showDemoToast("Cart checkout depends on the backend right now. Please try again in a moment.", "error");
+    showToast("Cart checkout depends on the backend right now. Please try again in a moment.", "error");
     return false;
   }, [
     backendCatalog.addressId,
@@ -3392,10 +3503,182 @@ const UserDashboard = () => {
     cartGroups,
     cartItems,
     cartSubtotal,
-    demoWalletBalance,
-    showDemoToast,
+    walletBalance,
+    showToast,
     syncBackendData,
     toCatalogKey,
+  ]);
+
+  // Razorpay-powered cart checkout: pay via Razorpay → credit wallet → place order
+  const placeCartOrderWithRazorpay = useCallback(async () => {
+    if (!cartItems.length || cartSubtotal <= 0) {
+      showToast("Your cart is empty.", "error");
+      return;
+    }
+
+    try {
+      const razorpayKey = import.meta.env.VITE_RAZORPAY_KEY_ID;
+      if (!razorpayKey || razorpayKey === "undefined") {
+        showToast(
+          "Online payment is not configured right now. Please use wallet checkout if your balance is ready.",
+          "info"
+        );
+        return;
+      }
+
+      const orderData = await apiRequest("/api/v1/payments/razorpay/create-order", {
+        method: "POST",
+        body: { amount: cartSubtotal },
+        role: "customer",
+      });
+      if (!orderData.success) throw new Error("Razorpay order creation failed");
+
+      const razorpayReady = await loadRazorpayCheckout();
+      if (!razorpayReady || !window.Razorpay) {
+        showToast("Payment gateway unavailable. Please top up your wallet first.", "error");
+        return;
+      }
+
+      const options = {
+        key: razorpayKey,
+        amount: orderData.data.amount,
+        currency: "INR",
+        name: "BlipOut",
+        description: `Cart checkout — ${cartGroups.length} store${cartGroups.length > 1 ? "s" : ""}`,
+        order_id: orderData.data.id,
+        handler: async (response) => {
+          try {
+            // Verify payment and credit wallet
+            const verifyData = await apiRequest("/api/v1/payments/razorpay/verify", {
+              method: "POST",
+              body: { ...response, amount: cartSubtotal },
+              role: "customer",
+            });
+            if (!verifyData.success) throw new Error("Verification failed");
+
+            await syncBackendData();
+            // Now place the cart order using wallet (which was just credited)
+            const placed = await placeCartOrder();
+            if (!placed) {
+              showToast("Payment received! Your wallet has been credited. Please retry order placement.", "success");
+            }
+          } catch {
+            showToast("Payment received but order placement failed. Your wallet has been credited.", "error");
+            await syncBackendData();
+          }
+        },
+        prefill: {
+          name: currentUserProfile.name || "Customer",
+          email: currentUserProfile.email || "",
+        },
+        notes: {
+          cart_stores: cartGroups.map((g) => g.storeName).join(", "),
+          item_count: String(cartItems.length),
+        },
+        theme: { color: "#6c5ce7" },
+        modal: {
+          ondismiss: () => showToast("Payment cancelled.", "info"),
+        },
+      };
+
+      const rzp = new window.Razorpay(options);
+      rzp.open();
+    } catch {
+      showToast("Could not open payment gateway. Please try wallet checkout.", "error");
+    }
+  }, [
+    cartGroups,
+    cartItems,
+    cartSubtotal,
+    currentUserProfile,
+    loadRazorpayCheckout,
+    placeCartOrder,
+    showToast,
+    syncBackendData,
+  ]);
+
+  // Razorpay-powered quick-buy for single product
+  const placeProductOrderWithRazorpay = useCallback(async (product, quantity = 1) => {
+    if (!product) return;
+    const amount = parsePriceString(product.price) * quantity;
+    if (!amount) {
+      showToast("Cannot determine price. Try wallet checkout.", "error");
+      return;
+    }
+
+    try {
+      const razorpayKey = import.meta.env.VITE_RAZORPAY_KEY_ID;
+      if (!razorpayKey || razorpayKey === "undefined") {
+        showToast(
+          "Online payment is not configured right now. Use the wallet button if your balance is ready.",
+          "info"
+        );
+        return;
+      }
+
+      const orderData = await apiRequest("/api/v1/payments/razorpay/create-order", {
+        method: "POST",
+        body: { amount },
+        role: "customer",
+      });
+      if (!orderData.success) throw new Error("Razorpay order failed");
+
+      const razorpayReady = await loadRazorpayCheckout();
+      if (!razorpayReady || !window.Razorpay) {
+        showToast(
+          "Payment gateway is unavailable right now. Please try again or use wallet checkout.",
+          "error"
+        );
+        return;
+      }
+
+      const options = {
+        key: razorpayKey,
+        amount: orderData.data.amount,
+        currency: "INR",
+        name: "BlipOut",
+        description: `${product.name} × ${quantity} from ${product.storeName}`,
+        order_id: orderData.data.id,
+        handler: async (response) => {
+          try {
+            const verifyData = await apiRequest("/api/v1/payments/razorpay/verify", {
+              method: "POST",
+              body: { ...response, amount },
+              role: "customer",
+            });
+            if (!verifyData.success) throw new Error("Verification failed");
+            await syncBackendData();
+            await placeWalletOrder(product, quantity);
+          } catch {
+            showToast("Payment received. Wallet credited — please retry order.", "error");
+            await syncBackendData();
+          }
+        },
+        prefill: {
+          name: currentUserProfile.name || "Customer",
+          email: currentUserProfile.email || "",
+        },
+        theme: { color: "#6c5ce7" },
+        modal: {
+          ondismiss: () => showToast("Payment cancelled.", "info"),
+        },
+      };
+
+      const rzp = new window.Razorpay(options);
+      rzp.open();
+    } catch {
+      showToast(
+        "Payment gateway unavailable. Please try again or use wallet checkout.",
+        "error"
+      );
+    }
+  }, [
+    currentUserProfile,
+    loadRazorpayCheckout,
+    parsePriceString,
+    placeWalletOrder,
+    showToast,
+    syncBackendData,
   ]);
 
   // Product details view handler
@@ -3472,14 +3755,64 @@ const UserDashboard = () => {
     setShowUserProfile(false);
     setIsMobileMenuOpen(false);
     setChatOpen(false);
+    setShowStoreDetails(false);
+    setStoreDetailsId(null);
+    setShowProductModal(false);
+    setSelectedProduct(null);
     setShowCartSheet(true);
   }, []);
 
+  const openStoresHub = useCallback(() => {
+    setShowNotifications(false);
+    setShowUserProfile(false);
+    setIsMobileMenuOpen(false);
+    setShowProductModal(false);
+    setSelectedProduct(null);
+    setShowStoreDetails(false);
+    setStoreDetailsId(null);
+    setActiveTab("stores");
+  }, []);
+
+  const openOrdersHub = useCallback(() => {
+    setShowNotifications(false);
+    setShowUserProfile(false);
+    setIsMobileMenuOpen(false);
+    setShowProductModal(false);
+    setSelectedProduct(null);
+    setShowStoreDetails(false);
+    setStoreDetailsId(null);
+    setActiveTab("orders");
+  }, []);
+
+  const openSavedHub = useCallback(() => {
+    setShowNotifications(false);
+    setShowUserProfile(false);
+    setIsMobileMenuOpen(false);
+    setShowProductModal(false);
+    setSelectedProduct(null);
+    setShowStoreDetails(false);
+    setStoreDetailsId(null);
+    setActiveTab("schedule");
+  }, []);
+
+  const openWalletHub = useCallback(() => {
+    setShowNotifications(false);
+    setShowUserProfile(false);
+    setIsMobileMenuOpen(false);
+    setShowProductModal(false);
+    setSelectedProduct(null);
+    setShowStoreDetails(false);
+    setStoreDetailsId(null);
+    setActiveTab("wallet");
+  }, []);
+
   // Clean backend-driven chat flow
-  const handleSendMessage = useCallback(async (e) => {
+  const handleSendMessage = useCallback(async (e, overrideMessage) => {
     if (e) e.preventDefault();
 
-    const message = currentMessage.trim();
+    const message = String(
+      typeof overrideMessage === "string" ? overrideMessage : currentMessage
+    ).trim();
     if (!message || isTyping) return;
 
     const currentStoreName =
@@ -3515,7 +3848,7 @@ const UserDashboard = () => {
             productName: selectedProduct?.name,
             storeName: currentStoreName,
             userName: currentUserProfile?.name,
-            walletBalance: demoWalletBalance,
+            walletBalance,
             nearbyStoreCount: nearbyStores.length,
             cartItemCount: cartItems.reduce((sum, i) => sum + i.qty, 0),
             cartTotal: cartTotal > 0 ? cartTotal : undefined,
@@ -3555,7 +3888,7 @@ const UserDashboard = () => {
           type: "bot",
           text: buildCustomerAssistantFallbackReply({
             activeTab,
-            walletBalance: demoWalletBalance,
+            walletBalance,
             nearbyStoreCount: nearbyStores.length,
             cartItemCount: cartItems.reduce((sum, i) => sum + i.qty, 0),
             recentOrderStore: recentOrder?.storeName ?? recentOrder?.store ?? "",
@@ -3566,7 +3899,15 @@ const UserDashboard = () => {
     } finally {
       setIsTyping(false);
     }
-  }, [activeTab, cartItems, currentMessage, currentUserProfile, demoWalletBalance, isTyping, nearbyStores, pastOrdersState, scheduledOrdersState, selectedProduct, storeDetailsId, storeListings]);
+  }, [activeTab, cartItems, currentMessage, currentUserProfile, walletBalance, isTyping, nearbyStores, pastOrdersState, scheduledOrdersState, selectedProduct, storeDetailsId, storeListings]);
+
+  const triggerAssistantPrompt = useCallback((message) => {
+    openAssistantChat(message);
+    setTimeout(() => {
+      const fakeEvent = { preventDefault: () => {} };
+      handleSendMessage(fakeEvent, message);
+    }, 300);
+  }, [handleSendMessage, openAssistantChat]);
 
   const handleSuggestionClick = useCallback((suggestion) => {
     setCurrentMessage(suggestion);
@@ -3895,14 +4236,7 @@ const UserDashboard = () => {
                 variant="primary"
                 className="flex-1 py-2 text-sm"
                 icon={<MessageSquare size={14} />}
-                onClick={() => {
-                  setChatOpen(true);
-                  setCurrentMessage(`Tell me more about ${store.name}`);
-                  setTimeout(() => {
-                    const fakeEvent = { preventDefault: () => {} };
-                    handleSendMessage(fakeEvent);
-                  }, 300);
-                }}
+                onClick={() => triggerAssistantPrompt(`Tell me more about ${store.name}`)}
               >
                 Chat
               </Button>
@@ -3911,7 +4245,7 @@ const UserDashboard = () => {
         </Card>
       </motion.div>
     );
-  }, [viewProductDetails, handleSendMessage]);
+  }, [triggerAssistantPrompt, viewProductDetails]);
 
   // Product Card Component with enhanced animation and loading state
   const ProductCard = useCallback(({ product, onClick, isLoading }) => {
@@ -4223,10 +4557,10 @@ const UserDashboard = () => {
                 <div className="flex items-center justify-between gap-4">
                   <div>
                     <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#8c796d]">
-                      Demo Wallet
+                      Wallet Balance
                     </p>
                     <p className="mt-1 text-lg font-semibold text-[#221814]">
-                      ₹{demoWalletBalance.toLocaleString("en-IN")}
+                      ₹{walletBalance.toLocaleString("en-IN")}
                     </p>
                   </div>
                   <Badge
@@ -4237,52 +4571,62 @@ const UserDashboard = () => {
                 </div>
               </div>
 
-              <div className="flex gap-3 pt-4">
-                <Button
-                  variant="secondary"
-                  className="flex-1 py-3"
-                  onClick={() => {
-                    onClose();
-                    viewStoreDetails(product.storeId);
-                  }}
-                  icon={<Store size={18} />}
+              <div className="flex flex-col gap-2 pt-4">
+                {/* Primary: Razorpay */}
+                <button
+                  type="button"
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#6c5ce7] px-4 py-3.5 text-sm font-semibold text-white shadow-[0_8px_24px_rgba(108,92,231,0.28)] transition-all hover:bg-[#5b4bd6] hover:-translate-y-0.5 active:translate-y-0"
+                  onClick={() => placeProductOrderWithRazorpay(product, quantity)}
                 >
-                  View Store
-                </Button>
-                <Button
-                  variant="secondary"
-                  className="flex-1 py-3"
-                  icon={<ShoppingCart size={18} />}
-                  onClick={() => addToCart(product, quantity)}
-                >
-                  Add to Cart
-                </Button>
-                <Button
-                  variant="primary"
-                  className="flex-1 py-3"
-                  icon={<ShoppingCart size={18} />}
-                  onClick={() => placeWalletOrder(product, quantity)}
-                >
-                  Pay from Wallet
-                </Button>
-                <Button
-                  variant="secondary"
-                  className="flex-1 py-3"
-                  icon={<MessageSquare size={18} />}
-                  onClick={() => {
-                    onClose();
-                    setChatOpen(true);
-                    setCurrentMessage(
-                      `I'm interested in ${product.name} from ${product.storeName}`
-                    );
-                    setTimeout(() => {
-                      const fakeEvent = { preventDefault: () => {} };
-                      handleSendMessage(fakeEvent);
-                    }, 300);
-                  }}
-                >
-                  Chat About Product
-                </Button>
+                  <Zap size={16} />
+                  Buy Now · ₹{(parsePriceString(product.price) * quantity).toLocaleString("en-IN")} via Razorpay
+                </button>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    className="flex items-center justify-center gap-1.5 rounded-2xl border border-[#6c5ce7]/20 bg-[#f7f5ff] px-3 py-2.5 text-sm font-semibold text-[#6c5ce7] transition-colors hover:bg-[#ece8ff]"
+                    onClick={() => placeWalletOrder(product, quantity)}
+                  >
+                    <Wallet size={15} />
+                    Wallet
+                  </button>
+                  <button
+                    type="button"
+                    className="flex items-center justify-center gap-1.5 rounded-2xl border border-[#6c5ce7]/20 bg-white px-3 py-2.5 text-sm font-semibold text-[#6c5ce7] transition-colors hover:bg-[#f7f5ff]"
+                    onClick={() => addToCart(product, quantity)}
+                  >
+                    <ShoppingCart size={15} />
+                    Add to Cart
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    className="flex items-center justify-center gap-1.5 rounded-xl border border-[#1e1633]/10 bg-white px-3 py-2 text-xs font-medium text-[#6f7291] transition-colors hover:bg-[#f7f5ff]"
+                    onClick={() => {
+                      onClose();
+                      viewStoreDetails(product.storeId);
+                    }}
+                  >
+                    <Store size={13} />
+                    View Store
+                  </button>
+                  <button
+                    type="button"
+                    className="flex items-center justify-center gap-1.5 rounded-xl border border-[#1e1633]/10 bg-white px-3 py-2 text-xs font-medium text-[#6f7291] transition-colors hover:bg-[#f7f5ff]"
+                    onClick={() => {
+                      onClose();
+                      triggerAssistantPrompt(
+                        `I'm interested in ${product.name} from ${product.storeName}`
+                      );
+                    }}
+                  >
+                    <MessageSquare size={13} />
+                    Ask AI
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -4291,17 +4635,18 @@ const UserDashboard = () => {
     );
   }, [
     addToCart,
-    demoWalletBalance,
-    handleSendMessage,
+    walletBalance,
     parsePriceString,
+    placeProductOrderWithRazorpay,
     placeWalletOrder,
     productModalQuantity,
     storeListings,
+    triggerAssistantPrompt,
     viewStoreDetails,
   ]);
 
   const CartSheet = useCallback(() => {
-    const cartShortfall = Math.max(0, cartSubtotal - demoWalletBalance);
+    const cartShortfall = Math.max(0, cartSubtotal - walletBalance);
 
     return (
       <Sheet open={showCartSheet} onOpenChange={setShowCartSheet}>
@@ -4444,7 +4789,7 @@ const UserDashboard = () => {
                 </div>
                 <div className="mt-2 flex items-center justify-between text-sm text-[#6f7291]">
                   <span>Wallet balance</span>
-                  <span>₹{demoWalletBalance.toLocaleString("en-IN")}</span>
+                  <span>₹{walletBalance.toLocaleString("en-IN")}</span>
                 </div>
                 <div className="mt-3 flex items-center justify-between text-base font-semibold text-[#221814]">
                   <span>Subtotal</span>
@@ -4457,71 +4802,83 @@ const UserDashboard = () => {
               </div>
 
               {cartShortfall > 0 ? (
-                <div className="rounded-2xl border border-[#d88d73] bg-[#fff0ea] px-4 py-3 text-sm text-[#8a4f3a]">
-                  You need ₹{cartShortfall.toLocaleString("en-IN")} more in your wallet before checkout.
+                <div className="flex items-start gap-2 rounded-2xl border border-[#d88d73] bg-[#fff0ea] px-4 py-3 text-sm text-[#8a4f3a]">
+                  <Wallet size={15} className="mt-0.5 flex-shrink-0" />
+                  <span>
+                    Wallet ₹{cartShortfall.toLocaleString("en-IN")} short — pay with Razorpay or top up first.
+                  </span>
                 </div>
               ) : null}
 
-              <div className="flex gap-2">
-                <Button
-                  variant="secondary"
-                  className="flex-1 py-3"
-                  onClick={() => setCartItems([])}
-                  disabled={!cartItems.length}
-                >
-                  Clear
-                </Button>
-                <Button
-                  variant="primary"
-                  className="flex-[1.4] py-3"
-                  icon={<ArrowRight size={16} />}
-                  onClick={placeCartOrder}
-                  disabled={!cartItems.length || cartShortfall > 0}
-                >
-                  Place {cartGroups.length || 0} Order{cartGroups.length === 1 ? "" : "s"}
-                </Button>
-              </div>
+              {cartItems.length > 0 && (
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#6c5ce7] px-4 py-3 text-sm font-semibold text-white shadow-[0_8px_24px_rgba(108,92,231,0.28)] transition-all hover:bg-[#5b4bd6] hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-60"
+                    onClick={placeCartOrderWithRazorpay}
+                  >
+                    <Zap size={16} />
+                    Pay ₹{cartSubtotal.toLocaleString("en-IN")} with Razorpay
+                  </button>
+                  <button
+                    type="button"
+                    className={`flex w-full items-center justify-center gap-2 rounded-2xl border px-4 py-3 text-sm font-semibold transition-colors ${
+                      cartShortfall > 0
+                        ? "border-[#d8c7b8] bg-[#f9f6f3] text-[#a08070] cursor-not-allowed"
+                        : "border-[#6c5ce7]/20 bg-[#f7f5ff] text-[#6c5ce7] hover:bg-[#ece8ff]"
+                    }`}
+                    onClick={cartShortfall > 0 ? undefined : placeCartOrder}
+                    disabled={cartShortfall > 0}
+                  >
+                    <Wallet size={16} />
+                    Pay from Wallet {cartShortfall > 0 ? `(₹${cartShortfall.toLocaleString("en-IN")} short)` : ""}
+                  </button>
+                  <button
+                    type="button"
+                    className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-[#d8c7b8] px-4 py-2 text-xs font-medium text-[#8a7060] transition-colors hover:bg-[#f9f6f3]"
+                    onClick={() => setCartItems([])}
+                  >
+                    <Trash2 size={14} />
+                    Clear cart
+                  </button>
+                </div>
+              )}
             </div>
           </SheetFooter>
         </SheetContent>
       </Sheet>
     );
   }, [
+    cartGroups,
     cartItemCount,
     cartItems,
     cartSubtotal,
-    demoWalletBalance,
+    walletBalance,
     placeCartOrder,
+    placeCartOrderWithRazorpay,
     removeCartItem,
+    showCartSheet,
     updateCartItemQuantity,
   ]);
 
   const handleRazorpayTopup = useCallback(async (amount) => {
     if (!amount || amount < 1) return;
     try {
-      const orderRes = await fetch(
-        `${import.meta.env.VITE_API_URL}/api/v1/payments/razorpay/create-order`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...(import.meta.env.VITE_ENABLE_DEV_AUTH_BYPASS === "true"
-              ? {
-                  "x-dev-user-id": "demo-customer",
-                  "x-dev-role": "customer",
-                  "x-dev-email": "customer@blipout.dev",
-                  "x-dev-name": "Demo Customer",
-                }
-              : {}),
-          },
-          body: JSON.stringify({ amount }),
-        }
-      );
-      const orderData = await orderRes.json();
+      const razorpayKey = import.meta.env.VITE_RAZORPAY_KEY_ID;
+      if (!razorpayKey || razorpayKey === "undefined") {
+        showToast("Online payment is not configured right now.", "info");
+        return;
+      }
+
+      const orderData = await apiRequest("/api/v1/payments/razorpay/create-order", {
+        method: "POST",
+        body: { amount },
+        role: "customer",
+      });
       if (!orderData.success) throw new Error("Order creation failed");
 
       const options = {
-        key: import.meta.env.VITE_RAZORPAY_KEY_ID,
+        key: razorpayKey,
         amount: orderData.data.amount,
         currency: "INR",
         name: "BlipOut",
@@ -4529,69 +4886,88 @@ const UserDashboard = () => {
         order_id: orderData.data.id,
         handler: async (response) => {
           try {
-            const verifyRes = await fetch(
-              `${import.meta.env.VITE_API_URL}/api/v1/payments/razorpay/verify`,
-              {
-                method: "POST",
-                headers: {
-                  "Content-Type": "application/json",
-                  ...(import.meta.env.VITE_ENABLE_DEV_AUTH_BYPASS === "true"
-                    ? {
-                        "x-dev-user-id": "demo-customer",
-                        "x-dev-role": "customer",
-                        "x-dev-email": "customer@blipout.dev",
-                        "x-dev-name": "Demo Customer",
-                      }
-                    : {}),
-                },
-                body: JSON.stringify({
-                  ...response,
-                  amount,
-                }),
-              }
-            );
-            const verifyData = await verifyRes.json();
+            const verifyData = await apiRequest("/api/v1/payments/razorpay/verify", {
+              method: "POST",
+              body: { ...response, amount },
+              role: "customer",
+            });
             if (verifyData.success) {
               setShowWalletSheet(false);
-              showDemoToast(`₹${amount} added to your wallet!`, "success");
+              showToast(`₹${amount} added to your wallet!`, "success");
+              setWalletCustomAmount("");
               await syncBackendData();
             } else {
-              showDemoToast("Payment verification failed. Contact support.", "error");
+              showToast("Payment verification failed. Contact support.", "error");
             }
           } catch {
-            showDemoToast("Could not verify payment.", "error");
+            showToast("Could not verify payment.", "error");
           }
         },
         prefill: {
-          name: currentUserProfile.name || "BlipOut Customer",
+          name: currentUserProfile.name || "Customer",
           email: currentUserProfile.email || "",
         },
         theme: { color: "#6c5ce7" },
         modal: {
-          ondismiss: () => showDemoToast("Payment cancelled.", "info"),
+          ondismiss: () => showToast("Payment cancelled.", "info"),
         },
       };
 
-      if (window.Razorpay) {
+      const razorpayReady = await loadRazorpayCheckout();
+      if (razorpayReady && window.Razorpay) {
         const rzp = new window.Razorpay(options);
         rzp.open();
       } else {
-        await handleWalletTopup(amount);
+        showToast("Secure checkout is still loading. Please try again.", "info");
       }
     } catch {
-      showDemoToast("Could not initiate payment. Using wallet top-up instead.", "error");
-      await handleWalletTopup(amount);
+      showToast("Could not initiate payment. Please try again.", "error");
     }
-  }, [currentUserProfile, handleWalletTopup, showDemoToast, syncBackendData]);
+  }, [currentUserProfile, handleWalletTopup, loadRazorpayCheckout, showToast, syncBackendData]);
 
-  useEffect(() => {
-    if (document.getElementById("razorpay-script")) return;
-    const script = document.createElement("script");
-    script.id = "razorpay-script";
-    script.src = "https://checkout.razorpay.com/v1/checkout.js";
-    script.async = true;
-    document.body.appendChild(script);
-  }, []);
+  async function loadRazorpayCheckout() {
+    const razorpayKey = import.meta.env.VITE_RAZORPAY_KEY_ID;
+    if (
+      !razorpayKey ||
+      razorpayKey === "undefined" ||
+      !/^rzp_(test|live)_[A-Za-z0-9]+$/.test(razorpayKey)
+    ) {
+      return false;
+    }
+
+    if (window.Razorpay) {
+      return true;
+    }
+
+    const existingScript = document.getElementById("razorpay-script");
+    if (existingScript) {
+      await new Promise((resolve, reject) => {
+        if (window.Razorpay) {
+          resolve();
+          return;
+        }
+        existingScript.addEventListener("load", () => resolve(), { once: true });
+        existingScript.addEventListener(
+          "error",
+          () => reject(new Error("Razorpay checkout failed to load.")),
+          { once: true }
+        );
+      });
+      return Boolean(window.Razorpay);
+    }
+
+    await new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.id = "razorpay-script";
+      script.src = "https://checkout.razorpay.com/v1/checkout.js";
+      script.async = true;
+      script.onload = () => resolve();
+      script.onerror = () => reject(new Error("Razorpay checkout failed to load."));
+      document.body.appendChild(script);
+    });
+
+    return Boolean(window.Razorpay);
+  }
 
   // Store Details Modal Component with enhanced UI and interactions
   const StoreDetailsModal = useCallback(({ onClose }) => {
@@ -5226,12 +5602,7 @@ const UserDashboard = () => {
                 icon={<MessageSquare size={18} />}
                 onClick={() => {
                   onClose();
-                  setChatOpen(true);
-                  setCurrentMessage(`Tell me more about ${store.name}`);
-                  setTimeout(() => {
-                    const fakeEvent = { preventDefault: () => {} };
-                    handleSendMessage(fakeEvent);
-                  }, 300);
+                  triggerAssistantPrompt(`Tell me more about ${store.name}`);
                 }}
               >
                 Chat About Store
@@ -5250,10 +5621,10 @@ const UserDashboard = () => {
     storeModalCategoryFilter,
     storeModalSortBy,
     createStoreIcon,
-    handleSendMessage,
     parsePriceString,
     submitStoreReview,
     toggleFavoriteStore,
+    triggerAssistantPrompt,
     userLocation,
     viewProductDetails,
     ProductCard
@@ -5313,33 +5684,33 @@ const UserDashboard = () => {
         {!chatOpen ? (
           <motion.button
             onClick={() => openAssistantChat("")}
-            className="mb-4 flex items-center gap-2.5 rounded-full bg-[#2b3939] px-4 py-3 text-white shadow-[0_8px_32px_rgba(43,57,57,0.35)] hover:bg-[#364646] transition-all focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#2b3939]"
+            className="mb-4 flex items-center gap-2.5 rounded-full bg-[#6c5ce7] px-4 py-3 text-white shadow-[0_14px_34px_rgba(108,92,231,0.3)] transition-all hover:bg-[#5b4bd6] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#6c5ce7]"
             aria-label="Open BlipOut AI chat"
             whileHover={{ scale: 1.05, y: -2 }}
             whileTap={{ scale: 0.97 }}
           >
             <div className="relative flex h-7 w-7 items-center justify-center rounded-full bg-white/15">
               <Sparkles size={15} className="text-white" />
-              <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-[#2b3939]" />
+              <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-emerald-400 ring-1 ring-[#6c5ce7]/50" />
             </div>
             <span className="text-sm font-semibold tracking-wide pr-0.5">Ask AI</span>
           </motion.button>
         ) : (
           <motion.div
-            className="bg-white rounded-t-2xl shadow-xl w-full sm:w-96 overflow-hidden border border-gray-200 flex flex-col h-[80vh] sm:h-[520px] max-h-[80vh]"
+            className="flex h-[80vh] max-h-[80vh] w-full flex-col overflow-hidden rounded-t-[1.75rem] border border-[#1e1633]/8 bg-white shadow-[0_26px_64px_rgba(30,22,51,0.18)] sm:h-[520px] sm:w-96 sm:rounded-[1.75rem]"
             initial={{ y: 20, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 20, opacity: 0 }}
             transition={{ type: "spring", damping: 25 }}
           >
-            <div className="bg-[#2b3939] text-white p-3 sm:p-4 flex justify-between items-center">
+            <div className="flex items-center justify-between bg-[linear-gradient(135deg,#1e1633_0%,#2a2147_52%,#6c5ce7_100%)] p-3 text-white sm:p-4">
               <div className="flex items-center">
                 <Sparkles size={18} className="mr-2 sm:w-5 sm:h-5" />
                 <h3 className="font-medium text-sm sm:text-base">Chat with {assistantName}</h3>
               </div>
               <button
                 onClick={() => setChatOpen(false)}
-                className="p-1 rounded-full hover:bg-[#3d4f4f] transition-colors"
+                className="rounded-full p-1 transition-colors hover:bg-white/10"
                 aria-label="Close chat"
               >
                 <X size={18} className="sm:w-5 sm:h-5" />
@@ -5348,7 +5719,7 @@ const UserDashboard = () => {
 
             <div
               ref={chatContainerRef}
-              className="flex-1 p-3 sm:p-4 overflow-y-auto bg-[#f5f3ff]"
+              className="flex-1 overflow-y-auto bg-[#f7f5ff] p-3 sm:p-4"
             >
               {chatMessages.map((msg) => (
                 <motion.div
@@ -5446,8 +5817,8 @@ const UserDashboard = () => {
                         transition={{ duration: 0.2 }}
                         className={`rounded-xl sm:rounded-2xl p-2 sm:p-3 ${
                           msg.type === "user"
-                            ? "bg-[#2b3939] text-white"
-                            : "bg-white text-[#2b3939] border border-gray-200"
+                            ? "bg-[#6c5ce7] text-white"
+                            : "border border-[#1e1633]/8 bg-white text-[#1e1633]"
                         } ${msg.isProactive ? "border-l-4 border-l-[#fdd6fd] shadow-md" : ""}`}
                       >
                         <p className="whitespace-pre-line text-xs sm:text-sm">{msg.text}</p>
@@ -5459,7 +5830,7 @@ const UserDashboard = () => {
                               <motion.button
                                 whileHover={{ scale: 1.03 }}
                                 whileTap={{ scale: 0.97 }}
-                                className={`py-1 sm:py-1.5 px-2 sm:px-3 ${msg.secondaryAction ? "flex-1" : "w-full"} bg-[#2b3939] hover:bg-[#3d4f4f] text-white rounded-lg sm:rounded-xl text-xs sm:text-sm font-medium text-center transition-colors shadow-sm focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-[#2b3939]`}
+                                className={`py-1 sm:py-1.5 px-2 sm:px-3 ${msg.secondaryAction ? "flex-1" : "w-full"} rounded-lg bg-[#6c5ce7] text-center text-xs font-medium text-white shadow-sm transition-colors hover:bg-[#5b4bd6] focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-[#6c5ce7] sm:rounded-xl sm:text-sm`}
                                 onClick={msg.action}
                               >
                                 {msg.actionText || "View Details"}
@@ -5470,7 +5841,7 @@ const UserDashboard = () => {
                               <motion.button
                                 whileHover={{ scale: 1.03 }}
                                 whileTap={{ scale: 0.97 }}
-                                className="flex-1 py-1 sm:py-1.5 px-2 sm:px-3 bg-[#f5f3ff] hover:bg-[#eeece6] text-[#2b3939] rounded-lg sm:rounded-xl text-xs sm:text-sm font-medium text-center transition-colors border border-gray-200 focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-gray-300"
+                                className="flex-1 rounded-lg border border-[#d8d3ff] bg-[#f5f3ff] px-2 py-1 text-center text-xs font-medium text-[#1e1633] transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-[#6c5ce7]/20 sm:rounded-xl sm:px-3 sm:py-1.5 sm:text-sm"
                                 onClick={msg.secondaryAction}
                               >
                                 {msg.secondaryActionText || "More Options"}
@@ -5507,8 +5878,8 @@ const UserDashboard = () => {
                   <motion.button
                     key={index}
                     onClick={() => handleSuggestionClick(suggestion)}
-                    className="bg-[#f5f3ff] text-[#2b3939] px-2 sm:px-3 py-1 rounded-full text-xs hover:bg-[#eeece6] transition-colors text-[10px] sm:text-xs focus:outline-none focus:ring-2 focus:ring-[#2b3939] focus:ring-offset-1"
-                    whileHover={{ scale: 1.05, backgroundColor: '#eeece6' }}
+                    className="rounded-full bg-[#f5f3ff] px-2 py-1 text-[10px] text-xs text-[#1e1633] transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-1 sm:px-3 sm:text-xs"
+                    whileHover={{ scale: 1.05, backgroundColor: '#ece8ff' }}
                     whileTap={{ scale: 0.95 }}
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
@@ -5524,15 +5895,15 @@ const UserDashboard = () => {
                   type="text"
                   value={currentMessage}
                   onChange={(e) => setCurrentMessage(e.target.value)}
-                  placeholder={`Ask the ${assistantName}${userPreferences.favoriteCategories.length > 0 ? ` about ${userPreferences.favoriteCategories[0]}` : " about stores, products, or orders"}...`}
-                  className="flex-1 py-1.5 sm:py-2 px-2 sm:px-3 text-xs sm:text-sm border border-gray-300 rounded-lg sm:rounded-xl focus:outline-none focus:border-[#2b3939] focus:ring-1 focus:ring-[#2b3939] transition-colors"
+                  placeholder={`Ask the ${assistantName}${userPreferences.favoriteCategories.length > 0 ? ` about ${userPreferences.favoriteCategories[0]}` : " about stores, products, or orders"}…`}
+                  className="flex-1 rounded-lg border border-[#d8d3ff] px-2 py-1.5 text-xs transition-colors focus:border-[#6c5ce7] focus:outline-none focus:ring-1 focus:ring-[#6c5ce7] sm:rounded-xl sm:px-3 sm:py-2 sm:text-sm"
                   aria-label="Chat message input"
                 />
                 <motion.button
-                  whileHover={{ scale: 1.05, backgroundColor: '#364646' }}
+                  whileHover={{ scale: 1.05, backgroundColor: '#5b4bd6' }}
                   whileTap={{ scale: 0.95 }}
                   type="submit"
-                  className="bg-[#2b3939] text-white p-1.5 sm:p-2 rounded-lg sm:rounded-xl flex items-center justify-center shadow-sm hover:bg-[#364646] transition-colors focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-[#2b3939]"
+                  className="flex items-center justify-center rounded-lg bg-[#6c5ce7] p-1.5 text-white shadow-sm transition-colors hover:bg-[#5b4bd6] focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-[#6c5ce7] sm:rounded-xl sm:p-2"
                   aria-label="Send message"
                   disabled={!currentMessage.trim()}
                 >
@@ -5563,20 +5934,20 @@ const UserDashboard = () => {
     const tabs = [
       { id: "home", label: "Home", icon: <Home size={20} /> },
       { id: "stores", label: "Stores", icon: <Store size={20} /> },
+      { id: "wallet", label: "Wallet", icon: <Wallet size={20} /> },
       { id: "orders", label: "Orders", icon: <Package size={20} /> },
-      { id: "schedule", label: "Saved", icon: <CalendarIcon size={20} /> },
       { id: "profile", label: "Profile", icon: <User size={20} /> },
     ];
 
     return (
-      <div className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white border-t border-gray-200 shadow-lg">
-        <div className="flex justify-around">
+      <div className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white border-t border-gray-200 shadow-lg safe-area-inset-bottom">
+        <div className="flex">
           {tabs.map((tab) => (
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`flex flex-col items-center py-3 px-4 w-1/5 transition-all relative ${
-                activeTab === tab.id ? "text-[#2b3939]" : "text-gray-500"
+              className={`flex flex-col items-center py-3 flex-1 transition-all relative ${
+                activeTab === tab.id ? "text-[#6c5ce7]" : "text-gray-500"
               }`}
               aria-label={tab.label}
               aria-current={activeTab === tab.id ? "page" : undefined}
@@ -5594,7 +5965,7 @@ const UserDashboard = () => {
               {activeTab === tab.id && (
                 <motion.div
                   layoutId="mobile-tab-indicator"
-                  className="absolute bottom-0 left-1/4 right-1/4 h-1 bg-[#2b3939] rounded-full"
+                  className="absolute bottom-0 left-1/4 right-1/4 h-1 bg-[#6c5ce7] rounded-full"
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   transition={{ duration: 0.3 }}
@@ -5694,7 +6065,7 @@ const UserDashboard = () => {
                     {item.label}
                   </p>
                   <p className="mt-1 text-sm font-semibold text-[#221814]">
-                    {item.value}
+                    {formatRenderableValue(item.value)}
                   </p>
                 </div>
               ))}
@@ -5720,7 +6091,7 @@ const UserDashboard = () => {
                 >
                   <span className="text-[#6f7291]">{label}</span>
                   <span className="max-w-full text-left font-medium text-[#221814] sm:max-w-[58%] sm:text-right">
-                    {value}
+                    {formatRenderableValue(value)}
                   </span>
                 </div>
               ))}
@@ -5745,7 +6116,7 @@ const UserDashboard = () => {
                   <div className="min-w-0">
                     <div className="font-medium text-[#221814]">{location.name}</div>
                     <div className="max-w-full truncate text-xs text-[#806d63]">
-                      {location.address}
+                      {formatRenderableValue(location.address)}
                     </div>
                   </div>
                 </motion.div>
@@ -5905,7 +6276,7 @@ const UserDashboard = () => {
                     }))
                   }
                   placeholder={placeholder}
-                  className="h-12 w-full rounded-2xl border border-[#6c5ce7]/10 bg-white px-4 text-sm text-[#221814] outline-none transition focus:border-[#ba6a4c] focus:ring-2 focus:ring-[#ba6a4c]/20"
+                  className="h-12 w-full rounded-2xl border border-[#6c5ce7]/10 bg-white px-4 text-sm text-[#221814] outline-none transition focus:border-[#6c5ce7] focus:ring-2 focus:ring-[#6c5ce7]/20"
                 />
               </label>
             ))}
@@ -5921,7 +6292,7 @@ const UserDashboard = () => {
                     address: event.target.value,
                   }))
                 }
-                className="min-h-[110px] w-full rounded-2xl border border-[#6c5ce7]/10 bg-white px-4 py-3 text-sm text-[#221814] outline-none transition focus:border-[#ba6a4c] focus:ring-2 focus:ring-[#ba6a4c]/20"
+                className="min-h-[110px] w-full rounded-2xl border border-[#6c5ce7]/10 bg-white px-4 py-3 text-sm text-[#221814] outline-none transition focus:border-[#6c5ce7] focus:ring-2 focus:ring-[#6c5ce7]/20"
               />
             </label>
           </div>
@@ -6737,14 +7108,7 @@ const UserDashboard = () => {
                 key={index}
                 className="group relative flex flex-col items-center justify-center rounded-[1.7rem] border border-[#171b1a]/8 bg-[linear-gradient(180deg,rgba(255,252,248,0.98),rgba(248,243,237,0.92))] p-5 shadow-[0_18px_42px_rgba(24,25,24,0.06)] transition-all hover:shadow-[0_24px_54px_rgba(24,25,24,0.08)] cursor-pointer"
                 onClick={() => {
-                  setChatOpen(true);
-                  setCurrentMessage(
-                    `Show me ${category.name.toLowerCase()} stores`
-                  );
-                  setTimeout(() => {
-                    const fakeEvent = { preventDefault: () => {} };
-                    handleSendMessage(fakeEvent);
-                  }, 300);
+                  triggerAssistantPrompt(`Show me ${category.name.toLowerCase()} stores`);
                 }}
                 whileHover={{ y: -5 }}
                 whileTap={{ scale: 0.95 }}
@@ -6812,7 +7176,7 @@ const UserDashboard = () => {
                   </div>
                 </div>
                 <div className="mt-3 pt-3 border-t border-gray-100 flex justify-between items-center">
-                  <div className="text-xs text-gray-500">{order.address}</div>
+                  <div className="text-xs text-gray-500">{formatRenderableValue(order.address)}</div>
                   <Button
                     variant="secondary"
                     className="py-1 px-3 text-xs"
@@ -6853,8 +7217,8 @@ const UserDashboard = () => {
     sortOption,
     showProductView,
     openAssistantChat,
+    triggerAssistantPrompt,
     viewStoreDetails,
-    handleSendMessage,
     viewProductDetails,
     setCategoryFilter,
     setSortOption,
@@ -6930,6 +7294,7 @@ const UserDashboard = () => {
   const deliveredOrdersCount = pastOrdersState.filter(
     (order) => order.status === "Delivered"
   ).length;
+  const savedLocationCount = currentUserProfile.savedLocations?.length || 0;
 
   useEffect(() => {
     const allOrders = [...scheduledOrdersState, ...pastOrdersState];
@@ -6992,11 +7357,11 @@ const UserDashboard = () => {
       oscillator.stop(now + 0.34);
     } catch {}
 
-    showDemoToast(
+    showToast(
       `${latestChange.order.store || "Your store"} updated order ${latestChange.order.id} to ${latestChange.status}.`,
       "success"
     );
-  }, [pastOrdersState, scheduledOrdersState, showDemoToast]);
+  }, [pastOrdersState, scheduledOrdersState, showToast]);
 
   // Mobile, Orders, and Schedule tabs
   const renderActiveTabContent = useCallback(() => {
@@ -7228,7 +7593,7 @@ const UserDashboard = () => {
             <div className="mt-3 pt-3 border-t border-gray-100 flex justify-between items-center">
               <p className="text-sm text-gray-500 flex items-center">
                 <MapPin size={14} className="mr-1" />
-                {order.address}
+                {formatRenderableValue(order.address)}
               </p>
               <div className="flex gap-2">
                 {["In Transit", "Out for Delivery", "Confirmed", "Preparing"].includes(order.status) && (
@@ -7260,7 +7625,7 @@ const UserDashboard = () => {
                   orderId={order.backendOrderId || order.id}
                   storeId={order.backendStoreId || order.storeId}
                   onSubmit={createReview}
-                  onToast={showDemoToast}
+                  onToast={showToast}
                 />
               </div>
             )}
@@ -7388,7 +7753,7 @@ const UserDashboard = () => {
                     </div>
                     <div className="flex items-center text-sm text-gray-600">
                       <MapPin size={14} className="mr-2" />
-                      <span>{order.address}</span>
+                      <span>{formatRenderableValue(order.address)}</span>
                     </div>
                   </div>
                   <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2 bg-[#f5f3ff] rounded-xl p-3">
@@ -7540,7 +7905,7 @@ const UserDashboard = () => {
                         {item.label}
                       </p>
                       <p className="mt-1 text-sm font-semibold text-[#221814]">
-                        {item.value}
+                        {formatRenderableValue(item.value)}
                       </p>
                     </div>
                   ))}
@@ -7565,7 +7930,7 @@ const UserDashboard = () => {
                     >
                       <span className="text-[#6f7291]">{label}</span>
                       <span className="max-w-full text-left font-medium text-[#221814] sm:max-w-[55%] sm:text-right">
-                        {value}
+                        {formatRenderableValue(value)}
                       </span>
                     </div>
                   ))}
@@ -7623,7 +7988,7 @@ const UserDashboard = () => {
                           {location.name}
                         </p>
                         <p className="text-xs text-[#806d63]">
-                          {location.address}
+                          {formatRenderableValue(location.address)}
                         </p>
                       </div>
                     </div>
@@ -7715,6 +8080,142 @@ const UserDashboard = () => {
             </Button>
           </div>
         );
+      case "wallet":
+        return (
+          <div>
+            <h2 className="text-2xl font-semibold text-[#1e1633] mb-2">Your Wallet</h2>
+            <p className="text-sm text-[#6f7291] mb-6">Manage your BlipOut balance and transactions</p>
+
+            {/* Balance Card */}
+            <div className="mb-6 rounded-[28px] bg-[linear-gradient(135deg,#6c5ce7_0%,#4936c4_100%)] p-6 shadow-[0_20px_55px_rgba(108,92,231,0.32)] text-white">
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/70 mb-1">Available Balance</p>
+              <p className="text-5xl font-bold tracking-tight mb-1">
+                ₹{walletBalance.toLocaleString("en-IN")}
+              </p>
+              <p className="text-sm text-white/70">BlipOut Wallet</p>
+              <div className="mt-5 flex flex-wrap gap-2">
+                {[100, 250, 500, 1000].map((amt) => (
+                  <button
+                    key={amt}
+                    type="button"
+                    onClick={() => handleRazorpayTopup(amt)}
+                    className="rounded-full bg-white/18 border border-white/30 px-4 py-1.5 text-sm font-semibold text-white hover:bg-white/28 transition-colors"
+                  >
+                    +₹{amt}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Custom top-up */}
+            <div className="mb-6 rounded-[24px] border border-[#6c5ce7]/10 bg-white p-5 shadow-sm">
+              <h3 className="mb-3 text-sm font-semibold text-[#1e1633]">Add custom amount</h3>
+              <div className="flex gap-2">
+                <input
+                  type="number"
+                  placeholder="Enter amount (₹)"
+                  value={walletCustomAmount}
+                  onChange={(e) => setWalletCustomAmount(e.target.value)}
+                  className="flex-1 rounded-2xl border border-[#1e1633]/10 px-4 py-2.5 text-sm focus:border-[#6c5ce7] focus:outline-none"
+                  min="1"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const v = Number(walletCustomAmount);
+                    if (v > 0) handleRazorpayTopup(v);
+                  }}
+                  className="rounded-2xl bg-[#6c5ce7] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#5b4bd6] transition-colors"
+                >
+                  Add
+                </button>
+              </div>
+            </div>
+
+            {/* Transaction History */}
+            <div className="rounded-[28px] border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_100%)] p-5 shadow-[0_18px_45px_rgba(30,22,51,0.08)]">
+              <div className="mb-4 flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#8a8fab]">Transaction History</p>
+                  <h3 className="mt-1 text-lg font-semibold text-[#1e1633]">All activity</h3>
+                </div>
+                <div className="flex items-center gap-1 rounded-full bg-[#f1eeff] px-3 py-1 text-xs font-medium text-[#6c5ce7]">
+                  <Wallet size={12} />
+                  {walletTransactions.length} transactions
+                </div>
+              </div>
+              <div className="flex flex-col gap-3">
+                {(walletTransactions.length ? walletTransactions : [
+                  {
+                    id: "wallet-empty-tab",
+                    transaction_type: "empty",
+                    direction: "info",
+                    amount: 0,
+                    note: "Your wallet history will appear here after top-ups and orders.",
+                    created_at: new Date().toISOString(),
+                  },
+                ]).map((transaction) => {
+                  const label = (() => {
+                    const note = transaction.note || "";
+                    const type = transaction.transaction_type || "";
+                    if (type === "topup") return "Wallet top-up";
+                    if (type === "refund") return "Refund received";
+                    if (note.match(/BO-/i) || note.match(/order/i)) {
+                      const matchedOrder = [...(scheduledOrdersState || []), ...(pastOrdersState || [])]
+                        .find((o) => note.includes(o.id));
+                      return matchedOrder
+                        ? `Payment · ${matchedOrder.store || matchedOrder.storeName || "Store"}`
+                        : "Order payment";
+                    }
+                    return note || "Wallet update";
+                  })();
+                  const isCredit =
+                    transaction.direction === "credit" ||
+                    transaction.transaction_type === "topup" ||
+                    transaction.transaction_type === "refund";
+                  const iconBg = isCredit ? "bg-[#edf9f1] text-[#2ECC71]" : "bg-[#fff2f1] text-[#E74C3C]";
+                  const sign = isCredit ? "+" : transaction.amount > 0 ? "-" : "";
+
+                  return (
+                    <div
+                      key={transaction.id}
+                      className="flex items-center justify-between rounded-[22px] border border-[#6c5ce7]/10 bg-white/90 px-4 py-3"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <div className={`flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-2xl ${iconBg}`}>
+                          {isCredit ? <ArrowRight size={16} className="rotate-[-45deg]" /> : <ShoppingBag size={16} />}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="truncate font-medium text-[#1E1633]">{label}</p>
+                          <p className="text-xs text-[#8a8fab]">
+                            {formatWalletTransactionTime(transaction.created_at)}
+                          </p>
+                        </div>
+                      </div>
+                      <p className={`ml-3 flex-shrink-0 text-sm font-semibold ${isCredit ? "text-emerald-700" : "text-rose-700"}`}>
+                        {transaction.amount
+                          ? `${sign}₹${Number(transaction.amount).toLocaleString("en-IN")}`
+                          : "Live soon"}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+              {walletTransactions.length === 0 && (
+                <div className="mt-4 text-center">
+                  <Button
+                    variant="primary"
+                    className="mt-2"
+                    icon={<Wallet size={16} />}
+                    onClick={() => handleRazorpayTopup(500)}
+                  >
+                    Top up ₹500 to get started
+                  </Button>
+                </div>
+              )}
+            </div>
+          </div>
+        );
       default:
         return <MainContent />;
     }
@@ -7732,9 +8233,14 @@ const UserDashboard = () => {
     showFilters,
     orderViewFilter,
     currentUserProfile,
+    walletBalance,
+    walletTransactions,
+    showWalletSheet,
     viewStoreDetails,
     handleLogout,
     handleOpenOrderDetails,
+    handleRazorpayTopup,
+    walletCustomAmount,
     setCategoryFilter,
     setSortOption,
     setShowFilters,
@@ -7743,6 +8249,7 @@ const UserDashboard = () => {
     setCurrentMessage,
     handleSendMessage,
     setShowNotifications,
+    setShowWalletSheet,
     handleAddSavedLocation,
     handleEditSavedLocation,
     handleDeleteSavedLocation,
@@ -7761,7 +8268,8 @@ const UserDashboard = () => {
       stores: "Stores",
       orders: "Orders",
       schedule: "Scheduled Deliveries",
-      profile: "Profile"
+      profile: "Profile",
+      wallet: "Wallet",
     };
 
     document.title = `${APP_NAME} - ${tabNames[activeTab] || "Home"} | ${username}`;
@@ -7815,12 +8323,16 @@ const UserDashboard = () => {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [activeTab, isSearching]);
+
   return (
     <div className="min-h-screen overflow-x-hidden bg-[linear-gradient(180deg,#f7f5ff_0%,#eef1ff_100%)] font-['Plus_Jakarta_Sans',sans-serif] text-[#171b1a]">
       {/* Header with enhanced accessibility and mobile responsiveness */}
-      <header className="sticky top-0 z-10 border-b border-[#1e1633]/8 bg-[rgba(245,246,250,0.92)] px-4 py-3 backdrop-blur-xl">
-        <div className="container mx-auto max-w-[1600px] flex justify-between items-center">
-          <div className="flex items-center">
+      <header className="sticky top-0 z-10 border-b border-[#1e1633]/8 bg-[rgba(245,246,250,0.94)] px-4 py-4 backdrop-blur-xl">
+        <div className="container mx-auto flex max-w-[1680px] flex-wrap items-center gap-4 xl:grid xl:grid-cols-[auto_minmax(0,1fr)_auto] xl:gap-6">
+          <div className="flex flex-shrink-0 items-center">
             <button
               className="md:hidden mr-3 rounded-lg p-2 transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2"
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
@@ -7846,11 +8358,12 @@ const UserDashboard = () => {
             </button>
           </div>
 
-          <div className="hidden md:flex items-center space-x-6">
-            {["home", "stores", "orders", "schedule"].map((tab) => (
+          <div className="hidden min-w-0 flex-1 justify-center md:flex xl:justify-start">
+            <div className="flex items-center gap-3 rounded-[30px] border border-white/60 bg-white/68 px-4 py-2 shadow-[0_12px_28px_rgba(30,22,51,0.05)] backdrop-blur-sm xl:gap-4 xl:px-5">
+            {["home", "stores", "orders", "wallet", "schedule"].map((tab) => (
               <div key={tab} className="relative">
                 <button
-                  className={`px-3 py-2 rounded-2xl transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-[#a8573f] focus:ring-offset-2 ${
+                  className={`px-4 py-2.5 rounded-2xl text-[15px] transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2 xl:px-5 ${
                     activeTab === tab
                       ? "text-[#1e1633] font-medium"
                       : "text-[#6f7291] hover:text-[#1e1633]"
@@ -7880,22 +8393,77 @@ const UserDashboard = () => {
                 )}
               </div>
             ))}
+            </div>
           </div>
 
-          <div className="flex items-center space-x-2">
-            <div className="relative w-full max-w-xs hidden md:block">
-              <input
-                type="text"
-                placeholder="Search products and stores..."
-                value={searchTerm}
-                onChange={(e) => handleSearch(e.target.value)}
-                className="w-full rounded-2xl border border-[#1e1633]/10 bg-white/92 py-2 pl-10 pr-4 transition-colors focus:border-[#6c5ce7] focus:outline-none focus:ring-1 focus:ring-[#6c5ce7]"
-                aria-label="Search"
-              />
-              <Search
-                size={18}
-              className="absolute left-3 top-1/2 transform -translate-y-1/2 text-[#8a8fab]"
-              />
+          <div className="flex min-w-0 items-center gap-2 md:flex-shrink-0 xl:justify-self-end">
+            <div className="hidden md:flex md:items-center md:gap-2">
+              <div className="relative md:w-[360px] lg:w-[460px] xl:w-[560px] 2xl:w-[620px]">
+                <input
+                  type="text"
+                  placeholder="Search products, stores, and local favourites..."
+                  value={searchTerm}
+                  onChange={(e) => handleSearch(e.target.value)}
+                  className="h-14 w-full rounded-[26px] border border-[#1e1633]/8 bg-white/98 py-3 pl-12 pr-12 text-[15px] shadow-[0_12px_28px_rgba(30,22,51,0.06)] transition-colors placeholder:text-[#9a9fbc] focus:border-[#6c5ce7] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7]/18"
+                  aria-label="Search"
+                />
+                <Search
+                  size={18}
+                  className="absolute left-4 top-1/2 -translate-y-1/2 text-[#8a8fab]"
+                />
+                {searchTerm ? (
+                  <button
+                    type="button"
+                    className="absolute right-3 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-[#8a8fab] transition-colors hover:bg-[#f3f0ff] hover:text-[#1e1633]"
+                    onClick={() => {
+                      setSearchTerm("");
+                      setIsSearching(false);
+                    }}
+                    aria-label="Clear search"
+                  >
+                    <X size={16} />
+                  </button>
+                ) : null}
+              </div>
+              <div className="flex items-center gap-1 rounded-full border border-white/60 bg-white/74 p-1 shadow-[0_10px_24px_rgba(30,22,51,0.04)] backdrop-blur-sm">
+                <button
+                  className="relative rounded-full p-2.5 transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2"
+                  onClick={openCartSheet}
+                  aria-label="Open cart"
+                >
+                  <ShoppingCart size={20} className="text-[#1e1633]" />
+                  {cartItemCount > 0 && (
+                    <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#6c5ce7] px-1 text-[10px] text-white">
+                      {cartItemCount}
+                    </span>
+                  )}
+                </button>
+                <button
+                  className="relative rounded-full p-2.5 transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2"
+                  onClick={() => setShowNotifications((prev) => !prev)}
+                  aria-label="Notifications"
+                  aria-expanded={showNotifications}
+                  aria-haspopup="true"
+                  aria-controls="notifications-menu"
+                >
+                  <Bell size={20} className="text-[#1e1633]" />
+                  {notificationItems.filter((n) => !n.read).length > 0 && (
+                    <span className="absolute -top-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-[#ece8ff] text-xs text-[#5b4bd6]">
+                      {notificationItems.filter((n) => !n.read).length}
+                    </span>
+                  )}
+                </button>
+                <button
+                  className="rounded-full p-2.5 transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2"
+                  onClick={() => setShowUserProfile((prev) => !prev)}
+                  aria-label="User profile"
+                  aria-expanded={showUserProfile}
+                  aria-haspopup="true"
+                  aria-controls="user-menu"
+                >
+                  <User size={20} className="text-[#1e1633]" />
+                </button>
+              </div>
             </div>
             <button
               className="relative rounded-full p-2 transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2 md:hidden"
@@ -7904,43 +8472,45 @@ const UserDashboard = () => {
             >
               <Search size={20} className="text-[#1e1633]" />
             </button>
-            <button
-              className="relative rounded-full p-2 transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2"
-              onClick={openCartSheet}
-              aria-label="Open cart"
-            >
-              <ShoppingCart size={20} className="text-[#1e1633]" />
-              {cartItemCount > 0 && (
-                <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#6c5ce7] px-1 text-[10px] text-white">
-                  {cartItemCount}
-                </span>
-              )}
-            </button>
-            <button
-              className="relative rounded-full p-2 transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2"
-              onClick={() => setShowNotifications((prev) => !prev)}
-              aria-label="Notifications"
-              aria-expanded={showNotifications}
-              aria-haspopup="true"
-              aria-controls="notifications-menu"
-            >
-              <Bell size={20} className="text-[#1e1633]" />
-              {notificationItems.filter((n) => !n.read).length > 0 && (
-                <span className="absolute -top-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-[#ece8ff] text-xs text-[#5b4bd6]">
-                  {notificationItems.filter((n) => !n.read).length}
-                </span>
-              )}
-            </button>
-            <button
-              className="rounded-full p-2 transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2"
-              onClick={() => setShowUserProfile((prev) => !prev)}
-              aria-label="User profile"
-              aria-expanded={showUserProfile}
-              aria-haspopup="true"
-              aria-controls="user-menu"
-            >
-              <User size={20} className="text-[#1e1633]" />
-            </button>
+            <div className="flex items-center gap-1 md:hidden">
+              <button
+                className="relative rounded-full p-2 transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2"
+                onClick={openCartSheet}
+                aria-label="Open cart"
+              >
+                <ShoppingCart size={20} className="text-[#1e1633]" />
+                {cartItemCount > 0 && (
+                  <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#6c5ce7] px-1 text-[10px] text-white">
+                    {cartItemCount}
+                  </span>
+                )}
+              </button>
+              <button
+                className="relative rounded-full p-2 transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2"
+                onClick={() => setShowNotifications((prev) => !prev)}
+                aria-label="Notifications"
+                aria-expanded={showNotifications}
+                aria-haspopup="true"
+                aria-controls="notifications-menu"
+              >
+                <Bell size={20} className="text-[#1e1633]" />
+                {notificationItems.filter((n) => !n.read).length > 0 && (
+                  <span className="absolute -top-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-[#ece8ff] text-xs text-[#5b4bd6]">
+                    {notificationItems.filter((n) => !n.read).length}
+                  </span>
+                )}
+              </button>
+              <button
+                className="rounded-full p-2 transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2"
+                onClick={() => setShowUserProfile((prev) => !prev)}
+                aria-label="User profile"
+                aria-expanded={showUserProfile}
+                aria-haspopup="true"
+                aria-controls="user-menu"
+              >
+                <User size={20} className="text-[#1e1633]" />
+              </button>
+            </div>
           </div>
         </div>
       </header>
@@ -7950,10 +8520,10 @@ const UserDashboard = () => {
         <div className="relative">
           <input
             type="text"
-            placeholder="Search products and stores..."
+            placeholder="Search products, stores, and local favourites..."
             value={searchTerm}
             onChange={(e) => handleSearch(e.target.value)}
-            className="w-full rounded-2xl border border-[#1e1633]/10 bg-white/92 py-2 pl-10 pr-4 transition-colors focus:border-[#6c5ce7] focus:outline-none focus:ring-1 focus:ring-[#6c5ce7]"
+            className="h-12 w-full rounded-[22px] border border-[#1e1633]/10 bg-white/96 py-2 pl-10 pr-10 text-[15px] shadow-[0_10px_22px_rgba(30,22,51,0.05)] transition-colors focus:border-[#6c5ce7] focus:outline-none focus:ring-1 focus:ring-[#6c5ce7]"
             aria-label="Search mobile"
           />
           <Search
@@ -8052,7 +8622,7 @@ const UserDashboard = () => {
                 <button
                   className="w-full text-left p-3 rounded-2xl flex items-center text-gray-600 hover:bg-[#f5f3ff] focus:outline-none focus:ring-2 focus:ring-[#2b3939]"
                   onClick={() => {
-                    setShowNotifications(true);
+                    openAssistantChat("Help me with my order, cart, or nearby stores");
                     setIsMobileMenuOpen(false);
                   }}
                 >
@@ -8119,22 +8689,22 @@ const UserDashboard = () => {
       {/* Main Content with improved layout */}
       <main className="container mx-auto max-w-[1600px] px-4 py-5 pb-28 sm:px-6 md:py-6 md:pb-8 xl:px-8">
         {/* Welcome Section with personalized greeting */}
-        <div className="mb-6 flex flex-col gap-3">
-          <div className="dashboard-hero-card px-5 py-4 sm:px-6 sm:py-5">
-            <div className="relative z-[1] flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+        <div className="mb-8 flex flex-col gap-4">
+          <div className="dashboard-hero-card overflow-hidden px-5 py-5 sm:px-7 sm:py-6">
+            <div className="relative z-[1] grid gap-6 xl:grid-cols-[minmax(0,1.2fr)_minmax(320px,0.8fr)] xl:items-end">
               <div className="max-w-3xl">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#6f7291]">
                   Customer dashboard
                 </p>
-                <h1 className="mt-2 text-3xl font-bold text-[#1e1633] sm:text-[2.6rem] lg:text-[2.9rem]">
+                <h1 className="mt-3 text-3xl font-bold tracking-[-0.04em] text-[#1e1633] sm:text-[2.8rem] lg:text-[3.1rem]">
                   Hello, {username}
                 </h1>
-                <p className="mt-2 max-w-2xl text-sm leading-7 text-[#6f7291] sm:text-base">
+                <p className="mt-3 max-w-2xl text-sm leading-7 text-[#6f7291] sm:text-base">
                   Shop nearby stores, track active orders, and pay from your wallet without hopping across extra screens.
                 </p>
-                <div className="mt-4 flex flex-wrap items-center gap-2">
+                <div className="mt-5 flex flex-wrap items-center gap-2.5">
                   <span
-                    className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                    className={`rounded-full px-3.5 py-1.5 text-xs font-semibold shadow-sm ${
                       backendOnline
                         ? "bg-[#ece8ff] text-[#5b4bd6]"
                         : "bg-[#fff1ef] text-[#c04b3e]"
@@ -8147,38 +8717,43 @@ const UserDashboard = () => {
                   </span>
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap xl:max-w-[42rem] xl:justify-end">
-                <button
-                  onClick={() => setActiveTab("stores")}
-                  className="soft-chip px-4 py-2 text-sm font-semibold transition-colors hover:bg-[#6c5ce7] hover:text-white"
-                >
-                  Browse stores
-                </button>
-                <button
-                  onClick={() => setActiveTab("orders")}
-                  className="soft-chip px-4 py-2 text-sm font-semibold transition-colors hover:bg-[#6c5ce7] hover:text-white"
-                >
-                  Track orders
-                </button>
-                <button
-                  onClick={() => openAssistantChat("")}
-                  className="rounded-full bg-[#6c5ce7] px-4 py-2 text-sm font-semibold text-white shadow-[0_12px_30px_rgba(108,92,231,0.28)] transition-all hover:bg-[#5b4bd6] hover:shadow-[0_16px_36px_rgba(108,92,231,0.34)]"
-                >
-                  Chat with BlipOut
-                </button>
-                <button
-                  onClick={() => {
-                    openAssistantChat("Help me choose the best nearby store");
-                  }}
-                  className="soft-chip px-4 py-2 text-sm font-semibold transition-colors hover:bg-[#6c5ce7] hover:text-white"
-                >
-                  Quick help
-                </button>
+              <div className="rounded-[30px] border border-white/50 bg-white/62 p-3 shadow-[0_18px_40px_rgba(30,22,51,0.08)] backdrop-blur-sm">
+                <p className="px-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#8a8fab]">
+                  Jump in
+                </p>
+                <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <button
+                    onClick={openStoresHub}
+                    className="rounded-2xl border border-[#6c5ce7]/10 bg-white px-4 py-3 text-left text-sm font-semibold text-[#1e1633] transition-all hover:-translate-y-0.5 hover:border-[#6c5ce7]/20 hover:bg-[#f7f5ff]"
+                  >
+                    Browse stores
+                  </button>
+                  <button
+                    onClick={openOrdersHub}
+                    className="rounded-2xl border border-[#6c5ce7]/10 bg-white px-4 py-3 text-left text-sm font-semibold text-[#1e1633] transition-all hover:-translate-y-0.5 hover:border-[#6c5ce7]/20 hover:bg-[#f7f5ff]"
+                  >
+                    Track orders
+                  </button>
+                  <button
+                    onClick={() => openAssistantChat("")}
+                    className="rounded-2xl bg-[#6c5ce7] px-4 py-3 text-left text-sm font-semibold text-white shadow-[0_12px_30px_rgba(108,92,231,0.24)] transition-all hover:-translate-y-0.5 hover:bg-[#5b4bd6]"
+                  >
+                    Chat with BlipOut
+                  </button>
+                  <button
+                    onClick={() => {
+                      openAssistantChat("Help me choose the best nearby store");
+                    }}
+                    className="rounded-2xl border border-[#6c5ce7]/10 bg-white px-4 py-3 text-left text-sm font-semibold text-[#1e1633] transition-all hover:-translate-y-0.5 hover:border-[#6c5ce7]/20 hover:bg-[#f7f5ff]"
+                  >
+                    Quick help
+                  </button>
+                </div>
                 <button
                   onClick={refreshCustomerDashboard}
-                  className="soft-chip px-4 py-2 text-sm font-semibold transition-colors hover:bg-[#6c5ce7] hover:text-white"
+                  className="mt-2 w-full rounded-2xl border border-transparent px-4 py-2.5 text-sm font-semibold text-[#6f7291] transition-colors hover:bg-white/70 hover:text-[#1e1633]"
                 >
-                  Refresh
+                  Refresh dashboard
                 </button>
               </div>
             </div>
@@ -8212,21 +8787,21 @@ const UserDashboard = () => {
             );
           })()}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <div className="dashboard-stat-card px-5 py-4">
+            <div className="dashboard-stat-card bg-white/92 px-5 py-5">
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
                 Nearby stores
               </p>
               <p className="mt-1 text-[2rem] font-semibold text-[#1e1633]">{nearbyStores.length}</p>
               <p className="mt-1 text-sm text-[#6f7291]">Stores currently visible nearby.</p>
             </div>
-            <div className="dashboard-stat-card px-5 py-4">
+            <div className="dashboard-stat-card bg-white/92 px-5 py-5">
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
                 Order activity
               </p>
               <p className="mt-1 text-[2rem] font-semibold text-[#1e1633]">{activeScheduledCount}</p>
               <p className="mt-1 text-sm text-[#6f7291]">Scheduled or active deliveries.</p>
             </div>
-            <div className="dashboard-stat-card px-5 py-4">
+            <div className="dashboard-stat-card bg-white/92 px-5 py-5">
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
                 Wallet balance
               </p>
@@ -8234,7 +8809,7 @@ const UserDashboard = () => {
                 {walletLoading ? (
                   <span className="inline-block h-5 w-16 animate-pulse rounded-full bg-[#ece8ff]" />
                 ) : (
-                  <span>₹{demoWalletBalance.toLocaleString("en-IN")}</span>
+                  <span>₹{walletBalance.toLocaleString("en-IN")}</span>
                 )}
               </p>
               <p className="mt-1 text-sm text-[#6f7291]">Wallet balance available for orders and top-ups.</p>
@@ -8242,15 +8817,19 @@ const UserDashboard = () => {
                 {[100, 250, 500, 1000].map((amt) => (
                   <button
                     key={amt}
-                    onClick={() => handleWalletTopup(amt)}
-                    className="soft-chip px-2.5 py-1 text-xs font-semibold transition-colors hover:bg-[#6c5ce7] hover:text-white"
+                    onClick={() =>
+                      isLocalApiUrl()
+                        ? handleWalletTopup(amt)
+                        : handleRazorpayTopup(amt)
+                    }
+                    className="soft-chip px-3 py-1.5 text-xs font-semibold transition-colors hover:bg-[#6c5ce7] hover:text-white"
                   >
                     +₹{amt}
                   </button>
                 ))}
               </div>
             </div>
-            <div className="dashboard-stat-card px-5 py-4">
+            <div className="dashboard-stat-card bg-white/92 px-5 py-5">
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
                 {assistantName}
               </p>
@@ -8258,7 +8837,7 @@ const UserDashboard = () => {
               <p className="mt-1 text-sm text-[#6f7291]">Unread updates plus quick help with nearby stores and orders.</p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <button
-                  onClick={() => setChatOpen(true)}
+                  onClick={() => openAssistantChat("")}
                   className="rounded-full bg-[#1e1633] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#2a2147]"
                 >
                   Open Chat
@@ -8274,58 +8853,145 @@ const UserDashboard = () => {
           </div>
         </div>
 
-        <button
-          type="button"
-          aria-label="Open BlipOut chat"
-          onClick={() => openAssistantChat("")}
-          className="fixed bottom-28 right-5 z-40 flex items-center gap-2 rounded-full bg-[#6c5ce7] px-4 py-3 text-sm font-semibold text-white shadow-[0_18px_40px_rgba(108,92,231,0.32)] transition-all hover:translate-y-[-1px] hover:bg-[#5b4bd6] sm:bottom-28 sm:right-6"
-        >
-          <MessageSquare size={18} />
-          <span>Chat</span>
-        </button>
+        {activeTab === "home" ? (
+          <div className="mb-8 space-y-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+              <button
+                onClick={openCartSheet}
+                className="rounded-[28px] border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#fcfbff_100%)] p-5 text-left shadow-[0_14px_30px_rgba(30,22,51,0.06)] transition-all hover:-translate-y-0.5 hover:shadow-[0_18px_38px_rgba(30,22,51,0.1)]"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#f1eeff] text-[#6c5ce7]">
+                    <ShoppingCart size={20} />
+                  </div>
+                  <span className="rounded-full bg-[#f7f5ff] px-3 py-1 text-xs font-semibold text-[#6f7291]">
+                    {cartItemCount > 0 ? `${cartItemCount} item${cartItemCount === 1 ? "" : "s"}` : "Ready"}
+                  </span>
+                </div>
+                <p className="mt-4 text-lg font-semibold text-[#1e1633]">Resume cart</p>
+                <p className="mt-1 text-sm text-[#6f7291]">
+                  Review items, update quantities, and checkout without hunting for the cart.
+                </p>
+              </button>
+
+              <button
+                onClick={() => {
+                  const activeOrder = [...(scheduledOrdersState || []), ...(pastOrdersState || [])]
+                    .find((o) => !["Delivered", "Completed", "Cancelled", "delivered", "completed", "cancelled"].includes(o.status));
+                  if (activeOrder) {
+                    setSelectedCustomerOrder(activeOrder);
+                    setShowCustomerOrderDetails(true);
+                    return;
+                  }
+                  openOrdersHub();
+                }}
+                className="rounded-[28px] border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#fcfbff_100%)] p-5 text-left shadow-[0_14px_30px_rgba(30,22,51,0.06)] transition-all hover:-translate-y-0.5 hover:shadow-[0_18px_38px_rgba(30,22,51,0.1)]"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#eef8f2] text-[#1f8f4f]">
+                    <Truck size={20} />
+                  </div>
+                  <span className="rounded-full bg-[#f7f5ff] px-3 py-1 text-xs font-semibold text-[#6f7291]">
+                    {activeScheduledCount > 0 ? `${activeScheduledCount} live` : "History"}
+                  </span>
+                </div>
+                <p className="mt-4 text-lg font-semibold text-[#1e1633]">Track orders</p>
+                <p className="mt-1 text-sm text-[#6f7291]">
+                  Jump straight into your latest order updates, proofs, and rider progress.
+                </p>
+              </button>
+
+              <button
+                onClick={openWalletHub}
+                className="rounded-[28px] border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#fcfbff_100%)] p-5 text-left shadow-[0_14px_30px_rgba(30,22,51,0.06)] transition-all hover:-translate-y-0.5 hover:shadow-[0_18px_38px_rgba(30,22,51,0.1)]"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#fff4e8] text-[#f39c12]">
+                    <Wallet size={20} />
+                  </div>
+                  <span className="rounded-full bg-[#f7f5ff] px-3 py-1 text-xs font-semibold text-[#6f7291]">
+                    ₹{walletBalance.toLocaleString("en-IN")}
+                  </span>
+                </div>
+                <p className="mt-4 text-lg font-semibold text-[#1e1633]">Wallet and payments</p>
+                <p className="mt-1 text-sm text-[#6f7291]">
+                  Add money, review transaction history, and keep checkout friction-free.
+                </p>
+              </button>
+
+              <button
+                onClick={openSavedHub}
+                className="rounded-[28px] border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#fcfbff_100%)] p-5 text-left shadow-[0_14px_30px_rgba(30,22,51,0.06)] transition-all hover:-translate-y-0.5 hover:shadow-[0_18px_38px_rgba(30,22,51,0.1)]"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#eef3ff] text-[#3498db]">
+                    <Bookmark size={20} />
+                  </div>
+                  <span className="rounded-full bg-[#f7f5ff] px-3 py-1 text-xs font-semibold text-[#6f7291]">
+                    {savedLocationCount > 0 ? `${savedLocationCount} places` : "Shortcuts"}
+                  </span>
+                </div>
+                <p className="mt-4 text-lg font-semibold text-[#1e1633]">Saved places</p>
+                <p className="mt-1 text-sm text-[#6f7291]">
+                  Open saved addresses and shortcuts without digging through profile menus.
+                </p>
+              </button>
+
+            </div>
+
+            <div className="rounded-[28px] border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#faf9ff_100%)] p-5 shadow-[0_14px_30px_rgba(30,22,51,0.06)]">
+              <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#8a8fab]">
+                    Start fast
+                  </p>
+                  <p className="mt-2 text-lg font-semibold text-[#1e1633]">
+                    Pick what you want to do next
+                  </p>
+                  <p className="mt-1 text-sm text-[#6f7291]">
+                    Shortcuts for the most common shopping flows, without extra taps.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2.5">
+                  <button
+                    onClick={openStoresHub}
+                    className="soft-chip px-4 py-2 text-sm font-semibold transition-colors hover:bg-[#6c5ce7] hover:text-white"
+                  >
+                    Browse nearby stores
+                  </button>
+                  <button
+                    onClick={() => openAssistantChat("Show me the fastest stores open nearby right now")}
+                    className="soft-chip px-4 py-2 text-sm font-semibold transition-colors hover:bg-[#6c5ce7] hover:text-white"
+                  >
+                    Fastest delivery
+                  </button>
+                  <button
+                    onClick={() => openAssistantChat("Help me find groceries and essentials near me")}
+                    className="soft-chip px-4 py-2 text-sm font-semibold transition-colors hover:bg-[#6c5ce7] hover:text-white"
+                  >
+                    Groceries first
+                  </button>
+                  <button
+                    onClick={() => openAssistantChat("What should I reorder from my recent purchases?")}
+                    className="soft-chip px-4 py-2 text-sm font-semibold transition-colors hover:bg-[#6c5ce7] hover:text-white"
+                  >
+                    Reorder ideas
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : null}
+
+        {/* ChatWidget renders its own floating button + full panel — no duplicate button needed */}
 
         {activeTab === "home" ? (
           <>
             {showRichHomeModules ? (
-              <>
-                <div className="mb-8 grid grid-cols-1 items-start gap-6 xl:grid-cols-[1.08fr_0.92fr]">
-                  <div className="space-y-4">
-                    <Suspense fallback={<HomeModuleFallback title="Loading Bazaar Pulse" compact />}>
-                      <div className="rounded-[30px] border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_100%)] p-4 shadow-[0_18px_45px_rgba(30,22,51,0.08)] sm:p-5">
-                        <BazaarPulse />
-                      </div>
-                    </Suspense>
-                    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-                      <Suspense fallback={<HomeModuleFallback title="Loading Parachute Drops" compact />}>
-                        <div className="rounded-[30px] border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_100%)] p-4 shadow-[0_18px_45px_rgba(30,22,51,0.08)] sm:p-5">
-                          <ParachuteDrops />
-                        </div>
-                      </Suspense>
-                      <Suspense fallback={<HomeModuleFallback title="Loading Shaam Ki Chai" compact />}>
-                        <div className="rounded-[30px] border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_100%)] p-4 shadow-[0_18px_45px_rgba(30,22,51,0.08)] sm:p-5">
-                          <ShaamKiChai />
-                        </div>
-                      </Suspense>
-                    </div>
-                  </div>
-                  <Suspense fallback={<HomeModuleFallback title="Loading Thela Tracker" />}>
-                    <ThelaTracker />
-                  </Suspense>
-                </div>
-
-                <div className="mb-8 grid grid-cols-1 items-start gap-6 lg:grid-cols-[0.85fr_1.15fr]">
-                  <Suspense fallback={<HomeModuleFallback title="Loading Street Status" compact />}>
-                    <div className="rounded-[30px] border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_100%)] p-4 shadow-[0_18px_45px_rgba(30,22,51,0.08)] sm:p-5">
-                      <DukaanDiary stores={nearbyStores.slice(0, 6)} />
-                    </div>
-                  </Suspense>
-                  <Suspense fallback={<HomeModuleFallback title="Loading Wish It, Get It" compact />}>
-                    <div className="rounded-[30px] border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_100%)] p-4 shadow-[0_18px_45px_rgba(30,22,51,0.08)] sm:p-5">
-                      <WishItGetIt />
-                    </div>
-                  </Suspense>
-                </div>
-              </>
+              <div className="mb-8 grid grid-cols-1 gap-4 lg:grid-cols-2">
+                <HomeModuleFallback title="Live local highlights are unavailable" compact />
+                <HomeModuleFallback title="Neighbourhood feed is unavailable" compact />
+              </div>
             ) : (
               <div className="mb-8 grid grid-cols-1 gap-4 lg:grid-cols-2">
                 <HomeModuleFallback title="Loading local highlights" compact />
@@ -8419,7 +9085,7 @@ const UserDashboard = () => {
                     Add Money to Wallet
                   </SheetTitle>
                   <p className="text-3xl font-bold text-[#1e1633]">
-                    ₹{demoWalletBalance.toLocaleString("en-IN")}
+                    ₹{walletBalance.toLocaleString("en-IN")}
                   </p>
                   <p className="text-sm text-[#6f7291]">Current balance</p>
                 </SheetHeader>
@@ -8441,12 +9107,13 @@ const UserDashboard = () => {
                   <input
                     type="number"
                     placeholder="Custom amount"
-                    id="wallet-custom-amount"
+                    value={walletCustomAmount}
+                    onChange={(e) => setWalletCustomAmount(e.target.value)}
                     className="flex-1 rounded-2xl border border-[#1e1633]/10 px-4 py-2.5 text-sm focus:border-[#6c5ce7] focus:outline-none"
                   />
                   <button
                     onClick={() => {
-                      const v = Number(document.getElementById("wallet-custom-amount").value);
+                      const v = Number(walletCustomAmount);
                       if (v > 0) {
                         handleRazorpayTopup(v);
                         setShowWalletSheet(false);
@@ -8481,7 +9148,7 @@ const UserDashboard = () => {
 
       {cartItemCount > 0 && !showCartSheet ? (
         <motion.button
-          className="fixed bottom-24 right-4 z-30 flex items-center rounded-full bg-[#243430] px-4 py-3 text-sm font-medium text-white shadow-[0_16px_32px_rgba(21,31,28,0.28)] md:hidden"
+          className="fixed bottom-24 right-4 z-30 flex items-center rounded-full bg-[#6c5ce7] px-4 py-3 text-sm font-medium text-white shadow-[0_16px_32px_rgba(108,92,231,0.28)] md:hidden"
           onClick={openCartSheet}
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
@@ -8592,7 +9259,7 @@ const UserDashboard = () => {
                       <div className="rounded-2xl bg-[#f7f5ff] px-3 py-2">
                         <div className="text-[#6f7291]">Address</div>
                         <div className="font-medium text-[#221814]">
-                          {selectedCustomerOrder.address}
+                          {formatRenderableValue(selectedCustomerOrder.address)}
                         </div>
                       </div>
                       <div className="rounded-2xl bg-[#f7f5ff] px-3 py-2">
@@ -8820,6 +9487,7 @@ const UserDashboard = () => {
       </Dialog>
 
       <CartSheet />
+      <ChatWidget />
 
       {/* Enhanced Footer */}
       <footer className="mt-auto border-t border-[#6c5ce7]/10 bg-white/88 px-4 py-6 text-[#6f7291]">

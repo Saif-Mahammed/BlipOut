@@ -73,6 +73,30 @@ The backend now supports a delivery-partner workflow:
   - AI provider keys if chat is expected to work
 - production backend is currently reachable, but live wallet/order behavior still needs more debugging and verification
 
+## Backend Control Plane
+
+- backend auth now resolves through a provider abstraction:
+  - dev bypass provider for local development
+  - JWT/JWKS-backed provider for Kinde today
+  - future self-hosted OIDC can plug into the same middleware boundary
+- Redis now supports:
+  - short-TTL public catalog caching
+  - request rate limiting
+  - queue primitives for future async work
+- ops endpoints now include:
+  - `GET /api/health`
+  - `GET /api/readiness`
+- request handling now includes:
+  - request IDs
+  - structured request/error logging
+  - graceful shutdown for VPS/container restarts
+
+## Payments / Wallet Hardening
+
+- direct wallet top-ups are now local-dev-only behind `ENABLE_DEV_AUTH_BYPASS`
+- Razorpay verification is now idempotent on gateway transaction id
+- payment-credit duplication is protected by backend checks and a DB unique index migration
+
 ## AI Notes
 
 - Gemini model default: `gemini-2.0-flash`
@@ -82,7 +106,7 @@ The backend now supports a delivery-partner workflow:
 ## Verification
 
 - `npm run build` passes in the repo root
-- `npm run lint` passes with warnings only
+- `npm run lint` passes
 - production API root and health routes are now expected to respond cleanly
 
 ## Latest Backend-First Cleanup
@@ -102,6 +126,21 @@ Latest backend-aligned clarification:
 - latest local verification:
   - `npm run lint` passes
   - `npm run build` passes
+
+## VPS Deployment Addendum `2026-04-21`
+
+- container-oriented deployment assets now live under `infra/`
+- direct VPS bootstrap assets now live under `infra/vps/`
+- direct VPS path includes:
+  - `requirements.txt`
+  - `run.txt`
+  - `setup.sh`
+  - `update.sh`
+  - systemd service template
+  - Caddy reverse-proxy template
+- intended production process after pushing code is:
+  - `git pull`
+  - `bash infra/vps/update.sh`
 
 ## Historical Notes Preserved
 

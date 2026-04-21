@@ -33,6 +33,16 @@ export async function verifyDatabaseConnection() {
   await query("select 1");
 }
 
+export async function closeDatabasePool() {
+  if (!pool) {
+    return;
+  }
+
+  const currentPool = pool;
+  pool = null;
+  await currentPool.end();
+}
+
 process.on("uncaughtException", (err) => {
   if (
     err.code === "EADDRNOTAVAIL" ||

@@ -1,0 +1,51 @@
+BlipOut VPS backend requirements
+================================
+
+Host assumptions
+- Ubuntu 22.04 or 24.04 LTS
+- Public domain/subdomain pointing to this VPS
+- GitHub repo already cloned and pulled on the server
+- PostgreSQL reachable from the VPS
+
+System packages installed by `infra/vps/setup.sh`
+- curl
+- git
+- ca-certificates
+- gnupg
+- redis-server
+- caddy
+- Node.js 22.x
+
+Files you must prepare before first run
+- `server/.env`
+- optional: set `API_DOMAIN` before running setup if you want Caddy configured automatically
+
+Minimum backend env values
+- `NODE_ENV=production`
+- `HOST=127.0.0.1`
+- `PORT=4000`
+- `APP_URL=https://blipout.com`
+- `CORS_ORIGINS=https://blipout.com,https://www.blipout.com`
+- `DATABASE_URL=...`
+- `REDIS_URL=redis://127.0.0.1:6379/0`
+- `ENABLE_DEV_AUTH_BYPASS=false`
+- `AUTH_PROVIDER=kinde`
+- `AUTH_ISSUER_URL=...`
+- `AUTH_AUDIENCE=...`
+- `AUTH_JWKS_URL=...`
+- `SUPABASE_URL=...`
+- `SUPABASE_SERVICE_ROLE_KEY=...`
+- `GEMINI_API_KEY=...`
+- `GROQ_API_KEY=...`
+- `RAZORPAY_KEY_ID=...`
+- `RAZORPAY_KEY_SECRET=...`
+
+Firewall / ports
+- 22/tcp for SSH
+- 80/tcp for HTTP
+- 443/tcp for HTTPS
+
+Health checks after setup
+- `systemctl status blipout-backend --no-pager`
+- `curl http://127.0.0.1:4000/api/health`
+- `curl http://127.0.0.1:4000/api/readiness`

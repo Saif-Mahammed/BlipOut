@@ -1,6 +1,23 @@
 import { PAYMENT_STATUS } from "../config/constants.js";
 
 export async function createPaymentRecord(client, payload) {
+  const values = [
+    payload.orderId ?? null,
+    payload.userId,
+    payload.storeId ?? null,
+    payload.paymentPurpose,
+    payload.gatewayProvider ?? null,
+    payload.gatewayTxnId ?? null,
+    payload.amount,
+    payload.taxAmount ?? 0,
+    payload.totalAmount,
+    payload.currency ?? "INR",
+    payload.status ?? PAYMENT_STATUS.PENDING,
+    payload.paidAt ?? null,
+    payload.referenceType ?? null,
+    payload.referenceId ?? null,
+    JSON.stringify(payload.metadataJson ?? {}),
+  ];
   const result = await client.query(
     `
       insert into payments (
@@ -27,23 +44,7 @@ export async function createPaymentRecord(client, payload) {
       )
       returning *
     `,
-    [
-      payload.orderId ?? null,
-      payload.userId,
-      payload.storeId ?? null,
-      payload.paymentPurpose,
-      payload.gatewayProvider ?? null,
-      payload.gatewayTxnId ?? null,
-      payload.amount,
-      payload.taxAmount ?? 0,
-      payload.totalAmount,
-      payload.currency ?? "INR",
-      payload.status ?? PAYMENT_STATUS.PENDING,
-      payload.paidAt ?? null,
-      payload.referenceType ?? null,
-      payload.referenceId ?? null,
-      JSON.stringify(payload.metadataJson ?? {}),
-    ]
+    values,
   );
 
   return result.rows[0];

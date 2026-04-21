@@ -30,6 +30,8 @@
 
 html {
   scroll-behavior: smooth;
+  -webkit-tap-highlight-color: rgba(108, 92, 231, 0.14);
+  text-size-adjust: 100%;
 }
 
 body {
@@ -45,6 +47,7 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
+  overflow-x: hidden;
 }
 
 a {
@@ -54,6 +57,10 @@ a {
 
 #root {
   min-height: 100vh;
+}
+
+img {
+  max-width: 100%;
 }
 
 .font-display {
@@ -164,6 +171,43 @@ select {
     radial-gradient(circle at bottom left, rgba(52, 152, 219, 0.08), transparent 24%);
 }
 
+.safe-area-inset-top {
+  padding-top: max(0px, env(safe-area-inset-top));
+}
+
+.safe-area-inset-bottom {
+  padding-bottom: max(0px, env(safe-area-inset-bottom));
+}
+
+.input-shell {
+  border-radius: 1rem;
+  border: 1px solid rgba(30, 22, 51, 0.1);
+  background: rgba(255, 255, 255, 0.96);
+  color: #1e1633;
+  transition:
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    background-color 180ms ease,
+    transform 180ms ease;
+}
+
+.input-shell::placeholder {
+  color: #9a9fbc;
+}
+
+.input-shell:focus-visible {
+  outline: none;
+  border-color: rgba(108, 92, 231, 0.65);
+  box-shadow: 0 0 0 4px rgba(108, 92, 231, 0.12);
+}
+
+.app-toolbar {
+  border: 1px solid rgba(255, 255, 255, 0.64);
+  background: rgba(255, 255, 255, 0.74);
+  box-shadow: 0 12px 28px rgba(30, 22, 51, 0.05);
+  backdrop-filter: blur(18px);
+}
+
 .dashboard-stat-card {
   border-radius: 1.75rem;
   border: 1px solid rgba(108, 92, 231, 0.1);
@@ -258,6 +302,63 @@ select {
 .bg-\[\#1f2b27\],
 .bg-\[\#243430\] {
   background-color: #6c5ce7 !important;
+}
+
+.text-\[\#2b3939\],
+.text-\[\#564840\] {
+  color: #1e1633 !important;
+}
+
+.text-\[\#ba6a4c\],
+.text-\[\#a8573f\] {
+  color: #6c5ce7 !important;
+}
+
+.bg-\[\#ba6a4c\],
+.bg-\[\#a8573f\] {
+  background-color: #6c5ce7 !important;
+}
+
+.border-\[\#2b3939\],
+.border-\[\#ba6a4c\],
+.border-\[\#a8573f\] {
+  border-color: #6c5ce7 !important;
+}
+
+.border-l-\[\#2b3939\] {
+  border-left-color: #6c5ce7 !important;
+}
+
+.ring-\[\#2b3939\]\/30,
+.focus\:ring-\[\#2b3939\]:focus,
+.focus\:border-\[\#2b3939\]:focus,
+.focus\:ring-\[\#ba6a4c\]\/20:focus,
+.focus\:border-\[\#ba6a4c\]:focus,
+.focus\:ring-\[\#a8573f\]:focus {
+  --tw-ring-color: rgba(108, 92, 231, 0.2) !important;
+  border-color: #6c5ce7 !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .float-slow,
+  .float-slower,
+  .pulse-glow,
+  .shimmer {
+    animation: none !important;
+  }
 }
 
 .hover\:bg-\[\#1e2a2a\]:hover,

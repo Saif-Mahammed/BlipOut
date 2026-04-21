@@ -517,11 +517,14 @@ export async function listOrders(client, { filters = {} }) {
       select
         o.*,
         p.full_name as delivery_partner_name,
-        p.phone as delivery_partner_phone
+        p.phone as delivery_partner_phone,
+        customer_profile.full_name as customer_name,
+        customer_profile.phone as customer_phone
       from orders
       o
       left join delivery_partners dp on dp.id = o.delivery_partner_id
       left join profiles p on p.id = dp.user_id
+      left join profiles customer_profile on customer_profile.id = o.user_id
       where o.deleted_at is null
         and ($1::uuid is null or o.user_id = $1)
         and ($2::uuid is null or o.store_id = $2)

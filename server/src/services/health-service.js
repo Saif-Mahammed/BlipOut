@@ -1,0 +1,52 @@
+import { env } from "../config/env.js";
+import { getAuthReadiness } from "../auth/resolve-auth.js";
+import { verifyDatabaseConnection } from "../db/pool.js";
+import { pingRedis } from "../lib/redis.js";
+
+async function checkDatabase() {
+  try {
+    await verifyDatabaseConnection();
+    return { ready: true, status: "ok" };
+  } catch (error) {
+    return {
+      ready: false,
+      status: "error",
+      message: error.message,
+    };
+  }
+}
+
+export async function getLivenessStatus() {
+  return {
+    service: "BlipOut API",
+    status: "ok",
+    environment: env.nodeEnv,
+    version: env.appVersion,
+    uptimeSeconds: Number(process.uptime().toFixed(2)),
+    timestamp: new Date().toISOString(),
+  };
+}
+
+export async function getReadinessStatus() {
+  const [database, redis] = await Promise.all([checkDatabase(), pingRedis()]);
+  const auth = getAuthReadiness();
+  const authReady =
+    env.enableDevAuthBypass || auth.provider === "placeholder"
+      ? true
+      : Boolean(auth.jwt?.configured);
+
+  const ready = database.ready && (redis.enabled ? redis.ready : true) && authReady;
+
+  return {
+    ready,
+    checks: {
+      database,
+      redis,
+      auth: {
+        ready: authReady,
+        ...auth,
+      },
+    },
+    timestamp: new Date().toISOString(),
+  };
+}

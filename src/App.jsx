@@ -67,8 +67,8 @@ const featureCards = [
     body: "Nearby stores, category-based browsing, deal windows, flash drops, and guided discovery help local inventory feel alive.",
   },
   {
-    title: "Investor-demo features",
-    body: "BlipOut now surfaces flash drops, deal timers, store storytelling, AI assistance, and wish-based demand signals in one flow.",
+    title: "Operational reliability",
+    body: "Customers, stores, and delivery partners stay on one cleaner, backend-first flow without fake local fallbacks.",
   },
 ];
 
@@ -120,8 +120,8 @@ export default function App() {
   };
 
   return (
-    <AmbientBackdrop className="min-h-screen bg-[#f7f3ec] text-[#171b1a]">
-      <div className="relative mx-auto max-w-[1600px] px-4 py-5 sm:px-6 lg:px-8">
+    <AmbientBackdrop className="min-h-screen bg-[#f5f6fa] text-[#1e1633]">
+      <div className="relative mx-auto max-w-[1600px] px-4 py-5 sm:px-6 lg:px-8 safe-area-inset-top safe-area-inset-bottom">
         <motion.header
           className="premium-panel sticky top-3 z-40 flex items-center justify-between gap-4 px-4 py-3 sm:px-5"
           initial="hidden"
@@ -131,16 +131,16 @@ export default function App() {
           <BlipOutWordmark />
 
           <nav className="hidden items-center gap-1 lg:flex">
-            <a className="rounded-full px-4 py-2 text-sm text-[#5f625f] transition hover:bg-white/70 hover:text-[#171b1a]" href="#why">
+            <a className="rounded-full px-4 py-2 text-sm text-[#6f7291] transition hover:bg-white/70 hover:text-[#1e1633]" href="#why">
               Why BlipOut
             </a>
-            <a className="rounded-full px-4 py-2 text-sm text-[#5f625f] transition hover:bg-white/70 hover:text-[#171b1a]" href="#features">
+            <a className="rounded-full px-4 py-2 text-sm text-[#6f7291] transition hover:bg-white/70 hover:text-[#1e1633]" href="#features">
               Features
             </a>
-            <a className="rounded-full px-4 py-2 text-sm text-[#5f625f] transition hover:bg-white/70 hover:text-[#171b1a]" href="#roles">
+            <a className="rounded-full px-4 py-2 text-sm text-[#6f7291] transition hover:bg-white/70 hover:text-[#1e1633]" href="#roles">
               Who it is for
             </a>
-            <a className="rounded-full px-4 py-2 text-sm text-[#5f625f] transition hover:bg-white/70 hover:text-[#171b1a]" href="#access">
+            <a className="rounded-full px-4 py-2 text-sm text-[#6f7291] transition hover:bg-white/70 hover:text-[#1e1633]" href="#access">
               Access
             </a>
           </nav>
@@ -175,7 +175,7 @@ export default function App() {
         </motion.header>
 
         <main className="pb-16">
-          <section className="grid items-start gap-12 pt-16 lg:grid-cols-[1.02fr_0.98fr] lg:gap-16 lg:pt-20">
+          <section className="grid items-start gap-10 pt-12 lg:grid-cols-[1.02fr_0.98fr] lg:gap-16 lg:pt-18">
             <motion.div
               initial="hidden"
               animate="visible"
@@ -187,11 +187,11 @@ export default function App() {
                 Hyperlocal ordering and delivery coordination
               </Badge>
 
-              <h1 className="mt-6 max-w-4xl text-balance font-display text-[3.1rem] leading-[1] tracking-[-0.05em] text-[#171b1a] sm:text-[4.2rem] xl:text-[4.9rem]">
+              <h1 className="mt-6 max-w-4xl text-balance font-display text-[3.05rem] leading-[0.98] tracking-[-0.05em] text-[#1e1633] sm:text-[4.1rem] xl:text-[4.85rem]">
                 Local stores, cleaner orders, better follow-through.
               </h1>
 
-              <p className="mt-6 max-w-2xl text-lg leading-8 text-[#5f625f]">
+              <p className="mt-6 max-w-2xl text-lg leading-8 text-[#6f7291]">
                 {APP_NAME} helps customers discover nearby stores, place orders,
                 manage payments, and follow deliveries while store owners manage
                 products, pricing, and visibility from one system.
@@ -214,9 +214,9 @@ export default function App() {
               initial={{ opacity: 0, y: 18 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.75, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
-              className="section-shell grid gap-4 p-5 sm:p-6"
+              className="section-shell grid gap-4 p-4 sm:p-6"
             >
-              <Card className="border-[#171b1a]/8 bg-[linear-gradient(180deg,rgba(255,252,248,0.98),rgba(249,245,239,0.94))] shadow-[0_22px_54px_rgba(24,25,24,0.06)]">
+              <Card className="border-[#1e1633]/8 bg-[linear-gradient(180deg,rgba(255,255,255,0.98),rgba(245,246,250,0.94))] shadow-[0_22px_54px_rgba(30,22,51,0.06)]">
                 <CardContent className="p-6 sm:p-8">
                   <Badge variant="secondary" className="rounded-full px-3 py-1">
                     What you can do
@@ -227,7 +227,7 @@ export default function App() {
                       "Place orders with clear fee handling",
                       "Track deliveries and proof-backed updates",
                     ].map((item) => (
-                      <div key={item} className="rounded-[1.35rem] border border-[#171b1a]/8 bg-white/82 px-4 py-4 text-sm font-medium text-[#424543] shadow-[0_10px_26px_rgba(24,25,24,0.04)]">
+                      <div key={item} className="rounded-[1.35rem] border border-[#1e1633]/8 bg-white/82 px-4 py-4 text-sm font-medium text-[#4f5270] shadow-[0_10px_26px_rgba(30,22,51,0.04)]">
                         {item}
                       </div>
                     ))}

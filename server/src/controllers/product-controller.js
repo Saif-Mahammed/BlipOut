@@ -1,4 +1,5 @@
 import { withTransaction } from "../db/transaction.js";
+import { getCachedJson, setCachedJson } from "../services/cache-service.js";
 import {
   activateProductBoost,
   createProduct,
@@ -97,6 +98,14 @@ export async function createStoreProduct(req, res) {
 }
 
 export async function getPublicProducts(req, res) {
+  const cacheKey = `public-products:${req.query.storeId || "all"}:${req.query.categoryId || "all"}`;
+  const cached = await getCachedJson(cacheKey);
+
+  if (cached) {
+    res.json({ success: true, data: cached, meta: { cache: "hit" } });
+    return;
+  }
+
   const data = await withTransaction((client) =>
     listPublicProducts(client, {
       storeId: req.query.storeId,
@@ -104,7 +113,9 @@ export async function getPublicProducts(req, res) {
     })
   );
 
-  res.json({ success: true, data });
+  await setCachedJson(cacheKey, data);
+
+  res.json({ success: true, data, meta: { cache: "miss" } });
 }
 
 export async function getStoreProducts(req, res) {

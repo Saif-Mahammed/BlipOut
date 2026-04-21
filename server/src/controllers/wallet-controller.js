@@ -1,8 +1,10 @@
 import { withTransaction } from "../db/transaction.js";
+import { env } from "../config/env.js";
 import {
   createWalletTopup,
   getWalletSummary,
 } from "../services/wallet-service.js";
+import { AppError } from "../utils/app-error.js";
 
 export async function getWallet(req, res) {
   const data = await withTransaction((client) =>
@@ -13,6 +15,14 @@ export async function getWallet(req, res) {
 }
 
 export async function topupWallet(req, res) {
+  if (!env.enableDevAuthBypass) {
+    throw new AppError(
+      "Direct wallet credits are disabled outside local development.",
+      403,
+      "WALLET_TOPUP_DISABLED",
+    );
+  }
+
   const data = await withTransaction((client) =>
     createWalletTopup(client, {
       userId: req.auth.profile.id,
