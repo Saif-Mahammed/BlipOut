@@ -96,3 +96,15 @@ Backend (`server/.env`): `DATABASE_URL`, `PORT`, `KINDE_ISSUER_URL`, `KINDE_API_
 - **AI chat must stay backend-driven.** Gemini is primary and Groq is fallback. Do not reintroduce the old browser-side scripted AI as the live assistant path.
 - **Emoji fallback images** are intentional for demo stability. Products without `image_url` render an SVG-wrapped emoji. Do not replace with broken `<img>` tags.
 - The `AGENT.md`, `context.md`, `functionality.md`, `features.md`, `ui.md`, and `backend.md` files in the repo root are living design docs. Read them before making architectural changes.
+
+## Documentation Addendum `2026-04-21`
+
+Use this as the newest interpretation without deleting the historical guidance above.
+
+- the shipped frontend has moved further away from demo-only runtime behavior
+- Thela frontend routes/pages are not part of the active app surface anymore
+- customer/store-owner critical state should be treated as backend-first
+- local dev auth bypass and backend seed/bootstrap behavior are still intentionally preserved for local work
+- latest validation on `2026-04-21`:
+  - `npm run lint` passes
+  - `npm run build` passes

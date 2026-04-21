@@ -383,3 +383,16 @@ Latest slice completed:
 - customer wallet top-up and checkout now fail loudly when the backend cannot complete them instead of silently creating local-only success
 - store-owner order progress actions now reject non-backend orders instead of mutating local-only state
 - backend order payloads now include rider identity and the customer order view now surfaces the assigned rider more clearly
+
+## Documentation Addendum `2026-04-21`
+
+Latest handoff note, additive to the older handoff context:
+
+- active shipped frontend roles are customer, store owner, and delivery partner
+- Thela frontend pages/routes are no longer part of the current shipped app path
+- the old frontend demo-sync bridge should not be treated as the source of truth for live wallet/order behavior
+- customer dispute creation now expects a real backend order
+- owner dashboard no longer exposes dev reset controls as part of the normal live UI
+- latest local checks on `2026-04-21`:
+  - `npm run lint` passes
+  - `npm run build` passes

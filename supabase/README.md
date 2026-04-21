@@ -63,3 +63,18 @@ Key modules:
 - authenticated routes live under `/api/v1/*`
 - proof uploads are stored locally for now in `server/uploads/order-proofs`
 - storage can later be swapped to Supabase Storage without rewriting domain logic
+
+## Documentation Addendum `2026-04-21`
+
+Current Supabase/database documentation update:
+
+- current repo root is `/Users/saifm/Developer/BlipOut`
+- current backend source is `/Users/saifm/Developer/BlipOut/server/src`
+- current migrations directory is `/Users/saifm/Developer/BlipOut/supabase/migrations`
+- latest migration to include in local/prod rollout:
+  - `20260419_01_profile_preferences.sql`
+- latest profile/storage-aligned work now includes:
+  - preferred payment persistence
+  - address sync into `user_addresses`
+  - saved locations support
+  - transactional profile updates

@@ -44,7 +44,13 @@
 - light mode is the primary experience
 - maps are kept calmer and safer instead of overly animated
 - order flow should feel operational and trustworthy
-- demo modules should support the investor story without overwhelming the main commerce UX
+- the live UI should stay focused on core commerce and logistics surfaces without demo-only detours
+
+## Status Dot Animation
+
+- Live status dots across the app now use `.animate-status-ping` (custom 3s ease-in-out, 0.45 min opacity)
+- This replaces the more aggressive Tailwind `animate-pulse` (which was too visually distracting)
+- Only skeleton/loading placeholders still use `animate-pulse`
 
 ## Still Worth Polishing Later
 
@@ -57,12 +63,11 @@
 
 - customer and store-owner headers still need final logo/wordmark consistency
 - customer shortcut/category cards need a cleaner production-ready visual treatment
-- `ThelaTracker` needs a calmer, more polished map/card treatment
 - some feature modules still visibly carry old beige/green styling and should be fully converted to the purple/jewel palette
 - the next UI pass should optimize for instant comprehension and easier navigation, especially for first-time or low-literacy users
 - the customer summary cards, owner header lockup, and live deal cards have now been tightened further toward the production palette, but the customer home surface still needs one more unified cleanup pass
 - the customer-side inline helper `Card` / `Button` / `Badge` variants in `UserDashboard.jsx` are now much closer to the shared brand palette instead of the old green/beige system
-- `BazaarPulse`, `DukaanDiary`, `ThelaTracker`, and the delivery-partner header shell are now visually closer to the main BlipOut brand system
+- `BazaarPulse`, `DukaanDiary`, and the delivery-partner header shell are now visually closer to the main BlipOut brand system
 - the delivery-partner dashboard now behaves more like a production operations board with scoped work lanes, a detail dialog, proof actions, and rider notes instead of only static order cards
 - the customer dashboard opening section is now more guided:
   - stronger hero card
@@ -72,14 +77,8 @@
 - visible emoji-style placeholders are actively being replaced with branded text/icon treatments in the core dashboards
 - the rider experience now includes a direct assistant chat entry instead of only relying on notes and action buttons
 - customer overlay-heavy flows are being protected from unnecessary background sync churn to reduce visible glitch/reload behavior
-- the customer home feature modules are now moving from emoji-led cards to cleaner glyph/icon-led treatments, especially in:
-  - `ParachuteDrops`
-  - `ShaamKiChai`
-  - `ThelaTracker`
-  - `WishItGetIt`
-  - `DukaanDiary`
+- the customer home feature modules are now moving from emoji-led cards to cleaner glyph/icon-led treatments
 - CTA labels in those modules are being simplified toward plain product language instead of flashy demo wording
-- `StoreOwnerFlashTools` now reads more like a real operations utility surface and less like an investor-only demo widget
 - the customer store-detail modal tabs, filter controls, and empty states are moving off the older brown/biege accent set toward the shared purple system
 - the customer dashboard hero is now shorter and more action-focused instead of taking too much vertical space
 - customer chat now has two clearer entry points:
@@ -96,3 +95,26 @@
 - Customer dashboard shell and top navigation now use the purple-first palette instead of the older beige/orange shell treatment.
 - Customer home modules are now split into lighter cards with lazy loading so the page feels less cluttered and loads more gracefully.
 - Store-owner stat cards and demand-tools card now match the current purple-first surface system more closely.
+
+## Documentation Addendum `2026-04-21`
+
+Latest UI/UX launch notes:
+
+- customer and owner live surfaces should no longer visually imply demo-only behavior
+- wallet labels and order/dispute messaging now aim to read like a real commerce product
+- mobile responsiveness remains a launch requirement, especially for:
+  - auth screens
+  - grouped cart
+  - wallet sheets
+  - owner operations panels
+  - rider task flow
+- remaining UI risk before full launch:
+  - the owner dashboard still needs bundle-size reduction and another long-page responsive QA pass
+
+## Historical Notes Preserved
+
+- earlier UI direction explicitly allowed demo modules to support the investor story without overwhelming the commerce UX
+- older polishing notes specifically called out:
+  - `ThelaTracker` needing calmer, more production-ready treatment
+  - `StoreOwnerFlashTools` reading like an investor-demo widget
+  - `BazaarPulse`, `DukaanDiary`, `ThelaTracker`, and the rider shell moving toward one visual family

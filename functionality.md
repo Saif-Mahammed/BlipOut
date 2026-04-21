@@ -33,7 +33,6 @@
 - upload pickup/package/handover proofs
 - act on disputes
 - use assistant chat
-- create demo-facing flash deals and drops through `StoreOwnerFlashTools`
 
 ### Delivery Partner
 
@@ -54,13 +53,12 @@
   - add note
   - complete delivery
 
-## Sync / Demo Behavior
+## Cross-Role Behavior
 
-- `Fresh Basket Market` remains the linked demo store
-- owner-side store settings and inventory can reflect on the customer side
-- customer wallet orders for linked demo flows can appear on the owner side
-- demo sync still exists for resilience even when backend endpoints are available
-- but the main wallet/order/store-owner dashboard flow is being pushed harder toward backend-only behavior instead of silent local success
+- `Fresh Basket Market` remains the linked local-dev store
+- owner-side store settings and inventory should reflect through backend-backed data
+- customer wallet orders should only appear on the owner side when they exist on the backend
+- the main wallet/order/store-owner dashboard flow is backend-first rather than silent local success
 
 ## Customer Experience Additions
 
@@ -73,16 +71,6 @@
 - category pill filters
 - contextual empty states in key tabs
 - haptic/audio feedback for status changes where supported
-
-## Investor Demo Modules
-
-- `BazaarPulse`
-- `ParachuteDrops`
-- `ShaamKiChai`
-- `DukaanDiary`
-- `WishItGetIt`
-- `ThelaTracker`
-- `StoreOwnerFlashTools`
 
 ## Backend-Connected Surfaces
 
@@ -103,8 +91,8 @@
 
 ## Current Verification
 
-- `npm run build` passes
-- `npm run lint` passes with warnings only
+- `npm run build` passes (as of 2026-04-19)
+- `npm run lint` passes with zero errors
 - latest UI continuity pass kept build/lint clean while updating customer helper palette, delivery-partner shell branding, and multiple customer home feature modules
 - latest delivery-partner pass kept build/lint clean while turning the rider dashboard into a stronger backend-backed operations board
 - latest frontend polish pass also kept build/lint clean while improving typography, customer dashboard hero clarity, quick actions, and rider workflow readability
@@ -153,7 +141,7 @@ As of `2026-04-13 11:52 IST`:
 ## What Not To Do Next
 
 - do not add more new demo modules before the UI and core production feel are cleaned up
-- do not do a reckless full demo-state deletion in one pass
+- do not let local-development helpers drift back into the live product flow
 - do not claim the live wallet reflection flow is fully fixed until production testing confirms it
 
 ## Latest Backend-First Cleanup
@@ -165,3 +153,35 @@ As of `2026-04-13 11:52 IST`:
 - customer dashboard now starts from cleaner backend-first defaults for its main wallet/order/profile state
 - store-owner dashboard now starts from cleaner backend-first defaults for its main wallet/order/inventory/settings state
 - owner settings save messaging is now backend-truthful instead of implying a local save path
+
+## Documentation Addendum `2026-04-21`
+
+Latest live-surface behavior clarification:
+
+- customer disputes now require a real backend-backed order
+- customer wallet messaging has been cleaned to reflect live wallet behavior rather than demo wording
+- owner-side dev/reset utilities should be treated as local-only helpers, not production UI
+- the functional contract for launch is now:
+  - backend-first checkout
+  - backend-first wallet state
+  - backend-first order state
+  - backend-first dispute/comment/proof state
+
+## Historical Notes Preserved
+
+- store-owner workflows previously included demo-facing flash deals and drops through `StoreOwnerFlashTools`
+- earlier docs described a `Sync / Demo Behavior` phase where:
+  - `Fresh Basket Market` remained the linked demo store
+  - owner-side settings/inventory could reflect on the customer side
+  - customer wallet orders for linked demo flows could appear on the owner side
+  - demo sync existed as a resilience layer even when backend endpoints were available
+
+### Earlier Investor Demo Modules
+
+- `BazaarPulse`
+- `ParachuteDrops`
+- `ShaamKiChai`
+- `DukaanDiary`
+- `WishItGetIt`
+- `ThelaTracker`
+- `StoreOwnerFlashTools`

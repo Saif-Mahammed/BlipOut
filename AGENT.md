@@ -4,9 +4,8 @@ This project is `BlipOut`.
 
 ## Working Rules
 
-- Keep the investor-demo flows stable.
+- Keep local development stable while prioritizing production-ready behavior.
 - Prefer real backend behavior when it is already available.
-- Keep the demo sync bridge intact for fallback and cross-dashboard continuity.
 - Do not reintroduce the old browser-side scripted AI as the live assistant path.
 - Keep the UI warm, light-mode-first, mobile-safe, and easy to navigate.
 - Update the markdown docs after meaningful architecture or feature changes.
@@ -28,7 +27,7 @@ This project is `BlipOut`.
 
 ## Current Product Notes
 
-- `Fresh Basket Market` is still the linked demo store used for cross-role walkthroughs.
+- `Fresh Basket Market` is still the main linked local-dev store used for cross-role walkthroughs.
 - Customer dashboard now supports grouped multi-store cart behavior. The frontend groups items by store and places one backend order per store at checkout.
 - Customer wallet, favorites, reviews, and assistant chat prefer backend endpoints first and keep local fallback where that helps demo resilience.
 - Store-owner dashboard can now work with comments, proofs, disputes, staged order progression, inventory changes, flash tools, and backend-backed store settings.
@@ -40,8 +39,23 @@ This project is `BlipOut`.
 
 ## Guardrails
 
-- Do not break `blipout-demo-sync` or the `demo-state.js` storage contract.
 - Do not remove dev auth bypass from local development.
 - Keep Leaflet interactions conservative; static or lower-motion behavior is preferred when in doubt.
 - Keep order placement transactional on the backend.
 - Use emoji/image fallback patterns instead of allowing broken media states.
+
+## Documentation Addendum `2026-04-21`
+
+Use this as the latest additive note set:
+
+- keep older investor-demo notes for historical context, but treat the live frontend as backend-first now
+- do not reintroduce removed demo-only modules into live customer/store-owner flows
+- do not expose dev reset controls or fake-success UI in normal production surfaces
+- local dev bypass and backend seed/bootstrap behavior remain valid for local testing
+
+## Historical Notes Preserved
+
+- keep the investor-demo flows stable
+- keep the demo sync bridge intact for fallback and cross-dashboard continuity
+- `Fresh Basket Market` was the linked demo store used for cross-role walkthroughs
+- do not break `blipout-demo-sync` or the `demo-state.js` storage contract when working on old demo-specific paths

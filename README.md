@@ -206,3 +206,30 @@ Latest backend-first cleanup:
 - non-backed store-owner order actions no longer pretend local-only updates are acceptable
 - rider identity is now flowing through backend order payloads for clearer cross-dashboard reflection
 - customer/store-owner dashboards now start from cleaner backend-first defaults rather than seeding their main working state from demo-state
+
+## Documentation Addendum `2026-04-21`
+
+This section is additive and does not replace the earlier investor-demo/project-history notes above.
+
+- current shipped frontend focus:
+  - customer
+  - store owner
+  - delivery partner
+- current launch hardening direction:
+  - backend-first wallet state
+  - backend-first order state
+  - backend-first dispute/comment/proof state
+  - backend-first store-owner order progression
+- removed from the active shipped frontend surface:
+  - Thela role routes/pages
+  - customer/store-owner demo-sync runtime bridge
+  - demo-only dashboard modules
+- still intentionally preserved for local development:
+  - `ENABLE_DEV_AUTH_BYPASS`
+  - backend demo seed/bootstrap helpers
+  - linked local-dev `Fresh Basket Market` story
+- latest local verification on `2026-04-21`:
+  - `npm run lint` passes
+  - `npm run build` passes
+- remaining launch risk:
+  - `src/pages/StoreOwnerDashboard.jsx` is still the heaviest bundle chunk and needs another code-splitting pass

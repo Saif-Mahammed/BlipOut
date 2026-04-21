@@ -42,15 +42,12 @@
 - active delivery workflow
 - completed history
 
-### Investor Demo Modules
+### Customer Checkout (Razorpay)
 
-- BazaarPulse
-- ParachuteDrops
-- ShaamKiChai
-- DukaanDiary
-- WishItGetIt
-- ThelaTracker
-- StoreOwnerFlashTools
+- Razorpay is the primary payment method (live key)
+- cart checkout: opens Razorpay → credits wallet on success → places backend order
+- quick-buy: same flow for single product
+- wallet top-up with quick tiles (₹100, ₹200, ₹500) and custom amount
 
 ## Still Worth Future Work
 
@@ -59,3 +56,34 @@
 - broader device-by-device responsive QA
 - more production-grade observability and automated testing
 - final wallet/order stabilization on the live production deployment
+
+## Documentation Addendum `2026-04-21`
+
+Latest feature-surface clarification:
+
+- active shipped roles:
+  - customer
+  - store owner
+  - delivery partner
+- active production-critical flows:
+  - Razorpay funding
+  - wallet-backed checkout
+  - grouped multi-store cart with one backend order per store
+  - owner operations for real backend orders
+  - rider pickup-to-delivery workflow
+- removed from the active shipped frontend:
+  - Thela role pages
+  - demo-only home modules
+  - demo-sync-based cross-dashboard behavior
+
+## Historical Notes Preserved
+
+### Earlier Investor Demo Modules
+
+- BazaarPulse
+- ParachuteDrops
+- ShaamKiChai
+- DukaanDiary
+- WishItGetIt
+- ThelaTracker
+- StoreOwnerFlashTools

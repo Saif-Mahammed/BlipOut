@@ -1,10 +1,10 @@
 # Project Context
 
-BlipOut is a hyperlocal commerce and logistics app designed to feel investor-demo-ready while still keeping the underlying flows grounded in real backend behavior where possible.
+BlipOut is a hyperlocal commerce and logistics app moving toward production-ready, backend-first commerce and logistics flows.
 
 ## Product Shape
 
-The app now has three connected roles:
+The app currently ships three connected roles:
 
 - customer
 - store owner
@@ -12,14 +12,13 @@ The app now has three connected roles:
 
 The intended story is:
 
-1. customer discovers nearby stores, adds items, checks out through wallet
+1. customer discovers nearby stores, adds items, and checks out through Razorpay → wallet
 2. store owner receives, prepares, and fulfills the order
 3. delivery partner claims and completes the delivery
 
 ## Important Current Truths
 
-- `Fresh Basket Market` is still the linked demo store used across customer and store-owner workflows
-- demo sync remains important for cross-dashboard continuity
+- `Fresh Basket Market` is still the linked local-dev store used across customer and store-owner workflows
 - backend truth is preferred for wallet, orders, comments, disputes, proofs, favorites, reviews, and chat when available
 - grouped multi-store cart is now supported on the frontend
 - backend order creation still happens one store at a time
@@ -40,6 +39,16 @@ The intended story is:
 - avoid broken image states
 - keep overlays and maps from fighting each other
 - keep customer/store-owner sync readable and predictable
+
+## Razorpay Checkout
+
+- Razorpay is the primary payment method for all customer checkout flows
+- Live key: `rzp_live_SdRjy0jo5EjH7R`
+- Flow: create Razorpay order → open modal → on success verify + credit wallet → auto-place backend order via wallet
+- `placeCartOrderWithRazorpay` handles full cart checkout
+- `placeProductOrderWithRazorpay` handles single-product quick-buy
+- CartSheet primary CTA is "Pay ₹X with Razorpay"; wallet pay is secondary
+- Wallet top-up also available with quick-tile amounts
 
 ## Current Direction
 
@@ -64,7 +73,7 @@ This phase has prioritized:
 - customer dashboard sync is now guarded more aggressively while major overlays are open, which should help reduce the constant reload / jitter feeling
 - customer fallback product imagery now uses branded text-based placeholders instead of emoji-style placeholders
 - delivery-partner now has an assistant entry point for route/proof/help questions
-- customer-facing home modules like `ParachuteDrops`, `ShaamKiChai`, `ThelaTracker`, `WishItGetIt`, and `DukaanDiary` are being converted away from raw emoji treatments toward branded glyph/icon tiles
+- customer-facing home modules are being converted away from raw emoji treatments toward branded glyph/icon tiles
 - the feature-module palette is now much closer to the core purple-first system, which reduces the stitched-together demo feel on the home surface
 - the store-owner header shell, notification accents, inventory placeholder treatment, and flash-tool modal styling are also being brought into that same palette
 - deeper customer store-detail browsing surfaces are now being converted from the older brown/beige treatment into the new purple-first system
@@ -86,5 +95,28 @@ This phase has prioritized:
 - customer wallet top-up and checkout are being tightened so backend failure no longer turns into fake local success
 - store-owner order actions are being tightened so non-backed orders do not silently mutate local-only state
 - rider identity now flows through backend order payloads so customer/store-owner/rider reflection can show who is assigned
-- customer dashboards now start from cleaner backend-first defaults instead of loading their main wallet/order/profile values from demo-state
-- store-owner dashboards now start from cleaner backend-first defaults instead of loading their main wallet/order/inventory/settings values from demo-state
+- customer dashboards now start from cleaner backend-first defaults for wallet, order, and profile state
+- store-owner dashboards now start from cleaner backend-first defaults for order, inventory, and settings state
+
+## Documentation Addendum `2026-04-21`
+
+Latest launch-oriented context, kept additive to the earlier product story:
+
+- current active shipped roles:
+  - customer
+  - store owner
+  - delivery partner
+- removed from the active shipped frontend:
+  - Thela login/dashboard routes
+  - frontend demo-sync runtime
+  - demo-only dashboard modules
+- still intentionally retained for local development:
+  - backend dev auth bypass
+  - backend local seed/bootstrap behavior
+  - linked local-dev store story around `Fresh Basket Market`
+
+## Historical Notes Preserved
+
+- earlier product framing described BlipOut as investor-demo-ready while real backend behavior was being layered in
+- earlier notes also treated demo sync as important for cross-dashboard continuity
+- older customer checkout wording focused on wallet-first flow before the current Razorpay-to-wallet path became primary

@@ -43,12 +43,9 @@ BlipOut is a **monorepo** with a React SPA (`/src/`) and an Express API (`/serve
 
 **API client** (`src/lib/api.js`) auto-injects `x-dev-*` headers when `VITE_ENABLE_DEV_AUTH_BYPASS=true`, enabling local dev without a real Kinde token. The backend reads these headers to create a dev session.
 
-**Demo sync layer** (`src/lib/demo-state.js`) is how the dashboards share state during an investor demo. Key mechanism:
-1. Any mutation calls `emitDemoSync()` which fires `window.dispatchEvent(new Event('blipout-demo-sync'))`
-2. Both dashboards listen on that event and refresh from `localStorage` (`blipout_demo_*` keys)
-3. This simulates real-time cross-dashboard sync without WebSockets
+**Frontend state direction** is now backend-first. Wallets, orders, disputes, reviews, favorites, proofs, and profile bootstrap should prefer live API data. Local storage remains for lightweight client persistence such as cart contents, profile cache, and selected role during local development.
 
-Fresh Basket Market is the **intentionally linked demo store** — owner settings/inventory changes flow to the customer view via this mechanism, with backend-backed routes preferred where available.
+Fresh Basket Market is still the main linked local-dev store used across customer and store-owner workflows, but live cross-role behavior should come from the backend rather than a frontend-only sync bridge.
 
 ### Backend
 
@@ -88,11 +85,42 @@ Backend (`server/.env`): `DATABASE_URL`, `PORT`, `KINDE_ISSUER_URL`, `KINDE_API_
 
 ## Critical Constraints
 
-- **Do not break the demo sync bridge.** The `blipout-demo-sync` event and `localStorage` state in `demo-state.js` are load-bearing for the investor demo. Changes to Fresh Basket Market flow (customer ↔ owner) must preserve this mechanism.
-- **Do not remove dev auth bypass.** The entire local dev flow depends on `ENABLE_DEV_AUTH_BYPASS`. The backend seeds demo data, both dashboards use dev headers — removing it breaks the dev environment entirely.
+- **Do not remove dev auth bypass.** The entire local dev flow depends on `ENABLE_DEV_AUTH_BYPASS`. The backend seeds local bootstrap data and both dashboards use dev headers when the bypass is enabled.
 - **Leaflet maps must stay in static mode.** Zoom/pan animations crash during demo transitions. The `MapView.jsx` wrapper intentionally disables these.
 - **Order placement is transactional.** Never split `placeOrder()` into non-atomic steps — wallet debit and order creation must succeed or fail together.
 - **Grouped cart is frontend-only grouping, not a cross-store backend order.** Checkout creates one order per store group. Preserve that distinction unless the backend model changes.
 - **AI chat must stay backend-driven.** Gemini is primary and Groq is fallback. Do not reintroduce the old browser-side scripted AI as the live assistant path.
 - **Emoji fallback images** are intentional for demo stability. Products without `image_url` render an SVG-wrapped emoji. Do not replace with broken `<img>` tags.
 - The `AGENT.md`, `context.md`, `functionality.md`, `features.md`, `ui.md`, and `backend.md` files in the repo root are living design docs. Read them before making architectural changes.
+
+## Documentation Addendum `2026-04-21`
+
+This addendum supplements the historical notes above without removing them.
+
+### Current Frontend Runtime Truth
+
+- the old `src/lib/demo-state.js` bridge should be treated as historical/demo context rather than the active shipped runtime
+- customer/store-owner critical state should now come from backend-backed reads and mutations
+- local storage is now mainly for lightweight browser persistence such as cart state, role lock, and profile cache
+
+### Current Launch-Hardening Truth
+
+- Thela frontend routes/pages are not part of the active shipped app surface
+- customer dispute creation should only succeed for backend-backed orders
+- owner-side status progression should not imply fake cross-dashboard sync
+- dev reset controls should stay out of the normal production dashboard UI
+
+### Latest Validation
+
+- verified locally on `2026-04-21`
+- `npm run lint` passes
+- `npm run build` passes
+
+## Historical Notes Preserved
+
+### Former Demo Sync Layer
+
+- `src/lib/demo-state.js` previously coordinated customer/store-owner continuity during investor demos
+- mutations fired `window.dispatchEvent(new Event('blipout-demo-sync'))`
+- dashboards previously listened for that event and reloaded browser-stored demo state
+- earlier guidance treated this bridge as load-bearing for demo walkthroughs

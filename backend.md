@@ -35,6 +35,7 @@
 - customer
 - store_owner
 - local_mobility_provider
+- thela_vendor (frontend/demo only — no dedicated backend routes yet; state is localStorage-based)
 
 The backend now supports a delivery-partner workflow:
 
@@ -57,8 +58,8 @@ The backend now supports a delivery-partner workflow:
 
 - dev auth bypass remains active for local testing through `x-dev-*` headers
 - local startup can seed demo identities, wallet balance, store data, products, and delivery-partner data
-- demo sync state still exists in the frontend, but current work is actively moving production-critical wallet/order/bootstrap behavior away from it
-- latest local cleanup also moves customer/store-owner dashboard startup behavior away from demo-seeded state so the backend can stay the primary source of truth
+- the frontend no longer relies on a demo sync bridge for customer/store-owner continuity
+- latest local cleanup keeps customer/store-owner wallet, order, dispute, and profile behavior backend-first so the API stays the primary source of truth
 
 ## Production Notes
 
@@ -90,3 +91,19 @@ The backend now supports a delivery-partner workflow:
 - customer payment-critical flows are being tightened toward backend-only behavior; silent local fallback success is being removed from wallet top-up and checkout paths
 - store-owner order progress actions are also being moved toward backend-only behavior so non-backed orders no longer create false local reflection
 - customer/store-owner dashboard startup state is also being moved toward backend-only defaults instead of demo-seeded values
+
+## Documentation Addendum `2026-04-21`
+
+Latest backend-aligned clarification:
+
+- frontend production behavior no longer depends on the old demo sync bridge
+- backend dev auth bypass and local seeding still remain intentionally available for local development
+- backend remains the source of truth for wallet balance, order placement, disputes, comments, proofs, profile bootstrap, and rider assignment
+- latest local verification:
+  - `npm run lint` passes
+  - `npm run build` passes
+
+## Historical Notes Preserved
+
+- older project phases treated frontend demo sync as a resilience layer while backend-first behavior was still being introduced
+- thela_vendor was previously documented as a frontend/demo-only role with localStorage-backed state
