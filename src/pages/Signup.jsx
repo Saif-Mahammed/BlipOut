@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowRight, Bike, CircleCheckBig, Compass, Eye, EyeOff, ShoppingBag, Store, Truck } from "lucide-react";
+import { Eye, EyeOff, ShoppingBag, ShoppingCart, Store } from "lucide-react";
 import { useAuth, useHostedAuthActions } from "@/lib/auth";
 import { AuthShell } from "@/components/brand/AuthShell";
 import { Badge } from "@/components/ui/badge";
@@ -14,45 +14,14 @@ import {
   normalizeRole,
 } from "@/lib/app-config";
 
-const signupChoices = [
-  {
-    role: USER_ROLES.CUSTOMER,
-    title: "Customer",
-    subtitle: "Browse nearby stores, place local orders, and track deliveries.",
-    icon: Compass,
-    points: ["Saved stores", "Order tracking", "Wallet support when available"],
-    cta: "Create customer account",
-    loginRoute: ROUTES.LOGIN_CUSTOMER,
-    loginLabel: "Already have a customer account?",
-  },
-  {
-    role: USER_ROLES.STORE_OWNER,
-    title: "Store owner",
-    subtitle: "Manage your store, products, and local order flow.",
-    icon: Store,
-    points: ["Product management", "Store visibility", "Operational dashboard"],
-    cta: "Create store owner account",
-    loginRoute: ROUTES.LOGIN_STORE,
-    loginLabel: "Already have store access?",
-  },
-  {
-    role: USER_ROLES.LOCAL_MOBILITY_PROVIDER,
-    title: "Delivery partner",
-    subtitle: "Claim ready deliveries, track active trips, and finish handovers cleanly.",
-    icon: Truck,
-    points: ["Ready pickups", "Active deliveries", "Route-focused dashboard"],
-    cta: "Create delivery partner account",
-    loginRoute: ROUTES.LOGIN_PARTNER,
-    loginLabel: "Already delivering with BlipOut?",
-  },
-];
-
 function formatRoleLabel(role) {
   switch (normalizeRole(role)) {
     case USER_ROLES.STORE_OWNER:
       return "store owner";
     case USER_ROLES.LOCAL_MOBILITY_PROVIDER:
       return "delivery partner";
+    case USER_ROLES.THELA_VENDOR:
+      return "thela vendor";
     case USER_ROLES.CUSTOMER:
     default:
       return "customer";
@@ -64,7 +33,6 @@ export default function Signup() {
   const { register } = useHostedAuthActions();
   const navigate = useNavigate();
   const [showSuccess, setShowSuccess] = useState(false);
-  const [pendingRole, setPendingRole] = useState(null);
   const [roleLockError, setRoleLockError] = useState("");
   const [roleLockNotice, setRoleLockNotice] = useState("");
   const [fullName, setFullName] = useState("");
@@ -88,26 +56,16 @@ export default function Signup() {
     setShowSuccess(true);
 
     const timer = window.setTimeout(() => {
-      navigate(getDashboardRoute(userRole));
+      const termsRoute = {
+        [USER_ROLES.CUSTOMER]: ROUTES.TERMS_CUSTOMER,
+        [USER_ROLES.STORE_OWNER]: ROUTES.TERMS_STORE,
+        [USER_ROLES.THELA_VENDOR]: ROUTES.TERMS_THELA,
+      }[userRole] || getDashboardRoute(userRole);
+      navigate(termsRoute);
     }, 900);
 
     return () => window.clearTimeout(timer);
   }, [isSignedIn, navigate]);
-
-  const handleCreateAccount = (role) => {
-    if (lockedRole && lockedRole !== role) {
-      setRoleLockError(
-        `This local account is already set up as a ${formatRoleLabel(lockedRole)}.`
-      );
-      return;
-    }
-
-    localStorage.setItem(STORAGE_KEYS.ROLE_LOCK, role);
-    localStorage.setItem(STORAGE_KEYS.USER_ROLE, role);
-    setPendingRole(role);
-    setRoleLockError("");
-    register();
-  };
 
   const handlePrepareLocalRole = (role) => {
     localStorage.setItem(STORAGE_KEYS.ROLE_LOCK, role);
@@ -125,12 +83,11 @@ export default function Signup() {
       localStorage.setItem(STORAGE_KEYS.ROLE_LOCK, selectedRole);
       localStorage.setItem(STORAGE_KEYS.USER_ROLE, selectedRole);
       await register({
+        fullName,
         email,
         password,
-        given_name: fullName.split(" ")[0],
-        family_name: fullName.split(" ").slice(1).join(" ") || "",
+        role: selectedRole,
       });
-      localStorage.setItem("blipout_pending_role", selectedRole);
     } catch (err) {
       setSignupError(err.message || "Sign up failed. Please try again.");
     } finally {
@@ -249,7 +206,7 @@ export default function Signup() {
                 {[
                   { id: USER_ROLES.CUSTOMER, label: "Customer", Icon: ShoppingBag },
                   { id: USER_ROLES.STORE_OWNER, label: "Store Owner", Icon: Store },
-                  { id: USER_ROLES.LOCAL_MOBILITY_PROVIDER, label: "Delivery Partner", Icon: Bike },
+                  { id: USER_ROLES.THELA_VENDOR, label: "Thela", Icon: ShoppingCart },
                 ].map(({ id, label, Icon }) => (
                   <button
                     key={id}

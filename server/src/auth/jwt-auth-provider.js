@@ -17,6 +17,10 @@ function getJwks() {
 }
 
 export function getConfiguredAuthProviderName() {
+  if (env.authProvider === "local") {
+    return "local";
+  }
+
   if (env.authProvider === "kinde") {
     return "kinde";
   }

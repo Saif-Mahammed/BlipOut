@@ -2,6 +2,9 @@
   "name": "blipout",
   "private": true,
   "version": "0.0.0",
+  "engines": {
+    "node": ">=20 <25"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -20,7 +23,6 @@
     "@fortawesome/react-fontawesome": "^0.2.2",
     "@headlessui/react": "^2.2.0",
     "@heroicons/react": "^2.2.0",
-    "@kinde-oss/kinde-auth-react": "^5.11.0",
     "@radix-ui/react-alert-dialog": "^1.1.11",
     "@radix-ui/react-avatar": "^1.1.7",
     "@radix-ui/react-dialog": "^1.1.11",
@@ -33,6 +35,7 @@
     "@radix-ui/react-slot": "^1.2.0",
     "@radix-ui/react-switch": "^1.2.2",
     "@radix-ui/react-tabs": "^1.1.9",
+    "@react-google-maps/api": "^2.20.8",
     "@supabase/supabase-js": "^2.49.8",
     "@tailwindcss/forms": "^0.5.10",
     "@tailwindcss/typography": "^0.5.16",
@@ -43,6 +46,7 @@
     "bcryptjs": "^3.0.2",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
@@ -52,7 +56,6 @@
     "ioredis": "^5.10.1",
     "jose": "^5.10.0",
     "jsonwebtoken": "^9.0.2",
-    "leaflet": "^1.9.4",
     "lightningcss": "^1.32.0",
     "lucide-react": "^0.488.0",
     "mongoose": "^8.12.1",
@@ -67,7 +70,6 @@
     "react-dom": "^19.0.0",
     "react-hot-toast": "^2.5.2",
     "react-icons": "^5.5.0",
-    "react-leaflet": "^5.0.0",
     "react-router-dom": "^7.4.0",
     "recharts": "^2.15.2",
     "sonner": "^2.0.3",
@@ -76,6 +78,7 @@
     "tailwind-variants": "^1.0.0",
     "tailwindcss": "^4.1.5",
     "tailwindcss-animate": "^1.0.7",
+    "web-push": "^3.6.7",
     "zod": "^3.24.2"
   },
   "devDependencies": {

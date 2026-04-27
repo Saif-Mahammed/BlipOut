@@ -1,0 +1,71 @@
+import { Router } from "express";
+import { ROLES } from "../config/constants.js";
+import { query } from "../db/pool.js";
+import { requireAuth } from "../middleware/auth.js";
+import { requireRole } from "../middleware/require-role.js";
+import { notifyNearbyThela } from "../services/notification-service.js";
+import { asyncHandler } from "../utils/async-handler.js";
+
+const router = Router();
+router.use(requireAuth);
+router.use(requireRole(ROLES.THELA_VENDOR));
+
+router.post("/broadcast/start", asyncHandler(async (req, res) => {
+  const { lat, lon } = req.body;
+  if (!lat || !lon) return res.status(400).json({ success: false, error: "lat and lon required" });
+  await query(
+    "update profiles set is_broadcasting=true, broadcast_lat=$1, broadcast_lon=$2, broadcast_started_at=now() where id=$3",
+    [lat, lon, req.auth.userId],
+  );
+  const { rows } = await query(
+    "select tf.follower_user_id from thela_followers tf join push_subscriptions ps on ps.user_id=tf.follower_user_id and ps.is_active=true where tf.thela_user_id=$1",
+    [req.auth.userId],
+  );
+  await notifyNearbyThela({
+    thelaUserId: req.auth.userId,
+    thelaName: req.auth.profile.full_name || "Your Thela",
+    customerIds: rows.map((row) => row.follower_user_id),
+  });
+  return res.json({ success: true });
+}));
+
+router.post("/broadcast/stop", asyncHandler(async (req, res) => {
+  await query("update profiles set is_broadcasting=false, broadcast_lat=null, broadcast_lon=null where id=$1", [req.auth.userId]);
+  res.json({ success: true });
+}));
+
+router.get("/followers", asyncHandler(async (req, res) => {
+  const { rows } = await query(
+    "select p.id, p.full_name from thela_followers tf join profiles p on p.id=tf.follower_user_id where tf.thela_user_id=$1",
+    [req.auth.userId],
+  );
+  res.json({ success: true, data: rows });
+}));
+
+router.get("/stop-requests", asyncHandler(async (req, res) => {
+  const { rows } = await query(
+    "select sr.*, p.full_name as customer_name from thela_stop_requests sr join profiles p on p.id=sr.customer_user_id where sr.thela_user_id=$1 and sr.status='pending' order by sr.created_at desc",
+    [req.auth.userId],
+  );
+  res.json({ success: true, data: rows });
+}));
+
+router.patch("/stop-requests/:id", asyncHandler(async (req, res) => {
+  const { status } = req.body;
+  await query("update thela_stop_requests set status=$1 where id=$2 and thela_user_id=$3", [status, req.params.id, req.auth.userId]);
+  res.json({ success: true });
+}));
+
+router.post("/subscription/renew", asyncHandler(async (req, res) => {
+  const { razorpay_payment_id } = req.body;
+  if (!razorpay_payment_id) return res.status(400).json({ success: false, error: "payment_id required" });
+  const newEnd = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+  await query("update profiles set subscription_status='active', subscription_expires_at=$1 where id=$2", [newEnd, req.auth.userId]);
+  await query(
+    "insert into thela_subscriptions (user_id, razorpay_payment_id, amount_paise, gst_paise, status, period_start, period_end) values ($1,$2,9900,1508,'active',now(),$3) on conflict (razorpay_payment_id) do nothing",
+    [req.auth.userId, razorpay_payment_id, newEnd],
+  );
+  return res.json({ success: true, data: { expiresAt: newEnd } });
+}));
+
+export default router;

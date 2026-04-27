@@ -28,10 +28,44 @@ router.post(
   requireRole(ROLES.CUSTOMER, ROLES.STORE_OWNER, ROLES.ADMIN),
   createRateLimiter({
     prefix: "payments-create-order",
-    max: env.rateLimitPaymentMax,
+    max: 5,
+    windowMs: 60 * 1000,
+    keyBy: "ip",
   }),
   asyncHandler(async (req, res) => {
-    const { amount } = req.body;
+    const { amount, type } = req.body;
+    const configuredAmounts = {
+      thela: env.thelaSubscriptionAmountPaise,
+      store: env.storeOnboardingAmountPaise,
+    };
+    const configuredAmount = configuredAmounts[type];
+    if (configuredAmount) {
+      if (!process.env.RAZORPAY_KEY_ID || !process.env.RAZORPAY_KEY_SECRET) {
+        throw new AppError(
+          "Razorpay is not configured on the backend.",
+          503,
+          "PAYMENT_PROVIDER_UNAVAILABLE",
+        );
+      }
+      const razorpay = getRazorpayInstance();
+      const order = await razorpay.orders.create({
+        amount: configuredAmount,
+        currency: "INR",
+        receipt: [type, req.auth.profile.id.slice(0, 8), Date.now()].join("_"),
+        notes: { userId: req.auth.profile.id, purpose: `${type}_onboarding` },
+      });
+      res.json({
+        success: true,
+        data: {
+          orderId: order.id,
+          amountPaise: configuredAmount,
+          keyId: process.env.RAZORPAY_KEY_ID,
+          currency: "INR",
+        },
+      });
+      return;
+    }
+
     if (!amount || Number(amount) < 1) {
       throw new AppError("Invalid amount.", 400, "INVALID_AMOUNT");
     }
@@ -57,11 +91,76 @@ router.post(
 );
 
 router.post(
+  "/verify-onboarding",
+  requireRole(ROLES.STORE_OWNER, ROLES.ADMIN),
+  createRateLimiter({
+    prefix: "payments-verify-onboarding",
+    max: 5,
+    windowMs: 60 * 1000,
+    keyBy: "ip",
+  }),
+  asyncHandler(async (req, res) => {
+    const {
+      razorpay_payment_id,
+      razorpay_order_id,
+      razorpay_signature,
+      storeData = {},
+    } = req.body;
+
+    const expectedSignature = crypto
+      .createHmac("sha256", process.env.RAZORPAY_KEY_SECRET)
+      .update(`${razorpay_order_id}|${razorpay_payment_id}`)
+      .digest("hex");
+
+    if (expectedSignature !== razorpay_signature) {
+      throw new AppError("Invalid payment signature.", 400, "PAYMENT_SIGNATURE_INVALID");
+    }
+
+    const { rows } = await withTransaction(async (client) => {
+      const storeResult = await client.query(
+        `insert into stores (
+          business_name, legal_name, description, owner_user_id, onboarding_status,
+          is_active, visibility_active, address_line_1, locality_name, city, state,
+          pincode, latitude, longitude, phone, email, billing_address, gst_registered
+        )
+        values ($1,$2,$3,$4,'approved',true,true,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,false)
+        returning *`,
+        [
+          storeData.businessName,
+          storeData.legalName || storeData.businessName,
+          storeData.description || "",
+          req.auth.profile.id,
+          storeData.address || "",
+          storeData.locality || "Locality",
+          storeData.city || "City",
+          storeData.state || "State",
+          storeData.pincode || "000000",
+          storeData.lat || null,
+          storeData.lon || null,
+          storeData.phone || null,
+          storeData.email || req.auth.profile.email || "owner@blipout.com",
+          storeData.address || "",
+        ],
+      );
+      await client.query(
+        "insert into store_onboarding_payments (store_id,user_id,razorpay_payment_id,amount_paise,gst_paise,status) values ($1,$2,$3,49900,7611,'paid') on conflict (razorpay_payment_id) do nothing",
+        [storeResult.rows[0].id, req.auth.profile.id, razorpay_payment_id],
+      );
+      return storeResult;
+    });
+
+    res.json({ success: true, data: { store: rows[0] } });
+  }),
+);
+
+router.post(
   "/verify",
   requireRole(ROLES.CUSTOMER, ROLES.STORE_OWNER, ROLES.ADMIN),
   createRateLimiter({
     prefix: "payments-verify",
-    max: env.rateLimitPaymentMax,
+    max: 5,
+    windowMs: 60 * 1000,
+    keyBy: "ip",
   }),
   asyncHandler(async (req, res) => {
     const { razorpay_order_id, razorpay_payment_id, razorpay_signature, amount } = req.body;

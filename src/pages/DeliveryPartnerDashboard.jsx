@@ -18,8 +18,7 @@ import {
   Truck,
   Wallet,
 } from "lucide-react";
-import { MapContainer, Marker, Popup, Polyline, TileLayer } from "react-leaflet";
-import "leaflet/dist/leaflet.css";
+import { MapContainer, Marker, Polyline, Popup, TileLayer } from "@/components/MapPrimitives";
 import {
   addOrderComment,
   getOrderDetails,
@@ -27,7 +26,9 @@ import {
   getPublicStores,
   sendAssistantChat,
   updateOrderStatus,
+  uploadDropoffPhoto,
   uploadOrderProof,
+  uploadPickupPhoto,
 } from "@/lib/api";
 import { useClerk, useUser } from "@/lib/auth";
 import { ROUTES } from "@/lib/app-config";
@@ -60,6 +61,10 @@ const PROOF_TYPES = {
   ready_for_pickup: "pickup_photo",
   out_for_delivery: "handover_photo",
 };
+
+function DeliveryCardSkeleton() {
+  return <div className="animate-pulse rounded-2xl bg-white/5 h-40 w-full" />;
+}
 
 function formatCurrency(value) {
   return `₹${Number(value || 0).toLocaleString("en-IN")}`;
@@ -255,6 +260,9 @@ export default function DeliveryPartnerDashboard() {
   const [partnerChatOpen, setPartnerChatOpen] = useState(false);
   const [partnerChatInput, setPartnerChatInput] = useState("");
   const [partnerChatLoading, setPartnerChatLoading] = useState(false);
+  const [photoModal, setPhotoModal] = useState(null);
+  const [photoFile, setPhotoFile] = useState(null);
+  const [photoUploading, setPhotoUploading] = useState(false);
   const [partnerChatMessages, setPartnerChatMessages] = useState([
     {
       id: "partner-chat-1",
@@ -369,6 +377,18 @@ export default function DeliveryPartnerDashboard() {
 
   const handleOrderUpdate = useCallback(
     async (orderId, config) => {
+      if (config?.nextStatus === "out_for_delivery" || config?.nextStatus === "delivered") {
+        const order =
+          [...availableOrders, ...assignedOrders].find((entry) => entry.id === orderId) ||
+          selectedOrder;
+        setPhotoModal({
+          order,
+          config,
+          type: config.nextStatus === "delivered" ? "dropoff" : "pickup",
+        });
+        setPhotoFile(null);
+        return;
+      }
       setIsUpdatingOrderId(orderId);
       setStatusLoading((prev) => ({ ...prev, [orderId]: true }));
       setNotification("");
@@ -396,8 +416,35 @@ export default function DeliveryPartnerDashboard() {
         setStatusLoading((prev) => ({ ...prev, [orderId]: false }));
       }
     },
-    [loadDashboardData, loadOrderDetails, selectedOrder]
+    [assignedOrders, availableOrders, loadDashboardData, loadOrderDetails, selectedOrder]
   );
+
+  const submitPhotoProof = useCallback(async () => {
+    if (!photoModal?.order || !photoFile) return;
+    setPhotoUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append("photo", photoFile);
+      if (photoModal.type === "dropoff") {
+        await uploadDropoffPhoto(photoModal.order.id, formData, PARTNER_ROLE);
+      } else {
+        await uploadPickupPhoto(photoModal.order.id, formData, PARTNER_ROLE);
+      }
+      setNotification(
+        photoModal.type === "dropoff"
+          ? "Drop-off photo uploaded and delivery marked completed."
+          : "Pickup photo uploaded and trip started.",
+      );
+      setPhotoModal(null);
+      setPhotoFile(null);
+      await loadDashboardData({ silent: true });
+    } catch (error) {
+      console.error("Could not upload delivery photo.", error);
+      setNotification("We couldn't upload that photo right now.");
+    } finally {
+      setPhotoUploading(false);
+    }
+  }, [loadDashboardData, photoFile, photoModal]);
 
   const handleProofUpload = useCallback(
     async (event, order) => {
@@ -644,11 +691,11 @@ export default function DeliveryPartnerDashboard() {
           </button>
 
           <div className="grid w-full grid-cols-3 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
-            <Button variant="outline" className="min-h-11" onClick={() => setPartnerChatOpen(true)}>
+            <Button variant="outline" className="min-h-11 rounded-2xl border-[#dcd7ff]" onClick={() => setPartnerChatOpen(true)}>
               <Bot size={16} className="mr-2" />
               Chat
             </Button>
-            <Button variant="outline" className="min-h-11" onClick={() => loadDashboardData({ silent: true })}>
+            <Button variant="outline" className="min-h-11 rounded-2xl border-[#dcd7ff]" onClick={() => loadDashboardData({ silent: true })}>
               {isRefreshing ? (
                 <Loader2 size={16} className="mr-2 animate-spin" />
               ) : (
@@ -658,7 +705,7 @@ export default function DeliveryPartnerDashboard() {
             </Button>
             <Button
               variant="ghost"
-              className="min-h-11"
+              className="min-h-11 rounded-2xl"
               onClick={async () => {
                 await signOut();
                 navigate(ROUTES.HOME);
@@ -727,6 +774,9 @@ export default function DeliveryPartnerDashboard() {
               <h2 className="mt-2 text-xl font-semibold text-[#1E1633]">
                 Jump into the next delivery step
               </h2>
+              <p className="mt-1 text-sm text-[#6f7291]">
+                Designed for one-handed mobile use: claim, navigate, prove, and close without hunting for the next action.
+              </p>
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
               <button
@@ -811,7 +861,7 @@ export default function DeliveryPartnerDashboard() {
                     key={tab.id}
                     type="button"
                     onClick={() => setActiveTab(tab.id)}
-                    className={`rounded-full px-4 py-2 text-sm font-medium transition-colors ${
+                    className={`rounded-full px-4 py-2.5 text-sm font-medium transition-colors ${
                       activeTab === tab.id
                         ? "bg-[#6C5CE7] text-white"
                         : "border border-[#6c5ce7]/10 bg-white text-[#6f7291]"
@@ -824,11 +874,8 @@ export default function DeliveryPartnerDashboard() {
 
               <div className="grid gap-4 lg:grid-cols-2">
                 {isLoading ? (
-                  Array.from({ length: 4 }).map((_, index) => (
-                    <div
-                      key={index}
-                        className="h-56 animate-pulse rounded-[24px] border border-[#6c5ce7]/10 bg-white"
-                    />
+                  Array.from({ length: 3 }).map((_, index) => (
+                    <DeliveryCardSkeleton key={index} />
                   ))
                 ) : visibleOrders.length ? (
                   visibleOrders.map((order) => {
@@ -931,10 +978,10 @@ export default function DeliveryPartnerDashboard() {
                         <Truck size={24} />
                       </div>
                       <h3 className="mt-4 text-lg font-semibold text-[#1E1633]">
-                        Nothing in this lane right now
+                        No deliveries available right now
                       </h3>
                       <p className="mt-2 text-sm text-[#6f7291]">
-                        Switch tabs or refresh in a moment. New pickup-ready orders will appear here automatically.
+                        Check back soon. New pickup-ready orders will appear here automatically.
                       </p>
                     </CardContent>
                   </Card>
@@ -998,7 +1045,7 @@ export default function DeliveryPartnerDashboard() {
 
       <Dialog open={Boolean(selectedOrder)} onOpenChange={(open) => !open && setSelectedOrder(null)}>
         <DialogContent className="max-h-[88vh] w-[calc(100vw-1rem)] overflow-y-auto rounded-[28px] border border-[#6c5ce7]/10 bg-white p-0 shadow-2xl sm:max-w-3xl">
-          <DialogHeader className="border-b border-[#6c5ce7]/10 px-6 py-5">
+          <DialogHeader className="border-b border-[#6c5ce7]/10 px-4 py-4 sm:px-6 sm:py-5">
             <DialogTitle>
               {detailOrder ? `Order #${String(detailOrder.id || "").slice(-6).toUpperCase()}` : "Delivery order"}
             </DialogTitle>
@@ -1014,7 +1061,7 @@ export default function DeliveryPartnerDashboard() {
               <div className="h-24 animate-pulse rounded-2xl bg-[#f5f6fa]" />
             </div>
           ) : (
-            <div className="grid gap-5 px-6 py-5 lg:grid-cols-[1.05fr_0.95fr]">
+            <div className="grid gap-5 px-4 py-4 sm:px-6 sm:py-5 lg:grid-cols-[1.05fr_0.95fr]">
               <div className="space-y-4">
                 <div className="rounded-3xl border border-[#6c5ce7]/10 bg-[#f8f9ff] p-4">
                   <div className="flex items-start justify-between gap-3">
@@ -1449,15 +1496,63 @@ export default function DeliveryPartnerDashboard() {
         </div>
       ) : null}
 
+      {photoModal ? (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#1e1633]/60 px-4">
+          <div className="w-full max-w-md rounded-[28px] bg-white p-5 shadow-2xl">
+            <h2 className="text-xl font-bold text-[#1e1633]">
+              {photoModal.type === "dropoff"
+                ? "Take a photo of the delivered items"
+                : "Take a photo of the package before you leave"}
+            </h2>
+            <p className="mt-2 text-sm text-[#6f7291]">
+              This proof is attached to the order before the status changes.
+            </p>
+            <input
+              type="file"
+              accept="image/*"
+              capture="environment"
+              onChange={(event) => setPhotoFile(event.target.files?.[0] || null)}
+              className="mt-5 w-full rounded-2xl border border-[#1e1633]/10 px-4 py-3"
+            />
+            <div className="mt-5 grid gap-2 sm:grid-cols-2">
+              <button
+                type="button"
+                className="min-h-12 rounded-2xl border border-[#1e1633]/10 px-4 font-semibold"
+                onClick={() => {
+                  setPhotoModal(null);
+                  setPhotoFile(null);
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!photoFile || photoUploading}
+                className="min-h-12 rounded-2xl bg-[#6c5ce7] px-4 font-semibold text-white disabled:opacity-50"
+                onClick={submitPhotoProof}
+              >
+                {photoUploading
+                  ? "Uploading..."
+                  : photoModal.type === "dropoff"
+                    ? "Upload & Mark Delivered"
+                    : "Upload & Mark Picked Up"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       <Dialog open={partnerChatOpen} onOpenChange={setPartnerChatOpen}>
-        <DialogContent className="sm:max-w-xl flex flex-col" style={{ height: "min(540px, 80vh)" }}>
+        <DialogContent className="flex max-w-[calc(100vw-1rem)] flex-col rounded-[28px] border border-[#6c5ce7]/10 bg-white p-0 shadow-2xl sm:max-w-xl" style={{ height: "min(540px, 80vh)" }}>
           <DialogHeader>
+            <div className="px-4 pt-4 sm:px-6 sm:pt-5">
             <DialogTitle>Rider assistant</DialogTitle>
             <DialogDescription>
               Ask for pickup help, proof guidance, or the next best route step.
             </DialogDescription>
+            </div>
           </DialogHeader>
-          <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3" style={{ minHeight: 0 }}>
+          <div className="flex-1 space-y-3 overflow-y-auto px-4 py-3 sm:px-6" style={{ minHeight: 0 }}>
             {partnerChatMessages.map((msg, i) => (
               <div
                 key={msg.id || i}
@@ -1495,7 +1590,7 @@ export default function DeliveryPartnerDashboard() {
             )}
           </div>
           <form
-            className="border-t border-[#6c5ce7]/10 px-4 py-3 flex gap-2"
+            className="flex gap-2 border-t border-[#6c5ce7]/10 px-4 py-3 sm:px-6"
             onSubmit={handlePartnerChatSubmit}
           >
             <input

@@ -1,0 +1,59 @@
+import jwt from "jsonwebtoken";
+import { env } from "../config/env.js";
+import { AppError } from "../utils/app-error.js";
+
+export function signLocalAccessToken(profile) {
+  if (!env.localAuthJwtSecret) {
+    throw new AppError(
+      "Local auth is not configured correctly.",
+      503,
+      "LOCAL_AUTH_NOT_CONFIGURED",
+    );
+  }
+
+  return jwt.sign(
+    {
+      sub: profile.kinde_user_id,
+      email: profile.email,
+      name: profile.full_name,
+      role: profile.default_role,
+      auth_source: "local",
+    },
+    env.localAuthJwtSecret,
+    {
+      issuer: "blipout-local-auth",
+      audience: "blipout-app",
+      expiresIn: env.localAuthJwtExpiresIn,
+    },
+  );
+}
+
+export function verifyLocalAccessToken(token) {
+  if (!token) {
+    throw new AppError("Authentication is required.", 401, "AUTH_REQUIRED");
+  }
+
+  if (!env.localAuthJwtSecret) {
+    throw new AppError(
+      "Local auth is not configured correctly.",
+      503,
+      "LOCAL_AUTH_NOT_CONFIGURED",
+    );
+  }
+
+  try {
+    return jwt.verify(token, env.localAuthJwtSecret, {
+      issuer: "blipout-local-auth",
+      audience: "blipout-app",
+    });
+  } catch {
+    throw new AppError("Could not verify your session.", 401, "AUTH_INVALID");
+  }
+}
+
+export function getLocalAuthReadiness() {
+  return {
+    provider: "local",
+    configured: Boolean(env.localAuthJwtSecret),
+  };
+}

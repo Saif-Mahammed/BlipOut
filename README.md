@@ -1,6 +1,6 @@
 # BlipOut
 
-BlipOut is a hyperlocal commerce platform and investor-demo product built around three connected roles:
+BlipOut is a hyperlocal commerce platform and product product built around three connected roles:
 
 - customer
 - store owner
@@ -18,7 +18,7 @@ Latest active upgrade:
   - auth flows
   - callback/route loader
   - delivery-partner dashboard
-- customer-side helper surfaces and several high-visibility feature modules are now joining that same palette conversion so the app feels like one product instead of a demo mix
+- customer-side helper surfaces and several high-visibility feature modules are now joining that same palette conversion so the app feels like one product instead of a local-dev mix
 
 ## Workspace Truth
 
@@ -27,10 +27,10 @@ Latest active upgrade:
 
 ## Stack
 
-- Frontend: React, Vite, Tailwind CSS, shadcn/ui, Framer Motion, Leaflet
+- Frontend: React, Vite, Tailwind CSS, shadcn/ui, Framer Motion, Google Maps
 - Backend: Express
 - Database: Supabase Postgres
-- Auth: Kinde on the frontend, dev auth bypass locally for backend-backed demos
+- Auth: local email/password auth on the frontend + backend, with dev auth bypass still available locally when intentionally enabled
 - Deployment:
   - frontend on GoDaddy shared hosting
   - backend on Utho VPS at `api.blipout.com`
@@ -46,7 +46,7 @@ Latest active upgrade:
 - stepped order status timeline
 - comments, disputes, and proof visibility
 - backend-powered assistant chat
-- investor-demo discovery modules like `BazaarPulse`, `ParachuteDrops`, `ShaamKiChai`, `DukaanDiary`, `WishItGetIt`, and `ThelaTracker`
+- product discovery modules like `BazaarPulse`, `ParachuteDrops`, `ShaamKiChai`, `DukaanDiary`, `WishItGetIt`, and `ThelaTracker`
 
 ### Store Owner
 
@@ -58,7 +58,7 @@ Latest active upgrade:
 - store settings editor
 - comments, proof uploads, and dispute handling
 - assistant chat
-- `StoreOwnerFlashTools` for investor-demo deal/drop creation
+- `StoreOwnerFlashTools` for product deal/drop creation
 
 ### Delivery Partner
 
@@ -69,12 +69,12 @@ Latest active upgrade:
 - delivered-history view
 - claim / start / deliver actions wired to backend status flow
 
-## Demo / Sync Behavior
+## Local Development Behavior
 
-- `Fresh Basket Market` remains the linked investor-demo store
-- customer and store-owner flows still have a demo sync bridge in `src/lib/demo-state.js`, but the main wallet/order/store-owner dashboard path is being moved away from it
+- `BlipOut Local Market` remains the linked product store
+- customer and store-owner flows still have a local fallback bridge in `local fallback bridge`, but the main wallet/order/store-owner dashboard path is being moved away from it
 - backend-backed flows are preferred where available
-- demo state still exists as a resilience layer for investor walkthroughs
+- local-dev state still exists as a resilience layer for local validation
 
 ## Local Commands
 
@@ -136,10 +136,6 @@ If you already have Postgres installed locally, create a database named
 Frontend `.env` uses values such as:
 
 - `VITE_API_URL`
-- `VITE_KINDE_DOMAIN`
-- `VITE_KINDE_CLIENT_ID`
-- `VITE_KINDE_REDIRECT_URI`
-- `VITE_KINDE_LOGOUT_URI`
 - `VITE_SUPABASE_URL`
 - `VITE_SUPABASE_PUBLISHABLE_KEY`
 
@@ -147,8 +143,9 @@ Backend `server/.env` uses values such as:
 
 - `DATABASE_URL`
 - `PORT`
-- `KINDE_ISSUER_URL`
-- `KINDE_API_AUDIENCE`
+- `AUTH_PROVIDER`
+- `LOCAL_AUTH_JWT_SECRET`
+- `LOCAL_AUTH_JWT_EXPIRES_IN`
 - `ENABLE_DEV_AUTH_BYPASS`
 - `SUPABASE_URL`
 - `SUPABASE_SERVICE_ROLE_KEY`
@@ -164,7 +161,7 @@ Backend `server/.env` uses values such as:
 
 ## Backend Operations Update `2026-04-21`
 
-- backend auth is now routed through a provider abstraction rather than being hard-wired only to Kinde middleware
+- backend auth is now routed through a provider abstraction and the shipped runtime is now local auth
 - Redis is now part of the backend runtime for:
   - short-TTL public catalog caching
   - request rate limiting
@@ -205,10 +202,10 @@ As of `2026-04-13 11:52 IST`:
 - production still needs more stabilization around wallet/order behavior and some user-dashboard runtime polish
 - the delivery-partner dashboard in code is now ahead of the previously thinner rider surface and includes proof / notes / detail workflow improvements
 - the frontend is also further along on the production-feel pass with stronger typography and a cleaner customer dashboard opening experience
-- frontend cleanup has also continued around smoother customer sync behavior, rider assistant entry points, and less demo-style placeholder treatment
+- frontend cleanup has also continued around smoother customer sync behavior, rider assistant entry points, and less placeholder placeholder treatment
 - newer customer home-module cleanup has also moved several visible surfaces away from emoji-driven UI toward branded glyph/icon treatments and a more consistent purple-first palette
 - deeper frontend cleanup is also continuing in the customer store-detail surface and store-owner operations utilities so the app no longer feels polished only at the top layer
-- backend cleanup is also moving core bootstrap/wallet/order behavior away from demo assumptions and toward real backend state
+- backend cleanup is also moving core bootstrap/wallet/order behavior away from local-dev assumptions and toward real backend state
 - latest local UI/reliability cleanup also:
   - fixed the owner-side Radix select crash
   - fixed the owner inventory/settings tab bounce-back issue
@@ -226,18 +223,18 @@ This means the codebase is ahead of the currently deployed experience in a few p
 - [/Users/saifm/Developer/BlipOut/functionality.md](/Users/saifm/Developer/BlipOut/functionality.md)
 - [/Users/saifm/Developer/BlipOut/features.md](/Users/saifm/Developer/BlipOut/features.md)
 - [/Users/saifm/Developer/BlipOut/ui.md](/Users/saifm/Developer/BlipOut/ui.md)
-- [/Users/saifm/Developer/BlipOut/CLAUDE_HANDOFF.md](/Users/saifm/Developer/BlipOut/CLAUDE_HANDOFF.md)
+- [/Users/saifm/Developer/BlipOut/CODEX_HANDOFF.md](/Users/saifm/Developer/BlipOut/CODEX_HANDOFF.md)
 
 Latest backend-first cleanup:
 
 - wallet top-up and checkout are being pushed harder toward backend-only behavior
 - non-backed store-owner order actions no longer pretend local-only updates are acceptable
 - rider identity is now flowing through backend order payloads for clearer cross-dashboard reflection
-- customer/store-owner dashboards now start from cleaner backend-first defaults rather than seeding their main working state from demo-state
+- customer/store-owner dashboards now start from cleaner backend-first defaults rather than seeding their main working state from local fallback state
 
 ## Documentation Addendum `2026-04-21`
 
-This section is additive and does not replace the earlier investor-demo/project-history notes above.
+This section is additive and does not replace the earlier product/project-history notes above.
 
 - current shipped frontend focus:
   - customer
@@ -250,12 +247,12 @@ This section is additive and does not replace the earlier investor-demo/project-
   - backend-first store-owner order progression
 - removed from the active shipped frontend surface:
   - Thela role routes/pages
-  - customer/store-owner demo-sync runtime bridge
-  - demo-only dashboard modules
+  - customer/store-owner backend-first continuity runtime bridge
+  - legacy local-dev dashboard modules
 - still intentionally preserved for local development:
   - `ENABLE_DEV_AUTH_BYPASS`
-  - backend demo seed/bootstrap helpers
-  - linked local-dev `Fresh Basket Market` story
+  - backend local-dev seed/bootstrap helpers
+  - linked local-dev `BlipOut Local Market` story
 - latest local verification on `2026-04-21`:
   - `npm run lint` passes
   - `npm run build` passes
@@ -270,3 +267,13 @@ This section is additive and does not replace the earlier investor-demo/project-
 - repo now contains both:
   - compose/reverse-proxy deployment assets in `infra/`
   - direct VPS bootstrap/service assets in `infra/vps/`
+
+## Local Auth Addendum `2026-04-21`
+
+- Kinde is no longer part of the shipped frontend runtime
+- login/signup now go directly to backend local auth endpoints
+- backend issues local JWT sessions
+- one email account maps to one role only:
+  - customer
+  - store owner
+  - delivery partner

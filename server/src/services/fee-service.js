@@ -47,6 +47,17 @@ export function calculateDeliveryFee({ businessConfig, distanceKm = 0 }) {
   return roundMoney(baseFee + Number(distanceKm || 0) * distanceMultiplier);
 }
 
+export function calculateDeliveryFeeByDistance({ distanceMeters = 0 }) {
+  const units = Math.max(1, Math.ceil(Number(distanceMeters || 0) / 100));
+  return roundMoney(units * 2);
+}
+
+export const CONVENIENCE_FEE_BASE = 8;
+export const CONVENIENCE_FEE_GST_RATE = 0.18;
+export const CONVENIENCE_FEE_TOTAL = roundMoney(
+  CONVENIENCE_FEE_BASE * (1 + CONVENIENCE_FEE_GST_RATE),
+);
+
 export function calculateDeliveryPartnerPayout({
   businessConfig,
   deliveryFee,

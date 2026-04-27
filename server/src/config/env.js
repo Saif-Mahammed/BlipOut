@@ -58,6 +58,8 @@ export const env = {
     (process.env.KINDE_ISSUER_URL
       ? `${process.env.KINDE_ISSUER_URL}/.well-known/jwks.json`
       : ""),
+  localAuthJwtSecret: process.env.LOCAL_AUTH_JWT_SECRET || "",
+  localAuthJwtExpiresIn: process.env.LOCAL_AUTH_JWT_EXPIRES_IN || "7d",
   enableDevAuthBypass: process.env.ENABLE_DEV_AUTH_BYPASS === "true",
   redisUrl: process.env.REDIS_URL || "",
   redisPrefix: process.env.REDIS_PREFIX || "blipout",
@@ -65,9 +67,9 @@ export const env = {
   cacheTtlSeconds: Number(process.env.CACHE_TTL_SECONDS || 30),
   rateLimitWindowMs: Number(process.env.RATE_LIMIT_WINDOW_MS || 60000),
   rateLimitMax: Number(process.env.RATE_LIMIT_MAX || 120),
-  rateLimitAuthMax: Number(process.env.RATE_LIMIT_AUTH_MAX || 60),
+  rateLimitAuthMax: Number(process.env.RATE_LIMIT_AUTH_MAX || 10),
   rateLimitAiMax: Number(process.env.RATE_LIMIT_AI_MAX || 20),
-  rateLimitPaymentMax: Number(process.env.RATE_LIMIT_PAYMENT_MAX || 15),
+  rateLimitPaymentMax: Number(process.env.RATE_LIMIT_PAYMENT_MAX || 5),
   rateLimitWalletMax: Number(process.env.RATE_LIMIT_WALLET_MAX || 20),
   shutdownGraceMs: Number(process.env.SHUTDOWN_GRACE_MS || 10000),
   supabaseUrl: process.env.SUPABASE_URL || "",
@@ -76,7 +78,28 @@ export const env = {
   geminiModel: process.env.GEMINI_MODEL || "gemini-2.0-flash",
   groqApiKey: process.env.GROQ_API_KEY || "",
   groqModel: process.env.GROQ_MODEL || "llama-3.1-8b-instant",
+  vapidPublicKey: process.env.VAPID_PUBLIC_KEY || "",
+  vapidPrivateKey: process.env.VAPID_PRIVATE_KEY || "",
+  vapidEmail: process.env.VAPID_EMAIL || "mailto:hello@blipout.com",
+  nominatimBaseUrl: process.env.NOMINATIM_BASE_URL || "https://nominatim.openstreetmap.org",
+  nominatimUserAgent:
+    process.env.NOMINATIM_USER_AGENT || "BlipOut/1.0 (https://blipout.com)",
   maxProofFileSizeMb: Number(process.env.MAX_PROOF_FILE_SIZE_MB || 8),
+  googleMapsApiKey: process.env.GOOGLE_MAPS_API_KEY || "",
+  smtpHost: process.env.SMTP_HOST || "smtp.gmail.com",
+  smtpPort: Number(process.env.SMTP_PORT || 587),
+  smtpUser: process.env.SMTP_USER || "",
+  smtpPass: process.env.SMTP_PASS || "",
+  smtpFrom: process.env.SMTP_FROM || "BlipOut <noreply@blipout.com>",
+  otpExpiryMinutes: Number(process.env.OTP_EXPIRY_MINUTES || 10),
+  adminPanelUsername: process.env.ADMIN_PANEL_USERNAME || "blipout",
+  adminPanelPasswordHash: process.env.ADMIN_PANEL_PASSWORD_HASH || "",
+  thelaSubscriptionAmountPaise: Number(
+    process.env.THELA_SUBSCRIPTION_AMOUNT_PAISE || 9900,
+  ),
+  storeOnboardingAmountPaise: Number(
+    process.env.STORE_ONBOARDING_AMOUNT_PAISE || 49900,
+  ),
 };
 
 export function assertServerEnv() {
@@ -89,7 +112,19 @@ export function assertServerEnv() {
   if (
     env.nodeEnv === "production" &&
     !env.enableDevAuthBypass &&
+    env.authProvider === "local" &&
+    !env.localAuthJwtSecret
+  ) {
+    throw new Error(
+      "LOCAL_AUTH_JWT_SECRET is required when AUTH_PROVIDER=local in production.",
+    );
+  }
+
+  if (
+    env.nodeEnv === "production" &&
+    !env.enableDevAuthBypass &&
     env.authProvider !== "placeholder" &&
+    env.authProvider !== "local" &&
     (!env.authIssuerUrl || !env.authJwksUrl)
   ) {
     throw new Error(

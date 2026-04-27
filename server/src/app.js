@@ -2,6 +2,11 @@ import express from "express";
 import helmet from "helmet";
 import path from "path";
 import cors from "cors";
+import cookieParser from "cookie-parser";
+import { readFileSync } from "fs";
+import { fileURLToPath } from "url";
+import { dirname, join } from "path";
+import adminPanel from "./admin/index.js";
 import { getLivenessStatus, getReadinessStatus } from "./services/health-service.js";
 import apiRoutes from "./routes/index.js";
 import publicRoutes from "./routes/public-routes.js";
@@ -14,14 +19,19 @@ import { createRateLimiter } from "./middleware/rate-limit.js";
 import { env } from "./config/env.js";
 
 const app = express();
+const adminPanelHtml = readFileSync(
+  join(dirname(fileURLToPath(import.meta.url)), "admin/panel.html"),
+  "utf-8",
+);
 
 const allowedOrigins = [
   env.appUrl,
   ...env.corsOrigins,
   "https://www.blipout.com",
   "https://blipout.com",
-  "http://localhost:5173",
-  "http://127.0.0.1:5173",
+  ...(env.nodeEnv === "production"
+    ? []
+    : ["http://localhost:5173", "http://127.0.0.1:5173"]),
 ].filter(Boolean);
 
 const corsOptions = {
@@ -57,6 +67,7 @@ app.use(cors(corsOptions));
 app.options("*", cors(corsOptions));
 app.use(helmet());
 app.use(express.json({ limit: "2mb" }));
+app.use(cookieParser());
 app.use(express.urlencoded({ extended: true }));
 app.use(requestLogger);
 app.use(
@@ -115,6 +126,14 @@ app.get("/api/readiness", async (req, res, next) => {
   } catch (error) {
     next(error);
   }
+});
+
+app.use("/blipout-admin/api", adminPanel);
+app.get(["/blipout-admin", "/blipout-admin/panel"], (req, res) => {
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.send(adminPanelHtml);
 });
 
 app.use("/api/v1/public", publicRoutes);

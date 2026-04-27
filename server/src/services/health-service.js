@@ -33,7 +33,9 @@ export async function getReadinessStatus() {
   const authReady =
     env.enableDevAuthBypass || auth.provider === "placeholder"
       ? true
-      : Boolean(auth.jwt?.configured);
+      : auth.provider === "local"
+        ? Boolean(auth.local?.configured)
+        : Boolean(auth.jwt?.configured);
 
   const ready = database.ready && (redis.enabled ? redis.ready : true) && authReady;
 

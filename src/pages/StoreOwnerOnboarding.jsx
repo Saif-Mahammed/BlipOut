@@ -1,0 +1,496 @@
+import { useEffect, useMemo, useState } from "react";
+import { Loader2, MapPin, Search, Store as StoreIcon } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { createRazorpayOrder, createStore, createStoreProduct, searchGeocoding, verifyStoreOnboarding } from "@/lib/api";
+import { ROUTES } from "@/lib/app-config";
+import { useUser } from "@/lib/auth";
+import { useToast } from "@/components/toast-context";
+import GoogleMap from "@/components/GoogleMap";
+
+const categoryOptions = [
+  "Grocery",
+  "Pharmacy",
+  "Electronics",
+  "Food",
+  "Clothing",
+  "Other",
+];
+
+const defaultHours = [
+  ["Mon", true, "09:00", "21:00"],
+  ["Tue", true, "09:00", "21:00"],
+  ["Wed", true, "09:00", "21:00"],
+  ["Thu", true, "09:00", "21:00"],
+  ["Fri", true, "09:00", "21:00"],
+  ["Sat", true, "09:00", "21:00"],
+  ["Sun", false, "09:00", "21:00"],
+].map(([day, enabled, open, close]) => ({ day, enabled, open, close }));
+
+export default function StoreOwnerOnboarding() {
+  const navigate = useNavigate();
+  const { user } = useUser();
+  const { showToast } = useToast();
+  const [step, setStep] = useState(1);
+  const [submitting, setSubmitting] = useState(false);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [searchResults, setSearchResults] = useState([]);
+  const [searching, setSearching] = useState(false);
+  const [form, setForm] = useState({
+    storeName: "",
+    category: "Grocery",
+    description: "",
+    phone: "",
+    email: user?.email || "",
+    address: null,
+    hours: defaultHours,
+    firstProduct: {
+      name: "",
+      price: "",
+      category: "",
+      stockQty: "",
+      imageUrl: "",
+    },
+  });
+
+  const mapPosition = useMemo(
+    () => form.address?.coords || { lat: 13.0827, lng: 80.2707 },
+    [form.address]
+  );
+
+  useEffect(() => {
+    if (searchTerm.trim().length < 3) {
+      setSearchResults([]);
+      return;
+    }
+
+    const timeoutId = window.setTimeout(async () => {
+      try {
+        setSearching(true);
+        const response = await searchGeocoding(searchTerm.trim(), 5);
+        setSearchResults(response?.data || []);
+      } catch (error) {
+        showToast({
+          message: error.message || "Could not search that store location right now.",
+          type: "error",
+        });
+      } finally {
+        setSearching(false);
+      }
+    }, 400);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [searchTerm, showToast]);
+
+  const applyGeocodeResult = (result) => {
+    setForm((current) => ({
+      ...current,
+      address: {
+        formattedAddress: result.display_name,
+        coords: {
+          lat: Number(result.lat),
+          lng: Number(result.lon),
+        },
+      },
+    }));
+  };
+
+  const handleHourChange = (index, patch) => {
+    setForm((current) => ({
+      ...current,
+      hours: current.hours.map((entry, entryIndex) =>
+        entryIndex === index ? { ...entry, ...patch } : entry
+      ),
+    }));
+  };
+
+  const goLive = async (skipProduct = false) => {
+    if (!form.address?.coords) {
+      showToast({ message: "Set your store location first.", type: "error" });
+      return;
+    }
+
+    try {
+      setSubmitting(true);
+      const formattedAddress = form.address.formattedAddress || "";
+      const parts = formattedAddress.split(",").map((part) => part.trim()).filter(Boolean);
+      const city = parts.at(-3) || "City";
+      const state = parts.at(-2) || "State";
+      const pincodeMatch = formattedAddress.match(/\b\d{4,6}\b/);
+      const pincode = pincodeMatch?.[0] || "000000";
+      const locality = parts.at(-4) || city;
+      const addressLine1 = parts[0] || formattedAddress || "Store address";
+
+      const storeResponse = await createStore({
+        businessName: form.storeName,
+        legalName: form.storeName,
+        description: form.description,
+        phone: form.phone,
+        email: form.email || user?.email || "owner@blipout.com",
+        addressLine1,
+        locality,
+        city,
+        state,
+        pincode,
+        latitude: form.address.coords.lat,
+        longitude: form.address.coords.lng,
+        billingAddress: formattedAddress || addressLine1,
+        gstRegistered: false,
+      }, "store_owner");
+
+      const createdStore = storeResponse?.data?.store || storeResponse?.data;
+
+      if (!skipProduct && form.firstProduct.name.trim()) {
+        await createStoreProduct({
+          storeId: createdStore.id,
+          name: form.firstProduct.name.trim(),
+          price: Number(form.firstProduct.price || 0),
+          categoryId: undefined,
+          description: `${form.firstProduct.category || "General"} listing`,
+          stockQty: Number(form.firstProduct.stockQty || 0),
+          unit: "unit",
+          imageUrl: form.firstProduct.imageUrl.trim() || undefined,
+          isActive: true,
+          gstRate: 0,
+          gstMode: "no_gst",
+        }, "store_owner");
+      }
+
+      showToast({ message: "Store onboarding saved. Opening your dashboard now.", type: "success" });
+      navigate(ROUTES.STORE_DASHBOARD, { replace: true });
+    } catch (error) {
+      showToast({
+        message: error.message || "Could not finish store onboarding right now.",
+        type: "error",
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const payAndGoLive = async () => {
+    if (!form.address?.coords) {
+      showToast({ message: "Set your store location first.", type: "error" });
+      return;
+    }
+    try {
+      setSubmitting(true);
+      const orderResponse = await createRazorpayOrder({ type: "store" }, "store_owner");
+      const order = orderResponse?.data || {};
+      if (!window.Razorpay) {
+        throw new Error("Razorpay checkout is not available.");
+      }
+      const formattedAddress = form.address.formattedAddress || "";
+      const parts = formattedAddress.split(",").map((part) => part.trim()).filter(Boolean);
+      const storeData = {
+        businessName: form.storeName,
+        legalName: form.storeName,
+        description: form.description,
+        phone: form.phone,
+        email: form.email || user?.email || "owner@blipout.com",
+        address: formattedAddress,
+        locality: parts.at(-4) || "Locality",
+        city: parts.at(-3) || "City",
+        state: parts.at(-2) || "State",
+        pincode: formattedAddress.match(/\b\d{4,6}\b/)?.[0] || "000000",
+        lat: form.address.coords.lat,
+        lon: form.address.coords.lng,
+      };
+      const checkout = new window.Razorpay({
+        key: order.keyId,
+        amount: order.amountPaise,
+        currency: order.currency || "INR",
+        order_id: order.orderId,
+        name: "BlipOut",
+        description: "Store Activation",
+        handler: async (payment) => {
+          await verifyStoreOnboarding({ ...payment, storeData }, "store_owner");
+          showToast({ message: "Store activated. Opening your dashboard now.", type: "success" });
+          navigate(ROUTES.STORE_DASHBOARD, { replace: true });
+        },
+      });
+      checkout.open();
+    } catch (error) {
+      showToast({ message: error.message || "Could not start payment.", type: "error" });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-[linear-gradient(180deg,#f5f6fa_0%,#ffffff_100%)] px-4 py-8 sm:px-6">
+      <div className="mx-auto max-w-5xl rounded-[36px] border border-[#1e1633]/8 bg-white/92 p-6 shadow-[0_28px_70px_rgba(30,22,51,0.08)] sm:p-8 lg:p-10">
+        <div className="mb-8">
+          <div className="flex h-16 w-16 items-center justify-center rounded-[24px] bg-[#f1eeff] text-[#6c5ce7]">
+            <StoreIcon size={28} />
+          </div>
+          <h1 className="mt-5 text-3xl font-semibold tracking-[-0.05em] text-[#1e1633] sm:text-5xl">
+            Set up your store
+          </h1>
+          <p className="mt-3 text-sm leading-7 text-[#6f7291]">
+            Add the essentials once, then we&apos;ll take you straight into store operations.
+          </p>
+        </div>
+
+        {step === 1 ? (
+          <div className="grid gap-4 md:grid-cols-2">
+            <input
+              type="text"
+              value={form.storeName}
+              onChange={(event) => setForm((current) => ({ ...current, storeName: event.target.value }))}
+              placeholder="Store name"
+              className="rounded-2xl border border-[#1e1633]/10 px-4 py-3 focus:border-[#6c5ce7] focus:outline-none"
+            />
+            <select
+              value={form.category}
+              onChange={(event) => setForm((current) => ({ ...current, category: event.target.value }))}
+              className="rounded-2xl border border-[#1e1633]/10 px-4 py-3 focus:border-[#6c5ce7] focus:outline-none"
+            >
+              {categoryOptions.map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
+            </select>
+            <textarea
+              value={form.description}
+              onChange={(event) => setForm((current) => ({ ...current, description: event.target.value.slice(0, 200) }))}
+              placeholder="Short store description"
+              className="min-h-[120px] rounded-2xl border border-[#1e1633]/10 px-4 py-3 focus:border-[#6c5ce7] focus:outline-none md:col-span-2"
+            />
+            <input
+              type="text"
+              value={form.phone}
+              onChange={(event) => setForm((current) => ({ ...current, phone: event.target.value }))}
+              placeholder="Store phone number"
+              className="rounded-2xl border border-[#1e1633]/10 px-4 py-3 focus:border-[#6c5ce7] focus:outline-none"
+            />
+            <input
+              type="email"
+              value={form.email}
+              onChange={(event) => setForm((current) => ({ ...current, email: event.target.value }))}
+              placeholder="Store email"
+              className="rounded-2xl border border-[#1e1633]/10 px-4 py-3 focus:border-[#6c5ce7] focus:outline-none"
+            />
+          </div>
+        ) : null}
+
+        {step === 2 ? (
+          <div className="space-y-4">
+            <div className="relative">
+              <Search size={16} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#8a8fab]" />
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(event) => setSearchTerm(event.target.value)}
+                placeholder="Search your store address"
+                className="w-full rounded-2xl border border-[#1e1633]/10 py-3 pl-11 pr-4 focus:border-[#6c5ce7] focus:outline-none"
+              />
+            </div>
+
+            {searching ? <p className="text-sm text-[#6f7291]">Searching addresses...</p> : null}
+
+            {searchResults.length ? (
+              <div className="space-y-2">
+                {searchResults.map((result) => (
+                  <button
+                    key={`${result.lat}-${result.lon}-${result.display_name}`}
+                    type="button"
+                    onClick={() => applyGeocodeResult(result)}
+                    className="w-full rounded-2xl border border-[#6c5ce7]/10 bg-[#faf9ff] px-4 py-3 text-left transition-colors hover:bg-[#f3f0ff]"
+                  >
+                    {result.display_name}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+
+            <div className="overflow-hidden rounded-[28px] border border-[#6c5ce7]/10">
+              <GoogleMap
+                center={mapPosition}
+                className="h-[320px] w-full"
+                markers={[{ position: mapPosition, label: "Store" }]}
+                draggableMarker
+                onMarkerDrag={(coords) =>
+                  setForm((current) => ({
+                    ...current,
+                    address: {
+                      formattedAddress: current.address?.formattedAddress || "Pinned store location",
+                      coords: { lat: coords.lat, lng: coords.lon },
+                    },
+                  }))
+                }
+              />
+            </div>
+
+            <div className="rounded-2xl bg-[#f7f5ff] px-4 py-3 text-sm text-[#4b4484]">
+              <span className="font-semibold">Selected address:</span>{" "}
+              {form.address?.formattedAddress || "Search for an address or drag the pin to the exact storefront."}
+            </div>
+          </div>
+        ) : null}
+
+        {step === 3 ? (
+          <div className="space-y-3">
+            {form.hours.map((entry, index) => (
+              <div
+                key={entry.day}
+                className="grid gap-3 rounded-2xl border border-[#1e1633]/8 bg-[#faf9ff] px-4 py-3 sm:grid-cols-[80px_100px_1fr_1fr]"
+              >
+                <p className="font-semibold text-[#1e1633]">{entry.day}</p>
+                <label className="flex items-center gap-2 text-sm text-[#6f7291]">
+                  <input
+                    type="checkbox"
+                    checked={entry.enabled}
+                    onChange={(event) => handleHourChange(index, { enabled: event.target.checked })}
+                  />
+                  Open
+                </label>
+                <input
+                  type="time"
+                  value={entry.open}
+                  disabled={!entry.enabled}
+                  onChange={(event) => handleHourChange(index, { open: event.target.value })}
+                  className="rounded-xl border border-[#1e1633]/10 px-3 py-2 focus:border-[#6c5ce7] focus:outline-none disabled:opacity-50"
+                />
+                <input
+                  type="time"
+                  value={entry.close}
+                  disabled={!entry.enabled}
+                  onChange={(event) => handleHourChange(index, { close: event.target.value })}
+                  className="rounded-xl border border-[#1e1633]/10 px-3 py-2 focus:border-[#6c5ce7] focus:outline-none disabled:opacity-50"
+                />
+              </div>
+            ))}
+          </div>
+        ) : null}
+
+        {step === 4 ? (
+          <div className="grid gap-4 md:grid-cols-2">
+            <input
+              type="text"
+              value={form.firstProduct.name}
+              onChange={(event) =>
+                setForm((current) => ({
+                  ...current,
+                  firstProduct: { ...current.firstProduct, name: event.target.value },
+                }))
+              }
+              placeholder="Product name"
+              className="rounded-2xl border border-[#1e1633]/10 px-4 py-3 focus:border-[#6c5ce7] focus:outline-none"
+            />
+            <input
+              type="number"
+              value={form.firstProduct.price}
+              onChange={(event) =>
+                setForm((current) => ({
+                  ...current,
+                  firstProduct: { ...current.firstProduct, price: event.target.value },
+                }))
+              }
+              placeholder="Price"
+              className="rounded-2xl border border-[#1e1633]/10 px-4 py-3 focus:border-[#6c5ce7] focus:outline-none"
+            />
+            <input
+              type="text"
+              value={form.firstProduct.category}
+              onChange={(event) =>
+                setForm((current) => ({
+                  ...current,
+                  firstProduct: { ...current.firstProduct, category: event.target.value },
+                }))
+              }
+              placeholder="Category"
+              className="rounded-2xl border border-[#1e1633]/10 px-4 py-3 focus:border-[#6c5ce7] focus:outline-none"
+            />
+            <input
+              type="number"
+              value={form.firstProduct.stockQty}
+              onChange={(event) =>
+                setForm((current) => ({
+                  ...current,
+                  firstProduct: { ...current.firstProduct, stockQty: event.target.value },
+                }))
+              }
+              placeholder="Stock quantity"
+              className="rounded-2xl border border-[#1e1633]/10 px-4 py-3 focus:border-[#6c5ce7] focus:outline-none"
+            />
+            <input
+              type="url"
+              value={form.firstProduct.imageUrl}
+              onChange={(event) =>
+                setForm((current) => ({
+                  ...current,
+                  firstProduct: { ...current.firstProduct, imageUrl: event.target.value },
+                }))
+              }
+              placeholder="Optional image URL"
+              className="rounded-2xl border border-[#1e1633]/10 px-4 py-3 focus:border-[#6c5ce7] focus:outline-none md:col-span-2"
+            />
+          </div>
+        ) : null}
+
+        <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-between">
+          <button
+            type="button"
+            onClick={() => setStep((current) => Math.max(1, current - 1))}
+            className="rounded-2xl border border-[#1e1633]/10 bg-white px-5 py-3 text-sm font-semibold text-[#1e1633] transition-colors hover:bg-[#f7f5ff]"
+            disabled={step === 1 || submitting}
+          >
+            Back
+          </button>
+
+          <div className="flex flex-col gap-3 sm:flex-row">
+            {step < 5 ? (
+              <button
+                type="button"
+                onClick={() => setStep((current) => Math.min(5, current + 1))}
+                className="rounded-2xl bg-[#6c5ce7] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#5b4bd6]"
+              >
+                Continue
+              </button>
+            ) : step === 4 ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => goLive(true)}
+                  disabled={submitting}
+                  className="rounded-2xl border border-[#1e1633]/10 bg-white px-5 py-3 text-sm font-semibold text-[#1e1633] transition-colors hover:bg-[#f7f5ff] disabled:opacity-60"
+                >
+                  Go Live Without Catalog
+                </button>
+                <button
+                  type="button"
+                  onClick={() => goLive(false)}
+                  disabled={submitting}
+                  className="inline-flex items-center justify-center rounded-2xl bg-[#6c5ce7] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#5b4bd6] disabled:opacity-60"
+                >
+                  {submitting ? <Loader2 size={16} className="mr-2 animate-spin" /> : null}
+                  Add Product & Go Live
+                </button>
+              </>
+            ) : (
+              <div className="w-full max-w-sm rounded-2xl border border-[#1e1633]/10 bg-white p-4">
+                <h2 className="text-xl font-bold">Activate Your Store</h2>
+                <p className="mt-1 text-sm text-[#6f7291]">One-time, non-refundable platform access fee</p>
+                <div className="mt-4 space-y-2 text-sm">
+                  <div className="flex justify-between"><span>Platform access fee</span><b>₹423.73</b></div>
+                  <div className="flex justify-between"><span>GST @ 18%</span><b>₹76.27</b></div>
+                  <div className="border-t pt-2 flex justify-between text-base"><span>Total</span><b>₹499.00</b></div>
+                </div>
+                <p className="mt-3 text-xs text-[#6f7291]">All subscriptions and onboarding fees are non-refundable. Your store goes live immediately after payment.</p>
+                <button
+                  type="button"
+                  onClick={payAndGoLive}
+                  disabled={submitting}
+                  className="mt-4 min-h-12 w-full rounded-2xl bg-[#6c5ce7] px-5 text-sm font-semibold text-white disabled:opacity-60"
+                >
+                  Pay ₹499 & Go Live
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

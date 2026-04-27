@@ -18,6 +18,14 @@ function readSnapshot() {
   }
 }
 
+function readAuthToken() {
+  if (typeof window === "undefined") {
+    return null;
+  }
+
+  return localStorage.getItem(STORAGE_KEYS.AUTH_TOKEN);
+}
+
 function buildDevAuthHeaders(roleOverride) {
   const snapshot = readSnapshot();
   const role =
@@ -28,17 +36,22 @@ function buildDevAuthHeaders(roleOverride) {
     [USER_ROLES.CUSTOMER]: {
       userId: "local-customer",
       email: "customer@blipout.local",
-      name: snapshot?.fullName || snapshot?.name || "Saif Mohammed",
+      name: snapshot?.fullName || snapshot?.name || "BlipOut Customer",
     },
     [USER_ROLES.STORE_OWNER]: {
       userId: "local-store_owner",
       email: "owner@blipout.local",
-      name: snapshot?.fullName || snapshot?.name || "Fresh Basket Owner",
+      name: snapshot?.fullName || snapshot?.name || "BlipOut Store Owner",
     },
     [USER_ROLES.LOCAL_MOBILITY_PROVIDER]: {
       userId: "local-delivery_partner",
       email: "partner@blipout.local",
       name: snapshot?.fullName || snapshot?.name || "BlipOut Rider",
+    },
+    [USER_ROLES.THELA_VENDOR]: {
+      userId: "local-thela_vendor",
+      email: "thela@blipout.local",
+      name: snapshot?.fullName || snapshot?.name || "BlipOut Thela Vendor",
     },
   };
   const devIdentity = devIdentityByRole[role] || devIdentityByRole[USER_ROLES.CUSTOMER];
@@ -72,6 +85,9 @@ export async function apiRequest(path, { method = "GET", headers = {}, body, rol
     headers: {
       Accept: "application/json",
       ...(useDevBypass ? buildDevAuthHeaders(requestRole) : {}),
+      ...(!useDevBypass && readAuthToken()
+        ? { Authorization: `Bearer ${readAuthToken()}` }
+        : {}),
       ...headers,
       ...(!isFormData && body ? { "Content-Type": "application/json" } : {}),
     },
@@ -79,8 +95,16 @@ export async function apiRequest(path, { method = "GET", headers = {}, body, rol
   });
 
   if (!response.ok) {
-    const message = await response.text();
-    throw new Error(message || `Request failed with status ${response.status}`);
+    const raw = await response.text();
+
+    try {
+      const parsed = JSON.parse(raw);
+      throw new Error(
+        parsed?.error?.message || `Request failed with status ${response.status}`,
+      );
+    } catch {
+      throw new Error(raw || `Request failed with status ${response.status}`);
+    }
   }
 
   return response.json();
@@ -88,6 +112,20 @@ export async function apiRequest(path, { method = "GET", headers = {}, body, rol
 
 export function getBackendHealth() {
   return apiRequest("/api/health");
+}
+
+export function registerWithPassword(payload) {
+  return apiRequest("/api/v1/public/auth/register", {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export function loginWithPassword(payload) {
+  return apiRequest("/api/v1/public/auth/login", {
+    method: "POST",
+    body: payload,
+  });
 }
 
 export function getSessionProfile(role) {
@@ -106,8 +144,16 @@ export function getSessionBootstrap(role) {
   return apiRequest("/api/v1/profile/bootstrap", { role });
 }
 
-export function getPublicStores() {
-  return apiRequest("/api/v1/public/stores");
+export function getPublicStores(params = {}) {
+  const search = new URLSearchParams();
+  if (params.lat != null) search.set("lat", params.lat);
+  if (params.lon != null) search.set("lon", params.lon);
+  if (params.radius != null) search.set("radius", params.radius);
+  if (params.localityId) search.set("localityId", params.localityId);
+
+  return apiRequest(
+    `/api/v1/public/stores${search.toString() ? `?${search.toString()}` : ""}`
+  );
 }
 
 export function getPublicProducts(params = {}) {
@@ -122,6 +168,24 @@ export function getPublicProducts(params = {}) {
   return apiRequest(
     `/api/v1/public/products${search.toString() ? `?${search.toString()}` : ""}`
   );
+}
+
+export function getPublicConfig() {
+  return apiRequest("/api/v1/public/config");
+}
+
+export function searchGeocoding(query, limit = 5) {
+  const search = new URLSearchParams();
+  search.set("q", query);
+  search.set("limit", String(limit));
+  return apiRequest(`/api/v1/public/geocoding/search?${search.toString()}`);
+}
+
+export function createWaitlistEntry(payload) {
+  return apiRequest("/api/v1/public/waitlist", {
+    method: "POST",
+    body: payload,
+  });
 }
 
 export function getStoreProducts(params = {}, role) {
@@ -213,6 +277,26 @@ export function createOrder(payload, role) {
   });
 }
 
+export function previewOrder(payload, role) {
+  return apiRequest("/api/v1/orders/preview", {
+    method: "POST",
+    body: payload,
+    role,
+  });
+}
+
+export function createStore(payload, role) {
+  return apiRequest("/api/v1/stores", {
+    method: "POST",
+    body: payload,
+    role,
+  });
+}
+
+export function getMyStores(role) {
+  return apiRequest("/api/v1/stores/mine", { role });
+}
+
 export function createStoreProduct(payload, role) {
   return apiRequest("/api/v1/products", {
     method: "POST",
@@ -223,6 +307,26 @@ export function createStoreProduct(payload, role) {
 
 export function updateStore(storeId, payload, role) {
   return apiRequest(`/api/v1/stores/${storeId}`, {
+    method: "PATCH",
+    body: payload,
+    role,
+  });
+}
+
+export function getAdminStats(role) {
+  return apiRequest("/api/v1/admin/stats", { role });
+}
+
+export function getAdminUsers(role) {
+  return apiRequest("/api/v1/admin/users", { role });
+}
+
+export function getPendingStores(role) {
+  return apiRequest("/api/v1/admin/stores/pending", { role });
+}
+
+export function updateStoreApproval(storeId, payload, role) {
+  return apiRequest(`/api/v1/admin/stores/${storeId}/onboarding`, {
     method: "PATCH",
     body: payload,
     role,
@@ -293,6 +397,91 @@ export function uploadOrderProof(orderId, formData, role) {
     method: "POST",
     body: formData,
     role,
+  });
+}
+
+export function uploadPickupPhoto(orderId, formData, role) {
+  return apiRequest(`/api/v1/orders/${orderId}/pickup-photo`, {
+    method: "POST",
+    body: formData,
+    role,
+  });
+}
+
+export function uploadDropoffPhoto(orderId, formData, role) {
+  return apiRequest(`/api/v1/orders/${orderId}/dropoff-photo`, {
+    method: "POST",
+    body: formData,
+    role,
+  });
+}
+
+export function startThelaBroadcast(payload, role = USER_ROLES.THELA_VENDOR) {
+  return apiRequest("/api/v1/thela/broadcast/start", {
+    method: "POST",
+    body: payload,
+    role,
+  });
+}
+
+export function stopThelaBroadcast(role = USER_ROLES.THELA_VENDOR) {
+  return apiRequest("/api/v1/thela/broadcast/stop", {
+    method: "POST",
+    role,
+  });
+}
+
+export function getThelaFollowers(role = USER_ROLES.THELA_VENDOR) {
+  return apiRequest("/api/v1/thela/followers", { role });
+}
+
+export function getThelaStopRequests(role = USER_ROLES.THELA_VENDOR) {
+  return apiRequest("/api/v1/thela/stop-requests", { role });
+}
+
+export function updateThelaStopRequest(id, payload, role = USER_ROLES.THELA_VENDOR) {
+  return apiRequest(`/api/v1/thela/stop-requests/${id}`, {
+    method: "PATCH",
+    body: payload,
+    role,
+  });
+}
+
+export function renewThelaSubscription(payload, role = USER_ROLES.THELA_VENDOR) {
+  return apiRequest("/api/v1/thela/subscription/renew", {
+    method: "POST",
+    body: payload,
+    role,
+  });
+}
+
+export function createRazorpayOrder(payload, role) {
+  return apiRequest("/api/v1/payments/razorpay/create-order", {
+    method: "POST",
+    body: payload,
+    role,
+  });
+}
+
+export function verifyStoreOnboarding(payload, role = USER_ROLES.STORE_OWNER) {
+  return apiRequest("/api/v1/payments/razorpay/verify-onboarding", {
+    method: "POST",
+    body: payload,
+    role,
+  });
+}
+
+export function sendOtp(payload) {
+  return apiRequest("/api/v1/public/auth/otp/send", {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export function verifyOtp(payload) {
+  return apiRequest("/api/v1/public/auth/otp/verify", {
+    method: "POST",
+    body: payload,
   });
 }
 

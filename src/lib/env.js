@@ -6,14 +6,8 @@ export const env = {
   apiUrl:
     import.meta.env.VITE_API_URL ||
     (origin.includes("localhost") ? "http://localhost:4000" : origin),
-  kindeDomain: import.meta.env.VITE_KINDE_DOMAIN || "",
-  kindeClientId: import.meta.env.VITE_KINDE_CLIENT_ID || "",
-  kindeRedirectUri: origin,
-  kindeLogoutUri: origin,
+  authProvider: import.meta.env.VITE_AUTH_PROVIDER || "local",
+  vapidPublicKey: import.meta.env.VITE_VAPID_PUBLIC_KEY || "",
   supabaseUrl: import.meta.env.VITE_SUPABASE_URL || "",
   supabasePublishableKey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || "",
 };
-
-export function hasRequiredAuthEnv() {
-  return Boolean(env.kindeDomain && env.kindeClientId);
-}

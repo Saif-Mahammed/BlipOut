@@ -64,6 +64,11 @@ export async function getSummary(req, res) {
   res.json({ success: true, data });
 }
 
+export async function getStats(req, res) {
+  const data = await withTransaction((client) => getAdminSummary(client));
+  res.json({ success: true, data });
+}
+
 export async function setStoreVisibility(req, res) {
   const data = await withTransaction((client) =>
     updateStoreVisibility(client, {
@@ -104,4 +109,52 @@ export async function createLocality(req, res) {
   });
 
   res.status(201).json({ success: true, data: result });
+}
+
+export async function listPendingStores(req, res) {
+  const result = await query(
+    `
+      select id, business_name, city, state, locality, onboarding_status
+      from stores
+      where deleted_at is null
+        and onboarding_status = 'pending'
+      order by created_at asc
+    `
+  );
+
+  res.json({ success: true, data: result.rows });
+}
+
+export async function listUsers(req, res) {
+  const result = await query(
+    `
+      select id, full_name, email, default_role
+      from profiles
+      where deleted_at is null
+      order by created_at desc
+    `
+  );
+
+  res.json({ success: true, data: result.rows });
+}
+
+export async function updateStoreOnboarding(req, res) {
+  const status = String(req.body?.onboardingStatus || "").trim();
+  if (!["pending", "approved", "rejected"].includes(status)) {
+    res.status(400).json({ success: false, error: "Invalid onboarding status" });
+    return;
+  }
+
+  const result = await query(
+    `
+      update stores
+      set onboarding_status = $2,
+          updated_at = now()
+      where id = $1
+      returning id, business_name, onboarding_status
+    `,
+    [req.params.storeId, status]
+  );
+
+  res.json({ success: true, data: result.rows[0] || null });
 }

@@ -1,15 +1,12 @@
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/lib/auth";
-import { apiRequest } from "@/lib/api";
 import {
   getDashboardRoute,
   ROUTES,
   STORAGE_KEYS,
   normalizeRole,
 } from "@/lib/app-config";
-
-void apiRequest;
 
 const AuthCallback = () => {
   const navigate = useNavigate();
@@ -31,29 +28,6 @@ const AuthCallback = () => {
     }
 
     const savedRole = normalizeRole(localStorage.getItem(STORAGE_KEYS.USER_ROLE));
-    const pendingRole = localStorage.getItem("blipout_pending_role");
-    if (pendingRole && pendingRole !== "undefined") {
-      try {
-        const headers = {
-          "Content-Type": "application/json",
-        };
-        if (import.meta.env.VITE_ENABLE_DEV_AUTH_BYPASS === "true") {
-          headers["x-dev-user-id"] = "local-customer";
-          headers["x-dev-role"] = pendingRole;
-          headers["x-dev-email"] = "customer@blipout.dev";
-          headers["x-dev-name"] = "Local Customer";
-        }
-        await fetch(`${import.meta.env.VITE_API_URL}/api/v1/profile/role`, {
-          method: "POST",
-          headers,
-          body: JSON.stringify({ role: pendingRole }),
-        });
-      } catch {
-        // Non-fatal — role assignment can be retried
-      }
-      localStorage.removeItem("blipout_pending_role");
-    }
-
     if (!cancelled) {
       navigate(getDashboardRoute(savedRole), { replace: true });
     }

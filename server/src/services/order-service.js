@@ -8,7 +8,8 @@ import {
 } from "../config/constants.js";
 import { loadBusinessConfig } from "./config-service.js";
 import {
-  calculateDeliveryFee,
+  CONVENIENCE_FEE_TOTAL,
+  calculateDeliveryFeeByDistance,
   calculateDeliveryPartnerPayout,
   calculatePlatformFee,
   canProductBePublic,
@@ -21,6 +22,11 @@ import { creditWallet, debitWallet } from "./wallet-service.js";
 import { ROLES } from "../config/constants.js";
 import { writeAuditLog } from "../utils/audit-log.js";
 import { AppError, assertCondition } from "../utils/app-error.js";
+import {
+  notifyOrderPlaced,
+  notifyOrderStatus,
+  notifyRiderAvailable,
+} from "./notification-service.js";
 
 function roundMoney(amount) {
   return Math.round((Number(amount) + Number.EPSILON) * 100) / 100;
@@ -35,9 +41,9 @@ function hashToUnit(value = "") {
   return Number.parseInt(hash.slice(0, 8), 16) / 0xffffffff;
 }
 
-function buildDemoPartnerCoordinates(partner, store) {
-  const baseLat = Number(store?.latitude || 13.6288);
-  const baseLng = Number(store?.longitude || 79.4192);
+function buildPartnerCoordinates(partner, store) {
+  const baseLat = Number(store?.latitude || 0);
+  const baseLng = Number(store?.longitude || 0);
   const latJitter = (hashToUnit(`${partner.id}:lat`) - 0.5) * 0.04;
   const lngJitter = (hashToUnit(`${partner.id}:lng`) - 0.5) * 0.04;
   return {
@@ -70,7 +76,7 @@ async function assignNearestAvailablePartner(client, order) {
         p.full_name,
         p.phone as profile_phone,
         p.kinde_user_id,
-        case when p.kinde_user_id = 'local-delivery_partner' then true else false end as is_local_demo_partner
+        case when p.kinde_user_id = 'local-delivery_partner' then true else false end as is_local_dev_partner
       from delivery_partners dp
       join profiles p on p.id = dp.user_id
       where dp.is_available = true
@@ -85,13 +91,13 @@ async function assignNearestAvailablePartner(client, order) {
 
   const rankedPartner = availablePartnersResult.rows
     .map((partner) => {
-      const coords = buildDemoPartnerCoordinates(partner, store);
+      const coords = buildPartnerCoordinates(partner, store);
       return {
         ...partner,
-        demo_distance_km: distanceKm(
+        estimated_distance_km: distanceKm(
           {
-            latitude: Number(store.latitude || 13.6288),
-            longitude: Number(store.longitude || 79.4192),
+            latitude: Number(store.latitude || 0),
+            longitude: Number(store.longitude || 0),
           },
           coords
         ),
@@ -99,17 +105,17 @@ async function assignNearestAvailablePartner(client, order) {
     })
     .sort((left, right) => {
       if (process.env.ENABLE_DEV_AUTH_BYPASS === "true") {
-        if (left.is_local_demo_partner && !right.is_local_demo_partner) {
+        if (left.is_local_dev_partner && !right.is_local_dev_partner) {
           return -1;
         }
 
-        if (!left.is_local_demo_partner && right.is_local_demo_partner) {
+        if (!left.is_local_dev_partner && right.is_local_dev_partner) {
           return 1;
         }
       }
 
-      if (left.demo_distance_km !== right.demo_distance_km) {
-        return left.demo_distance_km - right.demo_distance_km;
+      if (left.estimated_distance_km !== right.estimated_distance_km) {
+        return left.estimated_distance_km - right.estimated_distance_km;
       }
 
       return Number(right.rating_avg || 0) - Number(left.rating_avg || 0);
@@ -226,10 +232,11 @@ export async function placeOrder(client, { actor, input }) {
     });
   }
 
-  const deliveryFee = calculateDeliveryFee({
-    businessConfig,
-    distanceKm: input.distanceKm ?? 0,
+  const effectiveDistanceKm = Number(input.distanceKm ?? 0);
+  const deliveryFee = calculateDeliveryFeeByDistance({
+    distanceMeters: input.distanceMeters || effectiveDistanceKm * 1000,
   });
+  const convenienceFee = CONVENIENCE_FEE_TOTAL;
   const deliveryPartnerPayout = calculateDeliveryPartnerPayout({
     businessConfig,
     deliveryFee,
@@ -248,7 +255,7 @@ export async function placeOrder(client, { actor, input }) {
   const grandTotal = roundMoney(
     subtotal +
       productTaxTotal +
-      deliveryFee +
+      convenienceFee +
       platformFee +
       platformFeeTax -
       discountTotal,
@@ -268,7 +275,7 @@ export async function placeOrder(client, { actor, input }) {
   const platformRevenueAmount = roundMoney(
     platformFee + platformDeliveryMargin,
   );
-  const storePayoutAmount = roundMoney(subtotal + productTaxTotal);
+  const storePayoutAmount = roundMoney(subtotal + productTaxTotal - deliveryFee);
 
   const orderResult = await client.query(
     `
@@ -292,11 +299,12 @@ export async function placeOrder(client, { actor, input }) {
         store_payout_amount,
         delivery_partner_payout_amount,
         platform_revenue_amount,
+        convenience_fee,
         placed_at
       )
       values (
         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
-        $11, $12, $13, $14, $15, $16, $17, $18, $19, now()
+        $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, now()
       )
       returning *
     `,
@@ -320,6 +328,7 @@ export async function placeOrder(client, { actor, input }) {
       storePayoutAmount,
       deliveryPartnerPayout,
       platformRevenueAmount,
+      convenienceFee,
     ],
   );
 
@@ -438,6 +447,8 @@ export async function placeOrder(client, { actor, input }) {
     before: null,
     after: order,
   });
+
+  await notifyOrderPlaced({ order, storeOwnerId: store.owner_user_id || store.owner_id });
 
   return order;
 }
@@ -594,7 +605,7 @@ export async function updateOrderStatus(
       deliveryPartnerId = nearestPartner.id;
       effectiveNote =
         effectiveNote ||
-        `Nearest available rider assigned: ${nearestPartner.full_name || "BlipOut Rider"} (${Number(nearestPartner.demo_distance_km || 0).toFixed(1)} km demo distance).`;
+        `Nearest available rider assigned: ${nearestPartner.full_name || "BlipOut Rider"} (${Number(nearestPartner.estimated_distance_km || 0).toFixed(1)} km estimated distance).`;
     }
   }
 
@@ -619,6 +630,25 @@ export async function updateOrderStatus(
     `,
     [orderId, status, effectiveNote, actor.profile.id],
   );
+
+  await notifyOrderStatus({
+    order: result.rows[0],
+    customerId: result.rows[0].user_id,
+    status,
+  });
+
+  if (status === ORDER_STATUS.READY_FOR_PICKUP && deliveryPartnerId) {
+    const riderResult = await client.query(
+      "select user_id from delivery_partners where id=$1",
+      [deliveryPartnerId],
+    );
+    if (riderResult.rows[0]?.user_id) {
+      await notifyRiderAvailable({
+        riderId: riderResult.rows[0].user_id,
+        order: result.rows[0],
+      });
+    }
+  }
 
   return result.rows[0];
 }

@@ -4,6 +4,7 @@ import ReactDOM from "react-dom/client";
 import { BrowserRouter as Router, Navigate, Route, Routes } from "react-router-dom";
 import "./index.css";
 import { AuthProvider, useAuth } from "@/lib/auth";
+import { ToastProvider } from "@/components/Toast";
 import {
   ROUTES,
   STORAGE_KEYS,
@@ -16,9 +17,15 @@ const App = React.lazy(() => import("./App"));
 const StoreOwnerDashboard = React.lazy(() => import("./pages/StoreOwnerDashboard"));
 const UserDashboard = React.lazy(() => import("./pages/UserDashboard"));
 const DeliveryPartnerDashboard = React.lazy(() => import("./pages/DeliveryPartnerDashboard"));
+const ThelaDashboard = React.lazy(() => import("./pages/ThelaDashboard"));
 const Login = React.lazy(() => import("./pages/Login"));
 const Signup = React.lazy(() => import("./pages/Signup"));
 const AuthCallback = React.lazy(() => import("./pages/AuthCallback"));
+const CustomerOnboarding = React.lazy(() => import("./pages/CustomerOnboarding"));
+const StoreOwnerOnboarding = React.lazy(() => import("./pages/StoreOwnerOnboarding"));
+const AdminDashboard = React.lazy(() => import("./pages/AdminDashboard"));
+const TermsAndConditions = React.lazy(() => import("./pages/TermsAndConditions"));
+const PrivacyPolicy = React.lazy(() => import("./pages/PrivacyPolicy"));
 
 const RouteLoader = () => (
   <div className="flex min-h-screen items-center justify-center bg-[#f5f6fa] px-6">
@@ -36,7 +43,7 @@ const RouteLoader = () => (
   </div>
 );
 
-const ProtectedRoute = ({ children, requiredRole }) => {
+const ProtectedRoute = ({ children, requiredRole, allowedRoles }) => {
   const { isLoaded, isSignedIn } = useAuth();
   const userRole = normalizeRole(localStorage.getItem(STORAGE_KEYS.USER_ROLE));
 
@@ -50,12 +57,28 @@ const ProtectedRoute = ({ children, requiredRole }) => {
         ? ROUTES.LOGIN_STORE
         : normalizeRole(requiredRole) === USER_ROLES.LOCAL_MOBILITY_PROVIDER
           ? ROUTES.LOGIN_PARTNER
+          : normalizeRole(requiredRole) === USER_ROLES.THELA_VENDOR
+            ? ROUTES.LOGIN_THELA
         : ROUTES.LOGIN_CUSTOMER;
     return <Navigate to={loginRoute} replace />;
   }
 
+  const normalizedAllowedRoles = allowedRoles?.map((role) => normalizeRole(role)) || [];
   if (requiredRole && userRole !== normalizeRole(requiredRole)) {
     return <Navigate to={getDashboardRoute(userRole)} replace />;
+  }
+
+  if (normalizedAllowedRoles.length && !normalizedAllowedRoles.includes(userRole)) {
+    return <Navigate to={getDashboardRoute(userRole)} replace />;
+  }
+
+  if (
+    userRole === USER_ROLES.CUSTOMER &&
+    typeof window !== "undefined" &&
+    window.location.pathname !== ROUTES.CUSTOMER_ONBOARDING &&
+    localStorage.getItem(STORAGE_KEYS.ONBOARDING_DONE) !== "true"
+  ) {
+    return <Navigate to={ROUTES.CUSTOMER_ONBOARDING} replace />;
   }
 
   return children;
@@ -70,6 +93,12 @@ const AuthRoute = ({ element }) => {
 
   if (isSignedIn) {
     const userRole = normalizeRole(localStorage.getItem(STORAGE_KEYS.USER_ROLE));
+    if (
+      userRole === USER_ROLES.CUSTOMER &&
+      localStorage.getItem(STORAGE_KEYS.ONBOARDING_DONE) !== "true"
+    ) {
+      return <Navigate to={ROUTES.CUSTOMER_ONBOARDING} replace />;
+    }
     return <Navigate to={getDashboardRoute(userRole)} replace />;
   }
 
@@ -82,10 +111,11 @@ const LegacyDashboardRedirect = () => {
 };
 
 ReactDOM.createRoot(document.getElementById("root")).render(
-  <AuthProvider>
-    <Router>
-      <React.Suspense fallback={<RouteLoader />}>
-        <Routes>
+  <ToastProvider>
+    <AuthProvider>
+      <Router>
+        <React.Suspense fallback={<RouteLoader />}>
+          <Routes>
           <Route path={ROUTES.HOME} element={<App />} />
           <Route path={ROUTES.CALLBACK} element={<AuthCallback />} />
 
@@ -106,8 +136,28 @@ ReactDOM.createRoot(document.getElementById("root")).render(
             }
           />
           <Route
+            path={ROUTES.LOGIN_THELA}
+            element={<AuthRoute element={<Login role={USER_ROLES.THELA_VENDOR} />} />}
+          />
+          <Route
             path={ROUTES.SIGNUP}
             element={<AuthRoute element={<Signup />} />}
+          />
+          <Route
+            path={ROUTES.CUSTOMER_ONBOARDING}
+            element={
+              <ProtectedRoute requiredRole={USER_ROLES.CUSTOMER}>
+                <CustomerOnboarding />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path={ROUTES.STORE_OWNER_ONBOARDING}
+            element={
+              <ProtectedRoute requiredRole={USER_ROLES.STORE_OWNER}>
+                <StoreOwnerOnboarding />
+              </ProtectedRoute>
+            }
           />
 
           <Route
@@ -135,6 +185,35 @@ ReactDOM.createRoot(document.getElementById("root")).render(
               </ProtectedRoute>
             }
           />
+          <Route
+            path={ROUTES.THELA_DASHBOARD}
+            element={
+              <ProtectedRoute requiredRole={USER_ROLES.THELA_VENDOR}>
+                <ThelaDashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route path={ROUTES.TERMS_CUSTOMER} element={<TermsAndConditions role={USER_ROLES.CUSTOMER} />} />
+          <Route path={ROUTES.TERMS_STORE} element={<TermsAndConditions role={USER_ROLES.STORE_OWNER} />} />
+          <Route path={ROUTES.TERMS_PARTNER} element={<TermsAndConditions role={USER_ROLES.LOCAL_MOBILITY_PROVIDER} />} />
+          <Route path={ROUTES.TERMS_THELA} element={<TermsAndConditions role={USER_ROLES.THELA_VENDOR} />} />
+          <Route path={ROUTES.PRIVACY} element={<PrivacyPolicy />} />
+          <Route
+            path={ROUTES.ADMIN}
+            element={
+              <ProtectedRoute allowedRoles={[USER_ROLES.ADMIN]}>
+                <AdminDashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path={ROUTES.ADMIN_DASHBOARD}
+            element={
+              <ProtectedRoute allowedRoles={[USER_ROLES.ADMIN]}>
+                <AdminDashboard />
+              </ProtectedRoute>
+            }
+          />
           <Route path={ROUTES.DASHBOARD} element={<LegacyDashboardRedirect />} />
           <Route
             path={ROUTES.LOGIN}
@@ -154,8 +233,13 @@ ReactDOM.createRoot(document.getElementById("root")).render(
           />
 
           <Route path="*" element={<Navigate to={ROUTES.HOME} replace />} />
-        </Routes>
-      </React.Suspense>
-    </Router>
-  </AuthProvider>
+          </Routes>
+        </React.Suspense>
+      </Router>
+    </AuthProvider>
+  </ToastProvider>
 );
+
+if (typeof window !== "undefined" && "serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/sw.js").catch(() => {});
+}

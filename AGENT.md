@@ -12,9 +12,9 @@ This project is `BlipOut`.
 
 ## Current Reality
 
-- Frontend: React + Vite + Tailwind + shadcn/ui + Framer Motion + Leaflet
+- Frontend: React + Vite + Tailwind + shadcn/ui + Framer Motion + Google Maps
 - Backend: Express + Supabase Postgres service layer
-- Auth: Kinde on the frontend, dev auth bypass for local backend demos
+- Auth: local email/password auth in the shipped runtime, plus dev auth bypass for local backendlocal-devs when intentionally enabled
 - Deployment:
   - frontend on GoDaddy
   - backend on Utho VPS
@@ -27,9 +27,9 @@ This project is `BlipOut`.
 
 ## Current Product Notes
 
-- `Fresh Basket Market` is still the main linked local-dev store used for cross-role walkthroughs.
+- `BlipOut Local Market` is still the main linked local-dev store used for cross-role local validation.
 - Customer dashboard now supports grouped multi-store cart behavior. The frontend groups items by store and places one backend order per store at checkout.
-- Customer wallet, favorites, reviews, and assistant chat prefer backend endpoints first and keep local fallback where that helps demo resilience.
+- Customer wallet, favorites, reviews, and assistant chat prefer backend endpoints first and keep local fallback where that helps local-dev resilience.
 - Store-owner dashboard can now work with comments, proofs, disputes, staged order progression, inventory changes, flash tools, and backend-backed store settings.
 - Delivery partner role now has its own dashboard and order flow.
 - Customer and store-owner chat both use the backend AI route.
@@ -40,7 +40,7 @@ This project is `BlipOut`.
 ## Guardrails
 
 - Do not remove dev auth bypass from local development.
-- Keep Leaflet interactions conservative; static or lower-motion behavior is preferred when in doubt.
+- Keep Google Maps interactions conservative; static or lower-motion behavior is preferred when in doubt.
 - Keep order placement transactional on the backend.
 - Use emoji/image fallback patterns instead of allowing broken media states.
 
@@ -48,8 +48,8 @@ This project is `BlipOut`.
 
 Use this as the latest additive note set:
 
-- keep older investor-demo notes for historical context, but treat the live frontend as backend-first now
-- do not reintroduce removed demo-only modules into live customer/store-owner flows
+- keep older product notes for historical context, but treat the live frontend as backend-first now
+- do not reintroduce removed legacy local-dev modules into live customer/store-owner flows
 - do not expose dev reset controls or fake-success UI in normal production surfaces
 - local dev bypass and backend seed/bootstrap behavior remain valid for local testing
 
@@ -67,7 +67,7 @@ Use this as the latest additive note set:
 
 ## Historical Notes Preserved
 
-- keep the investor-demo flows stable
-- keep the demo sync bridge intact for fallback and cross-dashboard continuity
-- `Fresh Basket Market` was the linked demo store used for cross-role walkthroughs
-- do not break `blipout-demo-sync` or the `demo-state.js` storage contract when working on old demo-specific paths
+- keep the product flows stable
+- keep the local fallback bridge intact for fallback and cross-dashboard continuity
+- `BlipOut Local Market` was the linked local-dev store used for cross-role local validation
+- do not break `local fallback event` or the `local fallback storage` storage contract when working on old local-dev-specific paths

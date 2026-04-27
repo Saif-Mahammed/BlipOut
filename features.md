@@ -8,7 +8,7 @@
 - GoDaddy-friendly SPA build output with `.htaccess`
 - backend API on Express
 - Supabase-backed schema and services
-- Kinde auth plus local dev bypass for backend-backed demos
+- local email/password auth plus local dev bypass for backend-backedlocal-devs when intentionally enabled
 - provider-abstracted backend auth boundary for future OIDC/auth-provider swaps
 - Redis-backed cache / rate-limit / queue primitives
 - health, readiness, and restart-safe backend operations support
@@ -36,7 +36,7 @@
 - store settings editor
 - proof upload, comments, and dispute actions
 - assistant chat
-- flash tools for demo deals/drops
+- flash tools for local-dev deals/drops
 
 ### Delivery Partner Features
 
@@ -77,8 +77,8 @@ Latest feature-surface clarification:
   - rider pickup-to-delivery workflow
 - removed from the active shipped frontend:
   - Thela role pages
-  - demo-only home modules
-  - demo-sync-based cross-dashboard behavior
+  - legacy local-dev home modules
+  - backend-first continuity-based cross-dashboard behavior
 
 ## Platform Feature Addendum `2026-04-21`
 
@@ -91,7 +91,7 @@ Latest feature-surface clarification:
 
 ## Historical Notes Preserved
 
-### Earlier Investor Demo Modules
+### Earlier Product Modules
 
 - BazaarPulse
 - ParachuteDrops
@@ -100,3 +100,10 @@ Latest feature-surface clarification:
 - WishItGetIt
 - ThelaTracker
 - StoreOwnerFlashTools
+## Feature Addendum `2026-04-28`
+
+- Thela vendor is an active role again with login route, protected dashboard route, live broadcast controls, stop request polling, subscription renewal, simple inventory, and earnings view.
+- Signup routes users to role-specific Terms & Conditions before dashboard entry.
+- Delivery partners must upload pickup/dropoff photo proof from camera/file input before advancing order status.
+- Store owners get a final activation payment step with Rs 499 fee breakdown.
+- Public homepage now focuses on customer, store owner, Thela vendor, and delivery partner access paths.

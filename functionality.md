@@ -4,7 +4,7 @@
 
 ### Customer
 
-- browse nearby stores and products
+- browse nearby stores and product sessions
 - search and filter store discovery
 - use grouped multi-store cart
 - place wallet-backed orders
@@ -26,7 +26,7 @@
 - view incoming, active, and past orders
 - move orders through staged status flow
 - manage inventory
-- add products through a guided composer with AI draft help, voice input, and camera/photo support
+- add product sessions through a guided composer with AI draft help, voice input, and camera/photo support
 - see low-stock alerts
 - edit store settings
 - reply in order threads
@@ -55,7 +55,7 @@
 
 ## Cross-Role Behavior
 
-- `Fresh Basket Market` remains the linked local-dev store
+- `BlipOut Local Market` remains the linked local-dev store
 - owner-side store settings and inventory should reflect through backend-backed data
 - customer wallet orders should only appear on the owner side when they exist on the backend
 - the main wallet/order/store-owner dashboard flow is backend-first rather than silent local success
@@ -120,7 +120,7 @@
   - moved more owner inventory placeholder logic to glyph-based fallback treatment
   - updated customer store-detail tabs, filters, and product-empty states to the shared purple palette
 - latest backend-first stabilization pass also:
-  - switched session bootstrap away from the demo bootstrap helper and onto real backend session data
+  - switched session bootstrap away from the local-dev bootstrap helper and onto real backend session data
   - moved owner wallet visibility closer to the real backend wallet
   - stopped customer production order/cart flows from silently pretending local checkout succeeded after backend failure
   - added backend-side nearest available rider assignment when orders move to `ready_for_pickup`
@@ -150,7 +150,7 @@ As of `2026-04-13 11:52 IST`:
 
 ## What Not To Do Next
 
-- do not add more new demo modules before the UI and core production feel are cleaned up
+- do not add more new local-dev modules before the UI and core production feel are cleaned up
 - do not let local-development helpers drift back into the live product flow
 - do not claim the live wallet reflection flow is fully fixed until production testing confirms it
 
@@ -169,7 +169,7 @@ As of `2026-04-13 11:52 IST`:
 Latest live-surface behavior clarification:
 
 - customer disputes now require a real backend-backed order
-- customer wallet messaging has been cleaned to reflect live wallet behavior rather than demo wording
+- customer wallet messaging has been cleaned to reflect live wallet behavior rather than local-dev wording
 - owner-side dev/reset utilities should be treated as local-only helpers, not production UI
 - the functional contract for launch is now:
   - backend-first checkout
@@ -191,14 +191,14 @@ Latest live-surface behavior clarification:
 
 ## Historical Notes Preserved
 
-- store-owner workflows previously included demo-facing flash deals and drops through `StoreOwnerFlashTools`
-- earlier docs described a `Sync / Demo Behavior` phase where:
-  - `Fresh Basket Market` remained the linked demo store
+- store-owner workflows previously included local-dev-facing flash deals and drops through `StoreOwnerFlashTools`
+- earlier docs described a `Sync / Local development Behavior` phase where:
+  - `BlipOut Local Market` remained the linked local-dev store
   - owner-side settings/inventory could reflect on the customer side
-  - customer wallet orders for linked demo flows could appear on the owner side
-  - demo sync existed as a resilience layer even when backend endpoints were available
+  - customer wallet orders for linked local-dev flows could appear on the owner side
+  - local-dev sync existed as a resilience layer even when backend endpoints were available
 
-### Earlier Investor Demo Modules
+### Earlier Product Modules
 
 - `BazaarPulse`
 - `ParachuteDrops`

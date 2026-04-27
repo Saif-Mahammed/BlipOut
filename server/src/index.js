@@ -2,7 +2,7 @@ import app from "./app.js";
 import { assertServerEnv, env } from "./config/env.js";
 import { closeDatabasePool, verifyDatabaseConnection } from "./db/pool.js";
 import { closeRedisConnection, ensureRedisConnection } from "./lib/redis.js";
-import { ensureDemoSeedData } from "./services/demo-service.js";
+import { ensureLocalSeedData } from "./services/local-seed-service.js";
 import { getReadinessStatus } from "./services/health-service.js";
 import {
   getLocalDatabaseUrl,
@@ -32,7 +32,7 @@ async function startServer() {
   await ensureRedisConnection();
 
   if (env.enableDevAuthBypass) {
-    await ensureDemoSeedData();
+    await ensureLocalSeedData();
   }
 
   const readiness = await getReadinessStatus();

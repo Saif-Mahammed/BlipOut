@@ -4,13 +4,13 @@ const DEFAULT_IDENTITY_BY_ROLE = {
   [ROLES.CUSTOMER]: {
     sub: "local-customer",
     email: "customer@blipout.local",
-    name: "Saif Mohammed",
+    name: "BlipOut Customer",
     role: ROLES.CUSTOMER,
   },
   [ROLES.STORE_OWNER]: {
     sub: "local-store_owner",
     email: "owner@blipout.local",
-    name: "Fresh Basket Owner",
+    name: "BlipOut Store Owner",
     role: ROLES.STORE_OWNER,
   },
   [ROLES.LOCAL_MOBILITY_PROVIDER]: {

@@ -1,6 +1,10 @@
 import { env } from "../config/env.js";
 import { buildDevClaims, shouldUseExplicitDevAuth } from "./dev-auth.js";
 import {
+  getLocalAuthReadiness,
+  verifyLocalAccessToken,
+} from "./local-auth-provider.js";
+import {
   getConfiguredAuthProviderName,
   getJwtAuthReadiness,
   verifyJwtAccessToken,
@@ -22,6 +26,9 @@ export async function resolveAuthClaims(req) {
   }
 
   if (token) {
+    if (env.authProvider === "local") {
+      return verifyLocalAccessToken(token);
+    }
     return verifyJwtAccessToken(token);
   }
 
@@ -36,6 +43,7 @@ export function getAuthReadiness() {
   return {
     provider: getConfiguredAuthProviderName(),
     devBypassEnabled: env.enableDevAuthBypass,
+    local: getLocalAuthReadiness(),
     jwt: getJwtAuthReadiness(),
   };
 }

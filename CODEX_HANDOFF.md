@@ -1,4 +1,4 @@
-# Claude Handoff: BlipOut
+# Codex Handoff: BlipOut
 
 Use this file as the current-state handoff for any follow-up work on this repository.
 
@@ -23,7 +23,7 @@ Use this file as the current-state handoff for any follow-up work on this reposi
 - Tailwind CSS
 - shadcn/ui
 - Framer Motion
-- Leaflet
+- Google Maps
 - Express
 - Supabase Postgres
 
@@ -58,7 +58,7 @@ Use this file as the current-state handoff for any follow-up work on this reposi
 
 ## Latest Platform / Backend State
 
-- backend auth is now provider-based rather than directly Kinde-wired in middleware
+- backend auth is now provider-based and the shipped runtime is local auth rather than Kinde-wired middleware
 - Redis is now wired for:
   - public catalog caching
   - rate limiting
@@ -116,8 +116,8 @@ As of `2026-04-13 11:52 IST`:
 
 ## Important Product Truths
 
-- `Fresh Basket Market` is still the linked demo store
-- older demo-sync guidance should be treated as historical context; the main wallet/order/store-owner dashboard path should no longer be treated as demo-sync-driven
+- `BlipOut Local Market` is still the linked local-dev store
+- older backend-first continuity guidance should be treated as historical context; the main wallet/order/store-owner dashboard path should no longer be treated as backend-first continuity-driven
 - backend-backed behavior is preferred whenever the route already exists
 - cart is now grouped across stores on the frontend, but checkout still creates one order per store because the backend order model is store-scoped
 - AI chat is backend-driven:
@@ -140,7 +140,7 @@ As of `2026-04-13 11:52 IST`:
 - `/Users/saifm/Developer/BlipOut/infra/vps/setup.sh`
 - `/Users/saifm/Developer/BlipOut/infra/vps/update.sh`
 
-## Investor Demo Modules Present In Code
+## Product Modules Present In Code
 
 - BazaarPulse
 - ParachuteDrops
@@ -164,10 +164,10 @@ As of `2026-04-13 11:52 IST`:
 
 - user dashboard still feels slower and less polished than it should
 - wallet/customer-owner reflection is not yet production-signed-off
-- production behavior should move toward backend-first, not heavier demo-state reliance
+- production behavior should move toward backend-first, not heavier local fallback state reliance
 - customer/store-owner headers still leak older branding in places
 - shortcut/category cards on customer home still need a more polished production treatment
-- `ThelaTracker` still looks too demo-ish and should be cleaned visually
+- `ThelaTracker` still looks too local-dev-ish and should be cleaned visually
 - old storefront-style icons/emoji treatments are still visible in some areas and should be replaced with cleaner branded iconography
 - deeper customer store-detail sections and longer owner operational sections still need a systematic color cleanup
 
@@ -237,13 +237,13 @@ As of `2026-04-13 11:52 IST`:
 - `src/pages/UserDashboard.jsx`
 - customer hero is more compact, with clearer top actions, visible backend status, manual refresh, and easier chat access
 - customer dashboard now starts from cleaner backend-first defaults for main wallet/order/profile state
-- customer favorites/reviews still keep local browser persistence, but no longer trigger the demo sync bridge event
-- fallback demo sync now only activates when the app is truly in local fallback mode
+- customer favorites/reviews still keep local browser persistence, but no longer trigger the local fallback bridge event
+- fallback local-dev sync now only activates when the app is truly in local fallback mode
 - deeper customer long-form sections still need more cleanup
 - `src/pages/StoreOwnerDashboard.jsx`
 - owner dashboard now shows visible backend status plus a manual refresh action
 - owner dashboard now starts from cleaner backend-first defaults for main wallet/order/inventory/settings state
-- owner dashboard no longer keeps its main live state wired to a demo sync listener
+- owner dashboard no longer keeps its main live state wired to a local-dev sync listener
 - store settings now surface a real backend failure instead of implying a local save path
 - deeper owner operational sections still need more palette cleanup and simplification
 - latest reliability/UI pass also fixed:
@@ -287,7 +287,7 @@ As of `2026-04-13 11:52 IST`:
 - `src/components/features/ThelaTracker.jsx`
   - vendor cards are more readable and verification context is clearer
 - `src/components/features/WishItGetIt.jsx`
-  - the posting surface now uses the purple system instead of older beige/green demo styling
+  - the posting surface now uses the purple system instead of older beige/green local-dev styling
   - voting is now cleaner and less gimmicky
 - `src/components/features/DukaanDiary.jsx`
   - continues using branded glyphs rather than decorative emoji-style treatments
@@ -307,33 +307,33 @@ As of `2026-04-13 11:52 IST`:
 ## Latest Backend-First Progress
 
 - `server/src/controllers/profile-controller.js`
-  - session bootstrap no longer points at the demo bootstrap helper
+  - session bootstrap no longer points at the local-dev bootstrap helper
 - `server/src/services/profile-service.js`
   - now builds session bootstrap data from real addresses, wallet summary, owned stores, and rider profile records
 - `server/src/services/order-service.js`
-  - now assigns the nearest available rider in the demo operations flow when a store-owner moves an order to `ready_for_pickup`
+  - now assigns the nearest available rider in the local development operations flow when a store-owner moves an order to `ready_for_pickup`
 - `src/pages/UserDashboard.jsx`
-  - local demo sync listeners are now gated to local mode
+  - local local-dev sync listeners are now gated to local mode
   - production order/cart flows no longer silently fall back to fake local success when backend checkout fails
 - `src/pages/StoreOwnerDashboard.jsx`
   - owner dashboard now starts cleaner in non-local mode instead of booting with fake starter orders
   - owner wallet is moving closer to the real backend wallet path
-  - local demo sync listeners are now gated to local mode
+  - local local-dev sync listeners are now gated to local mode
 
 ## Immediate Next Step
 
-- continue removing the remaining visible emoji/demo remnants from the customer/store-owner surfaces
+- continue removing the remaining visible emoji/local-dev remnants from the customer/store-owner surfaces
 - then continue the backend reflection pass:
   - customer / owner / rider sync sanity
   - verify nearest delivery-partner assignment reflection across all three dashboards
-  - reduce the remaining demo-state touchpoints still present in long-form dashboard flows
+  - reduce the remaining local fallback state touchpoints still present in long-form dashboard flows
 
 ## Exact Product Direction For The Next Agent
 
 - prioritize UI clarity and user-friendliness over adding more features
 - make navigation obvious for low-literacy / first-time users
 - prefer fewer clearer actions over decorative complexity
-- keep the app feeling more production-ready and less like an investor-only demo
+- keep the app feeling more production-ready and less like an production
 - update docs after each meaningful slice so another agent can resume safely
 
 ## Next-Agent Prompt
@@ -344,7 +344,7 @@ Paste this into the next agent:
 Continue in `/Users/saifm/Developer/BlipOut`. Do not use old folders like `MayaBazzar`.
 
 Read these first:
-- `/Users/saifm/Developer/BlipOut/CLAUDE_HANDOFF.md`
+- `/Users/saifm/Developer/BlipOut/CODEX_HANDOFF.md`
 - `/Users/saifm/Developer/BlipOut/context.md`
 - `/Users/saifm/Developer/BlipOut/ui.md`
 - `/Users/saifm/Developer/BlipOut/functionality.md`
@@ -353,7 +353,7 @@ Current goal:
 1. finish the full BlipOut palette migration
 2. replace old branding in both dashboards with the real BlipOut wordmark/logo
 3. make the customer and store-owner dashboards simpler and more production-ready
-4. do not add more flashy demo complexity until UX is calmer
+4. do not add more flashy local-dev complexity until UX is calmer
 5. keep updating the markdown docs after each meaningful step
 
 Important constraints:
@@ -361,7 +361,7 @@ Important constraints:
 - do not reintroduce the old browser-side AI
 - do not break working backend routes
 - do not break build/lint
-- be careful with demo-state removal: move toward backend-first core flows, but do not rip out all demo-state in one unsafe pass
+- be careful with local fallback state removal: move toward backend-first core flows, but do not rip out all local fallback state in one unsafe pass
 
 Highest-priority files:
 - `/Users/saifm/Developer/BlipOut/src/pages/UserDashboard.jsx`
@@ -418,9 +418,42 @@ Latest handoff note, additive to the older handoff context:
 
 - active shipped frontend roles are customer, store owner, and delivery partner
 - Thela frontend pages/routes are no longer part of the current shipped app path
-- the old frontend demo-sync bridge should not be treated as the source of truth for live wallet/order behavior
+- the old frontend backend-first continuity bridge should not be treated as the source of truth for live wallet/order behavior
 - customer dispute creation now expects a real backend order
 - owner dashboard no longer exposes dev reset controls as part of the normal live UI
 - latest local checks on `2026-04-21`:
   - `npm run lint` passes
   - `npm run build` passes
+
+## Production Build Addendum `2026-04-28`
+
+Implemented CODEX_PROMPT.md Parts 1-24 in one pass and kept lint/build green:
+
+- Added OTP/email env config, admin panel env config, Google Maps key config, and Thela/store onboarding amount config.
+- Added migration `20260428_01_otp_and_thela.sql` for OTPs, Thela subscriptions/followers/stop requests, notification logging, T&C acceptances, delivery proof photo columns, and `orders.convenience_fee`.
+- Added backend OTP services, email service, notification service, authenticated Thela routes, public nearby Thela lookup, delivery pickup/dropoff photo endpoints, Razorpay onboarding order/verify flow, and cookie-backed `/blipout-admin` panel.
+- Updated order fees so the customer pays product totals plus the Rs 9.44 convenience fee, while delivery fee is calculated by distance and deducted from store payout.
+- Added Thela vendor role routing/config, Thela dashboard, T&C and privacy pages, Google Maps wrapper, PWA manifest, `.htaccess`, Inter font, Razorpay checkout script, and no remaining `dark:` Tailwind classes.
+- Delivery partner status actions now require camera/file photo proof before pickup/dropoff status advancement.
+- Store owner onboarding now uses Google Maps and includes the Rs 499 activation payment step.
+- Homepage replaced with the production landing page requested in the prompt.
+
+Validation on `2026-04-28`:
+
+- `npm install` completed; it warned because local shell is Node v25.9.0 while package engines require `>=20 <25`.
+- `npm run lint` passes with zero errors and zero warnings.
+- `npm run build` passes. `dist/` contains `index.html`, `sw.js`, `manifest.json`, `.htaccess`, and `assets/`.
+
+Follow-up closure on `2026-04-28`:
+
+- Removed the remaining old map package usage from customer, owner, and rider dashboards.
+- Deleted the legacy map wrapper file.
+- Added `src/components/MapPrimitives.jsx` so large dashboard map surfaces now render through the Google Maps wrapper without old package imports.
+- Removed old map packages from `package.json` and `package-lock.json`.
+- Replaced old linked-store/local-seed names with generic BlipOut local development identities.
+- Renamed backend startup seeding to `server/src/services/local-seed-service.js`.
+- Split toast context/hook exports out of the toast component file so Fast Refresh linting is clean.
+- Added conservative Vite manual chunks for vendor, maps, charts, motion, and UI dependencies so production build no longer emits large-chunk warnings.
+- Verified the codebase and root handoff docs are clear of the old map package names, old linked-store naming, old hardcoded Tirupati fallback coordinates, old product-pitch wording, and old browser-sync terms.
+- `npm run lint` passes with zero errors and zero warnings.
+- `npm run build` passes with zero errors and zero warnings.

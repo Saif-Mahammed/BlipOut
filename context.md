@@ -18,7 +18,7 @@ The intended story is:
 
 ## Important Current Truths
 
-- `Fresh Basket Market` is still the linked local-dev store used across customer and store-owner workflows
+- `BlipOut Local Market` is still the linked local-dev store used across customer and store-owner workflows
 - backend truth is preferred for wallet, orders, comments, disputes, proofs, favorites, reviews, and chat when available
 - grouped multi-store cart is now supported on the frontend
 - backend order creation still happens one store at a time
@@ -74,10 +74,10 @@ This phase has prioritized:
 - customer fallback product imagery now uses branded text-based placeholders instead of emoji-style placeholders
 - delivery-partner now has an assistant entry point for route/proof/help questions
 - customer-facing home modules are being converted away from raw emoji treatments toward branded glyph/icon tiles
-- the feature-module palette is now much closer to the core purple-first system, which reduces the stitched-together demo feel on the home surface
+- the feature-module palette is now much closer to the core purple-first system, which reduces the stitched-together local-dev feel on the home surface
 - the store-owner header shell, notification accents, inventory placeholder treatment, and flash-tool modal styling are also being brought into that same palette
 - deeper customer store-detail browsing surfaces are now being converted from the older brown/beige treatment into the new purple-first system
-- `/api/v1/profile/bootstrap` is now moving toward a real backend session bootstrap instead of acting like a demo proxy
+- `/api/v1/profile/bootstrap` is now moving toward a real backend session bootstrap instead of acting like a local-dev proxy
 - backend order progression now includes nearest available rider assignment when an order is marked `ready_for_pickup`
 - production customer checkout paths are being tightened so a backend failure no longer silently turns into fake local success
 
@@ -108,17 +108,17 @@ Latest launch-oriented context, kept additive to the earlier product story:
   - delivery partner
 - removed from the active shipped frontend:
   - Thela login/dashboard routes
-  - frontend demo-sync runtime
-  - demo-only dashboard modules
+  - frontend backend-first continuity runtime
+  - legacy local-dev dashboard modules
 - still intentionally retained for local development:
   - backend dev auth bypass
   - backend local seed/bootstrap behavior
-  - linked local-dev store story around `Fresh Basket Market`
+  - linked local-dev store story around `BlipOut Local Market`
 
 ## Historical Notes Preserved
 
-- earlier product framing described BlipOut as investor-demo-ready while real backend behavior was being layered in
-- earlier notes also treated demo sync as important for cross-dashboard continuity
+- earlier product framing described BlipOut as product-ready while real backend behavior was being layered in
+- earlier notes also treated local-dev sync as important for cross-dashboard continuity
 - older customer checkout wording focused on wallet-first flow before the current Razorpay-to-wallet path became primary
 
 ## Platform Hardening Addendum `2026-04-21`

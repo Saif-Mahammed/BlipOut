@@ -1,9 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { getDistance } from "geolib";
-import { MapContainer, TileLayer, Marker, Popup, Circle, Polyline, useMap } from "react-leaflet";
-import "leaflet/dist/leaflet.css";
-import L from "leaflet";
+import { Circle, MapContainer, Marker, Polyline, Popup, SetViewOnChange, TileLayer } from "@/components/MapPrimitives";
 import { updateLocalAuthSnapshot, useClerk, useUser } from "@/lib/auth";
 import { useNavigate } from "react-router-dom";
 import { APP_NAME, ROUTES, STORAGE_KEYS } from "@/lib/app-config";
@@ -17,6 +15,7 @@ import {
   getFavorites,
   getOrderDetails,
   getPublicProducts,
+  getPublicConfig,
   getPublicStores,
   getReviews,
   getSessionProfile,
@@ -33,6 +32,9 @@ import {
   updateSessionProfile,
 } from "@/lib/api";
 import { BlipOutWordmark } from "@/components/brand/BlipOutWordmark";
+import NotInArea from "@/components/NotInArea";
+import { useToast } from "@/components/toast-context";
+import { requestPushPermission } from "@/lib/push";
 import {
   Sheet,
   SheetContent,
@@ -110,8 +112,23 @@ import {
   Loader2,
 } from "lucide-react";
 
-const LINKED_STORE_ID = 1;
+function StoreSkeleton() {
+  return (
+    <div className="animate-pulse rounded-2xl bg-white/5 h-48 w-full" />
+  );
+}
 
+function ProductSkeleton() {
+  return (
+    <div className="animate-pulse rounded-xl bg-white/5 h-32 w-full" />
+  );
+}
+
+function OrderSkeleton() {
+  return (
+    <div className="animate-pulse rounded-xl bg-white/5 h-16 w-full" />
+  );
+}
 
 function RatingWidget({ orderId, storeId, onSubmit, onToast }) {
   const [hovered, setHovered] = React.useState(0);
@@ -179,67 +196,8 @@ function RatingWidget({ orderId, storeId, onSubmit, onToast }) {
   );
 }
 
-// Fix for Leaflet marker icon issue
-import icon from "leaflet/dist/images/marker-icon.png";
-import iconShadow from "leaflet/dist/images/marker-shadow.png";
-import markerIcon2x from "leaflet/dist/images/marker-icon-2x.png";
-
-// Create a custom store marker icon
-const createStoreIcon = (storeType) => {
-  const iconMap = {
-    grocery: "https://cdn-icons-png.flaticon.com/128/3724/3724763.png",
-    restaurant: "https://cdn-icons-png.flaticon.com/128/2424/2424940.png",
-    fashion: "https://cdn-icons-png.flaticon.com/128/2331/2331970.png",
-    electronics: "https://cdn-icons-png.flaticon.com/128/3659/3659899.png",
-    beauty: "https://cdn-icons-png.flaticon.com/128/1005/1005769.png",
-    health: "https://cdn-icons-png.flaticon.com/128/2376/2376100.png",
-  };
-
-  return L.icon({
-    iconUrl: iconMap[storeType] || icon,
-    shadowUrl: iconShadow,
-    iconSize: [32, 32],
-    iconAnchor: [16, 32],
-    popupAnchor: [0, -32],
-  });
-};
-
-// Fix Leaflet default icon
-let DefaultIcon = L.icon({
-  iconUrl: icon,
-  iconRetinaUrl: markerIcon2x,
-  shadowUrl: iconShadow,
-  iconSize: [25, 41],
-  iconAnchor: [12, 41],
-  popupAnchor: [1, -34],
-  tooltipAnchor: [16, -28],
-  shadowSize: [41, 41],
-});
-
-L.Marker.prototype.options.icon = DefaultIcon;
-
-const riderLiveIcon = new L.DivIcon({
-  className: "blipout-rider-live-icon",
-  html: `
-    <div style="display:flex;align-items:center;justify-content:center;width:42px;height:42px;border-radius:999px;background:#6c5ce7;color:#fff;border:3px solid #fff;box-shadow:0 10px 24px rgba(108,92,231,0.3);font:700 11px/1 Arial,sans-serif;">
-      RIDER
-    </div>
-  `,
-  iconSize: [42, 42],
-  iconAnchor: [21, 21],
-  popupAnchor: [0, -20],
-});
-
-// Leaflet map recenter component
-const SetViewOnChange = ({ center }) => {
-  const map = useMap();
-  useEffect(() => {
-    if (center) {
-      map.setView(center, map.getZoom(), { animate: false });
-    }
-  }, [center, map]);
-  return null;
-};
+const createStoreIcon = (storeType) => storeType || "store";
+const riderLiveIcon = "rider";
 
 const getSeededPlaceholderImage = (seed, width = 900, height = 700) =>
   `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
@@ -474,7 +432,7 @@ const weatherData = {
 const baseStoreListings = [
   {
     id: 1,
-    name: "Fresh Basket Market",
+    name: "Local Market",
     location: { latitude: 13.6347, longitude: 79.4212 },
     openStatus: 85,
     eta: "4 min",
@@ -1157,17 +1115,17 @@ const userProfileData = {
     {
       name: "Home",
       address: "Primary saved address",
-      coords: { lat: 13.63, lng: 79.42 },
+      coords: null,
     },
     {
       name: "Office",
       address: "Work address",
-      coords: { lat: 13.638, lng: 79.425 },
+      coords: null,
     },
     {
       name: "Gym",
       address: "Secondary saved address",
-      coords: { lat: 13.635, lng: 79.423 },
+      coords: null,
     },
   ],
   preferences: {
@@ -1325,7 +1283,7 @@ const pastOrders = [
   {
     id: "BO-1234",
     date: "2026-04-02",
-    store: "Fresh Basket Market",
+    store: "Local store",
     status: "Delivered",
     amount: "₹649",
     item: "Groceries",
@@ -1423,6 +1381,7 @@ const UserDashboard = () => {
   const { signOut } = useClerk();
   const { user } = useUser();
   const navigate = useNavigate();
+  const { showToast: pushToast } = useToast();
   const assistantName = "BlipOut Assistant";
 
   // Handle logout function with enhanced error handling and state management
@@ -1482,6 +1441,11 @@ const UserDashboard = () => {
   );
   const [backendProfile, setBackendProfile] = useState(null);
   const [backendOnline, setBackendOnline] = useState(false);
+  const [walletEnabled, setWalletEnabled] = useState(false);
+  const [locationDenied, setLocationDenied] = useState(false);
+  const [locationLabel, setLocationLabel] = useState("Choose location");
+  const [showPushPrompt, setShowPushPrompt] = useState(false);
+  const isLoadingProfile = loading && !backendProfile;
   const [backendSyncStamp, setBackendSyncStamp] = useState(null);
   const [backendCatalog, setBackendCatalog] = useState({
     addressId: null,
@@ -1579,73 +1543,45 @@ const UserDashboard = () => {
   }, []);
 
   const resolvedStoreListings = useMemo(() => {
-    const freshBasketStaticStore = baseStoreListings.find((store) => store.name === "Fresh Basket Market");
-    const linkedBackendStoreId = null;
-    const freshBasketBackendStore = backendCatalog.publicStores.find((store) =>
-      linkedBackendStoreId
-        ? String(store.id) === String(linkedBackendStoreId)
-        : store.business_name === "Fresh Basket Market"
-    );
-
-    if (!freshBasketStaticStore) {
+    if (!backendCatalog.publicStores.length) {
       return baseStoreListings;
     }
 
-    const backendProducts = backendCatalog.publicProducts
-      .filter((product) =>
-        linkedBackendStoreId
-          ? String(product.store_id) === String(linkedBackendStoreId)
-          : product.store_name === "Fresh Basket Market"
-      )
-      .map((product) => ({
-        id: `${product.id}`,
-        name: product.name,
-        price: `₹${Number(product.price || 0).toLocaleString("en-IN")}`,
-        category: product.category_name || "Groceries",
-        image: product.image_url || buildEmojiPlaceholderImage(product.name || "Product"),
-        description: product.description,
-        storeId: LINKED_STORE_ID,
-      }));
+    return backendCatalog.publicStores.map((store, index) => {
+      const fallback = baseStoreListings[index % baseStoreListings.length];
+      const products = backendCatalog.publicProducts
+        .filter((product) => String(product.store_id) === String(store.id))
+        .map((product) => ({
+          id: `${product.id}`,
+          name: product.name,
+          price: `₹${Number(product.price || 0).toLocaleString("en-IN")}`,
+          category: product.category_name || "General",
+          image: product.image_url || buildEmojiPlaceholderImage(product.name || "Product"),
+          description: product.description,
+          storeId: store.id,
+        }));
 
-    const syncedProducts = backendProducts;
-
-    const syncedStoreName =
-      freshBasketBackendStore?.business_name || freshBasketStaticStore.name;
-    const syncedAddress =
-      freshBasketBackendStore?.address_line_1 || freshBasketStaticStore.address;
-    const syncedOpenHours =
-      freshBasketStaticStore.openHours;
-    const syncedPhone =
-      freshBasketStaticStore.phone;
-    const syncedEmail =
-      freshBasketStaticStore.email;
-
-    return baseStoreListings.map((store) =>
-      store.id === LINKED_STORE_ID
-        ? {
-            ...store,
-            name: syncedStoreName,
-            description: freshBasketBackendStore?.description || store.description,
-            address: syncedAddress,
-            phone: syncedPhone,
-            email: syncedEmail,
-            backendStoreId:
-              freshBasketBackendStore?.id || linkedBackendStoreId || null,
-            openHours: syncedOpenHours,
-            offers: store.offers,
-            discounts: store.discounts,
-            location: {
-              latitude: Number(
-                freshBasketBackendStore?.latitude || store.location.latitude
-              ),
-              longitude: Number(
-                freshBasketBackendStore?.longitude || store.location.longitude
-              ),
-            },
-            products: syncedProducts.length > 0 ? syncedProducts : store.products,
-          }
-        : store
-    );
+      return {
+        ...fallback,
+        id: store.id,
+        backendStoreId: store.id,
+        ownerDashboardLinked: false,
+        name: store.business_name,
+        description: store.description || fallback.description,
+        address: store.address_line_1 || fallback.address,
+        phone: store.phone || fallback.phone,
+        email: store.email || fallback.email,
+        openHours: fallback.openHours,
+        storeType: fallback.storeType,
+        specialization: fallback.specialization,
+        imageUrl: fallback.imageUrl,
+        location: {
+          latitude: Number(store.latitude || fallback.location.latitude),
+          longitude: Number(store.longitude || fallback.location.longitude),
+        },
+        products: products.length ? products : fallback.products,
+      };
+    });
   }, [
     backendCatalog.publicProducts,
     backendCatalog.publicStores,
@@ -1680,7 +1616,7 @@ const UserDashboard = () => {
           String(backendStore.business_name || "").trim().toLowerCase()
       );
 
-      return nameMatch?.id ?? null;
+      return nameMatch?.id ?? backendStoreId;
     },
     [backendCatalog.publicStores, resolvedStoreListings]
   );
@@ -1751,7 +1687,7 @@ const UserDashboard = () => {
                     ? "Cancelled"
                     : order.status.replaceAll("_", " "),
           address: orderAddress,
-          storeId: Number(storesById[order.store_id]?.frontend_id || LINKED_STORE_ID),
+          storeId: storesById[order.store_id]?.id || order.store_id,
           items: [],
           totalAmount: formatDisplayRupees(order.grand_total || 0),
           paymentMethod:
@@ -1763,8 +1699,7 @@ const UserDashboard = () => {
           deliveryPerson: order.delivery_partner_name || null,
           deliveryPartnerPhone: order.delivery_partner_phone || null,
           instructions: "Placed through the BlipOut backend order flow.",
-          ownerDashboardLinked:
-            storesById[order.store_id]?.business_name === "Fresh Basket Market",
+          ownerDashboardLinked: Boolean(storesById[order.store_id]),
         };
 
         if (["delivered", "cancelled"].includes(order.status)) {
@@ -1795,6 +1730,7 @@ const UserDashboard = () => {
       healthResult,
       profileResult,
       bootstrapResult,
+      configResult,
       storesResult,
       productsResult,
       ordersResult,
@@ -1804,6 +1740,7 @@ const UserDashboard = () => {
         getBackendHealth(),
         getSessionProfile("customer"),
         getSessionBootstrap("customer"),
+        getPublicConfig(),
         getPublicStores(),
         getPublicProducts(),
         getBackendOrders({}, "customer"),
@@ -1813,6 +1750,7 @@ const UserDashboard = () => {
     const healthResponse = healthResult.status === "fulfilled" ? healthResult.value : null;
     const profileResponse = profileResult.status === "fulfilled" ? profileResult.value : null;
     const bootstrapResponse = bootstrapResult.status === "fulfilled" ? bootstrapResult.value : null;
+    const configResponse = configResult.status === "fulfilled" ? configResult.value : null;
     const storesResponse = storesResult.status === "fulfilled" ? storesResult.value : null;
     const productsResponse = productsResult.status === "fulfilled" ? productsResult.value : null;
     const ordersResponse = ordersResult.status === "fulfilled" ? ordersResult.value : null;
@@ -1822,13 +1760,7 @@ const UserDashboard = () => {
     const storesById = Object.fromEntries(
       backendStores.map((store) => [
         store.id,
-        {
-          ...store,
-          frontend_id:
-            store.business_name === "Fresh Basket Market"
-              ? LINKED_STORE_ID
-              : null,
-        },
+        store,
       ])
     );
 
@@ -1850,6 +1782,7 @@ const UserDashboard = () => {
       : 0;
 
     setBackendOnline(Boolean(healthResponse?.success));
+    setWalletEnabled(Boolean(configResponse?.data?.featureFlags?.wallet_enabled));
     setBackendProfile(profileResponse?.data?.profile || null);
     setBackendCatalog({
       addressId: bootstrapResponse?.data?.addresses?.[0]?.id || null,
@@ -1874,10 +1807,13 @@ const UserDashboard = () => {
       const nextSavedLocations = backendAddresses.map((address, index) => ({
         name: address.label || (index === 0 ? "Home" : `Saved Place ${index + 1}`),
         address: `${address.address_line_1}${address.address_line_2 ? `, ${address.address_line_2}` : ""}, ${address.locality}`,
-        coords: {
-          lat: Number(address.latitude || 13.6288),
-          lng: Number(address.longitude || 79.4192),
-        },
+        coords:
+          Number.isFinite(Number(address.latitude)) && Number.isFinite(Number(address.longitude))
+            ? {
+                lat: Number(address.latitude),
+                lng: Number(address.longitude),
+              }
+            : null,
       }));
       const nextAddress = primaryAddress
         ? `${primaryAddress.address_line_1}${primaryAddress.address_line_2 ? `, ${primaryAddress.address_line_2}` : ""}, ${primaryAddress.locality}`
@@ -1946,17 +1882,13 @@ const UserDashboard = () => {
           return null;
         }
 
-        if (backendStore.business_name === "Fresh Basket Market") {
-          return LINKED_STORE_ID;
-        }
-
         const matchingStaticStore = baseStoreListings.find(
           (store) =>
             String(store.name || "").trim().toLowerCase() ===
             String(backendStore.business_name || "").trim().toLowerCase()
         );
 
-        return matchingStaticStore?.id ?? null;
+        return matchingStaticStore?.id ?? backendStoreId;
       };
 
       setBackendFavoriteRecords(backendFavorites);
@@ -2229,24 +2161,8 @@ const UserDashboard = () => {
   }, [cartItems]);
 
   const showToast = useCallback((message, tone = "success") => {
-    const toast = document.createElement("div");
-    const themeMap = {
-      success:
-        "bg-emerald-100 text-emerald-800 border border-emerald-200",
-      error: "bg-rose-100 text-rose-800 border border-rose-200",
-      info: "bg-[#f2e2d3] text-[#7e4f3b] border border-[#e4c5b3]",
-    };
-
-    toast.className = `fixed right-4 top-4 z-[80] rounded-2xl px-5 py-3 text-sm font-medium shadow-lg ${themeMap[tone] || themeMap.info}`;
-    toast.textContent = message;
-    document.body.appendChild(toast);
-
-    window.setTimeout(() => {
-      if (document.body.contains(toast)) {
-        document.body.removeChild(toast);
-      }
-    }, 2800);
-  }, []);
+    pushToast({ message, type: tone === "success" || tone === "error" ? tone : "info" });
+  }, [pushToast]);
 
   const handleWalletTopup = useCallback(
     async (amount) => {
@@ -2698,7 +2614,7 @@ const UserDashboard = () => {
           {
             name: "Home",
             address: nextPrimaryAddress,
-            coords: { lat: 13.6288, lng: 79.4192 },
+            coords: null,
           },
         ];
     const nextProfile = {
@@ -2739,10 +2655,7 @@ const UserDashboard = () => {
         currentUserProfile.address ||
         existingLocations[0]?.address ||
         "Add your address from profile details",
-      coords: existingLocations[0]?.coords || {
-        lat: 13.6288,
-        lng: 79.4192,
-      },
+      coords: existingLocations[0]?.coords || null,
     };
 
     await persistProfileSettings(
@@ -2860,10 +2773,17 @@ const UserDashboard = () => {
       };
 
       setUserLocation(userCoords);
+      setLocationDenied(false);
+      setLocationLabel("Current location");
       setMapCenter([userCoords.latitude, userCoords.longitude]);
 
       // Calculate distances and filter stores
       const filteredStores = resolvedStoreListings
+        .filter(
+          (store) =>
+            Number.isFinite(Number(store?.location?.latitude)) &&
+            Number.isFinite(Number(store?.location?.longitude))
+        )
         .map((store) => ({
           ...store,
           distance: (getDistance(userCoords, store.location) / 1000).toFixed(1),
@@ -2879,29 +2799,11 @@ const UserDashboard = () => {
 
     // Function to handle geolocation errors
     const handleLocationError = () => {
-      console.warn("Geolocation not available or permission denied");
-
-      // Fallback launch seed location until live store coverage is available
-      const fallbackLocation = {
-        latitude: 13.63,
-        longitude: 79.42,
-      };
-
-      setUserLocation(fallbackLocation);
-      setMapCenter([fallbackLocation.latitude, fallbackLocation.longitude]);
-
-      // Calculate distances using fallback location
-      const filteredStores = resolvedStoreListings
-        .map((store) => ({
-          ...store,
-          distance: (
-            getDistance(fallbackLocation, store.location) / 1000
-          ).toFixed(1),
-        }))
-        .filter((store) => parseFloat(store.distance) <= 10)
-        .sort((a, b) => parseFloat(a.distance) - parseFloat(b.distance));
-
-      setNearbyStores(filteredStores);
+      setLocationDenied(true);
+      setLocationLabel("Location unavailable");
+      setUserLocation(null);
+      setMapCenter(null);
+      setNearbyStores([]);
       setLoading(false);
     };
 
@@ -3796,6 +3698,10 @@ const UserDashboard = () => {
   }, []);
 
   const openWalletHub = useCallback(() => {
+    if (!walletEnabled) {
+      setActiveTab("profile");
+      return;
+    }
     setShowNotifications(false);
     setShowUserProfile(false);
     setIsMobileMenuOpen(false);
@@ -3804,7 +3710,7 @@ const UserDashboard = () => {
     setShowStoreDetails(false);
     setStoreDetailsId(null);
     setActiveTab("wallet");
-  }, []);
+  }, [walletEnabled]);
 
   // Clean backend-driven chat flow
   const handleSendMessage = useCallback(async (e, overrideMessage) => {
@@ -4250,24 +4156,7 @@ const UserDashboard = () => {
   // Product Card Component with enhanced animation and loading state
   const ProductCard = useCallback(({ product, onClick, isLoading }) => {
     if (isLoading) {
-      return (
-        <div className="rounded-2xl bg-white shadow-md overflow-hidden border border-gray-100 animate-pulse">
-          <div className="h-48 bg-gray-200"></div>
-          <div className="p-3">
-            <div className="flex justify-between items-start">
-              <div>
-                <div className="h-5 w-32 bg-gray-200 rounded mb-2"></div>
-                <div className="h-4 w-24 bg-gray-200 rounded"></div>
-              </div>
-              <div className="h-5 w-16 bg-gray-200 rounded"></div>
-            </div>
-            <div className="flex items-center mt-2">
-              <div className="w-5 h-5 rounded-full bg-gray-200 mr-1"></div>
-              <div className="h-3 w-20 bg-gray-200 rounded"></div>
-            </div>
-          </div>
-        </div>
-      );
+      return <ProductSkeleton />;
     }
 
     return (
@@ -4787,10 +4676,6 @@ const UserDashboard = () => {
                   <span>Stores</span>
                   <span>{cartGroups.length}</span>
                 </div>
-                <div className="mt-2 flex items-center justify-between text-sm text-[#6f7291]">
-                  <span>Wallet balance</span>
-                  <span>₹{walletBalance.toLocaleString("en-IN")}</span>
-                </div>
                 <div className="mt-3 flex items-center justify-between text-base font-semibold text-[#221814]">
                   <span>Subtotal</span>
                   <span>₹{cartSubtotal.toLocaleString("en-IN")}</span>
@@ -4801,7 +4686,7 @@ const UserDashboard = () => {
                 </div>
               </div>
 
-              {cartShortfall > 0 ? (
+              {walletEnabled && cartShortfall > 0 ? (
                 <div className="flex items-start gap-2 rounded-2xl border border-[#d88d73] bg-[#fff0ea] px-4 py-3 text-sm text-[#8a4f3a]">
                   <Wallet size={15} className="mt-0.5 flex-shrink-0" />
                   <span>
@@ -4820,19 +4705,21 @@ const UserDashboard = () => {
                     <Zap size={16} />
                     Pay ₹{cartSubtotal.toLocaleString("en-IN")} with Razorpay
                   </button>
-                  <button
-                    type="button"
-                    className={`flex w-full items-center justify-center gap-2 rounded-2xl border px-4 py-3 text-sm font-semibold transition-colors ${
-                      cartShortfall > 0
-                        ? "border-[#d8c7b8] bg-[#f9f6f3] text-[#a08070] cursor-not-allowed"
-                        : "border-[#6c5ce7]/20 bg-[#f7f5ff] text-[#6c5ce7] hover:bg-[#ece8ff]"
-                    }`}
-                    onClick={cartShortfall > 0 ? undefined : placeCartOrder}
-                    disabled={cartShortfall > 0}
-                  >
-                    <Wallet size={16} />
-                    Pay from Wallet {cartShortfall > 0 ? `(₹${cartShortfall.toLocaleString("en-IN")} short)` : ""}
-                  </button>
+                  {walletEnabled ? (
+                    <button
+                      type="button"
+                      className={`flex w-full items-center justify-center gap-2 rounded-2xl border px-4 py-3 text-sm font-semibold transition-colors ${
+                        cartShortfall > 0
+                          ? "border-[#d8c7b8] bg-[#f9f6f3] text-[#a08070] cursor-not-allowed"
+                          : "border-[#6c5ce7]/20 bg-[#f7f5ff] text-[#6c5ce7] hover:bg-[#ece8ff]"
+                      }`}
+                      onClick={cartShortfall > 0 ? undefined : placeCartOrder}
+                      disabled={cartShortfall > 0}
+                    >
+                      <Wallet size={16} />
+                      Pay from Wallet {cartShortfall > 0 ? `(₹${cartShortfall.toLocaleString("en-IN")} short)` : ""}
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-[#d8c7b8] px-4 py-2 text-xs font-medium text-[#8a7060] transition-colors hover:bg-[#f9f6f3]"
@@ -5145,7 +5032,13 @@ const UserDashboard = () => {
                   </div>
                 </div>
 
-                {store.products && store.products.length > 0 ? (
+                {loading ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                    {[1, 2, 3, 4].map((index) => (
+                      <ProductSkeleton key={index} />
+                    ))}
+                  </div>
+                ) : store.products && store.products.length > 0 ? (
                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
                     {filteredProducts.map((product) => (
                       <ProductCard
@@ -5933,21 +5826,29 @@ const UserDashboard = () => {
   const MobileNavigation = useCallback(() => {
     const tabs = [
       { id: "home", label: "Home", icon: <Home size={20} /> },
-      { id: "stores", label: "Stores", icon: <Store size={20} /> },
-      { id: "wallet", label: "Wallet", icon: <Wallet size={20} /> },
+      { id: "stores", label: "Search", icon: <Search size={20} /> },
+      { id: "cart", label: "Cart", icon: <ShoppingCart size={20} /> },
       { id: "orders", label: "Orders", icon: <Package size={20} /> },
       { id: "profile", label: "Profile", icon: <User size={20} /> },
     ];
 
     return (
-      <div className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white border-t border-gray-200 shadow-lg safe-area-inset-bottom">
-        <div className="flex">
+      <div className="safe-area-inset-bottom fixed bottom-0 left-0 right-0 z-30 border-t border-[#6c5ce7]/10 bg-[rgba(255,255,255,0.96)] shadow-[0_-14px_36px_rgba(30,22,51,0.08)] backdrop-blur-xl md:hidden">
+        <div className="flex px-1 py-1.5">
           {tabs.map((tab) => (
             <button
               key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              className={`flex flex-col items-center py-3 flex-1 transition-all relative ${
-                activeTab === tab.id ? "text-[#6c5ce7]" : "text-gray-500"
+              onClick={() => {
+                if (tab.id === "cart") {
+                  openCartSheet();
+                  return;
+                }
+                setActiveTab(tab.id);
+              }}
+              className={`relative flex flex-1 flex-col items-center rounded-2xl py-3 transition-all ${
+                activeTab === tab.id || (tab.id === "cart" && showCartSheet)
+                  ? "text-[#6c5ce7]"
+                  : "text-[#6f7291]"
               }`}
               aria-label={tab.label}
               aria-current={activeTab === tab.id ? "page" : undefined}
@@ -5959,10 +5860,10 @@ const UserDashboard = () => {
                 className="flex flex-col items-center"
               >
                 {tab.icon}
-                <span className="text-xs mt-1">{tab.label}</span>
+                <span className="mt-1 text-[11px] font-medium">{tab.label}</span>
               </motion.div>
 
-              {activeTab === tab.id && (
+              {(activeTab === tab.id || (tab.id === "cart" && showCartSheet)) && (
                 <motion.div
                   layoutId="mobile-tab-indicator"
                   className="absolute bottom-0 left-1/4 right-1/4 h-1 bg-[#6c5ce7] rounded-full"
@@ -5972,10 +5873,10 @@ const UserDashboard = () => {
                 />
               )}
 
-              {activeTab === tab.id && (
+              {(activeTab === tab.id || (tab.id === "cart" && showCartSheet)) && (
                 <motion.div
                   layoutId="mobile-tab-highlight"
-                  className="absolute -top-1 -left-1 -right-1 -bottom-1 bg-[#f5f3ff] rounded-lg -z-10"
+                  className="absolute inset-0 -z-10 rounded-2xl bg-[#f5f3ff]"
                   initial={{ scale: 0.95 }}
                   animate={{ scale: 1 }}
                   transition={{ duration: 0.2 }}
@@ -5986,7 +5887,7 @@ const UserDashboard = () => {
         </div>
       </div>
     );
-  }, [activeTab]);
+  }, [activeTab, openCartSheet, showCartSheet]);
 
   // User Profile Menu Component with enhanced animation and content
   const UserProfileMenu = useCallback(() => {
@@ -7246,20 +7147,7 @@ const UserDashboard = () => {
       return;
     }
 
-    const fallbackLocation = {
-      latitude: 13.63,
-      longitude: 79.42,
-    };
-
-    setNearbyStores(
-      resolvedStoreListings
-        .map((store) => ({
-          ...store,
-          distance: (getDistance(fallbackLocation, store.location) / 1000).toFixed(1),
-        }))
-        .filter((store) => parseFloat(store.distance) <= 10)
-        .sort((a, b) => parseFloat(a.distance) - parseFloat(b.distance))
-    );
+    setNearbyStores([]);
   }, [nearbyStores.length, resolvedStoreListings]);
 
   const unreadNotificationsCount = notificationItems.filter(
@@ -7363,8 +7251,24 @@ const UserDashboard = () => {
     );
   }, [pastOrdersState, scheduledOrdersState, showToast]);
 
+  useEffect(() => {
+    if (
+      localStorage.getItem(STORAGE_KEYS.PUSH_PROMPT_SHOWN) === "true" ||
+      showPushPrompt ||
+      !pastOrdersState.length
+    ) {
+      return;
+    }
+
+    setShowPushPrompt(true);
+  }, [pastOrdersState.length, showPushPrompt]);
+
   // Mobile, Orders, and Schedule tabs
   const renderActiveTabContent = useCallback(() => {
+    if (activeTab === "wallet" && !walletEnabled) {
+      return null;
+    }
+
     switch (activeTab) {
       case "home":
         return <MainContent />;
@@ -7373,12 +7277,8 @@ const UserDashboard = () => {
         if (loading) {
           return (
             <div className="mt-4 space-y-3 px-4">
-              {[1, 2, 3].map((i) => (
-                <div key={i} className="rounded-2xl bg-white p-4 shadow-sm">
-                  <div className="shimmer h-4 w-3/5 rounded-full" />
-                  <div className="mt-2 shimmer h-3 w-2/5 rounded-full" />
-                  <div className="mt-4 shimmer h-8 w-full rounded-xl" />
-                </div>
+              {[1, 2, 3, 4].map((i) => (
+                <StoreSkeleton key={i} />
               ))}
             </div>
           );
@@ -7403,8 +7303,20 @@ const UserDashboard = () => {
 
         return (
           <div>
+            {locationDenied ? (
+              <div className="mb-4 rounded-2xl border border-[#f6c6c6] bg-[#fff5f5] px-4 py-3 text-sm font-medium text-[#c24141]">
+                <div>Enable location to see stores near you.</div>
+                <button
+                  type="button"
+                  className="mt-3 min-h-12 rounded-full bg-[#6c5ce7] px-5 font-semibold text-white"
+                  onClick={() => window.location.reload()}
+                >
+                  Share Location
+                </button>
+              </div>
+            ) : null}
             <h2 className="text-2xl font-semibold text-[#1e1633] mb-6">
-              All Nearby Stores
+              Search Nearby Stores
             </h2>
             {nearYouStores.length ? (
               <div className="mb-6 rounded-[28px] border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_100%)] p-4 shadow-[0_16px_36px_rgba(31,24,20,0.05)]">
@@ -7516,20 +7428,17 @@ const UserDashboard = () => {
                 ))}
               </div>
             ) : (
-              <Card className="rounded-[28px] border border-dashed border-[#1d1714]/15 bg-white/80 p-8 text-center">
-                <Store size={34} className="mx-auto mb-3 text-[#ba6a4c]" />
-                <h3 className="text-lg font-semibold text-[#1e1633]">No stores match this filter</h3>
-                <p className="mt-2 text-sm text-[#6f7291]">
-                  Clear the category filter to explore everything nearby again.
-                </p>
-                <Button
-                  variant="secondary"
-                  className="mt-4"
-                  onClick={() => setCategoryFilter(null)}
-                >
-                  Clear filter
-                </Button>
-              </Card>
+              <NotInArea
+                location={
+                  userLocation
+                    ? {
+                        lat: userLocation.latitude,
+                        lon: userLocation.longitude,
+                        display_name: locationLabel,
+                      }
+                    : null
+                }
+              />
             )}
           </div>
         );
@@ -7670,7 +7579,13 @@ const UserDashboard = () => {
               </button>
             </div>
             <div className="space-y-4">
-              {orderCards.length ? (
+              {loading ? (
+                <>
+                  {[1, 2, 3].map((index) => (
+                    <OrderSkeleton key={index} />
+                  ))}
+                </>
+              ) : orderCards.length ? (
                 <>
                   {(orderViewFilter === "all" || orderViewFilter === "active") && activePendingOrders.length ? (
                     <>
@@ -7700,7 +7615,7 @@ const UserDashboard = () => {
               ) : (
                 <Card className="rounded-[28px] border border-dashed border-[#1d1714]/15 bg-white/80 p-8 text-center">
                   <Package size={34} className="mx-auto mb-3 text-[#ba6a4c]" />
-                  <h3 className="text-lg font-semibold text-[#1e1633]">Your order history is empty</h3>
+                  <h3 className="text-lg font-semibold text-[#1e1633]">No orders yet</h3>
                   <p className="mt-2 text-sm text-[#6f7291]">
                     Start shopping and your completed orders will appear here.
                   </p>
@@ -7709,7 +7624,7 @@ const UserDashboard = () => {
                     className="mt-4"
                     onClick={() => setActiveTab("stores")}
                   >
-                    Start shopping
+                    Shop Now
                   </Button>
                 </Card>
               )}
@@ -8328,13 +8243,13 @@ const UserDashboard = () => {
   }, [activeTab, isSearching]);
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-[linear-gradient(180deg,#f7f5ff_0%,#eef1ff_100%)] font-['Plus_Jakarta_Sans',sans-serif] text-[#171b1a]">
+    <div className="min-h-screen overflow-x-hidden bg-[linear-gradient(180deg,#f7f5ff_0%,#eef1ff_100%)] font-['Instrument_Sans',sans-serif] text-[#171b1a]">
       {/* Header with enhanced accessibility and mobile responsiveness */}
-      <header className="sticky top-0 z-10 border-b border-[#1e1633]/8 bg-[rgba(245,246,250,0.94)] px-4 py-4 backdrop-blur-xl">
-        <div className="container mx-auto flex max-w-[1680px] flex-wrap items-center gap-4 xl:grid xl:grid-cols-[auto_minmax(0,1fr)_auto] xl:gap-6">
+      <header className="sticky top-0 z-30 border-b border-[#1e1633]/8 bg-[rgba(245,246,250,0.94)] px-4 py-3 backdrop-blur-xl sm:px-6">
+        <div className="container mx-auto flex max-w-[1680px] flex-wrap items-center gap-3 xl:grid xl:grid-cols-[auto_minmax(0,1fr)_auto] xl:gap-6">
           <div className="flex flex-shrink-0 items-center">
             <button
-              className="md:hidden mr-3 rounded-lg p-2 transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2"
+              className="mr-3 rounded-2xl p-2 transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2 md:hidden"
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
               aria-label="Toggle mobile menu"
               aria-expanded={isMobileMenuOpen}
@@ -8356,23 +8271,37 @@ const UserDashboard = () => {
             >
               <BlipOutWordmark className="scale-[0.92] origin-left" />
             </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("stores")}
+              className="ml-2 hidden items-center gap-1 rounded-full border border-white/70 bg-white/80 px-3 py-1.5 text-xs font-medium text-[#6f7291] shadow-sm sm:inline-flex"
+            >
+              <MapPin size={13} className="text-[#6c5ce7]" />
+              {locationLabel}
+            </button>
           </div>
 
           <div className="hidden min-w-0 flex-1 justify-center md:flex xl:justify-start">
             <div className="flex items-center gap-3 rounded-[30px] border border-white/60 bg-white/68 px-4 py-2 shadow-[0_12px_28px_rgba(30,22,51,0.05)] backdrop-blur-sm xl:gap-4 xl:px-5">
-            {["home", "stores", "orders", "wallet", "schedule"].map((tab) => (
+            {["home", "stores", "cart", "orders", "profile"].map((tab) => (
               <div key={tab} className="relative">
                 <button
                   className={`px-4 py-2.5 rounded-2xl text-[15px] transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2 xl:px-5 ${
-                    activeTab === tab
+                    activeTab === tab || (tab === "cart" && showCartSheet)
                       ? "text-[#1e1633] font-medium"
                       : "text-[#6f7291] hover:text-[#1e1633]"
                   }`}
-                  onClick={() => setActiveTab(tab)}
+                  onClick={() => {
+                    if (tab === "cart") {
+                      openCartSheet();
+                      return;
+                    }
+                    setActiveTab(tab);
+                  }}
                   aria-current={activeTab === tab ? "page" : undefined}
                 >
-                  {tab === "schedule" ? "Saved" : tab.charAt(0).toUpperCase() + tab.slice(1)}
-                  {activeTab === tab && (
+                  {tab === "stores" ? "Search" : tab.charAt(0).toUpperCase() + tab.slice(1)}
+                  {(activeTab === tab || (tab === "cart" && showCartSheet)) && (
                     <motion.div
                       layoutId="tab-indicator"
                       className="absolute bottom-0 left-0 right-0 mx-1 h-1 rounded-full bg-[#6c5ce7]"
@@ -8382,7 +8311,7 @@ const UserDashboard = () => {
                     />
                   )}
                 </button>
-                {activeTab === tab && (
+                {(activeTab === tab || (tab === "cart" && showCartSheet)) && (
                   <motion.div
                     layoutId="tab-background"
                     className="absolute inset-0 -z-10 rounded-2xl bg-[#ece8ff]"
@@ -8465,16 +8394,9 @@ const UserDashboard = () => {
                 </button>
               </div>
             </div>
-            <button
-              className="relative rounded-full p-2 transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2 md:hidden"
-              onClick={() => handleSearch(searchTerm || " ")}
-              aria-label="Search"
-            >
-              <Search size={20} className="text-[#1e1633]" />
-            </button>
             <div className="flex items-center gap-1 md:hidden">
               <button
-                className="relative rounded-full p-2 transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2"
+                className="relative rounded-full border border-white/70 bg-white/75 p-2 shadow-sm transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2"
                 onClick={openCartSheet}
                 aria-label="Open cart"
               >
@@ -8486,7 +8408,7 @@ const UserDashboard = () => {
                 )}
               </button>
               <button
-                className="relative rounded-full p-2 transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2"
+                className="relative rounded-full border border-white/70 bg-white/75 p-2 shadow-sm transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2"
                 onClick={() => setShowNotifications((prev) => !prev)}
                 aria-label="Notifications"
                 aria-expanded={showNotifications}
@@ -8501,7 +8423,7 @@ const UserDashboard = () => {
                 )}
               </button>
               <button
-                className="rounded-full p-2 transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2"
+                className="rounded-full border border-white/70 bg-white/75 p-2 shadow-sm transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2"
                 onClick={() => setShowUserProfile((prev) => !prev)}
                 aria-label="User profile"
                 aria-expanded={showUserProfile}
@@ -8515,8 +8437,61 @@ const UserDashboard = () => {
         </div>
       </header>
 
+      {showPushPrompt ? (
+        <div className="border-b border-[#6c5ce7]/10 bg-white/90 px-4 py-3 text-sm text-[#1e1633]">
+        <div className="mx-auto flex max-w-[1600px] flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <p>Get live updates on your orders.</p>
+          <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  const granted = await requestPushPermission(apiRequest);
+                  localStorage.setItem(STORAGE_KEYS.PUSH_PROMPT_SHOWN, "true");
+                  setShowPushPrompt(false);
+                  showToast(
+                    granted ? "Notifications turned on." : "Notifications are still off.",
+                    granted ? "success" : "info"
+                  );
+                }}
+                className="rounded-full bg-[#6c5ce7] px-3 py-1.5 text-xs font-semibold text-white"
+              >
+                Turn on notifications
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  localStorage.setItem(STORAGE_KEYS.PUSH_PROMPT_SHOWN, "true");
+                  setShowPushPrompt(false);
+                }}
+                className="rounded-full border border-[#1e1633]/10 px-3 py-1.5 text-xs font-semibold text-[#6f7291]"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       {/* Enhanced Mobile Search Bar (shown on small screens) */}
       <div className="border-b border-[#1e1633]/8 bg-[rgba(245,246,250,0.92)] px-4 py-3 md:hidden">
+        <div className="mb-2 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveTab("stores")}
+            className="inline-flex items-center gap-1 rounded-full border border-white/80 bg-white px-3 py-1.5 text-xs font-medium text-[#6f7291] shadow-sm"
+          >
+            <MapPin size={13} className="text-[#6c5ce7]" />
+            {locationLabel}
+          </button>
+          <button
+            type="button"
+            onClick={refreshCustomerDashboard}
+            className="inline-flex items-center gap-1 rounded-full border border-transparent bg-[#ece8ff] px-3 py-1.5 text-xs font-semibold text-[#5b4bd6]"
+          >
+            <RefreshCw size={13} />
+            Refresh
+          </button>
+        </div>
         <div className="relative">
           <input
             type="text"
@@ -8564,7 +8539,7 @@ const UserDashboard = () => {
               animate={{ x: 0 }}
               exit={{ x: -300 }}
               transition={{ type: "spring", damping: 25 }}
-              className="fixed left-0 top-0 h-full w-3/4 max-w-xs z-50 bg-white shadow-xl p-5 overflow-y-auto"
+              className="fixed left-0 top-0 z-50 h-full w-3/4 max-w-xs overflow-y-auto bg-[linear-gradient(180deg,#ffffff_0%,#f7f5ff_100%)] p-5 shadow-xl"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex justify-between items-center mb-6">
@@ -8591,12 +8566,22 @@ const UserDashboard = () => {
                 </button>
               </div>
 
+              <div className="mb-5 rounded-3xl border border-[#6c5ce7]/10 bg-white/90 p-4 shadow-sm">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#8a8fab]">
+                  Local area
+                </p>
+                <div className="mt-2 flex items-center gap-2 text-sm font-medium text-[#1e1633]">
+                  <MapPin size={16} className="text-[#6c5ce7]" />
+                  <span>{locationLabel}</span>
+                </div>
+              </div>
+
               <div className="space-y-1">
                 {[
                   { id: "home", label: "Home", icon: <Home size={20} /> },
-                  { id: "stores", label: "Stores", icon: <Store size={20} /> },
+                  { id: "stores", label: "Search", icon: <Store size={20} /> },
                   { id: "orders", label: "Orders", icon: <Package size={20} /> },
-                  { id: "schedule", label: "Saved", icon: <CalendarIcon size={20} /> },
+                  { id: "schedule", label: "Saved places", icon: <CalendarIcon size={20} /> },
                   { id: "profile", label: "Profile", icon: <User size={20} /> }
                 ].map((item) => (
                   <button
@@ -8667,7 +8652,7 @@ const UserDashboard = () => {
                 </button>
               </div>
 
-              <div className="absolute bottom-6 left-0 right-0 px-5">
+              <div className="mt-6">
                 <Button
                   variant="secondary"
                   icon={<Bell size={16} />}
@@ -8691,16 +8676,21 @@ const UserDashboard = () => {
         {/* Welcome Section with personalized greeting */}
         <div className="mb-8 flex flex-col gap-4">
           <div className="dashboard-hero-card overflow-hidden px-5 py-5 sm:px-7 sm:py-6">
-            <div className="relative z-[1] grid gap-6 xl:grid-cols-[minmax(0,1.2fr)_minmax(320px,0.8fr)] xl:items-end">
+            <div className="relative z-[1] grid gap-5 xl:grid-cols-[minmax(0,1.18fr)_minmax(320px,0.82fr)] xl:items-end">
               <div className="max-w-3xl">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#6f7291]">
                   Customer dashboard
                 </p>
-                <h1 className="mt-3 text-3xl font-bold tracking-[-0.04em] text-[#1e1633] sm:text-[2.8rem] lg:text-[3.1rem]">
-                  Hello, {username}
+                <h1 className="mt-3 text-[2.1rem] font-bold tracking-[-0.04em] text-[#1e1633] sm:text-[2.8rem] lg:text-[3.1rem]">
+                  Hello,{" "}
+                  {isLoadingProfile ? (
+                    <div className="inline-block h-4 w-24 animate-pulse rounded bg-white/20 align-middle" />
+                  ) : (
+                    <span>{username}</span>
+                  )}
                 </h1>
                 <p className="mt-3 max-w-2xl text-sm leading-7 text-[#6f7291] sm:text-base">
-                  Shop nearby stores, track active orders, and pay from your wallet without hopping across extra screens.
+                  Search nearby stores, keep an eye on live orders, and move between checkout, support, and profile without extra clutter.
                 </p>
                 <div className="mt-5 flex flex-wrap items-center gap-2.5">
                   <span
@@ -8717,26 +8707,36 @@ const UserDashboard = () => {
                   </span>
                 </div>
               </div>
-              <div className="rounded-[30px] border border-white/50 bg-white/62 p-3 shadow-[0_18px_40px_rgba(30,22,51,0.08)] backdrop-blur-sm">
-                <p className="px-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#8a8fab]">
-                  Jump in
-                </p>
-                <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div className="rounded-[30px] border border-white/50 bg-white/62 p-4 shadow-[0_18px_40px_rgba(30,22,51,0.08)] backdrop-blur-sm">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="px-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#8a8fab]">
+                      Jump in
+                    </p>
+                    <p className="mt-2 px-1 text-sm text-[#6f7291]">
+                      Keep the first move obvious, especially on mobile.
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-[#f3f0ff] px-3 py-1 text-[11px] font-semibold text-[#5b4bd6]">
+                    {cartItemCount} in cart
+                  </span>
+                </div>
+                <div className="mt-4 grid grid-cols-2 gap-2.5">
                   <button
                     onClick={openStoresHub}
-                    className="rounded-2xl border border-[#6c5ce7]/10 bg-white px-4 py-3 text-left text-sm font-semibold text-[#1e1633] transition-all hover:-translate-y-0.5 hover:border-[#6c5ce7]/20 hover:bg-[#f7f5ff]"
+                    className="rounded-2xl border border-[#6c5ce7]/10 bg-white px-3 py-3 text-left text-sm font-semibold text-[#1e1633] transition-all hover:-translate-y-0.5 hover:border-[#6c5ce7]/20 hover:bg-[#f7f5ff] sm:px-4"
                   >
                     Browse stores
                   </button>
                   <button
                     onClick={openOrdersHub}
-                    className="rounded-2xl border border-[#6c5ce7]/10 bg-white px-4 py-3 text-left text-sm font-semibold text-[#1e1633] transition-all hover:-translate-y-0.5 hover:border-[#6c5ce7]/20 hover:bg-[#f7f5ff]"
+                    className="rounded-2xl border border-[#6c5ce7]/10 bg-white px-3 py-3 text-left text-sm font-semibold text-[#1e1633] transition-all hover:-translate-y-0.5 hover:border-[#6c5ce7]/20 hover:bg-[#f7f5ff] sm:px-4"
                   >
                     Track orders
                   </button>
                   <button
                     onClick={() => openAssistantChat("")}
-                    className="rounded-2xl bg-[#6c5ce7] px-4 py-3 text-left text-sm font-semibold text-white shadow-[0_12px_30px_rgba(108,92,231,0.24)] transition-all hover:-translate-y-0.5 hover:bg-[#5b4bd6]"
+                    className="rounded-2xl bg-[#6c5ce7] px-3 py-3 text-left text-sm font-semibold text-white shadow-[0_12px_30px_rgba(108,92,231,0.24)] transition-all hover:-translate-y-0.5 hover:bg-[#5b4bd6] sm:px-4"
                   >
                     Chat with BlipOut
                   </button>
@@ -8744,14 +8744,14 @@ const UserDashboard = () => {
                     onClick={() => {
                       openAssistantChat("Help me choose the best nearby store");
                     }}
-                    className="rounded-2xl border border-[#6c5ce7]/10 bg-white px-4 py-3 text-left text-sm font-semibold text-[#1e1633] transition-all hover:-translate-y-0.5 hover:border-[#6c5ce7]/20 hover:bg-[#f7f5ff]"
+                    className="rounded-2xl border border-[#6c5ce7]/10 bg-white px-3 py-3 text-left text-sm font-semibold text-[#1e1633] transition-all hover:-translate-y-0.5 hover:border-[#6c5ce7]/20 hover:bg-[#f7f5ff] sm:px-4"
                   >
                     Quick help
                   </button>
                 </div>
                 <button
                   onClick={refreshCustomerDashboard}
-                  className="mt-2 w-full rounded-2xl border border-transparent px-4 py-2.5 text-sm font-semibold text-[#6f7291] transition-colors hover:bg-white/70 hover:text-[#1e1633]"
+                  className="mt-3 w-full rounded-2xl border border-transparent px-4 py-2.5 text-sm font-semibold text-[#6f7291] transition-colors hover:bg-white/70 hover:text-[#1e1633]"
                 >
                   Refresh dashboard
                 </button>
@@ -8786,26 +8786,26 @@ const UserDashboard = () => {
               </div>
             );
           })()}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <div className="dashboard-stat-card bg-white/92 px-5 py-5">
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
                 Nearby stores
               </p>
-              <p className="mt-1 text-[2rem] font-semibold text-[#1e1633]">{nearbyStores.length}</p>
+              <p className="mt-1 text-[1.7rem] font-semibold text-[#1e1633] sm:text-[2rem]">{nearbyStores.length}</p>
               <p className="mt-1 text-sm text-[#6f7291]">Stores currently visible nearby.</p>
             </div>
             <div className="dashboard-stat-card bg-white/92 px-5 py-5">
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
                 Order activity
               </p>
-              <p className="mt-1 text-[2rem] font-semibold text-[#1e1633]">{activeScheduledCount}</p>
+              <p className="mt-1 text-[1.7rem] font-semibold text-[#1e1633] sm:text-[2rem]">{activeScheduledCount}</p>
               <p className="mt-1 text-sm text-[#6f7291]">Scheduled or active deliveries.</p>
             </div>
             <div className="dashboard-stat-card bg-white/92 px-5 py-5">
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
                 Wallet balance
               </p>
-              <p className="mt-1 text-[2rem] font-semibold text-[#1e1633]">
+              <p className="mt-1 text-[1.7rem] font-semibold text-[#1e1633] sm:text-[2rem]">
                 {walletLoading ? (
                   <span className="inline-block h-5 w-16 animate-pulse rounded-full bg-[#ece8ff]" />
                 ) : (
@@ -8833,7 +8833,7 @@ const UserDashboard = () => {
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
                 {assistantName}
               </p>
-              <p className="mt-1 text-[2rem] font-semibold text-[#1e1633]">{unreadNotificationsCount}</p>
+              <p className="mt-1 text-[1.7rem] font-semibold text-[#1e1633] sm:text-[2rem]">{unreadNotificationsCount}</p>
               <p className="mt-1 text-sm text-[#6f7291]">Unread updates plus quick help with nearby stores and orders.</p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <button
@@ -8855,7 +8855,7 @@ const UserDashboard = () => {
 
         {activeTab === "home" ? (
           <div className="mb-8 space-y-4">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
               <button
                 onClick={openCartSheet}
                 className="rounded-[28px] border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#fcfbff_100%)] p-5 text-left shadow-[0_14px_30px_rgba(30,22,51,0.06)] transition-all hover:-translate-y-0.5 hover:shadow-[0_18px_38px_rgba(30,22,51,0.1)]"
@@ -8901,23 +8901,25 @@ const UserDashboard = () => {
                 </p>
               </button>
 
-              <button
-                onClick={openWalletHub}
-                className="rounded-[28px] border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#fcfbff_100%)] p-5 text-left shadow-[0_14px_30px_rgba(30,22,51,0.06)] transition-all hover:-translate-y-0.5 hover:shadow-[0_18px_38px_rgba(30,22,51,0.1)]"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#fff4e8] text-[#f39c12]">
-                    <Wallet size={20} />
+              {walletEnabled ? (
+                <button
+                  onClick={openWalletHub}
+                  className="rounded-[28px] border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#fcfbff_100%)] p-5 text-left shadow-[0_14px_30px_rgba(30,22,51,0.06)] transition-all hover:-translate-y-0.5 hover:shadow-[0_18px_38px_rgba(30,22,51,0.1)]"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#fff4e8] text-[#f39c12]">
+                      <Wallet size={20} />
+                    </div>
+                    <span className="rounded-full bg-[#f7f5ff] px-3 py-1 text-xs font-semibold text-[#6f7291]">
+                      ₹{walletBalance.toLocaleString("en-IN")}
+                    </span>
                   </div>
-                  <span className="rounded-full bg-[#f7f5ff] px-3 py-1 text-xs font-semibold text-[#6f7291]">
-                    ₹{walletBalance.toLocaleString("en-IN")}
-                  </span>
-                </div>
-                <p className="mt-4 text-lg font-semibold text-[#1e1633]">Wallet and payments</p>
-                <p className="mt-1 text-sm text-[#6f7291]">
-                  Add money, review transaction history, and keep checkout friction-free.
-                </p>
-              </button>
+                  <p className="mt-4 text-lg font-semibold text-[#1e1633]">Wallet and payments</p>
+                  <p className="mt-1 text-sm text-[#6f7291]">
+                    Add money, review transaction history, and keep checkout friction-free.
+                  </p>
+                </button>
+              ) : null}
 
               <button
                 onClick={openSavedHub}
@@ -8949,7 +8951,7 @@ const UserDashboard = () => {
                     Pick what you want to do next
                   </p>
                   <p className="mt-1 text-sm text-[#6f7291]">
-                    Shortcuts for the most common shopping flows, without extra taps.
+                    Shortcuts for the most common shopping flows, with clearer mobile tap targets.
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2.5">
@@ -8999,7 +9001,8 @@ const UserDashboard = () => {
               </div>
             )}
 
-            <div className="mb-8 rounded-[30px] border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_100%)] p-4 shadow-[0_18px_45px_rgba(30,22,51,0.08)] sm:p-5">
+            {walletEnabled ? (
+              <div className="mb-8 rounded-[30px] border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_100%)] p-4 shadow-[0_18px_45px_rgba(30,22,51,0.08)] sm:p-5">
               <div className="mb-4 flex items-center justify-between gap-3">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#8a8fab]">
@@ -9078,8 +9081,10 @@ const UserDashboard = () => {
                   })}
               </div>
             </div>
+            ) : null}
+            {walletEnabled ? (
             <Sheet open={showWalletSheet} onOpenChange={setShowWalletSheet}>
-              <SheetContent side="bottom" className="rounded-t-[28px] px-6 pb-10 pt-6">
+              <SheetContent side="bottom" className="rounded-t-[28px] px-4 pb-10 pt-5 sm:px-6 sm:pt-6">
                 <SheetHeader className="mb-6">
                   <SheetTitle className="text-lg font-semibold text-[#1e1633]">
                     Add Money to Wallet
@@ -9126,6 +9131,7 @@ const UserDashboard = () => {
                 </div>
               </SheetContent>
             </Sheet>
+            ) : null}
           </>
         ) : null}
 
@@ -9307,9 +9313,9 @@ const UserDashboard = () => {
                               ? [userLocation.latitude, userLocation.longitude]
                               : [
                                   storeListings.find((store) => store.id === selectedCustomerOrder.storeId)?.location
-                                    ?.latitude || 13.63,
+                                    ?.latitude || 0,
                                   storeListings.find((store) => store.id === selectedCustomerOrder.storeId)?.location
-                                    ?.longitude || 79.42,
+                                    ?.longitude || 0,
                                 ]
                           }
                           zoom={13}
@@ -9328,12 +9334,12 @@ const UserDashboard = () => {
                               (entry) => entry.id === selectedCustomerOrder.storeId
                             );
                             const start = [
-                              store?.location?.latitude || 13.63,
-                              store?.location?.longitude || 79.42,
+                              store?.location?.latitude || 0,
+                              store?.location?.longitude || 0,
                             ];
                             const end = userLocation
                               ? [userLocation.latitude, userLocation.longitude]
-                              : [13.6347, 79.4212];
+                              : start;
                             const riderPosition = [
                               start[0] + (end[0] - start[0]) * liveRiderProgress,
                               start[1] + (end[1] - start[1]) * liveRiderProgress,

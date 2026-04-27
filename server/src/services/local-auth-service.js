@@ -1,0 +1,138 @@
+import bcrypt from "bcryptjs";
+import crypto from "crypto";
+import { query } from "../db/pool.js";
+import { withTransaction } from "../db/transaction.js";
+import { ROLES } from "../config/constants.js";
+import { AppError } from "../utils/app-error.js";
+import { ensureDeliveryPartnerProfile } from "./profile-service.js";
+import { signLocalAccessToken } from "../auth/local-auth-provider.js";
+
+function normalizeRole(role) {
+  if (role === ROLES.STORE_OWNER) {
+    return ROLES.STORE_OWNER;
+  }
+
+  if (role === ROLES.LOCAL_MOBILITY_PROVIDER) {
+    return ROLES.LOCAL_MOBILITY_PROVIDER;
+  }
+
+  return ROLES.CUSTOMER;
+}
+
+function buildAuthPayload(profile) {
+  return {
+    token: signLocalAccessToken(profile),
+    profile: {
+      id: profile.id,
+      email: profile.email,
+      fullName: profile.full_name,
+      phone: profile.phone,
+      role: profile.default_role,
+      roles: [profile.default_role],
+    },
+  };
+}
+
+async function enforceSingleRoleUser(client, profileId, role) {
+  await client.query("delete from user_roles where user_id = $1", [profileId]);
+  await client.query(
+    `
+      insert into user_roles (user_id, role_id)
+      select $1, roles.id
+      from roles
+      where roles.key = $2
+      on conflict (user_id, role_id) do nothing
+    `,
+    [profileId, role],
+  );
+}
+
+export async function registerWithLocalAuth(input) {
+  const role = normalizeRole(input.role);
+  const email = String(input.email).trim().toLowerCase();
+  const passwordHash = await bcrypt.hash(input.password, 12);
+
+  return withTransaction(async (client) => {
+    const existing = await client.query(
+      `
+        select id, default_role
+        from profiles
+        where email = $1
+        limit 1
+      `,
+      [email],
+    );
+
+    if (existing.rowCount) {
+      throw new AppError(
+        "An account with this email already exists. One account can only belong to one role.",
+        409,
+        "AUTH_EMAIL_IN_USE",
+      );
+    }
+
+    const kindeUserId = `local:${crypto.randomUUID()}`;
+    const inserted = await client.query(
+      `
+        insert into profiles (
+          kinde_user_id,
+          auth_provider,
+          email,
+          full_name,
+          default_role,
+          password_hash
+        )
+        values ($1, 'local', $2, $3, $4, $5)
+        returning *
+      `,
+      [kindeUserId, email, input.fullName, role, passwordHash],
+    );
+
+    const profile = inserted.rows[0];
+    await enforceSingleRoleUser(client, profile.id, role);
+
+    if (role === ROLES.LOCAL_MOBILITY_PROVIDER) {
+      await ensureDeliveryPartnerProfile(profile.id, {
+        phone: input.phone,
+      });
+    }
+
+    return buildAuthPayload(profile);
+  });
+}
+
+export async function loginWithLocalAuth(input) {
+  const email = String(input.email).trim().toLowerCase();
+  const result = await query(
+    `
+      select *
+      from profiles
+      where email = $1
+        and deleted_at is null
+      limit 1
+    `,
+    [email],
+  );
+
+  if (!result.rowCount) {
+    throw new AppError("Invalid email or password.", 401, "AUTH_INVALID_CREDENTIALS");
+  }
+
+  const profile = result.rows[0];
+
+  if (profile.auth_provider !== "local" || !profile.password_hash) {
+    throw new AppError(
+      "This account is not available for local-password sign-in.",
+      403,
+      "AUTH_PROVIDER_MISMATCH",
+    );
+  }
+
+  const isValidPassword = await bcrypt.compare(input.password, profile.password_hash);
+
+  if (!isValidPassword) {
+    throw new AppError("Invalid email or password.", 401, "AUTH_INVALID_CREDENTIALS");
+  }
+
+  return buildAuthPayload(profile);
+}

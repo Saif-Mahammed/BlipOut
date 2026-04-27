@@ -1,10 +1,8 @@
-import { useState, useEffect, useMemo, useCallback, Suspense, lazy, useRef } from "react";
+import { useState, useEffect, useMemo, useCallback, Suspense, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { useUser, useClerk } from "@/lib/auth";
 import { normalizeStatusMedia } from "@/lib/status-media";
-import { MapContainer, TileLayer, Marker, Popup, Circle, Polyline } from "react-leaflet";
-import "leaflet/dist/leaflet.css";
-import L from "leaflet";
+import { Circle, MapContainer, Marker, Polyline, Popup, TileLayer } from "@/components/MapPrimitives";
 import {
   ResponsiveContainer,
   BarChart,
@@ -136,56 +134,17 @@ import {
 } from "@/lib/api";
 import { BlipOutWordmark } from "@/components/brand/BlipOutWordmark";
 
-const LINKED_STORE_ID = 1;
+function OrderRowSkeleton() {
+  return <div className="animate-pulse rounded-lg bg-white/5 h-14 w-full" />;
+}
 
-// Fix for Leaflet default icon issue
-delete L.Icon.Default.prototype._getIconUrl;
-L.Icon.Default.mergeOptions({
-  iconRetinaUrl:
-    "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon-2x.png",
-  iconUrl:
-    "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon.png",
-  shadowUrl:
-    "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png",
-});
+function InventoryRowSkeleton() {
+  return <div className="animate-pulse rounded-lg bg-white/5 h-12 w-full" />;
+}
 
-// Custom store icon
-const storeIcon = new L.Icon({
-  iconUrl: "https://cdn-icons-png.flaticon.com/512/3082/3082011.png",
-  iconSize: [40, 40],
-  iconAnchor: [20, 20],
-  popupAnchor: [0, -20],
-});
-
-// Store with different statuses
-const activeStoreIcon = new L.Icon({
-  iconUrl: "https://cdn-icons-png.flaticon.com/512/3082/3082011.png",
-  iconSize: [45, 45],
-  iconAnchor: [22, 22],
-  popupAnchor: [0, -20],
-  className: "pulse-icon",
-});
-
-const warningStoreIcon = new L.Icon({
-  iconUrl: "https://cdn-icons-png.flaticon.com/512/3082/3082011.png",
-  iconSize: [45, 45],
-  iconAnchor: [22, 22],
-  popupAnchor: [0, -20],
-  className: "warning-icon",
-});
-
-// Custom colored markers for different store-related locations
-const createColoredIcon = (color) => {
-  return new L.Icon({
-    iconUrl: `https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-${color}.png`,
-    iconSize: [25, 41],
-    iconAnchor: [12, 41],
-    popupAnchor: [1, -34],
-    shadowUrl:
-      "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png",
-    shadowSize: [41, 41],
-  });
-};
+const createColoredIcon = (color) => color;
+const activeStoreIcon = "active-store";
+const warningStoreIcon = "warning-store";
 
 // Different colored icons
 const marketplaceIcon = createColoredIcon("violet");
@@ -367,9 +326,6 @@ const mapBackendProductToInventoryItem = (product) => {
     featured: Boolean(product.is_featured),
   };
 };
-
-// Lazy-loaded components
-const MapView = lazy(() => import("@/components/MapView"));
 
 // Store Animation Component
 const StoreActivityAnimation = ({ positions, orderId, status, activityLevel }) => {
@@ -719,9 +675,7 @@ const mergeOrdersById = (primary, secondary) => {
 
 const isLinkedStoreWalletOrder = (order) =>
   order?.paymentMethod === "Wallet" &&
-  (order.ownerDashboardLinked === true ||
-    Number(order.storeId) === LINKED_STORE_ID ||
-    order.storeName === "Fresh Basket Market");
+  order.ownerDashboardLinked === true;
 
 const getOrderPayoutAmount = (order) => {
   const payoutAmount = Number(
@@ -820,7 +774,7 @@ const mapBackendOrderToOwnerCard = (order) => {
     address: "Primary saved address",
     specialInstructions: "Live backend order",
     storeId: order.store_id,
-    storeName: "Fresh Basket Market",
+    storeName: "Your store",
     ownerDashboardLinked: true,
     item: "Store order",
     items: [],
@@ -1197,6 +1151,11 @@ const StoreOwnerDashboard = () => {
 
     const ownerStore = bootstrapResponse?.data?.stores?.[0] || null;
 
+    if (!ownerStore || ownerStore.onboarding_status !== "approved") {
+      navigate(ROUTES.STORE_OWNER_ONBOARDING, { replace: true });
+      return;
+    }
+
     setBackendOnline(Boolean(healthResponse?.success));
     setBackendProfile(profileResponse?.data?.profile || null);
     setBackendStoreId(ownerStore?.id || null);
@@ -1207,7 +1166,7 @@ const StoreOwnerDashboard = () => {
       ...(ownerStore
         ? {
             backendStoreId: ownerStore.id,
-            name: ownerStore.business_name || "Fresh Basket Market",
+            name: ownerStore.business_name || "Your store",
             address: ownerStore.address_line_1 || "42 Lotus Lane, Tirupati, Andhra Pradesh",
             phone: ownerStore.phone || "+91 9876543210",
             email: ownerStore.email || "freshbasket@blipout.com",
@@ -1575,10 +1534,7 @@ const StoreOwnerDashboard = () => {
     try {
       const raw = window.localStorage.getItem("blipout_store_status_updates");
       const parsed = raw ? JSON.parse(raw) : {};
-      const saved =
-        parsed[String(LINKED_STORE_ID)] ||
-        parsed[String(backendStoreId || "")] ||
-        null;
+      const saved = parsed[String(backendStoreId || "")] || null;
 
       return {
         status: saved?.status || "Steady orders",
@@ -2948,7 +2904,10 @@ const StoreOwnerDashboard = () => {
           <Button
             variant={activeTab === "dashboard" ? "default" : "ghost"}
             className="w-full justify-start text-sm sm:text-base py-2 sm:py-3 h-auto"
-            onClick={() => setActiveTab("dashboard")}
+            onClick={() => {
+              setActiveTab("dashboard");
+              if (isMobile) setIsSidebarOpen(false);
+            }}
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -2972,7 +2931,7 @@ const StoreOwnerDashboard = () => {
             className="w-full justify-start text-sm sm:text-base py-2 sm:py-3 h-auto relative"
             onClick={() => {
               setActiveTab("orders");
-              setIsSidebarOpen(false);
+              if (isMobile) setIsSidebarOpen(false);
             }}
           >
             <svg
@@ -3000,7 +2959,10 @@ const StoreOwnerDashboard = () => {
           <Button
             variant={activeTab === "inventory" ? "default" : "ghost"}
             className="w-full justify-start text-sm sm:text-base py-2 sm:py-3 h-auto"
-            onClick={() => setActiveTab("inventory")}
+            onClick={() => {
+              setActiveTab("inventory");
+              if (isMobile) setIsSidebarOpen(false);
+            }}
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -3022,7 +2984,10 @@ const StoreOwnerDashboard = () => {
           <Button
             variant={activeTab === "settings" ? "default" : "ghost"}
             className="w-full justify-start text-sm sm:text-base py-2 sm:py-3 h-auto"
-            onClick={() => setActiveTab("settings")}
+            onClick={() => {
+              setActiveTab("settings");
+              if (isMobile) setIsSidebarOpen(false);
+            }}
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -3220,7 +3185,7 @@ const StoreOwnerDashboard = () => {
                 <p className="text-[#6f7291]">
                   {latestLinkedWalletOrder
                     ? `${latestLinkedWalletOrder.customer} paid ${latestLinkedWalletOrder.totalAmount || `₹${Number(latestLinkedWalletOrder.price || 0).toLocaleString("en-IN")}`} from the BlipOut wallet.`
-                    : "New wallet payments from Fresh Basket Market appear here instantly."}
+                    : "New wallet payments from your live store appear here instantly."}
                 </p>
               </div>
             </div>
@@ -3393,22 +3358,22 @@ const StoreOwnerDashboard = () => {
                     onValueChange={setOrdersTab}
                     className="w-full sm:w-auto"
                   >
-                    <TabsList className="grid w-full grid-cols-3 h-auto">
+                    <TabsList className="grid h-auto w-full grid-cols-3 rounded-2xl bg-[#f3f0ff] p-1">
                       <TabsTrigger
                         value="pending"
-                        className="text-xs sm:text-sm py-1.5 sm:py-2 font-medium"
+                        className="rounded-xl text-xs font-medium data-[state=active]:bg-white data-[state=active]:text-[#1e1633] sm:text-sm"
                       >
                         Pending
                       </TabsTrigger>
                       <TabsTrigger
                         value="active"
-                        className="text-xs sm:text-sm py-1.5 sm:py-2 font-medium"
+                        className="rounded-xl text-xs font-medium data-[state=active]:bg-white data-[state=active]:text-[#1e1633] sm:text-sm"
                       >
                         Active
                       </TabsTrigger>
                       <TabsTrigger
                         value="completed"
-                        className="text-xs sm:text-sm py-1.5 sm:py-2 font-medium"
+                        className="rounded-xl text-xs font-medium data-[state=active]:bg-white data-[state=active]:text-[#1e1633] sm:text-sm"
                       >
                         History
                       </TabsTrigger>
@@ -3613,24 +3578,11 @@ const StoreOwnerDashboard = () => {
                       </div>
                     )}
 
-                    <ScrollArea className="h-[400px]">
+                    <ScrollArea className="max-h-[68vh]">
                       {isLoading ? (
                         <div className="px-6 py-2 space-y-2">
-                          {[1, 2, 3].map((n) => (
-                            <Card key={n} className="p-5">
-                              <div className="space-y-2">
-                                <Skeleton className="h-6 w-2/3 bg-gray-200" />
-                                <Skeleton className="h-4 w-1/2 bg-gray-200" />
-                                <Skeleton className="h-4 w-3/4 bg-gray-200" />
-                                <Skeleton className="h-4 w-1/3 bg-gray-200" />
-                                <Skeleton className="h-4 w-2/3 bg-gray-200" />
-                              </div>
-                              <div className="flex space-x-3 mt-4">
-                                <Skeleton className="h-10 w-20 bg-gray-200" />
-                                <Skeleton className="h-10 w-20 bg-gray-200" />
-                                <Skeleton className="h-10 w-20 bg-gray-200" />
-                              </div>
-                            </Card>
+                          {[1, 2, 3, 4, 5].map((n) => (
+                            <OrderRowSkeleton key={n} />
                           ))}
                         </div>
                       ) : filteredOrders.length > 0 ? (
@@ -3722,24 +3674,11 @@ const StoreOwnerDashboard = () => {
                   </TabsContent>
 
                   <TabsContent value="active" className="mt-0">
-                    <ScrollArea className="h-[400px]">
+                    <ScrollArea className="max-h-[68vh]">
                       {isLoading ? (
                         <div className="px-6 py-2 space-y-2">
-                          {[1, 2].map((n) => (
-                            <Card key={n} className="p-5">
-                              <div className="space-y-2">
-                                <Skeleton className="h-6 w-2/3 bg-gray-200" />
-                                <Skeleton className="h-4 w-1/2 bg-gray-200" />
-                                <Skeleton className="h-4 w-3/4 bg-gray-200" />
-                                <Skeleton className="h-4 w-1/3 bg-gray-200" />
-                                <Skeleton className="h-4 w-2/3 bg-gray-200" />
-                                <Skeleton className="h-2 w-full bg-gray-200" />
-                              </div>
-                              <div className="flex space-x-3 mt-4">
-                                <Skeleton className="h-10 w-20 bg-gray-200" />
-                                <Skeleton className="h-10 w-20 bg-gray-200" />
-                              </div>
-                            </Card>
+                          {[1, 2, 3, 4, 5].map((n) => (
+                            <OrderRowSkeleton key={n} />
                           ))}
                         </div>
                       ) : orders.filter((order) => ACTIVE_OWNER_STATUSES.includes(order.status))
@@ -4415,13 +4354,7 @@ const StoreOwnerDashboard = () => {
                                     <Button
                                       size="sm"
                                       className="bg-green-600 hover:bg-green-700 text-white h-6 text-xs"
-                                      onClick={() => {
-                                        document
-                                          .querySelector(
-                                            ".leaflet-popup-close-button"
-                                          )
-                                          .click();
-                                        handleAccept(order.id);
+                                      onClick={() => {                                        handleAccept(order.id);
                                       }}
                                     >
                                       Accept
@@ -4429,13 +4362,7 @@ const StoreOwnerDashboard = () => {
                                     <Button
                                       size="sm"
                                       className="bg-orange-600 hover:bg-orange-700 text-white h-6 text-xs"
-                                      onClick={() => {
-                                        document
-                                          .querySelector(
-                                            ".leaflet-popup-close-button"
-                                          )
-                                          .click();
-                                        handleViewOrderDetails(order);
+                                      onClick={() => {                                        handleViewOrderDetails(order);
                                       }}
                                     >
                                       Details
@@ -4479,13 +4406,7 @@ const StoreOwnerDashboard = () => {
                                 <Button
                                   size="sm"
                                   className="bg-orange-600 hover:bg-orange-700 text-white mt-2 h-6 text-xs"
-                                  onClick={() => {
-                                    document
-                                      .querySelector(
-                                        ".leaflet-popup-close-button"
-                                      )
-                                      .click();
-                                    handleViewLocationDetails(loc);
+                                  onClick={() => {                                    handleViewLocationDetails(loc);
                                   }}
                                 >
                                   View Details
@@ -4840,13 +4761,21 @@ const StoreOwnerDashboard = () => {
             </div>
           );
         })()}
-        <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-2 sm:gap-0">
-          <h2 className="text-xl sm:text-3xl font-bold text-[#2b3939]">
-            Inventory Management
-          </h2>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#8a8fab]">
+              Inventory workspace
+            </p>
+            <h2 className="mt-2 text-xl font-bold text-[#1e1633] sm:text-3xl">
+              Inventory Management
+            </h2>
+            <p className="mt-1 text-sm text-[#6f7291]">
+              Keep products, stock levels, and pricing accurate across every customer surface.
+            </p>
+          </div>
           <Button
             onClick={() => setShowAddProductModal(true)}
-            className="bg-[#2b3939] hover:bg-[#1e2a2a] text-white font-medium text-sm sm:text-base py-2 sm:py-3 px-4 sm:px-6 w-full sm:w-auto"
+            className="w-full bg-[#6c5ce7] px-4 py-2 text-sm font-medium text-white hover:bg-[#5b4bd6] sm:w-auto sm:px-6 sm:py-3 sm:text-base"
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -4890,8 +4819,8 @@ const StoreOwnerDashboard = () => {
           </div>
         )}
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <Card>
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+          <Card className="border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#fbfaff_100%)] shadow-sm">
             <CardHeader className="pb-2">
               <CardDescription className="text-base font-medium text-gray-600">
                 In Stock Products
@@ -4917,7 +4846,7 @@ const StoreOwnerDashboard = () => {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className="border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#fbfaff_100%)] shadow-sm">
             <CardHeader className="pb-2">
               <CardDescription className="text-base font-medium text-gray-600">
                 Low Stock Products
@@ -4943,7 +4872,7 @@ const StoreOwnerDashboard = () => {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className="border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#fbfaff_100%)] shadow-sm">
             <CardHeader className="pb-2">
               <CardDescription className="text-base font-medium text-gray-600">
                 Out of Stock Products
@@ -4970,7 +4899,7 @@ const StoreOwnerDashboard = () => {
           </Card>
         </div>
 
-        <Card>
+        <Card className="border border-[#6c5ce7]/10 bg-white shadow-[0_18px_42px_rgba(30,22,51,0.06)]">
           <CardHeader className="pb-3">
             <CardTitle className="text-xl sm:text-2xl font-bold text-[#2b3939]">
               Product Inventory
@@ -4980,7 +4909,7 @@ const StoreOwnerDashboard = () => {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="flex flex-col sm:flex-row justify-between items-center mb-6 gap-3">
+            <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="relative w-full sm:w-80">
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
@@ -5031,15 +4960,167 @@ const StoreOwnerDashboard = () => {
               </div>
             </div>
 
-            <div className="overflow-x-auto rounded-md border border-gray-200">
+            <div className="md:hidden">
+              {isLoading ? (
+                <div className="space-y-3">
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <InventoryRowSkeleton key={n} />
+                  ))}
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {inventory.map((product) => (
+                    <div
+                      key={product.id}
+                      className="rounded-3xl border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#faf8ff_100%)] p-4 shadow-sm"
+                    >
+                      <div className="flex items-start gap-3">
+                        {product.imageUrl ? (
+                          <img
+                            src={product.imageUrl}
+                            alt={product.name}
+                            className="h-12 w-12 rounded-2xl border border-gray-200 object-cover"
+                            onError={(event) => {
+                              event.currentTarget.src =
+                                buildInventoryEmojiPlaceholder(product.image);
+                            }}
+                          />
+                        ) : (
+                          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#f3f0ff] text-2xl">
+                            {product.image}
+                          </div>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <p className="truncate font-semibold text-[#1e1633]">{product.name}</p>
+                              {product.localName ? (
+                                <p className="text-sm font-medium text-[#6c5ce7]">{product.localName}</p>
+                              ) : null}
+                              <p className="text-xs text-[#8a8fab]">
+                                PRD-{String(product.id || product.backendProductId || "").slice(-6).toUpperCase()}
+                              </p>
+                            </div>
+                            <Badge className={`${getStockStatusColor(product.status)} px-3 py-1 text-xs`}>
+                              {product.status}
+                            </Badge>
+                          </div>
+                          <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
+                            <div className="rounded-2xl bg-[#f5f6fa] px-3 py-2.5">
+                              <p className="text-[11px] uppercase tracking-[0.14em] text-[#8a8fab]">Category</p>
+                              <p className="mt-1 font-medium text-[#1e1633]">{product.category}</p>
+                            </div>
+                            <div className="rounded-2xl bg-[#f5f6fa] px-3 py-2.5">
+                              <p className="text-[11px] uppercase tracking-[0.14em] text-[#8a8fab]">Price</p>
+                              <p className="mt-1 font-medium text-[#1e1633]">{product.price}</p>
+                            </div>
+                          </div>
+                          <div className="mt-4">
+                            <div className="mb-1 flex items-center justify-between text-xs font-medium text-[#6f7291]">
+                              <span>Stock level</span>
+                              <span>{product.stockLevel}%</span>
+                            </div>
+                            <Progress
+                              value={product.stockLevel}
+                              className="h-2.5"
+                              indicatorclassname={
+                                product.stockLevel > 50
+                                  ? "bg-[#6c5ce7]"
+                                  : product.stockLevel > 20
+                                    ? "bg-[#f39c12]"
+                                    : "bg-rose-600"
+                              }
+                            />
+                            <p className="mt-2 text-xs text-[#8a8fab]">
+                              Last restocked {product.lastRestocked || "Recently"}
+                            </p>
+                          </div>
+                          <div className="mt-4 grid grid-cols-3 gap-2">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-10 rounded-2xl border-[#dcd7ff] text-xs"
+                              onClick={() => {
+                                setSelectedProduct(product);
+                                setShowEditProductModal(true);
+                              }}
+                            >
+                              Edit
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-10 rounded-2xl border-[#dcd7ff] text-xs"
+                              onClick={async () => {
+                                const nextInventory = inventory.map((p) =>
+                                  p.id === product.id
+                                    ? {
+                                        ...p,
+                                        stockLevel: 100,
+                                        status: "In Stock",
+                                        lastRestocked: new Date().toISOString().split("T")[0],
+                                      }
+                                    : p
+                                );
+                                syncInventoryState(nextInventory);
+                                if (backendOnline && product.backendProductId) {
+                                  try {
+                                    await updateBackendStoreProduct(
+                                      product.backendProductId,
+                                      {
+                                        stockQty: 100,
+                                        isActive: true,
+                                        imageUrl: product.imageUrl || "",
+                                      },
+                                      "store_owner"
+                                    );
+                                    await syncOwnerBackendData();
+                                  } catch (error) {
+                                    console.error(
+                                      "Could not persist product restock to backend.",
+                                      error
+                                    );
+                                    showNotificationMsg(
+                                      "Restocked locally, but the live backend update did not complete.",
+                                      "error"
+                                    );
+                                    return;
+                                  }
+                                }
+                                showNotificationMsg(
+                                  `${product.name} has been restocked to 100%`,
+                                  "success"
+                                );
+                              }}
+                            >
+                              Restock
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-10 rounded-2xl border-rose-200 text-xs text-rose-600 hover:bg-rose-50"
+                              onClick={() => {
+                                handleDeleteProduct(product);
+                              }}
+                            >
+                              Delete
+                            </Button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="hidden overflow-x-auto rounded-md border border-gray-200 md:block">
               {isLoading ? (
                 <div className="p-4">
-                  <Skeleton className="h-10 w-full bg-gray-200 mb-3" />
                   {[1, 2, 3, 4, 5].map((n) => (
-                    <Skeleton
-                      key={n}
-                      className="h-16 w-full bg-gray-200 mb-2"
-                    />
+                    <div key={n} className="mb-2">
+                      <InventoryRowSkeleton />
+                    </div>
                   ))}
                 </div>
               ) : (
@@ -5760,7 +5841,6 @@ const StoreOwnerDashboard = () => {
                     };
                     const nextMap = {
                       ...parsed,
-                    [String(LINKED_STORE_ID)]: nextPayload,
                       ...(backendStoreId
                         ? { [String(backendStoreId)]: nextPayload }
                         : {}),
@@ -6459,7 +6539,7 @@ const StoreOwnerDashboard = () => {
   };
 
   return (
-    <div className="min-h-screen max-w-[100vw] overflow-x-hidden bg-[linear-gradient(180deg,#f7f5ff_0%,#eef1ff_100%)] font-['Plus_Jakarta_Sans',sans-serif] text-[#171b1a] safe-area-inset-bottom touch-manipulation">
+    <div className="min-h-screen max-w-[100vw] overflow-x-hidden bg-[linear-gradient(180deg,#f7f5ff_0%,#eef1ff_100%)] font-['Instrument_Sans',sans-serif] text-[#171b1a] safe-area-inset-bottom touch-manipulation">
       {/* Header - Mobile Optimized */}
       <header className="safe-area-inset-top sticky top-0 z-40 border-b border-[#1e1633]/8 bg-[rgba(245,246,250,0.92)] px-3 py-2 shadow-[0_18px_45px_rgba(30,22,51,0.08)] backdrop-blur-xl sm:p-4">
         <div className="mx-auto flex max-w-[1680px] flex-wrap items-center justify-between gap-3">
@@ -6494,9 +6574,9 @@ const StoreOwnerDashboard = () => {
               <div className="flex min-w-0 items-center gap-4">
                 <BlipOutWordmark className="scale-[0.68] origin-left sm:scale-[0.76]" />
                 <div className="min-w-0">
-                  <h1 className="truncate text-lg font-bold tracking-[-0.04em] text-[#1e1633] sm:text-xl md:text-2xl">
-                    {storeName}
-                  </h1>
+                    <h1 className="truncate text-base font-bold tracking-[-0.04em] text-[#1e1633] sm:text-xl md:text-2xl">
+                      {storeName}
+                    </h1>
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="truncate text-xs font-medium text-[#6f7291] sm:text-sm">
                       Store Owner
@@ -6582,10 +6662,10 @@ const StoreOwnerDashboard = () => {
                     onClick={() => setShowNotificationPanel(false)}
                   ></div>
                   
-                  <Card className="absolute right-0 z-50 mt-2 w-[95vw] max-w-[95vw] overflow-hidden rounded-[1.4rem] border border-[#171b1a]/8 bg-[linear-gradient(180deg,rgba(255,252,248,0.98),rgba(248,243,237,0.94))] shadow-[0_24px_60px_rgba(24,25,24,0.12)] sm:w-80 sm:max-w-[calc(100vw-2rem)]">
+                  <Card className="absolute right-0 z-50 mt-2 w-[95vw] max-w-[95vw] overflow-hidden rounded-[1.4rem] border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,rgba(255,255,255,0.98),rgba(245,246,250,0.94))] shadow-[0_24px_60px_rgba(30,22,51,0.12)] sm:w-80 sm:max-w-[calc(100vw-2rem)]">
                     <CardHeader className="pb-2 sm:pb-3">
                       <div className="flex justify-between items-center">
-                        <CardTitle className="text-base sm:text-lg font-semibold">
+                  <CardTitle className="text-base font-semibold sm:text-lg">
                           Notifications
                         </CardTitle>
                         <Button
@@ -6675,12 +6755,24 @@ const StoreOwnerDashboard = () => {
       </header>
 
       {/* Main Content with Sidebar */}
-      <div className="flex relative">
+      <div className="relative flex">
+        {isMobile && isSidebarOpen ? (
+          <button
+            type="button"
+            aria-label="Close sidebar"
+            className="fixed inset-0 z-30 bg-[#1e1633]/20 backdrop-blur-[1px] md:hidden"
+            onClick={() => setIsSidebarOpen(false)}
+          />
+        ) : null}
         {/* Sidebar */}
         <div
           className={`${
             isSidebarOpen ? "w-40 sm:w-64" : "w-0 md:w-12 lg:w-16"
-          } min-h-[calc(100vh-56px)] bg-[linear-gradient(180deg,#f7f5ff_0%,#eef1ff_100%)] shadow-[18px_0_45px_rgba(30,22,51,0.05)] transition-all duration-300 sm:min-h-[calc(100vh-64px)] ${
+          } ${
+            isMobile
+              ? "fixed left-0 top-[73px] z-40 h-[calc(100vh-73px)]"
+              : "min-h-[calc(100vh-56px)] sm:min-h-[calc(100vh-64px)]"
+          } bg-[linear-gradient(180deg,#f7f5ff_0%,#eef1ff_100%)] shadow-[18px_0_45px_rgba(30,22,51,0.05)] transition-all duration-300 ${
             isMobile && !isSidebarOpen ? "hidden" : ""
           }`}
         >
@@ -6819,7 +6911,7 @@ const StoreOwnerDashboard = () => {
         </div>
         
         {/* Mobile Navigation */}
-        <div className="safe-area-inset-bottom fixed bottom-0 left-0 right-0 z-40 border-t border-[#171b1a]/8 bg-[#fffaf4]/94 shadow-[0_-14px_36px_rgba(24,25,24,0.08)] backdrop-blur-xl md:hidden">
+        <div className="safe-area-inset-bottom fixed bottom-0 left-0 right-0 z-40 border-t border-[#6c5ce7]/10 bg-[rgba(255,255,255,0.94)] shadow-[0_-14px_36px_rgba(30,22,51,0.08)] backdrop-blur-xl md:hidden">
           <div className="flex justify-around">
             {[
               {
@@ -6864,7 +6956,7 @@ const StoreOwnerDashboard = () => {
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
                 className={`relative flex w-1/4 flex-col items-center py-3 px-2 transition-all ${
-                  activeTab === tab.id ? "text-[#2b3939]" : "text-[#6c5b52]"
+                  activeTab === tab.id ? "text-[#1e1633]" : "text-[#6f7291]"
                 }`}
                 aria-current={activeTab === tab.id ? "page" : undefined}
               >
@@ -6873,10 +6965,10 @@ const StoreOwnerDashboard = () => {
                   <span className="mt-1 text-[11px] font-medium">{tab.label}</span>
                 </div>
                 {activeTab === tab.id && (
-                  <div className="absolute inset-x-1 top-1 bottom-1 -z-10 rounded-xl bg-[#f1e4d5]" />
+                  <div className="absolute inset-x-1 top-1 bottom-1 -z-10 rounded-xl bg-[#f1eeff]" />
                 )}
                 {activeTab === tab.id && (
-                  <div className="absolute bottom-0 left-1/4 right-1/4 h-1 rounded-full bg-[#a8573f]" />
+                  <div className="absolute bottom-0 left-1/4 right-1/4 h-1 rounded-full bg-[#6c5ce7]" />
                 )}
               </button>
             ))}
@@ -6886,12 +6978,12 @@ const StoreOwnerDashboard = () => {
 
       {/* Order Details Dialog */}
       <Dialog open={showOrderDetails} onOpenChange={setShowOrderDetails}>
-        <DialogContent className="max-h-[88vh] max-w-[96vw] overflow-y-auto bg-white sm:max-w-[720px] lg:max-w-[980px]">
+        <DialogContent className="max-h-[88vh] max-w-[96vw] overflow-y-auto rounded-[28px] border border-[#6c5ce7]/10 bg-white p-0 shadow-2xl sm:max-w-[720px] lg:max-w-[980px]">
           <DialogHeader>
             <DialogTitle>Order #{selectedOrder?.id} Details</DialogTitle>
           </DialogHeader>
           {selectedOrder && (
-            <div className="grid grid-cols-1 gap-4 overflow-x-hidden md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 overflow-x-hidden px-4 pb-4 md:grid-cols-2 md:px-6 md:pb-6">
               <div>
                 <h3 className="font-medium mb-2 text-sm">Order Information</h3>
                 <Card className="p-4">
@@ -9017,12 +9109,5 @@ const StoreOwnerDashboard = () => {
     </div>
   );
 };
-
-// Legacy MapView Component - No longer used
-// Now using the imported MapView component from @/components/MapView
-function LegacyMapView() {
-  // This component will be lazy loaded for performance
-  return <div>Map view here</div>;
-}
 
 export default StoreOwnerDashboard;

@@ -5,13 +5,17 @@ import { validate } from "../middleware/validate.js";
 import {
   createLocality,
   getBusinessConfiguration,
+  getStats,
   getSummary,
   listLocalities,
+  listPendingStores,
+  listUsers,
   patchAppSettings,
   patchFeatureFlags,
   patchFeeConfigurations,
   patchTaxConfigurations,
   setStoreVisibility,
+  updateStoreOnboarding,
 } from "../controllers/admin-controller.js";
 import {
   createLocalitySchema,
@@ -28,6 +32,10 @@ const router = Router();
 router.use(requireRole(ROLES.ADMIN));
 
 router.get("/config", asyncHandler(getBusinessConfiguration));
+router.get("/stats", asyncHandler(getStats));
+router.get("/users", asyncHandler(listUsers));
+router.get("/stores/pending", asyncHandler(listPendingStores));
+router.patch("/stores/:storeId/onboarding", asyncHandler(updateStoreOnboarding));
 router.patch(
   "/feature-flags",
   validate({ body: updateFeatureFlagsSchema }),

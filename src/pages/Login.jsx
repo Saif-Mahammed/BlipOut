@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { motion } from "framer-motion";
-import { ArrowRight, Building2, CircleCheckBig, Compass, Eye, EyeOff, Truck } from "lucide-react";
+import { Building2, Compass, Eye, EyeOff, ShoppingCart, Truck } from "lucide-react";
 import { useAuth, useHostedAuthActions, useUser } from "@/lib/auth";
 import { AuthShell } from "@/components/brand/AuthShell";
 import { Badge } from "@/components/ui/badge";
@@ -54,6 +53,19 @@ const roleMeta = {
     alternateCta: "Need customer access?",
     primaryCta: "Continue as delivery partner",
   },
+  [USER_ROLES.THELA_VENDOR]: {
+    eyebrow: "Thela vendor sign in",
+    title: "Back to your mobile store.",
+    description: "Go live on the map. Your customers are waiting nearby.",
+    panelLabel: "Thela access",
+    panelTitle: "Your neighbourhood knows you.",
+    panelBody: "Start broadcasting your location and let nearby subscribers know you are here.",
+    icon: ShoppingCart,
+    bullets: ["Go live on map", "Manage inventory", "Subscription status"],
+    alternateRoute: ROUTES.LOGIN_CUSTOMER,
+    alternateCta: "Customer access?",
+    primaryCta: "Continue as Thela vendor",
+  },
 };
 
 function formatRoleLabel(role) {
@@ -62,6 +74,8 @@ function formatRoleLabel(role) {
       return "store owner";
     case USER_ROLES.LOCAL_MOBILITY_PROVIDER:
       return "delivery partner";
+    case USER_ROLES.THELA_VENDOR:
+      return "thela vendor";
     case USER_ROLES.CUSTOMER:
     default:
       return "customer";
@@ -72,9 +86,8 @@ export default function Login({ role: initialRole }) {
   const navigate = useNavigate();
   const { isSignedIn } = useAuth();
   const { user } = useUser();
-  const { login, loginWithGoogle } = useHostedAuthActions();
+  const { login } = useHostedAuthActions();
   const role = normalizeRole(initialRole) || USER_ROLES.CUSTOMER;
-  const lockedRole = normalizeRole(localStorage.getItem(STORAGE_KEYS.ROLE_LOCK));
   const [isRedirecting, setIsRedirecting] = useState(false);
   const [roleLockNotice, setRoleLockNotice] = useState("");
   const [email, setEmail] = useState("");
@@ -109,15 +122,7 @@ export default function Login({ role: initialRole }) {
   }, [isSignedIn, navigate, user]);
 
   const currentMeta = useMemo(() => roleMeta[role], [role]);
-  const CurrentIcon = currentMeta.icon;
-
-  const handleContinue = () => {
-    const effectiveRole =
-      lockedRole && lockedRole !== role ? lockedRole : role;
-    localStorage.setItem(STORAGE_KEYS.USER_ROLE, effectiveRole);
-    setIsRedirecting(true);
-    login();
-  };
+  const lockedRole = normalizeRole(localStorage.getItem(STORAGE_KEYS.ROLE_LOCK));
 
   const handlePrepareLocalRole = () => {
     localStorage.setItem(STORAGE_KEYS.ROLE_LOCK, role);
@@ -234,35 +239,19 @@ export default function Login({ role: initialRole }) {
               {loginLoading ? "Signing in…" : "Sign In"}
             </button>
 
-            <div className="my-5 flex items-center gap-3">
-              <div className="h-px flex-1 bg-[#1e1633]/10" />
-              <span className="text-xs uppercase tracking-[0.18em] text-[#6f7291]">or</span>
-              <div className="h-px flex-1 bg-[#1e1633]/10" />
-            </div>
-
-            <button
-              type="button"
-              onClick={async () => {
-                try {
-                  await loginWithGoogle();
-                } catch (err) {
-                  setLoginError(err.message || "Google sign in failed. Please try again.");
-                }
-              }}
-              className="flex w-full items-center justify-center gap-3 rounded-2xl border border-[#1e1633]/10 bg-white/88 px-4 py-3 text-sm font-semibold text-[#1e1633] transition-colors hover:bg-[#f8f7ff] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#6c5ce7]/14"
-            >
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#f1eeff] text-[#6c5ce7]">
-                G
-              </span>
-              Continue with Google
-            </button>
-
-            <div className="mt-5 text-center text-sm text-[#6f7291]">
-              Don’t have an account?{" "}
-              <Link className="font-semibold text-[#6c5ce7]" to="/signup">
-                Sign up
-              </Link>
-            </div>
+            {role === USER_ROLES.LOCAL_MOBILITY_PROVIDER ? (
+              <p className="mt-4 text-center text-sm text-[#8a8fab]">
+                Credentials are issued by BlipOut.<br />
+                Contact your supervisor if you need access.
+              </p>
+            ) : (
+              <div className="mt-5 text-center text-sm text-[#6f7291]">
+                Don’t have an account?{" "}
+                <Link className="font-semibold text-[#6c5ce7]" to="/signup">
+                  Sign up
+                </Link>
+              </div>
+            )}
 
             <div className="mt-5 rounded-[1.6rem] border border-[#1e1633]/8 bg-white/72 px-5 py-4 text-sm text-[#6f7291]">
               {lockedRole && lockedRole !== role ? (

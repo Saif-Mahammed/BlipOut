@@ -1,30 +1,30 @@
 import { query } from "../db/pool.js";
 import { createWalletTopup, getWalletSummary } from "./wallet-service.js";
 
-const DEMO_LOCALITY = {
+const LOCAL_SEED_LOCALITY = {
   name: "Tirupati Central",
   city: "Tirupati",
   state: "Andhra Pradesh",
   pincode: "517501",
 };
 
-const DEMO_CUSTOMER = {
+const LOCAL_SEED_CUSTOMER = {
   kindeUserId: "local-customer",
   email: "customer@blipout.local",
-  fullName: "Saif Mohammed",
+  fullName: "BlipOut Customer",
   defaultRole: "customer",
   phone: "+91 9876500001",
 };
 
-const DEMO_STORE_OWNER = {
+const LOCAL_SEED_STORE_OWNER = {
   kindeUserId: "local-store_owner",
   email: "owner@blipout.local",
-  fullName: "Fresh Basket Owner",
+  fullName: "BlipOut Store Owner",
   defaultRole: "store_owner",
   phone: "+91 9876500002",
 };
 
-const DEMO_DELIVERY_PARTNER = {
+const LOCAL_SEED_DELIVERY_PARTNER = {
   kindeUserId: "local-delivery_partner",
   email: "partner@blipout.local",
   fullName: "BlipOut Rider",
@@ -32,23 +32,23 @@ const DEMO_DELIVERY_PARTNER = {
   phone: "+91 9876500003",
 };
 
-const DEMO_STORE = {
-  businessName: "Fresh Basket Market",
-  legalName: "Fresh Basket Market LLP",
-  description: "Daily groceries, staples, fruits, and local convenience essentials.",
+const LOCAL_SEED_STORE = {
+  businessName: "BlipOut Local Market",
+  legalName: "BlipOut Local Market LLP",
+  description: "Daily essentials, staples, and local convenience products.",
   phone: "+91 9876543210",
-  email: "freshbasket@blipout.com",
-  addressLine1: "42 Lotus Lane",
+  email: "localmarket@blipout.com",
+  addressLine1: "42 Market Street",
   localityName: "Tirupati",
   city: "Tirupati",
   state: "Andhra Pradesh",
   pincode: "517501",
-  latitude: 13.6288,
-  longitude: 79.4192,
-  billingAddress: "42 Lotus Lane, Tirupati, Andhra Pradesh 517501",
+  latitude: 13.0827,
+  longitude: 80.2707,
+  billingAddress: "42 Market Street, Tirupati, Andhra Pradesh 517501",
 };
 
-const DEMO_ADDRESS = {
+const LOCAL_SEED_ADDRESS = {
   label: "Home",
   addressLine1: "18 Sunrise Residency",
   addressLine2: "Near Alipiri Gate",
@@ -56,11 +56,11 @@ const DEMO_ADDRESS = {
   city: "Tirupati",
   state: "Andhra Pradesh",
   pincode: "517501",
-  latitude: 13.6288,
-  longitude: 79.4192,
+  latitude: 13.0827,
+  longitude: 80.2707,
 };
 
-const DEMO_PRODUCTS = [
+const LOCAL_SEED_PRODUCTS = [
   {
     name: "Premium Basmati Rice",
     slug: "premium-basmati-rice",
@@ -168,10 +168,10 @@ async function ensureLocality() {
       limit 1
     `,
     [
-      DEMO_LOCALITY.name,
-      DEMO_LOCALITY.city,
-      DEMO_LOCALITY.state,
-      DEMO_LOCALITY.pincode,
+      LOCAL_SEED_LOCALITY.name,
+      LOCAL_SEED_LOCALITY.city,
+      LOCAL_SEED_LOCALITY.state,
+      LOCAL_SEED_LOCALITY.pincode,
     ]
   );
 
@@ -186,10 +186,10 @@ async function ensureLocality() {
       returning *
     `,
     [
-      DEMO_LOCALITY.name,
-      DEMO_LOCALITY.city,
-      DEMO_LOCALITY.state,
-      DEMO_LOCALITY.pincode,
+      LOCAL_SEED_LOCALITY.name,
+      LOCAL_SEED_LOCALITY.city,
+      LOCAL_SEED_LOCALITY.state,
+      LOCAL_SEED_LOCALITY.pincode,
     ]
   );
 
@@ -206,7 +206,7 @@ async function ensureAddress(userId) {
         and deleted_at is null
       limit 1
     `,
-    [userId, DEMO_ADDRESS.label]
+    [userId, LOCAL_SEED_ADDRESS.label]
   );
 
   if (existing.rowCount) {
@@ -233,15 +233,15 @@ async function ensureAddress(userId) {
     `,
     [
       userId,
-      DEMO_ADDRESS.label,
-      DEMO_ADDRESS.addressLine1,
-      DEMO_ADDRESS.addressLine2,
-      DEMO_ADDRESS.locality,
-      DEMO_ADDRESS.city,
-      DEMO_ADDRESS.state,
-      DEMO_ADDRESS.pincode,
-      DEMO_ADDRESS.latitude,
-      DEMO_ADDRESS.longitude,
+      LOCAL_SEED_ADDRESS.label,
+      LOCAL_SEED_ADDRESS.addressLine1,
+      LOCAL_SEED_ADDRESS.addressLine2,
+      LOCAL_SEED_ADDRESS.locality,
+      LOCAL_SEED_ADDRESS.city,
+      LOCAL_SEED_ADDRESS.state,
+      LOCAL_SEED_ADDRESS.pincode,
+      LOCAL_SEED_ADDRESS.latitude,
+      LOCAL_SEED_ADDRESS.longitude,
     ]
   );
 
@@ -289,8 +289,8 @@ async function ensureWallet(userId, seedAmount = 1000) {
     await createWalletTopup({ query }, {
       userId,
       amount: seedAmount,
-      gatewayProvider: "demo_seed",
-      note: "Investor demo starting wallet balance",
+      gatewayProvider: "local_seed",
+      note: "Local development starting wallet balance",
     });
   }
 
@@ -307,7 +307,7 @@ async function ensureStore(ownerId, localityId) {
         and deleted_at is null
       limit 1
     `,
-    [ownerId, DEMO_STORE.businessName]
+    [ownerId, LOCAL_SEED_STORE.businessName]
   );
 
   let store = existing.rows[0];
@@ -346,20 +346,20 @@ async function ensureStore(ownerId, localityId) {
       `,
       [
         ownerId,
-        DEMO_STORE.businessName,
-        DEMO_STORE.legalName,
-        DEMO_STORE.description,
-        DEMO_STORE.phone,
-        DEMO_STORE.email,
+        LOCAL_SEED_STORE.businessName,
+        LOCAL_SEED_STORE.legalName,
+        LOCAL_SEED_STORE.description,
+        LOCAL_SEED_STORE.phone,
+        LOCAL_SEED_STORE.email,
         localityId,
-        DEMO_STORE.addressLine1,
-        DEMO_STORE.localityName,
-        DEMO_STORE.city,
-        DEMO_STORE.state,
-        DEMO_STORE.pincode,
-        DEMO_STORE.latitude,
-        DEMO_STORE.longitude,
-        DEMO_STORE.billingAddress,
+        LOCAL_SEED_STORE.addressLine1,
+        LOCAL_SEED_STORE.localityName,
+        LOCAL_SEED_STORE.city,
+        LOCAL_SEED_STORE.state,
+        LOCAL_SEED_STORE.pincode,
+        LOCAL_SEED_STORE.latitude,
+        LOCAL_SEED_STORE.longitude,
+        LOCAL_SEED_STORE.billingAddress,
       ]
     );
 
@@ -417,7 +417,7 @@ async function ensureProducts(storeId) {
     Dairy: await ensureCategory("Dairy", "dairy"),
   };
 
-  for (const product of DEMO_PRODUCTS) {
+  for (const product of LOCAL_SEED_PRODUCTS) {
     await query(
       `
         insert into products (
@@ -473,22 +473,22 @@ async function ensureProducts(storeId) {
   }
 }
 
-export async function ensureDemoSeedData() {
+export async function ensureLocalSeedData() {
   await ensureRole("customer", "Customer");
   await ensureRole("store_owner", "Store Owner");
   await ensureRole("local_mobility_provider", "Delivery Partner");
   await ensureRole("admin", "Admin");
 
   const locality = await ensureLocality();
-  const customer = await ensureProfile(DEMO_CUSTOMER);
-  const owner = await ensureProfile(DEMO_STORE_OWNER);
-  const deliveryPartner = await ensureProfile(DEMO_DELIVERY_PARTNER);
+  const customer = await ensureProfile(LOCAL_SEED_CUSTOMER);
+  const owner = await ensureProfile(LOCAL_SEED_STORE_OWNER);
+  const deliveryPartner = await ensureProfile(LOCAL_SEED_DELIVERY_PARTNER);
   const address = await ensureAddress(customer.id);
   const wallet = await ensureWallet(customer.id, 1000);
   // Seed owner with prior earnings so their balance is clearly distinct from the customer
   await ensureWallet(owner.id, 2500);
   const store = await ensureStore(owner.id, locality.id);
-  await ensureDeliveryPartner(deliveryPartner.id, DEMO_DELIVERY_PARTNER.phone);
+  await ensureDeliveryPartner(deliveryPartner.id, LOCAL_SEED_DELIVERY_PARTNER.phone);
   await ensureProducts(store.id);
 
   return {
@@ -502,7 +502,7 @@ export async function ensureDemoSeedData() {
   };
 }
 
-export async function getDemoBootstrap(profile) {
+export async function getLocalBootstrap(profile) {
   const addresses = await query(
     `
       select *

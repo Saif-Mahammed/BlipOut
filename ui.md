@@ -44,7 +44,7 @@
 - light mode is the primary experience
 - maps are kept calmer and safer instead of overly animated
 - order flow should feel operational and trustworthy
-- the live UI should stay focused on core commerce and logistics surfaces without demo-only detours
+- the live UI should stay focused on core commerce and logistics surfaces without legacy local-dev detours
 
 ## Status Dot Animation
 
@@ -78,7 +78,7 @@
 - the rider experience now includes a direct assistant chat entry instead of only relying on notes and action buttons
 - customer overlay-heavy flows are being protected from unnecessary background sync churn to reduce visible glitch/reload behavior
 - the customer home feature modules are now moving from emoji-led cards to cleaner glyph/icon-led treatments
-- CTA labels in those modules are being simplified toward plain product language instead of flashy demo wording
+- CTA labels in those modules are being simplified toward plain product language instead of flashy local-dev wording
 - the customer store-detail modal tabs, filter controls, and empty states are moving off the older brown/biege accent set toward the shared purple system
 - the customer dashboard hero is now shorter and more action-focused instead of taking too much vertical space
 - customer chat now has two clearer entry points:
@@ -100,7 +100,7 @@
 
 Latest UI/UX launch notes:
 
-- customer and owner live surfaces should no longer visually imply demo-only behavior
+- customer and owner live surfaces should no longer visually imply legacy local-dev behavior
 - wallet labels and order/dispute messaging now aim to read like a real commerce product
 - mobile responsiveness remains a launch requirement, especially for:
   - auth screens
@@ -121,8 +121,18 @@ Latest UI/UX launch notes:
 
 ## Historical Notes Preserved
 
-- earlier UI direction explicitly allowed demo modules to support the investor story without overwhelming the commerce UX
+- earlier UI direction explicitly allowed local-dev modules to support the product story without overwhelming the commerce UX
 - older polishing notes specifically called out:
   - `ThelaTracker` needing calmer, more production-ready treatment
-  - `StoreOwnerFlashTools` reading like an investor-demo widget
+  - `StoreOwnerFlashTools` reading like an product widget
   - `BazaarPulse`, `DukaanDiary`, `ThelaTracker`, and the rider shell moving toward one visual family
+## UI Addendum `2026-04-28`
+
+- Inter is now the global font via `index.html`, `src/index.css`, and Tailwind config.
+- Dark mode Tailwind variants were removed from `src/`.
+- Added PWA manifest and GoDaddy SPA `.htaccess` under `public/`.
+- Added `src/components/GoogleMap.jsx` for Google Maps rendering and used it in store owner onboarding.
+- Homepage was replaced with the requested warm Indian commercial landing page and footer policy/T&C links.
+- Dashboard map surfaces no longer import the old map package. They render through `src/components/MapPrimitives.jsx`, backed by the Google Maps wrapper.
+- Toast state now lives in `src/components/toast-context.js`, keeping `Toast.jsx` component-only for clean Fast Refresh linting.
+- Vite now uses manual chunks for vendor/maps/charts/motion/UI dependencies, keeping production builds warning-free.

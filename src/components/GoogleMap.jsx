@@ -1,0 +1,58 @@
+import { GoogleMap as GMap, Marker, useJsApiLoader } from "@react-google-maps/api";
+
+const LIBRARIES = ["places"];
+
+export default function GoogleMap({
+  center,
+  markers = [],
+  draggableMarker = false,
+  onMarkerDrag,
+  zoom = 15,
+  className = "w-full h-64 rounded-2xl",
+}) {
+  const { isLoaded } = useJsApiLoader({
+    googleMapsApiKey: import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "",
+    libraries: LIBRARIES,
+  });
+
+  if (!center) {
+    return <div className={`grid place-items-center bg-gray-100 text-sm text-gray-500 ${className}`}>Map unavailable</div>;
+  }
+
+  if (!isLoaded) {
+    return <div className={`bg-gray-100 animate-pulse ${className}`} />;
+  }
+
+  return (
+    <GMap
+      mapContainerClassName={className}
+      center={center}
+      zoom={zoom}
+      options={{
+        zoomControl: true,
+        streetViewControl: false,
+        mapTypeControl: false,
+        fullscreenControl: false,
+        styles: [{ featureType: "poi", stylers: [{ visibility: "off" }] }],
+      }}
+    >
+      {markers.map((marker, index) => (
+        <Marker
+          key={`${marker.position.lat}-${marker.position.lng}-${index}`}
+          position={marker.position}
+          label={marker.label}
+          draggable={draggableMarker && index === 0}
+          onDragEnd={
+            draggableMarker && index === 0 && onMarkerDrag
+              ? (event) =>
+                  onMarkerDrag({
+                    lat: event.latLng.lat(),
+                    lon: event.latLng.lng(),
+                  })
+              : undefined
+          }
+        />
+      ))}
+    </GMap>
+  );
+}

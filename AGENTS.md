@@ -39,19 +39,19 @@ BlipOut is a **monorepo** with a React SPA (`/src/`) and an Express API (`/serve
 
 **Routing** is in `main.jsx`. `ProtectedRoute` enforces auth + role. Role is read from `localStorage` via `app-config.js` (`STORAGE_KEYS.USER_ROLE`). `normalizeRole()` handles naming variations (e.g. `"user"` → `CUSTOMER`).
 
-**Auth** (`src/lib/auth.jsx`) wraps Kinde SPA SDK. An auth snapshot is persisted to `localStorage` as a fallback. The app also supports a local backend dev-auth bypass path.
+**Auth** (`src/lib/auth.jsx`) now uses backend local email/password auth with a persisted auth snapshot + bearer token. The app also supports a local backend dev-auth bypass path when intentionally enabled for development.
 
-**API client** (`src/lib/api.js`) auto-injects `x-dev-*` headers when `VITE_ENABLE_DEV_AUTH_BYPASS=true`, enabling local dev without a real Kinde token. The backend reads these headers to create a dev session.
+**API client** (`src/lib/api.js`) sends bearer tokens for local-auth sessions and auto-injects `x-dev-*` headers only when the dev bypass path is intentionally active on localhost.
 
 **Frontend state direction** is now backend-first. Wallets, orders, disputes, reviews, favorites, proofs, and profile bootstrap should prefer live API data. Local storage remains for lightweight client persistence such as cart contents, profile cache, and selected role during local development.
 
-Fresh Basket Market is still the main linked local-dev store used across customer and store-owner workflows, but live cross-role behavior should come from the backend rather than a frontend-only sync bridge.
+BlipOut Local Market is still the main linked local-dev store used across customer and store-owner workflows, but live cross-role behavior should come from the backend rather than a frontend-only sync bridge.
 
 ### Backend
 
 Layered architecture: **Routes → Controllers → Services → DB**
 
-- `server/src/middleware/auth.js` — provider-based auth resolution. JWT/JWKS-backed Kinde verification remains supported, but the middleware is now decoupled from the provider and still preserves the dev bypass path.
+- `server/src/middleware/auth.js` — provider-based auth resolution. The shipped runtime now uses the local JWT provider, while the middleware still preserves the dev bypass path.
 - `server/src/middleware/require-role.js` — Checks `req.auth.profile.default_role`
 - All async route handlers use `asyncHandler()` from `utils/async-handler.js` to forward errors
 - `server/src/lib/redis.js` — shared Redis connection for cache, rate limiting, and queue primitives
@@ -64,7 +64,7 @@ Layered architecture: **Routes → Controllers → Services → DB**
 3. Inserts `orders`, `order_items`, `wallet_transactions` (debit), `payments`
 4. Returns complete order object
 
-**Demo seeding** (`server/src/services/demo-service.js: ensureDemoSeedData()`) runs on every server startup when dev bypass is enabled. It is idempotent — uses `ON CONFLICT DO NOTHING`. Seeds roles, demo customer, demo store owner, demo delivery partner, Fresh Basket store, demo products, addresses, and wallet state.
+**Local development seeding** (`server/src/services/local-dev-service.js: ensureLocal developmentSeedData()`) runs on every server startup when dev bypass is enabled. It is idempotent — uses `ON CONFLICT DO NOTHING`. Seeds roles, local customer, local store owner, local delivery partner, BlipOut Local Market store, local product sessions, addresses, and wallet state.
 
 **Fee/Tax logic** lives in dedicated services:
 - `fee-service.js` — delivery fee (base + distance × multiplier), platform fee, partner payout split
@@ -74,26 +74,26 @@ Layered architecture: **Routes → Controllers → Services → DB**
 
 Migrations are in `supabase/migrations/` and run via `npm run server:migrate`. The schema is a single large migration (`20260407_01_business_foundation.sql`). Key table groups:
 - **Identity**: `profiles`, `roles`, `user_roles`
-- **Commerce**: `stores`, `products`, `orders`, `order_items`, `order_status_history`
+- **Commerce**: `stores`, `product sessions`, `orders`, `order_items`, `order_status_history`
 - **Payments**: `wallets`, `wallet_transactions`, `payments`
 - **Config**: `feature_flags`, `app_settings`, `fee_configurations`, `tax_configurations`
 
 ### Environment Variables
 
-Frontend (`.env`): `VITE_KINDE_DOMAIN`, `VITE_KINDE_CLIENT_ID`, `VITE_KINDE_REDIRECT_URI`, `VITE_KINDE_LOGOUT_URI`, `VITE_API_URL`, `VITE_ENABLE_DEV_AUTH_BYPASS`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`
+Frontend (`.env`): `VITE_API_URL`, `VITE_ENABLE_DEV_AUTH_BYPASS`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`
 
-Backend (`server/.env`): `DATABASE_URL`, `PORT`, `HOST`, `CORS_ORIGINS`, `AUTH_PROVIDER`, `AUTH_ISSUER_URL`, `AUTH_AUDIENCE`, `AUTH_JWKS_URL`, `KINDE_ISSUER_URL`, `KINDE_API_AUDIENCE`, `ENABLE_DEV_AUTH_BYPASS`, `REDIS_URL`, `REDIS_PREFIX`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`
+Backend (`server/.env`): `DATABASE_URL`, `PORT`, `HOST`, `CORS_ORIGINS`, `AUTH_PROVIDER`, `LOCAL_AUTH_JWT_SECRET`, `LOCAL_AUTH_JWT_EXPIRES_IN`, `ENABLE_DEV_AUTH_BYPASS`, `REDIS_URL`, `REDIS_PREFIX`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`
 
 ---
 
 ## Critical Constraints
 
 - **Do not remove dev auth bypass.** The entire local dev flow depends on `ENABLE_DEV_AUTH_BYPASS`. The backend seeds local bootstrap data and both dashboards use dev headers when the bypass is enabled.
-- **Leaflet maps must stay in static mode.** Zoom/pan animations crash during demo transitions. The `MapView.jsx` wrapper intentionally disables these.
+- **Maps use the Google Maps wrapper.** Keep map surfaces low-motion and production-safe during dashboard transitions.
 - **Order placement is transactional.** Never split `placeOrder()` into non-atomic steps — wallet debit and order creation must succeed or fail together.
 - **Grouped cart is frontend-only grouping, not a cross-store backend order.** Checkout creates one order per store group. Preserve that distinction unless the backend model changes.
 - **AI chat must stay backend-driven.** Gemini is primary and Groq is fallback. Do not reintroduce the old browser-side scripted AI as the live assistant path.
-- **Emoji fallback images** are intentional for demo stability. Products without `image_url` render an SVG-wrapped emoji. Do not replace with broken `<img>` tags.
+- **Emoji fallback images** are intentional for local-dev stability. Products without `image_url` render an SVG-wrapped emoji. Do not replace with broken `<img>` tags.
 - The `AGENT.md`, `context.md`, `functionality.md`, `features.md`, `ui.md`, and `backend.md` files in the repo root are living design docs. Read them before making architectural changes.
 
 ## Documentation Addendum `2026-04-21`
@@ -102,7 +102,7 @@ This addendum supplements the historical notes above without removing them.
 
 ### Current Frontend Runtime Truth
 
-- the old `src/lib/demo-state.js` bridge should be treated as historical/demo context rather than the active shipped runtime
+- the old `local fallback bridge` bridge should be treated as historical/local-dev context rather than the active shipped runtime
 - customer/store-owner critical state should now come from backend-backed reads and mutations
 - local storage is now mainly for lightweight browser persistence such as cart state, role lock, and profile cache
 
@@ -125,15 +125,19 @@ This addendum supplements the historical notes above without removing them.
 - public product/store reads can now use short-TTL Redis caching
 - rate limiting is now active on API, AI, wallet top-up, and Razorpay-sensitive paths
 - direct backend wallet top-up is now local-dev-only; production wallet credits should come from verified payment flows
+- the shipped auth model is now local auth:
+  - backend-issued JWT sessions
+  - email/password login and signup
+  - one account maps to one role only
 - the repo now includes:
   - `infra/` for compose/reverse-proxy deployment
   - `infra/vps/` for direct VPS setup, updates, and service management
 
 ## Historical Notes Preserved
 
-### Former Demo Sync Layer
+### Former Browser Sync Layer
 
-- `src/lib/demo-state.js` previously coordinated customer/store-owner continuity during investor demos
-- mutations fired `window.dispatchEvent(new Event('blipout-demo-sync'))`
-- dashboards previously listened for that event and reloaded browser-stored demo state
-- earlier guidance treated this bridge as load-bearing for demo walkthroughs
+- `local fallback bridge` previously coordinated customer/store-owner continuity during product sessions
+- mutations fired `window.dispatchEvent(new Event('local fallback event'))`
+- dashboards previously listened for that event and reloaded browser-stored local-dev state
+- earlier guidance treated this bridge as load-bearing for local validation
