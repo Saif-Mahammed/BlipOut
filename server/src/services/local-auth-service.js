@@ -109,6 +109,7 @@ export async function loginWithLocalAuth(input) {
       from profiles
       where email = $1
         and deleted_at is null
+        and coalesce(is_active, true) = true
       limit 1
     `,
     [email],

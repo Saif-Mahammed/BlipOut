@@ -306,7 +306,18 @@ router.get("/users", async (req, res) => {
   const where = conds.length ? `where ${conds.join(" and ")}` : "";
   params.push(50, (Number(req.query.page || 1) - 1) * 50);
   const { rows } = await query(
-    `select id,full_name,email,phone,default_role,email_verified,is_active,deleted_at,created_at,subscription_status,is_broadcasting
+    `select
+       id,
+       case when deleted_at is null then full_name else 'Deleted user' end as full_name,
+       case when deleted_at is null then email::text else 'deleted+' || id::text || '@deleted.blipout.local' end as email,
+       case when deleted_at is null then phone else null end as phone,
+       default_role,
+       email_verified,
+       is_active,
+       deleted_at,
+       created_at,
+       subscription_status,
+       is_broadcasting
      from profiles ${where}
      order by deleted_at nulls first, created_at desc
      limit $${params.length - 1} offset $${params.length}`,

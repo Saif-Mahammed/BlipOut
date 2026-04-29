@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>BlipOut Admin</title>
   <style>
-    @import url("https://fonts.googleapis.com/css2?family=Instrument+Sans:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700;14..32,800&display=swap");
+    @import url("https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800;900&family=Instrument+Sans:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700;14..32,800&display=swap");
     :root{
       --bg:#07080d;
       --bg-2:#0b0d14;
@@ -23,7 +23,7 @@
       --warn:#ffbf4c;
       --good:#67e8f9;
       --shadow:0 28px 90px rgba(0,0,0,.36);
-      font-family:"Claude Sans","Instrument Sans",Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+      font-family:"Claude Sans","Geist","Instrument Sans",Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
     }
     *{box-sizing:border-box}
     [hidden]{display:none!important}
@@ -34,6 +34,7 @@
       linear-gradient(180deg,var(--bg),var(--bg-2) 62%,#05060a);color:var(--ink);letter-spacing:0}
     button,input,select,textarea{font:inherit}
     button{cursor:pointer}
+    button:disabled{cursor:not-allowed;opacity:.46;filter:saturate(.4)}
     .login-wrap{min-height:100vh;display:grid;place-items:center;padding:24px}
     .login-card{width:min(460px,100%);border:1px solid var(--line-strong);border-radius:8px;background:linear-gradient(180deg,rgba(18,22,34,.94),rgba(10,12,19,.96));padding:30px;box-shadow:var(--shadow)}
     .brand{display:flex;align-items:center;gap:12px;font-weight:850}
@@ -198,8 +199,8 @@
           ].map(([label,value,copy,target])=>`<button class="card quick" onclick="${target==="__customer_care"?"window.location.href='/customer-care'":target==="__developer_portal"?"window.location.href='/developer-portal'":`active='${esc(target)}';render()`}"><span>${esc(value)}</span><strong>${esc(label)}</strong><p class="muted">${esc(copy)}</p></button>`).join("");
           shell("Operations overview","Real-time backend counts from the production database.",`${command}<div class="stats">${stats}</div><div class="section-title"><h2>Priority lanes</h2><button class="btn btn-ghost" onclick="render()">Refresh live data</button></div><div class="quick-grid">${quick}</div>`);
         } else if(active==="Users"){
-          const rows=(await api("/users")).map((u)=>`<tr><td>${esc(String(u.id).slice(0,8))}</td><td><strong>${esc(u.full_name||"Unnamed user")}</strong><br><span class="muted">${esc(u.email)}</span></td><td>${statusPill(u.default_role)}</td><td>${u.deleted_at?statusPill("deleted"):u.is_active===false?statusPill("suspended"):statusPill("active")}</td><td>${u.email_verified?statusPill("verified"):statusPill("unverified")}</td><td>${date(u.created_at)}</td><td><div class="action-cluster"><button class="btn btn-danger" ${u.deleted_at?"disabled":""} onclick="suspendUser('${esc(u.id)}')">Suspend</button><button class="btn btn-danger" ${u.deleted_at?"disabled":""} onclick="deleteUser('${esc(u.id)}','${esc(u.email)}')">Delete</button><button class="btn btn-ghost" onclick="databaseState.table='profiles';active='Database';render()">Database</button></div></td></tr>`);
-          shell("Users","Search, inspect, suspend, or delete accounts without breaking historical orders, wallet records, or disputes.",table(["ID","User","Role","Status","Email","Joined","Action"],rows));
+          const rows=(await api("/users")).map((u)=>{const deleted=Boolean(u.deleted_at);const suspended=u.is_active===false&&!deleted;const name=deleted?"Deleted user":u.full_name||"Unnamed user";const email=deleted?`deleted+${u.id}@deleted.blipout.local`:u.email;const suspendLabel=suspended?"Suspended":"Suspend";const deleteLabel=deleted?"Deleted":"Delete";return `<tr><td>${esc(String(u.id).slice(0,8))}</td><td><strong>${esc(name)}</strong><br><span class="muted">${esc(email)}</span></td><td>${statusPill(u.default_role)}</td><td>${deleted?statusPill("deleted"):suspended?statusPill("suspended"):statusPill("active")}</td><td>${u.email_verified?statusPill("verified"):statusPill("unverified")}</td><td>${date(u.created_at)}</td><td><div class="action-cluster"><button class="btn btn-danger" ${deleted||suspended?"disabled":""} onclick="suspendUser('${esc(u.id)}')">${suspendLabel}</button><button class="btn btn-danger" ${deleted?"disabled":""} onclick="deleteUser('${esc(u.id)}','${esc(email)}')">${deleteLabel}</button><button class="btn btn-ghost" onclick="databaseState.table='profiles';active='Database';render()">Database</button></div></td></tr>`});
+          shell("Users","Search, inspect, suspend, or delete accounts without leaking deleted-user identity.",table(["ID","User","Role","Status","Email","Joined","Action"],rows));
         } else if(active==="Stores"){
           const rows=(await api("/stores")).map((s)=>`<tr><td><strong>${esc(s.business_name||"Unnamed store")}</strong><br><span class="muted">${esc(s.owner_email||"")}</span></td><td>${esc(s.owner_name||"Owner")}</td><td>${statusPill(s.onboarding_status)}</td><td>${esc(s.total_orders||0)}</td><td>${money(s.total_revenue)}</td><td><button class="btn btn-success" onclick="storeStatus('${esc(s.id)}','approved')">Approve</button> <button class="btn btn-danger" onclick="storeStatus('${esc(s.id)}','rejected')">Reject</button></td></tr>`);
           shell("Stores","Approve storefronts and review order/revenue activity.",table(["Store","Owner","Status","Orders","Revenue","Action"],rows));
@@ -230,8 +231,8 @@
       }
     }
     async function storeStatus(id,status){await api(`/stores/${encodeURIComponent(id)}/status`,{method:"PATCH",body:JSON.stringify({status})});render();}
-    async function suspendUser(id){await api(`/users/${encodeURIComponent(id)}/suspend`,{method:"PATCH"});render();}
-    async function deleteUser(id,email){const ok=confirm(`Delete this user account?\\n\\n${email}\\n\\nThis removes login access and anonymizes personal fields while keeping linked records intact.`);if(!ok)return;await api(`/users/${encodeURIComponent(id)}`,{method:"DELETE"});render();}
+    async function suspendUser(id){try{await api(`/users/${encodeURIComponent(id)}/suspend`,{method:"PATCH"});render()}catch(err){alert(err.message)}}
+    async function deleteUser(id,email){const ok=confirm(`Delete this user account?\\n\\n${email}\\n\\nThis removes login access and anonymizes personal fields while keeping linked records intact.`);if(!ok)return;try{await api(`/users/${encodeURIComponent(id)}`,{method:"DELETE"});render()}catch(err){alert(err.message)}}
     async function createPartner(e){e.preventDefault();const body=Object.fromEntries(new FormData(e.target));try{await api("/delivery-partners",{method:"POST",body:JSON.stringify(body)});document.getElementById("partnerMsg").style.color="#38bdf8";document.getElementById("partnerMsg").textContent="Partner created.";e.target.reset();}catch(err){document.getElementById("partnerMsg").style.color="var(--danger)";document.getElementById("partnerMsg").textContent=err.message;}}
     async function renderStaff(){
       const staff=await api("/staff");

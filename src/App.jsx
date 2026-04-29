@@ -150,7 +150,7 @@ function PhonePreview() {
                 Hello, Saif
               </p>
               <p className="mt-2 text-xs font-semibold text-[#6f7291]">Delivering to</p>
-              <button className="mt-0.5 inline-flex items-center gap-1 text-sm font-black text-[#1e1633]">
+              <button className="mt-0.5 inline-flex min-h-10 items-center gap-1 rounded-full pr-2 text-sm font-black text-[#1e1633]">
                 Home
                 <span aria-hidden="true">⌄</span>
               </button>

@@ -6,6 +6,9 @@ export async function requireAuth(req, res, next) {
   try {
     const claims = await resolveAuthClaims(req);
     const profile = await ensureProfileFromClaims(claims);
+    if (profile.deleted_at || profile.is_active === false) {
+      throw new AppError("This account is not active.", 403, "AUTH_ACCOUNT_INACTIVE");
+    }
     req.auth = { claims, profile };
     next();
   } catch (error) {

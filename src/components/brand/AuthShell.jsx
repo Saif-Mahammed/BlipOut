@@ -95,7 +95,7 @@ export function AuthShell({
             custom={0.14}
             className="relative mx-auto w-full max-w-2xl lg:mx-0"
           >
-            <div className="pulse-glow absolute inset-x-12 top-10 h-full rounded-[2rem] bg-[#6c5ce7]/14 blur-3xl" />
+            <div className="pulse-glow pointer-events-none absolute inset-x-8 top-10 h-full rounded-[2rem] bg-[#6c5ce7]/14 blur-3xl sm:inset-x-12" />
             <div className="premium-panel relative overflow-hidden border-white/65 bg-[linear-gradient(180deg,rgba(255,255,255,0.96),rgba(245,246,250,0.92))] p-5 sm:p-7 lg:p-9">
               <div className="absolute inset-x-0 top-0 h-px bg-[linear-gradient(90deg,transparent,rgba(108,92,231,0.35),transparent)]" />
 

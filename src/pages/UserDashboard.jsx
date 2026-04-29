@@ -3655,7 +3655,7 @@ const UserDashboard = () => {
                                 </div>
                               </div>
                               <button
-                                className="rounded-full p-2 text-[#7b6558] transition-colors hover:bg-[#f3e7db]"
+                                className="flex h-11 w-11 items-center justify-center rounded-full text-[#7b6558] transition-colors hover:bg-[#f3e7db]"
                                 onClick={() => removeCartItem(itemKey)}
                                 aria-label={`Remove ${item.name}`}
                               >
@@ -3665,7 +3665,7 @@ const UserDashboard = () => {
                             <div className="mt-3 flex items-center justify-between">
                               <div className="flex items-center gap-2">
                                 <button
-                                  className="flex h-8 w-8 items-center justify-center rounded-full border border-[#d8c7b8] text-[#5b4a40]"
+                                  className="flex h-11 w-11 items-center justify-center rounded-full border border-[#d8c7b8] text-[#5b4a40]"
                                   onClick={() =>
                                     updateCartItemQuantity(itemKey, item.quantity - 1)
                                   }
@@ -3676,7 +3676,7 @@ const UserDashboard = () => {
                                   {item.quantity}
                                 </span>
                                 <button
-                                  className="flex h-8 w-8 items-center justify-center rounded-full border border-[#d8c7b8] text-[#5b4a40]"
+                                  className="flex h-11 w-11 items-center justify-center rounded-full border border-[#d8c7b8] text-[#5b4a40]"
                                   onClick={() =>
                                     updateCartItemQuantity(itemKey, item.quantity + 1)
                                   }
@@ -3780,7 +3780,7 @@ const UserDashboard = () => {
                   ) : null}
                   <button
                     type="button"
-                    className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-[#d8c7b8] px-4 py-2 text-xs font-medium text-[#8a7060] transition-colors hover:bg-[#f9f6f3]"
+                    className="flex min-h-10 w-full items-center justify-center gap-1.5 rounded-2xl border border-[#d8c7b8] px-4 py-2 text-xs font-medium text-[#8a7060] transition-colors hover:bg-[#f9f6f3]"
                     onClick={() => setCartItems([])}
                   >
                     <Trash2 size={14} />
@@ -7549,7 +7549,7 @@ const UserDashboard = () => {
           <button
             type="button"
             onClick={() => setActiveTab("stores")}
-            className="inline-flex items-center gap-1 rounded-full border border-white/80 bg-white px-3 py-1.5 text-xs font-medium text-[#6f7291] shadow-sm"
+            className="inline-flex min-h-10 items-center gap-1 rounded-full border border-white/80 bg-white px-3 py-2 text-xs font-medium text-[#6f7291] shadow-sm"
           >
             <MapPin size={13} className="text-[#6c5ce7]" />
             {locationLabel}
@@ -7557,7 +7557,7 @@ const UserDashboard = () => {
           <button
             type="button"
             onClick={refreshCustomerDashboard}
-            className="inline-flex items-center gap-1 rounded-full border border-transparent bg-[#ece8ff] px-3 py-1.5 text-xs font-semibold text-[#5b4bd6]"
+            className="inline-flex min-h-10 items-center gap-1 rounded-full border border-transparent bg-[#ece8ff] px-3 py-2 text-xs font-semibold text-[#5b4bd6]"
           >
             <RefreshCw size={13} />
             Refresh
@@ -7812,7 +7812,7 @@ const UserDashboard = () => {
                   <button
                     type="button"
                     onClick={refreshCustomerDashboard}
-                    className="rounded-full px-3 py-1.5 text-xs font-semibold text-[#6f7291] transition-colors hover:bg-white/70 hover:text-[#1e1633]"
+                    className="min-h-10 rounded-full px-3 py-2 text-xs font-semibold text-[#6f7291] transition-colors hover:bg-white/70 hover:text-[#1e1633]"
                   >
                     Refresh
                   </button>
