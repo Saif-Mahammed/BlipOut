@@ -23,7 +23,7 @@ router.post("/broadcast/start", asyncHandler(async (req, res) => {
   );
   await notifyNearbyThela({
     thelaUserId: req.auth.userId,
-    thelaName: req.auth.profile.full_name || "Your small vendor profile",
+    thelaName: req.auth.profile.full_name || "Your Small Vendor profile",
     customerIds: rows.map((row) => row.follower_user_id),
   });
   return res.json({ success: true });

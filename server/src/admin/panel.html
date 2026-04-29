@@ -219,8 +219,8 @@
         } else if(active==="Database"){
           await renderDatabase();
         } else if(active==="Small Vendor Access"){
-          const rows=(await api("/subscriptions")).map((s)=>`<tr><td><strong>${esc(s.full_name||"Small vendor")}</strong><br><span class="muted">${esc(s.email||"")}</span></td><td>${money(Number(s.amount_paise||0)/100)}</td><td>${statusPill(s.status)}</td><td>${s.period_end?new Date(s.period_end).toLocaleDateString("en-IN"):""}</td><td>${date(s.created_at)}</td></tr>`);
-          shell("Small vendor access","Payment-backed access records for mobile small vendors.",table(["Vendor","Amount","Status","Expires","Date"],rows));
+          const rows=(await api("/subscriptions")).map((s)=>`<tr><td><strong>${esc(s.full_name||"Small Vendor")}</strong><br><span class="muted">${esc(s.email||"")}</span></td><td>${money(Number(s.amount_paise||0)/100)}</td><td>${statusPill(s.status)}</td><td>${s.period_end?new Date(s.period_end).toLocaleDateString("en-IN"):""}</td><td>${date(s.created_at)}</td></tr>`);
+          shell("Small Vendor access","Payment-backed access records for mobile Small Vendors.",table(["Vendor","Amount","Status","Expires","Date"],rows));
         } else {
           shell("Create delivery partner","Create an operational partner account. This writes to the real backend.",`<form id="partnerForm" class="card card-pad form-panel stack"><input class="field" name="fullName" placeholder="Full name"><input class="field" name="email" type="email" placeholder="Email"><input class="field" name="phone" placeholder="Phone"><input class="field" name="password" type="password" placeholder="Password"><button class="btn btn-primary" type="submit">Create partner</button><p id="partnerMsg" class="error"></p></form>`);
           document.getElementById("partnerForm").onsubmit=createPartner;

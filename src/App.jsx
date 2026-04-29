@@ -68,7 +68,7 @@ const primaryActions = [
   {
     Icon: RadioTower,
     title: "Go live",
-    body: "Broadcast your thela",
+    body: "Broadcast as Small Vendor",
     cta: "Live",
     route: ROUTES.LOGIN_THELA,
   },
@@ -98,9 +98,9 @@ const roleCards = [
   },
   {
     Icon: RadioTower,
-    title: "Go live as vendor",
+    title: "Go live as Small Vendor",
     body: "Broadcast location, handle stop requests, and reach nearby regulars.",
-    cta: "Vendor access",
+    cta: "Small Vendor access",
     route: ROUTES.LOGIN_THELA,
   },
   {
@@ -378,7 +378,7 @@ export default function App() {
                 Open BlipOut and move straight into the right workflow.
               </h2>
               <p className="mt-3 text-base font-medium leading-7 text-[#5e627d]">
-                Customers shop, store owners manage, thela vendors go live, and
+                Customers shop, store owners manage, Small Vendors go live, and
                 riders handle deliveries without digging through the wrong UI.
               </p>
             </div>
@@ -386,7 +386,7 @@ export default function App() {
               {[
                 { Icon: Search, title: "Customer", body: "Search, cart, checkout, track." },
                 { Icon: Store, title: "Store owner", body: "Products, orders, visibility." },
-                { Icon: RadioTower, title: "Thela", body: "Go live, stop requests, local reach." },
+                { Icon: RadioTower, title: "Small Vendor", body: "Go live, stop requests, local reach." },
                 { Icon: Navigation, title: "Rider", body: "Pickups, proofs, completion." },
               ].map(({ Icon, title, body }) => (
                 <article key={title} className="rounded-2xl border border-[#1e1633]/8 bg-[#f9f9fd] p-5 shadow-[0_16px_42px_rgba(30,22,51,0.06)]">
@@ -409,7 +409,7 @@ export default function App() {
                   One simple entry for every role.
                 </h2>
                 <p className="mt-3 max-w-2xl text-base font-medium leading-7 text-[#5e627d]">
-                  Customers get shopping first. Stores, vendors, and riders get
+                  Customers get shopping first. Stores, Small Vendors, and riders get
                   their own focused dashboards after sign in.
                 </p>
               </div>
@@ -430,10 +430,11 @@ export default function App() {
                   <h3 className="mt-6 text-xl font-black tracking-[-0.035em] text-[#1e1633]">{title}</h3>
                   <p className="mt-3 flex-1 text-sm font-medium leading-7 text-[#5e627d]">{body}</p>
                   <Link
-                    className="mt-5 inline-flex min-h-11 items-center justify-center rounded-full bg-[#1e1633] px-4 text-sm font-black text-white transition hover:bg-[#6c5ce7]"
+                    className="mt-5 inline-flex min-h-11 items-center justify-center rounded-full bg-[#1e1633] px-4 text-sm font-black shadow-[0_14px_34px_rgba(30,22,51,0.16)] transition hover:bg-[#6c5ce7] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#6c5ce7]/20"
+                    style={{ color: "#ffffff" }}
                     to={route}
                   >
-                    {cta}
+                    <span className="text-white">{cta}</span>
                   </Link>
                 </article>
               ))}

@@ -53,17 +53,17 @@ const roleMeta = {
     primaryCta: "Continue as delivery partner",
   },
   [USER_ROLES.THELA_VENDOR]: {
-    eyebrow: "Small vendor sign in",
+    eyebrow: "Small Vendor sign in",
     title: "Back to your mobile store.",
     description: "Go live on the map. Your customers are waiting nearby.",
-    panelLabel: "Small vendor access",
+    panelLabel: "Small Vendor access",
     panelTitle: "Your neighbourhood knows you.",
     panelBody: "Start broadcasting your location and let nearby subscribers know you are here.",
     icon: ShoppingCart,
     bullets: ["Go live on map", "Manage inventory", "Access status"],
     alternateRoute: ROUTES.LOGIN_CUSTOMER,
     alternateCta: "Customer access?",
-    primaryCta: "Continue as small vendor",
+    primaryCta: "Continue as Small Vendor",
   },
 };
 
@@ -71,7 +71,7 @@ const loginTabs = [
   { role: USER_ROLES.CUSTOMER, label: "Customer", route: ROUTES.LOGIN_CUSTOMER },
   { role: USER_ROLES.STORE_OWNER, label: "Store", route: ROUTES.LOGIN_STORE },
   { role: USER_ROLES.LOCAL_MOBILITY_PROVIDER, label: "Rider", route: ROUTES.LOGIN_PARTNER },
-  { role: USER_ROLES.THELA_VENDOR, label: "Vendor", route: ROUTES.LOGIN_THELA },
+  { role: USER_ROLES.THELA_VENDOR, label: "Small Vendor", route: ROUTES.LOGIN_THELA },
 ];
 
 export default function Login({ role: initialRole }) {

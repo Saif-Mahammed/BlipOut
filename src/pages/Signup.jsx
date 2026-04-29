@@ -20,7 +20,7 @@ function formatRoleLabel(role) {
     case USER_ROLES.LOCAL_MOBILITY_PROVIDER:
       return "delivery partner";
     case USER_ROLES.THELA_VENDOR:
-      return "small vendor";
+      return "Small Vendor";
     case USER_ROLES.CUSTOMER:
     default:
       return "customer";
@@ -181,7 +181,7 @@ export default function Signup() {
                 {[
                   { id: USER_ROLES.CUSTOMER, label: "Customer", Icon: ShoppingBag },
                   { id: USER_ROLES.STORE_OWNER, label: "Store Owner", Icon: Store },
-                  { id: USER_ROLES.THELA_VENDOR, label: "Small vendor", Icon: ShoppingCart },
+                  { id: USER_ROLES.THELA_VENDOR, label: "Small Vendor", Icon: ShoppingCart },
                 ].map(({ id, label, Icon }) => (
                   <button
                     key={id}

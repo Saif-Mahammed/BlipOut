@@ -147,7 +147,7 @@ export default function ThelaDashboard() {
         currency: order.currency || "INR",
         order_id: order.orderId,
         name: "BlipOut",
-        description: "Small vendor access renewal",
+        description: "Small Vendor access renewal",
         handler: async (payment) => {
           await renewThelaSubscription({ razorpay_payment_id: payment.razorpay_payment_id });
           setMessage("Access renewed.");
@@ -177,7 +177,7 @@ export default function ThelaDashboard() {
         <header className="rounded-[32px] border border-[#1e1633]/10 bg-white/92 p-5 shadow-[0_24px_70px_rgba(30,22,51,0.08)] sm:p-6">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#6c5ce7]">Small vendor dashboard</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#6c5ce7]">Small Vendor dashboard</p>
               <h1 className="mt-2 text-3xl font-semibold tracking-[-0.055em] sm:text-5xl">
                 {user?.fullName || "Small Vendor"}
               </h1>
