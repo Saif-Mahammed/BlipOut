@@ -9,3 +9,6 @@ dist
 server/.env
 node_modules
 dist
+
+# Android app source is published from the dedicated APP branch.
+blipout_app/
