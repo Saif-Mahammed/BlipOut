@@ -513,7 +513,7 @@ export default function StoreOwnerOnboarding() {
                   <div className="flex justify-between"><span>GST @ 18%</span><b>₹76.27</b></div>
                   <div className="border-t pt-2 flex justify-between text-base"><span>Total</span><b>₹499.00</b></div>
                 </div>
-                <p className="mt-3 text-xs text-[#6f7291]">All subscriptions and onboarding fees are non-refundable. Your store goes live immediately after payment.</p>
+                <p className="mt-3 text-xs text-[#6f7291]">The activation fee is non-refundable. Your store goes live immediately after successful payment.</p>
                 <button
                   type="button"
                   onClick={payAndGoLive}

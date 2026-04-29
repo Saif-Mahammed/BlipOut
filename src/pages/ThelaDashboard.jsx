@@ -23,7 +23,7 @@ import {
 import { USER_ROLES } from "@/lib/app-config";
 import { useClerk, useUser } from "@/lib/auth";
 
-const tabs = ["Go Live", "Stop Requests", "Inventory", "Earnings", "Subscription"];
+const tabs = ["Go Live", "Stop Requests", "Inventory", "Earnings", "Access"];
 
 async function loadRazorpayCheckout() {
   if (typeof window === "undefined") return false;
@@ -147,10 +147,10 @@ export default function ThelaDashboard() {
         currency: order.currency || "INR",
         order_id: order.orderId,
         name: "BlipOut",
-        description: "Small vendor subscription",
+        description: "Small vendor access renewal",
         handler: async (payment) => {
           await renewThelaSubscription({ razorpay_payment_id: payment.razorpay_payment_id });
-          setMessage("Subscription renewed.");
+          setMessage("Access renewed.");
           load();
         },
       });
@@ -225,7 +225,7 @@ export default function ThelaDashboard() {
             <div className="grid gap-6 lg:grid-cols-[1fr_0.75fr]">
               <div>
                 <span className={`inline-flex rounded-full px-4 py-2 text-sm font-semibold ${active ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}>
-                  {active ? `Active until ${formatDate(expiresAt)}` : "Subscription expired"}
+                  {active ? `Active until ${formatDate(expiresAt)}` : "Access expired"}
                 </span>
                 <h2 className="mt-5 text-3xl font-semibold tracking-[-0.05em]">Go live when you are ready to serve nearby customers.</h2>
                 <p className="mt-3 max-w-2xl text-sm leading-6 text-[#6f7291]">
@@ -305,10 +305,10 @@ export default function ThelaDashboard() {
             </div>
           ) : null}
 
-          {activeTab === "Subscription" ? (
+          {activeTab === "Access" ? (
             <div className="max-w-2xl">
               <CheckCircle2 className="mb-4 text-[#6c5ce7]" />
-              <h2 className="text-3xl font-semibold tracking-[-0.05em]">{active ? "Subscription active" : "Subscription expired"}</h2>
+              <h2 className="text-3xl font-semibold tracking-[-0.05em]">{active ? "Access active" : "Access expired"}</h2>
               <p className="mt-3 text-sm leading-6 text-[#6f7291]">₹83.90 + ₹15.10 GST = ₹99.00 per month. Renewals keep location broadcasting enabled.</p>
               <button className="mt-6 min-h-12 rounded-full bg-[#6c5ce7] px-6 text-sm font-semibold text-white" onClick={renew}>
                 Renew - ₹99

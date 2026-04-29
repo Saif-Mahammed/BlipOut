@@ -61,7 +61,7 @@ const roleMeta = {
     panelTitle: "Your neighbourhood knows you.",
     panelBody: "Start broadcasting your location and let nearby subscribers know you are here.",
     icon: ShoppingCart,
-    bullets: ["Go live on map", "Manage inventory", "Subscription status"],
+    bullets: ["Go live on map", "Manage inventory", "Access status"],
     alternateRoute: ROUTES.LOGIN_CUSTOMER,
     alternateCta: "Customer access?",
     primaryCta: "Continue as small vendor",

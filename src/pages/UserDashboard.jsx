@@ -456,8 +456,6 @@ const userProfileData = {
     topCategories: [],
     lastActive: "Not available",
   },
-  membershipTier: "Member",
-  membershipBenefits: [],
   joinedDate: "",
   upcomingOrders: [],
   recentSearches: [],
@@ -611,7 +609,6 @@ const UserDashboard = () => {
         userProfileData.savedLocations ||
         []
       ).map((location, index) => normalizeSavedLocation(location, index)),
-      membershipTier: "Member",
     }),
     [backendProfile, profileOverrides, user]
   );
@@ -1795,10 +1792,6 @@ const UserDashboard = () => {
     profileOverrides,
     showToast,
   ]);
-
-  const handleUpgradeMembership = useCallback(() => {
-    showToast("Membership upgrades will open in the next release. Your current perks stay active.");
-  }, [showToast]);
 
   const handleEmailSupport = useCallback(() => {
     window.location.href = "mailto:support@blipout.com?subject=BlipOut%20Support";
@@ -5015,12 +5008,12 @@ const UserDashboard = () => {
               <div className="min-w-0 flex-1">
                 <div className="mb-2 flex flex-wrap items-center gap-2">
                   <Badge
-                    text={currentUserProfile.membershipTier}
+                    text="Active profile"
                     variant="accent1"
-                    icon={<Sparkles size={12} />}
+                    icon={<CheckCircle size={12} />}
                   />
-                  <span className="rounded-full bg-[#f2e2d3] px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#8e5b43]">
-                    Active profile
+                  <span className="rounded-full bg-[#f1eeff] px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#6c5ce7]">
+                    Local account
                   </span>
                 </div>
                 <h3 className="truncate text-xl font-semibold text-[#221814]">
@@ -5116,30 +5109,6 @@ const UserDashboard = () => {
 
           <Card className="mb-4 rounded-[24px] border border-[#6c5ce7]/10 bg-white/85 p-4 shadow-[0_14px_35px_rgba(27,20,15,0.05)]">
             <h4 className="mb-3 flex items-center text-sm font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
-              <Star size={16} className="mr-2 text-[#ba6a4c]" />
-              Membership Benefits
-            </h4>
-            <ul className="space-y-2 text-gray-700">
-              {currentUserProfile.membershipBenefits.map((benefit, index) => (
-                <li key={index} className="flex items-center rounded-2xl bg-[#f7f5ff] px-3 py-3">
-                  <Zap size={14} className="mr-2 text-[#ba6a4c]" />
-                  {benefit}
-                </li>
-              ))}
-            </ul>
-            <Button
-              variant="accent1"
-              size="sm"
-              className="mt-4 w-full"
-              icon={<Sparkles size={14} />}
-              onClick={handleUpgradeMembership}
-            >
-              Upgrade Membership
-            </Button>
-          </Card>
-
-          <Card className="mb-4 rounded-[24px] border border-[#6c5ce7]/10 bg-white/85 p-4 shadow-[0_14px_35px_rgba(27,20,15,0.05)]">
-            <h4 className="mb-3 flex items-center text-sm font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
               <Bell size={16} className="mr-2 text-[#ba6a4c]" />
               Notifications
             </h4>
@@ -5197,7 +5166,6 @@ const UserDashboard = () => {
     userProfileInitial,
     handleLogout,
     handleAddSavedLocation,
-    handleUpgradeMembership,
     openProfileEditor,
     Card,
     Button,
@@ -6885,9 +6853,9 @@ const UserDashboard = () => {
                         <p className="text-[#69574e]">{currentUserProfile.email}</p>
                       </div>
                       <Badge
-                        text={currentUserProfile.membershipTier}
+                        text="Active profile"
                         variant="accent1"
-                        icon={<Sparkles size={12} />}
+                        icon={<CheckCircle size={12} />}
                       />
                     </div>
                     <div className="mt-2 flex flex-wrap items-center text-sm text-[#69574e]">
@@ -6956,23 +6924,33 @@ const UserDashboard = () => {
 
               <Card className="rounded-[24px] border border-[#6c5ce7]/10 bg-white/85 p-5 shadow-[0_16px_42px_rgba(28,21,16,0.05)]">
                 <h3 className="mb-4 flex items-center text-sm font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
-                  <Sparkles size={16} className="mr-2 text-[#ba6a4c]" />
-                  Membership Benefits
+                  <Heart size={16} className="mr-2 text-[#ba6a4c]" />
+                  Local Preferences
                 </h3>
-                <ul className="space-y-2">
-                  {currentUserProfile.membershipBenefits.map((benefit, index) => (
-                    <li key={index} className="flex items-start rounded-2xl bg-[#f7f5ff] px-4 py-3">
-                      <Zap size={14} className="mr-2 mt-1 text-[#ba6a4c]" />
-                      <span className="text-[#564840]">{benefit}</span>
-                    </li>
+                <div className="space-y-3">
+                  {[
+                    ["Preferred store type", currentUserProfile.preferences.preferredStoreType || "Any nearby store"],
+                    ["Search radius", `${currentUserProfile.preferences.searchRadius || 5} km`],
+                    ["Language", currentUserProfile.preferences.language || "English"],
+                  ].map(([label, value]) => (
+                    <div
+                      key={label}
+                      className="flex flex-col gap-1 rounded-2xl border border-[#6c5ce7]/10 bg-[#f7f5ff] px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <span className="text-[#6f7291]">{label}</span>
+                      <span className="max-w-full text-left font-medium text-[#221814] sm:max-w-[55%] sm:text-right">
+                        {formatRenderableValue(value)}
+                      </span>
+                    </div>
                   ))}
-                </ul>
+                </div>
                 <Button
-                  variant="primary"
+                  variant="secondary"
                   className="w-full py-2 mt-4 text-sm"
-                  onClick={handleUpgradeMembership}
+                  icon={<Settings size={14} />}
+                  onClick={openProfileEditor}
                 >
-                  Upgrade Membership
+                  Update Preferences
                 </Button>
               </Card>
             </div>
@@ -7262,7 +7240,6 @@ const UserDashboard = () => {
     handleAddSavedLocation,
     handleEditSavedLocation,
     handleDeleteSavedLocation,
-    handleUpgradeMembership,
     handleEmailSupport,
     openProfileEditor,
     Card,
