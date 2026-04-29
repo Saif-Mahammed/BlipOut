@@ -51,6 +51,7 @@ export const ROUTES = {
   TERMS_PARTNER: "/terms/delivery-partner",
   TERMS_THELA: "/terms/thela-vendor",
   PRIVACY: "/privacy",
+  PRIVACY_POLICY: "/privacy-policy",
 };
 
 export function normalizeRole(role) {
