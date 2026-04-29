@@ -4,7 +4,6 @@ import { Building2, Compass, Eye, EyeOff, ShoppingCart, Truck } from "lucide-rea
 import { useAuth, useHostedAuthActions, useUser } from "@/lib/auth";
 import { AuthShell } from "@/components/brand/AuthShell";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import {
   ROUTES,
   STORAGE_KEYS,
@@ -68,19 +67,12 @@ const roleMeta = {
   },
 };
 
-function formatRoleLabel(role) {
-  switch (normalizeRole(role)) {
-    case USER_ROLES.STORE_OWNER:
-      return "store owner";
-    case USER_ROLES.LOCAL_MOBILITY_PROVIDER:
-      return "delivery partner";
-    case USER_ROLES.THELA_VENDOR:
-      return "small vendor";
-    case USER_ROLES.CUSTOMER:
-    default:
-      return "customer";
-  }
-}
+const loginTabs = [
+  { role: USER_ROLES.CUSTOMER, label: "Customer", route: ROUTES.LOGIN_CUSTOMER },
+  { role: USER_ROLES.STORE_OWNER, label: "Store", route: ROUTES.LOGIN_STORE },
+  { role: USER_ROLES.LOCAL_MOBILITY_PROVIDER, label: "Rider", route: ROUTES.LOGIN_PARTNER },
+  { role: USER_ROLES.THELA_VENDOR, label: "Vendor", route: ROUTES.LOGIN_THELA },
+];
 
 export default function Login({ role: initialRole }) {
   const navigate = useNavigate();
@@ -89,7 +81,6 @@ export default function Login({ role: initialRole }) {
   const { login } = useHostedAuthActions();
   const role = normalizeRole(initialRole) || USER_ROLES.CUSTOMER;
   const [isRedirecting, setIsRedirecting] = useState(false);
-  const [roleLockNotice, setRoleLockNotice] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -122,16 +113,6 @@ export default function Login({ role: initialRole }) {
   }, [isSignedIn, navigate, user]);
 
   const currentMeta = useMemo(() => roleMeta[role], [role]);
-  const lockedRole = normalizeRole(localStorage.getItem(STORAGE_KEYS.ROLE_LOCK));
-
-  const handlePrepareLocalRole = () => {
-    localStorage.setItem(STORAGE_KEYS.ROLE_LOCK, role);
-    localStorage.setItem(STORAGE_KEYS.USER_ROLE, role);
-    setRoleLockNotice(
-      `This browser is now prepared for the ${formatRoleLabel(role)} flow.`
-    );
-  };
-
   const handleEmailLogin = async () => {
     setLoginLoading(true);
     setLoginError("");
@@ -180,6 +161,22 @@ export default function Login({ role: initialRole }) {
             <p className="mt-1 text-center text-sm text-[#6f7291]">
               Sign in to continue
             </p>
+
+            <div className="mt-5 grid grid-cols-4 gap-1 rounded-[1.4rem] bg-[#f4f2ff] p-1 text-xs font-semibold">
+              {loginTabs.map((item) => (
+                <Link
+                  key={item.role}
+                  to={item.route}
+                  className={`rounded-[1rem] px-2 py-2 text-center transition-colors ${
+                    role === item.role
+                      ? "bg-white text-[#1e1633] shadow-sm"
+                      : "text-[#6f7291] hover:text-[#1e1633]"
+                  }`}
+                >
+                  {item.label}
+                </Link>
+              ))}
+            </div>
 
             {loginError ? (
               <div
@@ -252,31 +249,6 @@ export default function Login({ role: initialRole }) {
                 </Link>
               </div>
             )}
-
-            <div className="mt-5 rounded-[1.6rem] border border-[#1e1633]/8 bg-white/72 px-5 py-4 text-sm text-[#6f7291]">
-              {lockedRole && lockedRole !== role ? (
-                <div className="space-y-3">
-                  <span className="block font-medium text-[#6c5ce7]">
-                    This local account is locked to the {formatRoleLabel(lockedRole)} flow.
-                  </span>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="w-full"
-                    onClick={handlePrepareLocalRole}
-                  >
-                    Switch this browser to {formatRoleLabel(role)}
-                  </Button>
-                  {roleLockNotice ? (
-                    <p className="text-xs text-[#6f7291]">{roleLockNotice}</p>
-                  ) : null}
-                </div>
-              ) : (
-                <Link className="font-semibold text-[#1e1633]" to={currentMeta.alternateRoute}>
-                  {currentMeta.alternateCta}
-                </Link>
-              )}
-            </div>
           </div>
         </div>
       )}

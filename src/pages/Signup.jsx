@@ -5,7 +5,6 @@ import { Eye, EyeOff, ShoppingBag, ShoppingCart, Store } from "lucide-react";
 import { useAuth, useHostedAuthActions } from "@/lib/auth";
 import { AuthShell } from "@/components/brand/AuthShell";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import {
   ROUTES,
   STORAGE_KEYS,
@@ -33,8 +32,6 @@ export default function Signup() {
   const { register } = useHostedAuthActions();
   const navigate = useNavigate();
   const [showSuccess, setShowSuccess] = useState(false);
-  const [roleLockError, setRoleLockError] = useState("");
-  const [roleLockNotice, setRoleLockNotice] = useState("");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -43,7 +40,6 @@ export default function Signup() {
   const [signupError, setSignupError] = useState("");
   const [selectedRole, setSelectedRole] = useState(USER_ROLES.CUSTOMER);
   const [acceptedLegal, setAcceptedLegal] = useState(false);
-  const lockedRole = normalizeRole(localStorage.getItem(STORAGE_KEYS.ROLE_LOCK));
 
   useEffect(() => {
     if (!isSignedIn) {
@@ -67,15 +63,6 @@ export default function Signup() {
 
     return () => window.clearTimeout(timer);
   }, [isSignedIn, navigate]);
-
-  const handlePrepareLocalRole = (role) => {
-    localStorage.setItem(STORAGE_KEYS.ROLE_LOCK, role);
-    localStorage.setItem(STORAGE_KEYS.USER_ROLE, role);
-    setRoleLockError("");
-    setRoleLockNotice(
-      `This browser is now ready for the ${formatRoleLabel(role)} flow.`
-    );
-  };
 
   const handleSignup = async () => {
     if (!acceptedLegal) {
@@ -108,7 +95,7 @@ export default function Signup() {
       description="Choose the account you need and continue. That’s it."
       panelLabel="BlipOut access"
       panelTitle="Choose the account that matches how you use BlipOut."
-      panelBody="You only choose once here. We use that choice for your first dashboard route after sign up."
+      panelBody="Your account role decides where BlipOut takes you after sign up."
       supportCards={[]}
     >
       <AnimatePresence mode="wait">
@@ -138,24 +125,6 @@ export default function Signup() {
             exit={{ opacity: 0, y: -14 }}
             className="grid gap-4"
           >
-            {roleLockError ? (
-              <div className="rounded-[1.4rem] border border-[#6c5ce7]/20 bg-[#f3f0ff] px-5 py-4 text-sm text-[#6c5ce7]">
-                <p>{roleLockError}</p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="mt-3 w-full"
-                  onClick={() => handlePrepareLocalRole(USER_ROLES.STORE_OWNER)}
-                >
-                  Switch this browser to store owner
-                </Button>
-              </div>
-            ) : null}
-            {roleLockNotice ? (
-              <div className="rounded-[1.4rem] border border-[#1e1633]/8 bg-white/78 px-5 py-4 text-sm text-[#6f7291]">
-                {roleLockNotice}
-              </div>
-            ) : null}
             <div className="mx-auto w-full max-w-sm rounded-[2rem] border border-[#1e1633]/8 bg-white p-6 shadow-[0_24px_60px_rgba(30,22,51,0.08)]">
               <img
                 src="/blipout-logo-mark.jpg"
@@ -166,7 +135,7 @@ export default function Signup() {
                 Create account
               </h2>
               <p className="mt-1 text-center text-sm text-[#6f7291]">
-                Choose your role and get started
+                Choose your account type and get started
               </p>
 
               {signupError ? (
@@ -217,7 +186,11 @@ export default function Signup() {
                   <button
                     key={id}
                     type="button"
-                    onClick={() => setSelectedRole(id)}
+                    onClick={() => {
+                      setSelectedRole(id);
+                      localStorage.setItem(STORAGE_KEYS.USER_ROLE, id);
+                      localStorage.setItem(STORAGE_KEYS.ROLE_LOCK, id);
+                    }}
                     className={`rounded-2xl px-3 py-3 text-xs font-semibold transition-colors ${
                       selectedRole === id
                         ? "bg-[#6c5ce7] text-white"
