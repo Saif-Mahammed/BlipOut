@@ -125,3 +125,6 @@ Latest feature-surface clarification:
 - Razorpay remains the payment path, but the checkout script is lazy-loaded only when a payment flow starts.
 - Backend admin dashboard now surfaces extra operational counts for pending stores, active orders, and delivery partners.
 - Backend admin now includes a database control tab for browsing approved tables and carefully editing row fields behind the admin session.
+- Backend customer care now has a dedicated service desk at `/customer-care` for support agents. It provides ticket queue filters, customer search, linked order/store/dispute context, notes, status/priority assignment, and the configured support phone.
+- Customer disputes automatically create support tickets, making customer care the operational owner for dispute follow-up while preserving the existing customer and store-owner dispute views.
+- Backend developer portal now lives at `/developer-portal` for trusted developers only. It provides health/readiness context, daily developer updates, incident tracking, and recent backend error visibility without linking into the customer frontend.

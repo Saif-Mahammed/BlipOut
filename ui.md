@@ -145,3 +145,5 @@ Latest UI/UX launch notes:
 - Assistant chat now opens as a constrained responsive floating panel so it does not dominate the dashboard.
 - Razorpay checkout is loaded on demand from the payment flows instead of eagerly from `index.html`, reducing first-load work and avoiding checkout-static console noise before payment starts.
 - Admin panel has clearer live refresh affordances, priority lanes for pending stores, active orders, disputes, and delivery partners, plus a responsive database control tab.
+- Admin remains the head control center and now surfaces lanes into the backend-only customer-care and developer portals.
+- Customer care and developer portal UIs are self-contained backend panels with responsive layouts, separate credentials, and no customer-frontend navigation entry.

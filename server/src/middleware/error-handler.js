@@ -1,4 +1,5 @@
 import { AppError } from "../utils/app-error.js";
+import { query } from "../db/pool.js";
 
 export function errorHandler(error, req, res, next) {
   if (res.headersSent) {
@@ -29,6 +30,11 @@ export function errorHandler(error, req, res, next) {
         stack: error.stack,
       }),
     );
+    query(
+      `insert into app_error_events (request_id, method, path, status_code, code, message, stack)
+       values ($1,$2,$3,$4,$5,$6,$7)`,
+      [requestId, req.method, req.originalUrl, statusCode, code, error.message, error.stack],
+    ).catch(() => {});
   }
 
   return res.status(statusCode).json({

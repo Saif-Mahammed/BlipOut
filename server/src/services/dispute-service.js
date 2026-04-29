@@ -72,6 +72,38 @@ export async function createDispute(client, { actor, input }) {
   );
 
   await client.query(
+    `
+      insert into support_tickets (
+        requester_user_id,
+        requester_name,
+        requester_email,
+        requester_phone,
+        dispute_id,
+        order_id,
+        store_id,
+        category,
+        priority,
+        status,
+        subject,
+        description,
+        assigned_to
+      )
+      values ($1,$2,$3,$4,$5,$6,$7,'dispute','high','open',$8,$9,'customer-care')
+    `,
+    [
+      actor.profile.id,
+      actor.profile.full_name ?? null,
+      actor.profile.email ?? null,
+      actor.profile.phone ?? null,
+      dispute.id,
+      input.orderId,
+      order.store_id,
+      `Dispute for order ${order.order_number || String(order.id).slice(0, 8)}`,
+      input.description,
+    ]
+  );
+
+  await client.query(
     "update orders set status = $2, updated_at = now() where id = $1",
     [input.orderId, ORDER_STATUS.DISPUTED]
   );

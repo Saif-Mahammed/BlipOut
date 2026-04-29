@@ -171,3 +171,10 @@ Latest backend-aligned clarification:
 - The admin panel labels the Small vendor payment records as access records in the UI while preserving the existing backend route and data model.
 - Admin database editing protects immutable/sensitive fields such as IDs, timestamps, password hashes, and gateway transaction IDs.
 - Payment logic is unchanged. Customer and onboarding Razorpay flows continue through existing payment routes and lazy checkout loading.
+- `/customer-care` now serves a separate backend-only customer care desk, with `/customer-care/api/*` protected by `CUSTOMER_CARE_USERNAME` and `CUSTOMER_CARE_PASSWORD_HASH`.
+- Customer care tickets live in `support_tickets` and `support_ticket_messages`; tickets can be linked to customers, stores, orders, and disputes.
+- Creating a customer dispute now also opens a high-priority customer-care ticket so the care team owns the operational follow-up while the existing dispute APIs remain intact.
+- `CUSTOMER_CARE_PHONE` defaults to `7989228853`. Tata Tele Services or another call provider should be added behind a provider/service layer later, without changing ticket ownership or dispute workflows.
+- `/developer-portal` now serves a separate backend-only developer workspace, with `/developer-portal/api/*` protected by `DEVELOPER_PORTAL_USERNAME` and `DEVELOPER_PORTAL_PASSWORD_HASH`.
+- Developer portal data lives in `developer_updates`, `developer_incidents`, and `app_error_events`. The Express error handler records 500-level backend failures to `app_error_events` for lightweight production error monitoring.
+- The admin panel remains the control center and links to both the customer-care and developer portals through operational lanes while keeping their credentials separate.

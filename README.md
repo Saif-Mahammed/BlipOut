@@ -46,6 +46,7 @@ Latest active upgrade:
 - stepped order status timeline
 - comments, disputes, and proof visibility
 - backend-powered assistant chat
+- support handoff through customer-care tickets for disputes and order issues
 - product discovery modules like `BazaarPulse`, `ParachuteDrops`, `ShaamKiChai`, `DukaanDiary`, `WishItGetIt`, and `SmallVendorTracker`
 
 ### Store Owner
@@ -286,4 +287,7 @@ This section is additive and does not replace the earlier product/project-histor
   - compact essentials for cart, orders, wallet, saved places, notifications, and assistant
 - Razorpay checkout remains available through the existing payment flows, but it is lazy-loaded on demand instead of being loaded globally on every page view.
 - Admin panel now exposes clearer priority lanes, extra stats for pending stores/active orders/disputes/delivery partners, and guarded database table browsing/editing.
+- Customer care now has a backend-only service desk at `/customer-care`, protected by separate care credentials. It includes ticket queues, customer lookup, internal/public notes, dispute/order linking, and the configured support phone `7989228853`.
+- Developer operations now has a backend-only portal at `/developer-portal`, protected by separate developer credentials. It includes daily updates, incident tracking, health/readiness context, and backend error visibility.
+- `/blipout-admin` remains the control center and exposes operational lanes into customer care and developer operations without linking those tools from the customer frontend.
 - The cleanup keeps functionality in place while reducing first-screen clutter and unnecessary eager work.

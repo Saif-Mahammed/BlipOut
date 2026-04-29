@@ -140,3 +140,6 @@ Latest launch-oriented context, kept additive to the earlier product story:
 - Razorpay checkout should be initialized only when payment is requested; eager global loading is intentionally avoided for a lighter first load
 - local stores shown to customers should come from backend public store/product reads and should update when store-owner onboarding/approval makes a store public
 - backend admin is now treated as a lightweight production control plane with priority lanes for approvals, active orders, disputes, delivery-partner access, and guarded database row editing
+- `/blipout-admin` remains the control center. It now has operational lanes into `/customer-care` and `/developer-portal`, but those tools stay backend-only and use separate credentials.
+- Customer disputes now open linked customer-care tickets so support owns operational follow-up without removing the existing customer/store-owner dispute visibility.
+- Developer operations now has a backend-only portal for daily updates, incident tracking, health/readiness context, and lightweight backend error monitoring.

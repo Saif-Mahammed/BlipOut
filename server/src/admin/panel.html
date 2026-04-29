@@ -166,8 +166,10 @@
             ["Stores waiting",d.pendingStores||0,"Review storefront approvals before they appear to customers.","Stores"],
             ["Orders moving",d.activeOrders||0,"Watch live customer fulfilment and proof capture.","Orders"],
             ["Open disputes",d.openDisputes||0,"Prioritize customer and store issues.","Disputes"],
+            ["Support queue",d.supportTickets||0,`${d.urgentSupport||0} urgent tickets need customer-care action.`,"__customer_care"],
+            ["Developer ops",d.activeDeveloperIncidents||0,`${d.errors24h||0} backend errors captured in the last 24h.`,"__developer_portal"],
             ["Delivery partners",d.deliveryPartners||0,"Create and monitor partner access.","Create Delivery Partner"],
-          ].map(([label,value,copy,target])=>`<button class="card quick" onclick="active='${esc(target)}';render()"><span>${esc(value)}</span><strong>${esc(label)}</strong><p class="muted">${esc(copy)}</p></button>`).join("");
+          ].map(([label,value,copy,target])=>`<button class="card quick" onclick="${target==="__customer_care"?"window.location.href='/customer-care'":target==="__developer_portal"?"window.location.href='/developer-portal'":`active='${esc(target)}';render()`}"><span>${esc(value)}</span><strong>${esc(label)}</strong><p class="muted">${esc(copy)}</p></button>`).join("");
           shell("Operations overview","Real-time backend counts from the production database.",`<div class="stats">${stats}</div><div class="section-title"><h2>Priority lanes</h2><button class="btn btn-ghost" onclick="render()">Refresh live data</button></div><div class="quick-grid">${quick}</div>`);
         } else if(active==="Users"){
           const rows=(await api("/users")).map((u)=>`<tr><td>${esc(String(u.id).slice(0,8))}</td><td><strong>${esc(u.full_name||"Unnamed user")}</strong><br><span class="muted">${esc(u.email)}</span></td><td>${statusPill(u.default_role)}</td><td>${u.email_verified?statusPill("verified"):statusPill("unverified")}</td><td>${date(u.created_at)}</td><td><button class="btn btn-danger" onclick="suspendUser('${esc(u.id)}')">Suspend</button></td></tr>`);

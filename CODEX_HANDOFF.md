@@ -411,6 +411,9 @@ Latest slice completed:
 - customer wallet top-up and checkout now fail loudly when the backend cannot complete them instead of silently creating local-only success
 - store-owner order progress actions now reject non-backend orders instead of mutating local-only state
 - backend order payloads now include rider identity and the customer order view now surfaces the assigned rider more clearly
+- admin remains the backend control center; customer care and developer operations are separate backend-only panels linked from admin lanes, not from the customer frontend
+- customer disputes now create linked customer-care support tickets for operational follow-up
+- developer operations now has daily updates, incident tracking, readiness/health context, and recent backend error visibility
 
 ## Documentation Addendum `2026-04-21`
 

@@ -8,6 +8,8 @@ import { readFileSync } from "fs";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
 import adminPanel from "./admin/index.js";
+import customerCarePanel from "./customer-care/index.js";
+import developerPanel from "./developer/index.js";
 import { getLivenessStatus, getReadinessStatus } from "./services/health-service.js";
 import apiRoutes from "./routes/index.js";
 import publicRoutes from "./routes/public-routes.js";
@@ -27,6 +29,20 @@ const adminPanelHtml = readFileSync(
 const adminPanelScriptHashes = [...adminPanelHtml.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
   ([, script]) => `'sha256-${createHash("sha256").update(script).digest("base64")}'`,
 );
+const customerCarePanelHtml = readFileSync(
+  join(dirname(fileURLToPath(import.meta.url)), "customer-care/panel.html"),
+  "utf-8",
+);
+const customerCarePanelScriptHashes = [
+  ...customerCarePanelHtml.matchAll(/<script>([\s\S]*?)<\/script>/g),
+].map(([, script]) => `'sha256-${createHash("sha256").update(script).digest("base64")}'`);
+const developerPanelHtml = readFileSync(
+  join(dirname(fileURLToPath(import.meta.url)), "developer/panel.html"),
+  "utf-8",
+);
+const developerPanelScriptHashes = [
+  ...developerPanelHtml.matchAll(/<script>([\s\S]*?)<\/script>/g),
+].map(([, script]) => `'sha256-${createHash("sha256").update(script).digest("base64")}'`);
 
 const allowedOrigins = [
   env.appUrl,
@@ -88,6 +104,8 @@ app.use(
           "https://checkout.razorpay.com",
           "https://maps.googleapis.com",
           ...adminPanelScriptHashes,
+          ...customerCarePanelScriptHashes,
+          ...developerPanelScriptHashes,
         ],
         "img-src": ["'self'", "data:", "https://maps.gstatic.com", "https://maps.googleapis.com"],
         "frame-src": ["https://api.razorpay.com"],
@@ -163,6 +181,22 @@ app.get(["/blipout-admin", "/blipout-admin/panel"], (req, res) => {
   res.setHeader("X-Frame-Options", "DENY");
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.send(adminPanelHtml);
+});
+
+app.use("/customer-care/api", customerCarePanel);
+app.get(["/customer-care", "/customer-care/panel"], (req, res) => {
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.send(customerCarePanelHtml);
+});
+
+app.use("/developer-portal/api", developerPanel);
+app.get(["/developer-portal", "/developer-portal/panel"], (req, res) => {
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.send(developerPanelHtml);
 });
 
 app.use("/api/v1/public", publicRoutes);

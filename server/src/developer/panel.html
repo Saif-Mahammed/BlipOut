@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BlipOut Developer Portal</title>
+  <style>
+    :root{--ink:#141225;--muted:#6b6f86;--line:rgba(20,18,37,.1);--soft:#f7f8fb;--accent:#2563eb;--accent2:#6c5ce7;--danger:#dc2626;--warn:#b45309;--good:#047857;font-family:"Plus Jakarta Sans",Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+    *{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at top left,rgba(37,99,235,.12),transparent 34%),linear-gradient(180deg,#fff,#f6f7fb);color:var(--ink)}button,input,select,textarea{font:inherit}button{cursor:pointer}
+    .login{min-height:100vh;display:grid;place-items:center;padding:24px}.login-card{width:min(470px,100%);border:1px solid var(--line);border-radius:28px;background:#fff;padding:28px;box-shadow:0 28px 80px rgba(20,18,37,.12)}
+    .layout{min-height:100vh;display:grid;grid-template-columns:292px 1fr}.sidebar{position:sticky;top:0;height:100vh;border-right:1px solid var(--line);background:rgba(255,255,255,.92);padding:22px}.content{padding:28px;max-width:1500px;width:100%;margin:0 auto}
+    .brand{display:flex;align-items:center;gap:12px;font-weight:950;letter-spacing:-.04em}.mark{width:44px;height:44px;border-radius:16px;background:linear-gradient(135deg,#141225,#2563eb,#6c5ce7);color:#fff;display:grid;place-items:center}
+    .nav{display:grid;gap:8px;margin-top:28px}.nav button{border:0;border-radius:16px;background:transparent;padding:13px 14px;text-align:left;color:#51566f;font-weight:850}.nav button.active,.nav button:hover{background:#edf4ff;color:var(--accent)}
+    .topbar{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:20px}.eyebrow{margin:0 0 8px;color:var(--accent);font-size:12px;font-weight:900;letter-spacing:.18em;text-transform:uppercase}h1{margin:0;font-size:clamp(30px,4vw,48px);letter-spacing:-.055em;line-height:1.05}h2{margin:0;font-size:22px;letter-spacing:-.035em}p{line-height:1.55}.muted{color:var(--muted)}
+    .card{border:1px solid var(--line);border-radius:24px;background:rgba(255,255,255,.96);box-shadow:0 18px 44px rgba(20,18,37,.07)}.pad{padding:20px}.stack{display:grid;gap:14px}.field{width:100%;min-height:48px;border:1px solid var(--line);border-radius:16px;background:#fff;padding:0 14px;color:var(--ink);outline:none}.field:focus{border-color:rgba(37,99,235,.5);box-shadow:0 0 0 4px rgba(37,99,235,.12)}textarea.field{min-height:130px;padding:12px 14px;resize:vertical}
+    .btn{min-height:42px;border:0;border-radius:999px;padding:0 16px;font-weight:900;display:inline-flex;align-items:center;justify-content:center;gap:8px}.btn-primary{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;box-shadow:0 14px 34px rgba(37,99,235,.22)}.btn-ghost{background:#fff;border:1px solid var(--line);color:var(--ink)}
+    .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.stat{padding:16px}.stat span{font-size:12px;font-weight:900;letter-spacing:.14em;color:#82889d;text-transform:uppercase}.stat strong{display:block;margin-top:8px;font-size:28px;letter-spacing:-.04em}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.pill{display:inline-flex;align-items:center;border-radius:999px;padding:5px 9px;font-size:12px;font-weight:900;background:#edf4ff;color:#1d4ed8}.pill.good{background:#ecfdf5;color:#047857}.pill.warn{background:#fff7ed;color:#b45309}.pill.danger{background:#fef2f2;color:#dc2626}.row{display:grid;gap:8px;border-bottom:1px solid var(--line);padding:14px 0}.row:last-child{border-bottom:0}.error{color:var(--danger);font-size:13px;font-weight:800}
+    @media(max-width:1080px){.layout{grid-template-columns:1fr}.sidebar{position:relative;height:auto}.nav{grid-template-columns:repeat(2,minmax(0,1fr))}.stats,.grid{grid-template-columns:1fr 1fr}}
+    @media(max-width:680px){.content,.sidebar{padding:16px}.topbar{flex-direction:column}.nav,.stats,.grid{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <main id="login" class="login">
+    <form id="loginForm" class="login-card stack">
+      <div class="brand"><span class="mark">D</span><span>BlipOut Dev</span></div>
+      <div><p class="eyebrow">Developer portal</p><h1>Build with full context.</h1><p class="muted">Operational status, incidents, backend errors, and daily update notes for trusted developers.</p></div>
+      <input class="field" name="username" placeholder="Username" autocomplete="username">
+      <input class="field" name="password" type="password" placeholder="Password" autocomplete="current-password">
+      <button class="btn btn-primary" type="submit">Sign in</button>
+      <p id="loginError" class="error"></p>
+    </form>
+  </main>
+  <main id="app" class="layout" hidden>
+    <aside class="sidebar">
+      <div class="brand"><span class="mark">D</span><span>Developer Desk</span></div>
+      <nav id="nav" class="nav"></nav>
+      <button id="logout" class="btn btn-ghost" style="width:100%;margin-top:24px">Logout</button>
+    </aside>
+    <section class="content"><div id="content"></div></section>
+  </main>
+  <script>
+    const tabs=["Overview","Updates","Incidents","Errors"];
+    let active="Overview";
+    const content=document.getElementById("content");
+    const esc=(s)=>s==null?"":String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#039;");
+    const titleize=(s)=>String(s||"").replaceAll("_"," ").replace(/\b\w/g,(m)=>m.toUpperCase());
+    const date=(v)=>v?new Date(v).toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"}):"";
+    const pill=(v)=>{const x=String(v||"").toLowerCase();const cls=x.includes("critical")||x.includes("open")?"danger":x.includes("high")||x.includes("investigating")||x.includes("monitoring")?"warn":x.includes("ready")||x.includes("ok")||x.includes("resolved")?"good":"";return `<span class="pill ${cls}">${esc(titleize(v))}</span>`}
+    async function api(path,opts={}){const res=await fetch("/developer-portal/api"+path,{headers:{"Content-Type":"application/json"},...opts});const data=await res.json().catch(()=>({success:false,error:"Request failed"}));if(!res.ok)throw new Error(data.error||data.message||"Request failed");return data.data}
+    function setNav(){document.getElementById("nav").innerHTML=tabs.map((t)=>`<button class="${t===active?"active":""}" onclick="active='${esc(t)}';render()">${esc(t)}</button>`).join("")}
+    function shell(title,subtitle,body){content.innerHTML=`<div class="topbar"><div><p class="eyebrow">${esc(active)}</p><h1>${esc(title)}</h1>${subtitle?`<p class="muted">${esc(subtitle)}</p>`:""}</div><button class="btn btn-ghost" onclick="render()">Refresh</button></div>${body}`}
+    async function render(){setNav();try{if(active==="Overview")return renderOverview();if(active==="Updates")return renderUpdates();if(active==="Incidents")return renderIncidents();return renderErrors()}catch(err){shell(active,"Could not load this section.",`<div class="card pad"><p class="error">${esc(err.message)}</p></div>`)}}
+    async function renderOverview(){const d=await api("/overview");const stats=[["API",d.health.status],["Readiness",d.readiness.ready?"ready":"blocked"],["Support",d.openSupportTickets],["Errors 24h",d.errors24h],["Incidents",d.activeIncidents],["Updates 7d",d.updates7d],["Env",d.nodeEnv],["Version",d.appVersion]].map(([k,v])=>`<div class="card stat"><span>${esc(k)}</span><strong>${esc(v)}</strong></div>`).join("");shell("Developer operations",`Database, Redis, support load, incidents, and backend error visibility.`, `<div class="stats">${stats}</div><div class="grid" style="margin-top:16px"><div class="card pad"><h2>Readiness</h2><p class="muted">${esc(JSON.stringify(d.readiness.checks||d.readiness))}</p></div><div class="card pad"><h2>Daily workflow</h2><p class="muted">Read updates first, review incidents, then check recent backend errors before making production changes.</p></div></div>`)}
+    async function renderUpdates(){const rows=await api("/updates");const list=rows.map((u)=>`<div class="row"><div class="toolbar"><h2>${esc(u.title)}</h2>${pill(u.priority)}</div><p>${esc(u.body)}</p><p class="muted">${esc(u.published_by)} · ${esc(date(u.created_at))}</p></div>`).join("")||"<p class='muted'>No developer updates yet.</p>";shell("Developer updates","Daily notes and implementation context from BlipOut.",`<form id="updateForm" class="card pad stack"><input class="field" name="title" placeholder="Update title"><select class="field" name="priority"><option>normal</option><option>high</option><option>critical</option><option>low</option></select><textarea class="field" name="body" placeholder="What developers need to know today"></textarea><button class="btn btn-primary" type="submit">Publish update</button><p id="updateMsg" class="error"></p></form><div class="card pad" style="margin-top:16px">${list}</div>`);document.getElementById("updateForm").onsubmit=createUpdate}
+    async function createUpdate(e){e.preventDefault();try{await api("/updates",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});renderUpdates()}catch(err){document.getElementById("updateMsg").textContent=err.message}}
+    async function renderIncidents(){const rows=await api("/incidents");const list=rows.map((i)=>`<div class="row"><div class="toolbar"><h2>${esc(i.title)}</h2>${pill(i.severity)}${pill(i.status)}</div><p>${esc(i.summary)}</p><p class="muted">${esc(i.source)} · ${esc(date(i.created_at))}</p><div class="toolbar"><select class="field" style="max-width:220px" id="status-${esc(i.id)}"><option>open</option><option>investigating</option><option>monitoring</option><option>resolved</option></select><input class="field" style="max-width:360px" id="note-${esc(i.id)}" placeholder="Resolution note"><button class="btn btn-ghost" onclick="saveIncident('${esc(i.id)}')">Update</button></div></div>`).join("")||"<p class='muted'>No incidents logged.</p>";shell("Incidents","Track production bugs, regressions, and operational problems.",`<form id="incidentForm" class="card pad stack"><input class="field" name="title" placeholder="Incident title"><select class="field" name="severity"><option>medium</option><option>high</option><option>critical</option><option>low</option></select><textarea class="field" name="summary" placeholder="What happened and what is impacted"></textarea><button class="btn btn-primary" type="submit">Create incident</button><p id="incidentMsg" class="error"></p></form><div class="card pad" style="margin-top:16px">${list}</div>`);document.getElementById("incidentForm").onsubmit=createIncident}
+    async function createIncident(e){e.preventDefault();try{await api("/incidents",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});renderIncidents()}catch(err){document.getElementById("incidentMsg").textContent=err.message}}
+    async function saveIncident(id){await api(`/incidents/${encodeURIComponent(id)}`,{method:"PATCH",body:JSON.stringify({status:document.getElementById(`status-${id}`).value,resolutionNote:document.getElementById(`note-${id}`).value})});renderIncidents()}
+    async function renderErrors(){const rows=await api("/errors");const list=rows.map((e)=>`<div class="row"><div class="toolbar">${pill(e.status_code||"error")}<strong>${esc(e.method||"")} ${esc(e.path||"")}</strong></div><p>${esc(e.message)}</p><p class="muted">${esc(e.code||"")} · ${esc(e.request_id||"no request id")} · ${esc(date(e.created_at))}</p></div>`).join("")||"<p class='muted'>No backend errors captured.</p>";shell("Backend errors","Recent server-side failures captured by the Express error handler.",`<div class="card pad">${list}</div>`)}
+    document.getElementById("loginForm").onsubmit=async(e)=>{e.preventDefault();try{await api("/login",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});document.getElementById("login").hidden=true;document.getElementById("app").hidden=false;render()}catch(err){document.getElementById("loginError").textContent=err.message}};
+    document.getElementById("logout").onclick=async()=>{await api("/logout",{method:"POST"});location.reload()};
+  </script>
+</body>
+</html>

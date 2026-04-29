@@ -94,6 +94,11 @@ export const env = {
   otpExpiryMinutes: Number(process.env.OTP_EXPIRY_MINUTES || 10),
   adminPanelUsername: process.env.ADMIN_PANEL_USERNAME || "blipout",
   adminPanelPasswordHash: process.env.ADMIN_PANEL_PASSWORD_HASH || "",
+  customerCareUsername: process.env.CUSTOMER_CARE_USERNAME || "care",
+  customerCarePasswordHash: process.env.CUSTOMER_CARE_PASSWORD_HASH || "",
+  customerCarePhone: process.env.CUSTOMER_CARE_PHONE || "7989228853",
+  developerPortalUsername: process.env.DEVELOPER_PORTAL_USERNAME || "developer",
+  developerPortalPasswordHash: process.env.DEVELOPER_PORTAL_PASSWORD_HASH || "",
   thelaSubscriptionAmountPaise: Number(
     process.env.THELA_SUBSCRIPTION_AMOUNT_PAISE || 9900,
   ),

@@ -102,3 +102,6 @@ Open these in a browser:
 - Frontend builds should lazy-load Razorpay checkout from payment flows; `index.html` should not eagerly include the checkout script.
 - Customer dashboard QA should start with search, location permission, nearby map rendering, store previews, cart, notifications, and one Razorpay payment open attempt.
 - Admin panel QA should confirm priority lanes, refresh, database table browsing/editing, store approval actions, and delivery partner creation after backend deploy.
+- Backend deploy must run migrations before restart so `support_tickets`, `support_ticket_messages`, `developer_updates`, `developer_incidents`, and `app_error_events` exist before admin stats load.
+- Configure separate backend hashes for `CUSTOMER_CARE_PASSWORD_HASH` and `DEVELOPER_PORTAL_PASSWORD_HASH`; `/customer-care` and `/developer-portal` intentionally return 503 until their hashes are present.
+- `/blipout-admin` remains the control center and should show lanes into customer care and developer operations after deploy.

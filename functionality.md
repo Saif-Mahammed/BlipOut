@@ -172,6 +172,9 @@ As of `2026-04-13 11:52 IST`:
 - Razorpay flows still call their existing lazy checkout loaders; global eager checkout loading was removed to keep first paint lighter and avoid pre-payment console noise.
 - Admin stats now include pending store approvals, active orders, and delivery-partner counts so operations can triage the live platform faster.
 - Admin database control can browse approved live tables and submit guarded row-field edits without exposing raw SQL execution.
+- Customer-care agents now get a backend-only service desk for support tickets, customer lookup, linked dispute/order context, notes, priority, and status management.
+- Customer disputes automatically open support tickets so care agents own follow-up while customer and store-owner dashboards keep their dispute visibility.
+- Trusted developers now get a backend-only portal for daily updates, incident tracking, health/readiness, and recent backend error monitoring. It is intentionally not linked from the customer frontend.
 
 ## Documentation Addendum `2026-04-21`
 

@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BlipOut Customer Care</title>
+  <style>
+    :root{--ink:#1e1633;--muted:#6f7291;--line:rgba(30,22,51,.1);--soft:#f5f6fa;--accent:#6c5ce7;--danger:#dc2626;--good:#0f766e;--warn:#c2410c;font-family:"Plus Jakarta Sans",Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+    *{box-sizing:border-box}body{margin:0;background:linear-gradient(180deg,#fff 0%,#f5f6fa 72%);color:var(--ink)}button,input,select,textarea{font:inherit}button{cursor:pointer}
+    .login{min-height:100vh;display:grid;place-items:center;padding:24px}.login-card{width:min(460px,100%);border:1px solid var(--line);border-radius:30px;background:#fff;padding:28px;box-shadow:0 24px 70px rgba(30,22,51,.1)}
+    .layout{min-height:100vh;display:grid;grid-template-columns:280px 1fr}.sidebar{position:sticky;top:0;height:100vh;border-right:1px solid var(--line);background:rgba(255,255,255,.9);padding:22px}.content{padding:26px;max-width:1520px;width:100%;margin:0 auto}
+    .brand{display:flex;align-items:center;gap:12px;font-weight:900;letter-spacing:-.04em}.mark{width:42px;height:42px;border-radius:15px;display:grid;place-items:center;color:#fff;background:linear-gradient(135deg,#1e1633,#6c5ce7)}
+    .nav{display:grid;gap:8px;margin-top:28px}.nav button{border:0;border-radius:16px;background:transparent;padding:13px 14px;text-align:left;color:#4f5270;font-weight:800}.nav button.active,.nav button:hover{background:#f1eeff;color:var(--accent)}
+    .topbar{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:20px}.eyebrow{margin:0 0 8px;color:var(--accent);font-size:12px;font-weight:850;letter-spacing:.18em;text-transform:uppercase}h1{margin:0;font-size:clamp(30px,4vw,46px);letter-spacing:-.055em;line-height:1.05}h2{margin:0;font-size:22px;letter-spacing:-.035em}p{line-height:1.55}.muted{color:var(--muted)}
+    .card{border:1px solid var(--line);border-radius:26px;background:rgba(255,255,255,.96);box-shadow:0 18px 45px rgba(30,22,51,.07)}.pad{padding:20px}.stack{display:grid;gap:14px}
+    .field{width:100%;min-height:48px;border:1px solid var(--line);border-radius:16px;background:#fff;padding:0 14px;color:var(--ink);outline:none}.field:focus{border-color:rgba(108,92,231,.55);box-shadow:0 0 0 4px rgba(108,92,231,.12)}textarea.field{min-height:120px;padding:12px 14px;resize:vertical}
+    .btn{min-height:42px;border:0;border-radius:999px;padding:0 16px;font-weight:850;display:inline-flex;align-items:center;justify-content:center;gap:8px}.btn-primary{background:var(--accent);color:#fff;box-shadow:0 14px 34px rgba(108,92,231,.24)}.btn-ghost{background:#fff;border:1px solid var(--line);color:var(--ink)}.btn-danger{background:#fff;border:1px solid rgba(220,38,38,.25);color:var(--danger)}
+    .stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}.stat{padding:16px}.stat span{font-size:12px;font-weight:850;letter-spacing:.14em;color:#8a8fab;text-transform:uppercase}.stat strong{display:block;margin-top:6px;font-size:28px;letter-spacing:-.04em}
+    .grid{display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:16px;align-items:start}.toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:16px 0}.filters{display:flex;gap:10px;flex-wrap:wrap}
+    .ticket{width:100%;border:0;border-bottom:1px solid rgba(30,22,51,.08);background:#fff;padding:16px;text-align:left}.ticket:hover,.ticket.active{background:#fcfbff}.ticket strong{display:block}.meta{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+    .pill{display:inline-flex;align-items:center;border-radius:999px;padding:5px 9px;font-size:12px;font-weight:850;background:#f1eeff;color:#5b4bd6}.pill.good{background:#ecfdf5;color:#047857}.pill.warn{background:#fff7ed;color:#c2410c}.pill.danger{background:#fef2f2;color:#dc2626}
+    .messages{display:grid;gap:10px;max-height:360px;overflow:auto}.message{border:1px solid var(--line);border-radius:18px;background:#fff;padding:12px}.message.internal{background:#faf9ff}.empty{padding:38px;text-align:center;color:var(--muted)}.error{color:var(--danger);font-size:13px;font-weight:750}
+    @media(max-width:1100px){.layout{grid-template-columns:1fr}.sidebar{position:relative;height:auto}.nav{grid-template-columns:repeat(2,minmax(0,1fr))}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.grid{grid-template-columns:1fr}}
+    @media(max-width:680px){.content,.sidebar{padding:16px}.topbar{flex-direction:column}.stats,.nav{grid-template-columns:1fr}.filters{display:grid;grid-template-columns:1fr;width:100%}}
+  </style>
+</head>
+<body>
+  <main id="login" class="login">
+    <form id="loginForm" class="login-card stack">
+      <div class="brand"><span class="mark">B</span><span>BlipOut Care</span></div>
+      <div><p class="eyebrow">Customer care</p><h1>Resolve customer issues fast.</h1><p class="muted">Tickets, customer lookup, order context, notes, and escalation in one backend console.</p></div>
+      <input class="field" name="username" placeholder="Username" autocomplete="username">
+      <input class="field" name="password" type="password" placeholder="Password" autocomplete="current-password">
+      <button class="btn btn-primary" type="submit">Sign in</button>
+      <p id="loginError" class="error"></p>
+    </form>
+  </main>
+
+  <main id="app" class="layout" hidden>
+    <aside class="sidebar">
+      <div class="brand"><span class="mark">B</span><span>Care Desk</span></div>
+      <nav id="nav" class="nav"></nav>
+      <button id="logout" class="btn btn-ghost" style="width:100%;margin-top:24px">Logout</button>
+    </aside>
+    <section class="content"><div id="content"></div></section>
+  </main>
+
+  <script>
+    const tabs=["Queue","New Ticket","Customers"];
+    let active="Queue";
+    let tickets=[];
+    let selectedTicketId=null;
+    let selectedCustomer=null;
+    let config={phone:"7989228853",statuses:["open","pending","waiting_customer","resolved","closed"],priorities:["low","normal","high","urgent"]};
+    let filters={status:"all",priority:"all",search:""};
+    const content=document.getElementById("content");
+    const esc=(s)=>s==null?"":String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#039;");
+    const titleize=(s)=>String(s||"").replaceAll("_"," ").replace(/\b\w/g,(m)=>m.toUpperCase());
+    const date=(v)=>v?new Date(v).toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"}):"";
+    const pill=(value)=>{const v=String(value||"").toLowerCase();const cls=v.includes("urgent")||v.includes("open")?"danger":v.includes("pending")||v.includes("waiting")||v.includes("high")?"warn":v.includes("resolved")||v.includes("closed")?"good":"";return `<span class="pill ${cls}">${esc(titleize(value))}</span>`};
+    async function api(path,opts={}){const res=await fetch("/customer-care/api"+path,{headers:{"Content-Type":"application/json"},...opts});const data=await res.json().catch(()=>({success:false,error:"Request failed"}));if(!res.ok)throw new Error(data.error||data.message||"Request failed");return data.data}
+    function setNav(){document.getElementById("nav").innerHTML=tabs.map((t)=>`<button class="${t===active?"active":""}" onclick="active='${esc(t)}';render()">${esc(t)}</button>`).join("")}
+    function shell(title,subtitle,body,actions=""){content.innerHTML=`<div class="topbar"><div><p class="eyebrow">${esc(active)}</p><h1>${esc(title)}</h1>${subtitle?`<p class="muted">${esc(subtitle)}</p>`:""}</div><div>${actions}</div></div>${body}`}
+    async function loadConfig(){try{config=await api("/config")}catch{}}
+    async function loadStats(){return api("/stats")}
+    async function loadTickets(){const q=new URLSearchParams(filters);tickets=await api(`/tickets?${q}`);return tickets}
+    async function render(){setNav();try{if(active==="Queue")return await renderQueue();if(active==="New Ticket")return renderNewTicket();return renderCustomers()}catch(err){shell(active,"Something went wrong.",`<div class="card pad"><p class="error">${esc(err.message)}</p></div>`)}}
+    async function renderQueue(){await loadConfig();const [stats]=await Promise.all([loadStats(),loadTickets()]);const by=stats.byStatus||{};const statHtml=[["Open",by.open||0],["Pending",by.pending||0],["Waiting",stats.waitingCustomer||0],["Urgent",stats.urgentOpen||0],["Today",stats.createdToday||0]].map(([label,value])=>`<div class="card stat"><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`).join("");const options=(items,current)=>items.map((item)=>`<option value="${esc(item)}" ${item===current?"selected":""}>${esc(titleize(item))}</option>`).join("");const list=tickets.length?tickets.map((t)=>`<button class="ticket ${t.id===selectedTicketId?"active":""}" onclick="openTicket('${esc(t.id)}')"><strong>${esc(t.ticket_number)} · ${esc(t.subject)}</strong><p class="muted">${esc(t.requester_name||t.profile_name||"Unknown customer")} ${t.requester_phone?`· ${esc(t.requester_phone)}`:""}</p><div class="meta">${pill(t.status)}${pill(t.priority)}<span class="pill">${esc(t.category)}</span><span class="pill">${esc(date(t.last_activity_at))}</span></div></button>`).join(""):`<div class="empty">No tickets match this queue.</div>`;shell("Customer care queue",`Support phone: ${config.phone}`,`<div class="stats">${statHtml}</div><div class="toolbar"><div class="filters"><input id="search" class="field" style="min-width:260px" placeholder="Search ticket, phone, email..." value="${esc(filters.search)}"><select id="status" class="field">${options(["all",...config.statuses],filters.status)}</select><select id="priority" class="field">${options(["all",...config.priorities],filters.priority)}</select><button class="btn btn-primary" onclick="applyFilters()">Apply</button></div><button class="btn btn-ghost" onclick="render()">Refresh</button></div><div class="grid"><section class="card">${list}</section><aside id="detail" class="card pad">${selectedTicketId?"Loading ticket...":"<div class='empty'>Select a ticket to manage it.</div>"}</aside></div>`);if(selectedTicketId)await openTicket(selectedTicketId)}
+    function applyFilters(){filters={status:document.getElementById("status").value,priority:document.getElementById("priority").value,search:document.getElementById("search").value};selectedTicketId=null;render()}
+    async function openTicket(id){selectedTicketId=id;const data=await api(`/tickets/${encodeURIComponent(id)}`);const t=data.ticket;const options=(items,current)=>items.map((item)=>`<option value="${esc(item)}" ${item===current?"selected":""}>${esc(titleize(item))}</option>`).join("");document.getElementById("detail").innerHTML=`<div class="stack"><div><p class="eyebrow">${esc(t.ticket_number)}</p><h2>${esc(t.subject)}</h2><p class="muted">${esc(t.requester_name||t.profile_name||"Unknown")} · ${esc(t.requester_phone||"No phone")} · ${esc(t.requester_email||t.profile_email||"No email")}</p></div><div class="filters"><select id="ticketStatus" class="field">${options(config.statuses,t.status)}</select><select id="ticketPriority" class="field">${options(config.priorities,t.priority)}</select><input id="assignedTo" class="field" placeholder="Assigned to" value="${esc(t.assigned_to||"")}"></div><textarea id="resolutionNote" class="field" placeholder="Resolution note">${esc(t.resolution_note||"")}</textarea><button class="btn btn-primary" onclick="saveTicket()">Save ticket</button><div><h2>Conversation</h2><div class="messages">${data.messages.map((m)=>`<div class="message ${m.is_internal?"internal":""}"><strong>${esc(m.author_name)} ${m.is_internal?"· internal":""}</strong><p>${esc(m.message)}</p><p class="muted">${esc(date(m.created_at))}</p></div>`).join("")||"<p class='muted'>No messages yet.</p>"}</div></div><textarea id="newMessage" class="field" placeholder="Add reply or internal note"></textarea><label><input id="isInternal" type="checkbox" checked> Internal note</label><button class="btn btn-primary" onclick="addMessage()">Add message</button><p id="ticketMsg" class="error"></p></div>`}
+    async function saveTicket(){const msg=document.getElementById("ticketMsg");try{await api(`/tickets/${encodeURIComponent(selectedTicketId)}`,{method:"PATCH",body:JSON.stringify({status:document.getElementById("ticketStatus").value,priority:document.getElementById("ticketPriority").value,assignedTo:document.getElementById("assignedTo").value,resolutionNote:document.getElementById("resolutionNote").value})});msg.style.color="#047857";msg.textContent="Ticket saved.";await renderQueue()}catch(err){msg.textContent=err.message}}
+    async function addMessage(){const msg=document.getElementById("ticketMsg");try{await api(`/tickets/${encodeURIComponent(selectedTicketId)}/messages`,{method:"POST",body:JSON.stringify({message:document.getElementById("newMessage").value,isInternal:document.getElementById("isInternal").checked})});await openTicket(selectedTicketId)}catch(err){msg.textContent=err.message}}
+    function renderNewTicket(){const c=selectedCustomer||{};shell("Create support ticket",`Customer care phone: ${config.phone}`,`<form id="ticketForm" class="card pad stack"><input type="hidden" name="requesterUserId" value="${esc(c.id||"")}"><div class="filters"><input class="field" name="requesterName" placeholder="Customer name" value="${esc(c.full_name||"")}"><input class="field" name="requesterPhone" placeholder="Phone" value="${esc(c.phone||"")}"><input class="field" name="requesterEmail" placeholder="Email" value="${esc(c.email||"")}"></div><div class="filters"><input class="field" name="orderId" placeholder="Order UUID optional"><input class="field" name="storeId" placeholder="Store UUID optional"><select class="field" name="priority"><option>normal</option><option>high</option><option>urgent</option><option>low</option></select></div><input class="field" name="category" placeholder="Category" value="general"><input class="field" name="subject" placeholder="Subject"><textarea class="field" name="description" placeholder="What happened?"></textarea><button class="btn btn-primary" type="submit">Create ticket</button><p id="ticketFormMsg" class="error"></p></form>`);document.getElementById("ticketForm").onsubmit=createTicket}
+    async function createTicket(e){e.preventDefault();const body=Object.fromEntries(new FormData(e.target));try{const t=await api("/tickets",{method:"POST",body:JSON.stringify(body)});selectedTicketId=t.id;selectedCustomer=null;active="Queue";render()}catch(err){document.getElementById("ticketFormMsg").textContent=err.message}}
+    function renderCustomers(){shell("Customer lookup","Find accounts by name, email, or phone.",`<div class="card pad stack"><div class="filters"><input id="customerSearch" class="field" placeholder="Search customers..." style="min-width:320px"><button class="btn btn-primary" onclick="searchCustomers()">Search</button></div><div id="customerResults"></div></div>`)}
+    async function searchCustomers(){const q=document.getElementById("customerSearch").value;const rows=await api(`/customers/search?q=${encodeURIComponent(q)}`);window.customerRows=rows;document.getElementById("customerResults").innerHTML=rows.length?`<div class="stack">${rows.map((c,i)=>`<div class="card pad"><strong>${esc(c.full_name||"Unnamed")}</strong><p class="muted">${esc(c.email||"")} · ${esc(c.phone||"")} · ${esc(c.default_role||"")}</p><button class="btn btn-ghost" onclick="selectedCustomer=window.customerRows[${i}];active='New Ticket';render()">Create ticket</button></div>`).join("")}</div>`:`<div class="empty">No matching customers.</div>`}
+    document.getElementById("loginForm").onsubmit=async(e)=>{e.preventDefault();try{await api("/login",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});document.getElementById("login").hidden=true;document.getElementById("app").hidden=false;await loadConfig();render()}catch(err){document.getElementById("loginError").textContent=err.message}};
+    document.getElementById("logout").onclick=async()=>{await api("/logout",{method:"POST"});location.reload()};
+  </script>
+</body>
+</html>

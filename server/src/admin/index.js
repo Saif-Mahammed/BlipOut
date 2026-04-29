@@ -23,6 +23,11 @@ const DATABASE_TABLES = {
   payments: "Payments",
   disputes: "Disputes",
   dispute_messages: "Dispute messages",
+  support_tickets: "Support tickets",
+  support_ticket_messages: "Support ticket messages",
+  developer_updates: "Developer updates",
+  developer_incidents: "Developer incidents",
+  app_error_events: "Backend error events",
   reviews: "Reviews",
   favorites: "Favorites",
   delivery_partners: "Delivery partners",
@@ -139,7 +144,21 @@ router.post("/logout", (req, res) => {
 router.use(requireSession);
 
 router.get("/stats", async (req, res) => {
-  const [u, s, o, rev, t, d, pendingStores, activeOrders, deliveryPartners] = await Promise.all([
+  const [
+    u,
+    s,
+    o,
+    rev,
+    t,
+    d,
+    pendingStores,
+    activeOrders,
+    deliveryPartners,
+    supportTickets,
+    urgentSupport,
+    activeDeveloperIncidents,
+    errors24h,
+  ] = await Promise.all([
     query("select count(*)::int as n from profiles"),
     query("select count(*)::int as n from stores"),
     query("select count(*)::int as n from orders where created_at > now() - interval '24 hours'"),
@@ -149,6 +168,10 @@ router.get("/stats", async (req, res) => {
     query("select count(*)::int as n from stores where lower(coalesce(onboarding_status,'')) in ('pending','submitted','under_review')"),
     query("select count(*)::int as n from orders where lower(coalesce(status,'')) not in ('delivered','completed','cancelled')"),
     query("select count(*)::int as n from profiles where default_role='local_mobility_provider'"),
+    query("select count(*)::int as n from support_tickets where status not in ('resolved','closed')"),
+    query("select count(*)::int as n from support_tickets where priority='urgent' and status not in ('resolved','closed')"),
+    query("select count(*)::int as n from developer_incidents where status!='resolved'"),
+    query("select count(*)::int as n from app_error_events where created_at > now() - interval '24 hours'"),
   ]);
   res.json({
     success: true,
@@ -162,6 +185,10 @@ router.get("/stats", async (req, res) => {
       pendingStores: pendingStores.rows[0].n,
       activeOrders: activeOrders.rows[0].n,
       deliveryPartners: deliveryPartners.rows[0].n,
+      supportTickets: supportTickets.rows[0].n,
+      urgentSupport: urgentSupport.rows[0].n,
+      activeDeveloperIncidents: activeDeveloperIncidents.rows[0].n,
+      errors24h: errors24h.rows[0].n,
     },
   });
 });
