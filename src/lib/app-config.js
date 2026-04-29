@@ -53,6 +53,7 @@ export const ROUTES = {
   TERMS_THELA: "/terms/thela-vendor",
   PRIVACY: "/privacy",
   PRIVACY_POLICY: "/privacy-policy",
+  DELETE_ACCOUNT: "/delete-account",
 };
 
 export function normalizeRole(role) {

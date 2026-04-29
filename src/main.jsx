@@ -26,6 +26,7 @@ const StoreOwnerOnboarding = React.lazy(() => import("./pages/StoreOwnerOnboardi
 const AdminDashboard = React.lazy(() => import("./pages/AdminDashboard"));
 const TermsAndConditions = React.lazy(() => import("./pages/TermsAndConditions"));
 const PrivacyPolicy = React.lazy(() => import("./pages/PrivacyPolicy"));
+const DeleteAccount = React.lazy(() => import("./pages/DeleteAccount"));
 
 const RouteLoader = () => (
   <div className="flex min-h-screen items-center justify-center bg-[#f5f6fa] px-6">
@@ -199,6 +200,7 @@ ReactDOM.createRoot(document.getElementById("root")).render(
           <Route path={ROUTES.TERMS_THELA} element={<TermsAndConditions role={USER_ROLES.THELA_VENDOR} />} />
           <Route path={ROUTES.PRIVACY} element={<PrivacyPolicy />} />
           <Route path={ROUTES.PRIVACY_POLICY} element={<PrivacyPolicy />} />
+          <Route path={ROUTES.DELETE_ACCOUNT} element={<DeleteAccount />} />
           <Route
             path={ROUTES.ADMIN}
             element={

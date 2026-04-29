@@ -1,0 +1,195 @@
+import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { AlertTriangle, CheckCircle2, ShieldCheck, Trash2 } from "lucide-react";
+import { apiRequest } from "@/lib/api";
+import { ROUTES, STORAGE_KEYS, USER_ROLES, normalizeRole } from "@/lib/app-config";
+import { useAuth, useUser } from "@/lib/auth";
+
+export default function DeleteAccount() {
+  const navigate = useNavigate();
+  const { isLoaded, isSignedIn } = useAuth();
+  const { user } = useUser();
+  const [reason, setReason] = useState("");
+  const [confirmed, setConfirmed] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  const role = normalizeRole(
+    user?.publicMetadata?.role ||
+      user?.role ||
+      localStorage.getItem(STORAGE_KEYS.USER_ROLE) ||
+      USER_ROLES.CUSTOMER,
+  );
+
+  const submitRequest = async () => {
+    if (!confirmed) {
+      setError("Please confirm that you understand deletion is reviewed by BlipOut support.");
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+    setMessage("");
+
+    try {
+      const response = await apiRequest("/api/v1/support/account-deletion", {
+        method: "POST",
+        body: { reason },
+        role,
+      });
+      const ticket = response.data;
+      setMessage(
+        `Deletion request received. Your support ticket is ${ticket.ticket_number}.`,
+      );
+    } catch (err) {
+      setError(err.message || "Could not submit the deletion request. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <main className="min-h-screen bg-[#f5f6fa] px-4 py-6 text-[#36314f] sm:py-10">
+      <section className="mx-auto grid max-w-5xl gap-5 lg:grid-cols-[1fr_0.9fr]">
+        <article className="rounded-lg border border-[#e7e5f2] bg-white p-5 shadow-[0_18px_50px_rgba(27,20,51,0.08)] sm:p-8">
+          <button
+            className="min-h-12 rounded-full border border-[#dedbef] px-5 font-semibold text-[#1e1633] transition hover:border-[#6c5ce7] hover:text-[#6c5ce7]"
+            onClick={() => navigate(-1)}
+            type="button"
+          >
+            Back
+          </button>
+
+          <p className="mt-7 text-xs font-bold uppercase tracking-[0.22em] text-[#6c5ce7]">
+            Account deletion
+          </p>
+          <h1 className="mt-3 text-4xl font-semibold tracking-[-0.04em] text-[#1e1633] sm:text-5xl">
+            Request deletion of your BlipOut account
+          </h1>
+          <p className="mt-4 text-base leading-8 text-[#6f7291]">
+            You can request deletion of your BlipOut account and personal data
+            from this page. BlipOut support will verify the account owner and
+            process the request according to payment, dispute, tax, safety, and
+            legal retention requirements.
+          </p>
+
+          <div className="mt-7 grid gap-3">
+            {[
+              "We remove or anonymize personal data that is no longer required.",
+              "Some order, payment reference, support, dispute, fraud-prevention, tax, or legal records may be retained where required.",
+              "Active wallet, refund, delivery, or dispute matters may need to be resolved before final deletion.",
+            ].map((item) => (
+              <div
+                className="flex gap-3 rounded-lg border border-[#1e1633]/8 bg-[#fbfbff] p-4 text-sm leading-6 text-[#4c4863]"
+                key={item}
+              >
+                <ShieldCheck className="mt-0.5 shrink-0 text-[#6c5ce7]" size={18} />
+                <span>{item}</span>
+              </div>
+            ))}
+          </div>
+        </article>
+
+        <aside className="rounded-lg border border-[#e7e5f2] bg-white p-5 shadow-[0_18px_50px_rgba(27,20,51,0.08)] sm:p-8">
+          {!isLoaded ? (
+            <div className="rounded-lg bg-[#fbfbff] p-5 text-sm font-semibold text-[#6f7291]">
+              Checking your session...
+            </div>
+          ) : isSignedIn ? (
+            <div>
+              <div className="flex size-12 items-center justify-center rounded-2xl bg-[#f1eeff] text-[#6c5ce7]">
+                <Trash2 size={22} />
+              </div>
+              <h2 className="mt-5 text-2xl font-semibold tracking-[-0.03em] text-[#1e1633]">
+                Submit deletion request
+              </h2>
+              <p className="mt-2 text-sm leading-6 text-[#6f7291]">
+                Signed in as {user?.email || user?.primaryEmailAddress?.emailAddress || "your BlipOut account"}.
+              </p>
+
+              <label className="mt-5 block">
+                <span className="text-sm font-semibold text-[#4f5270]">
+                  Optional note for support
+                </span>
+                <textarea
+                  className="mt-2 min-h-28 w-full rounded-2xl border border-[#1e1633]/10 px-4 py-3 text-sm leading-6 focus:border-[#6c5ce7] focus:outline-none"
+                  maxLength={500}
+                  onChange={(event) => setReason(event.target.value)}
+                  placeholder="Tell us anything support should know before processing deletion."
+                  value={reason}
+                />
+              </label>
+
+              <label className="mt-4 flex items-start gap-3 rounded-2xl border border-[#f5b4b4] bg-[#fff7f7] px-4 py-3 text-sm leading-6 text-[#6f3f4a]">
+                <input
+                  checked={confirmed}
+                  className="mt-1 h-4 w-4 rounded border-[#f0a3a3] text-[#6c5ce7] focus:ring-[#6c5ce7]"
+                  onChange={(event) => setConfirmed(event.target.checked)}
+                  type="checkbox"
+                />
+                <span>
+                  I understand this creates an account deletion request and that
+                  BlipOut may retain records required for legal, payment, safety,
+                  tax, dispute, or fraud-prevention reasons.
+                </span>
+              </label>
+
+              {error ? (
+                <div className="mt-4 flex gap-2 rounded-xl border border-[#fca5a5] bg-[#fff5f5] px-4 py-3 text-sm text-[#dc2626]">
+                  <AlertTriangle className="mt-0.5 shrink-0" size={16} />
+                  <span>{error}</span>
+                </div>
+              ) : null}
+
+              {message ? (
+                <div className="mt-4 flex gap-2 rounded-xl border border-[#9be7c2] bg-[#f0fff7] px-4 py-3 text-sm text-[#127447]">
+                  <CheckCircle2 className="mt-0.5 shrink-0" size={16} />
+                  <span>{message}</span>
+                </div>
+              ) : null}
+
+              <button
+                className="mt-5 min-h-12 w-full rounded-2xl bg-[#1e1633] px-5 font-bold text-white transition hover:bg-[#2a2147] disabled:cursor-not-allowed disabled:opacity-55"
+                disabled={loading || !confirmed}
+                onClick={submitRequest}
+                type="button"
+              >
+                {loading ? "Submitting..." : "Request account deletion"}
+              </button>
+            </div>
+          ) : (
+            <div>
+              <div className="flex size-12 items-center justify-center rounded-2xl bg-[#f1eeff] text-[#6c5ce7]">
+                <ShieldCheck size={22} />
+              </div>
+              <h2 className="mt-5 text-2xl font-semibold tracking-[-0.03em] text-[#1e1633]">
+                Sign in first
+              </h2>
+              <p className="mt-2 text-sm leading-6 text-[#6f7291]">
+                To protect your account, deletion requests must be submitted
+                from the signed-in BlipOut account. You can also email
+                privacy@blipout.com from the email or phone linked to your
+                account.
+              </p>
+              <div className="mt-5 grid gap-3">
+                <Link
+                  className="inline-flex min-h-12 items-center justify-center rounded-2xl bg-[#6c5ce7] px-5 font-bold text-white"
+                  to={ROUTES.LOGIN_CUSTOMER}
+                >
+                  Sign in to request deletion
+                </Link>
+                <a
+                  className="inline-flex min-h-12 items-center justify-center rounded-2xl border border-[#dedbef] px-5 font-bold text-[#1e1633]"
+                  href="mailto:privacy@blipout.com?subject=BlipOut%20account%20deletion%20request"
+                >
+                  Email privacy@blipout.com
+                </a>
+              </div>
+            </div>
+          )}
+        </aside>
+      </section>
+    </main>
+  );
+}

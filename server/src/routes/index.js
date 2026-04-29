@@ -9,6 +9,7 @@ import profileRoutes from "./profile-routes.js";
 import pushRoutes from "./push-routes.js";
 import razorpayRoutes from "./razorpay-routes.js";
 import storeRoutes from "./store-routes.js";
+import supportRoutes from "./support-routes.js";
 import thelaRoutes from "./thela-routes.js";
 import walletRoutes from "./wallet-routes.js";
 import { query } from "../db/pool.js";
@@ -27,6 +28,7 @@ router.use("/disputes", disputeRoutes);
 router.use("/engagement", engagementRoutes);
 router.use("/profile", profileRoutes);
 router.use("/push", pushRoutes);
+router.use("/support", supportRoutes);
 router.use("/thela", thelaRoutes);
 
 if (process.env.ENABLE_DEV_AUTH_BYPASS === "true") {

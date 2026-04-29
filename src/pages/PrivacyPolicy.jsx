@@ -1,4 +1,5 @@
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { ROUTES } from "@/lib/app-config";
 
 const sections = [
   {
@@ -65,7 +66,7 @@ const sections = [
   {
     title: "9. Your Choices and Data Deletion",
     body: [
-      "You may request access, correction, or deletion of your personal data by emailing privacy@blipout.com from the email address or phone number linked to your BlipOut account.",
+      "You may request access, correction, or deletion of your personal data from the BlipOut delete account page or by emailing privacy@blipout.com from the email address or phone number linked to your BlipOut account.",
       "Deletion requests may require identity verification. Some records may be retained where required for legal, tax, fraud-prevention, payment, dispute, or safety obligations.",
     ],
   },
@@ -119,6 +120,12 @@ export default function PrivacyPolicy() {
           work, contacts support, or uses BlipOut must accept this Privacy
           Policy together with the applicable Terms before using the service.
         </p>
+        <Link
+          className="mt-5 inline-flex min-h-12 items-center justify-center rounded-2xl bg-[#1e1633] px-5 font-bold text-white transition hover:bg-[#2a2147]"
+          to={ROUTES.DELETE_ACCOUNT}
+        >
+          Request account deletion
+        </Link>
 
         <div className="mt-8 space-y-7">
           {sections.map((section) => (
