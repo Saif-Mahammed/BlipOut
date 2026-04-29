@@ -126,9 +126,10 @@ export default function TermsAndConditions({ role }) {
   const accept = async () => {
     await apiRequest("/api/v1/public/auth/tnc/accept", {
       method: "POST",
-      body: { userId: user?.id, role, version: "1.0" },
+      body: { userId: user?.id, role, version: "1.0-privacy-1.1" },
     });
     localStorage.setItem(`${STORAGE_KEYS.TNC_ACCEPTED}_${role}`, "true");
+    localStorage.setItem(`${STORAGE_KEYS.PRIVACY_ACCEPTED}_${role}`, "true");
     navigate(getDashboardRoute(role), { replace: true });
   };
 
@@ -136,9 +137,16 @@ export default function TermsAndConditions({ role }) {
     <main className="min-h-screen bg-[#f5f6fa] px-4 py-6">
       <section className="mx-auto max-w-3xl rounded-lg bg-white p-5 shadow-sm">
         <p className="text-sm font-semibold uppercase tracking-[0.2em] text-[#6c5ce7]">
-          Version 1.0 - Effective 28 April 2026
+          Terms version 1.0 - Privacy version 1.1
         </p>
         <h1 className="mt-3 text-3xl font-bold">{titleForRole(role)}</h1>
+        <p className="mt-3 text-sm leading-6 text-[#6f7291]">
+          You must read and accept these Terms together with the BlipOut Privacy
+          Policy before using BlipOut. The Privacy Policy covers account data,
+          contact details, delivery/location data, uploads, Razorpay payment
+          references, Android push notifications, assistant conversations, and
+          data deletion requests.
+        </p>
         <div
           ref={scrollRef}
           onScroll={onScroll}
@@ -156,7 +164,7 @@ export default function TermsAndConditions({ role }) {
             onClick={accept}
             className="min-h-12 rounded-full bg-[#6c5ce7] px-5 font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
           >
-            I Have Read and Accept the Terms
+            I Have Read and Accept the Terms and Privacy Policy
           </button>
         </div>
       </section>

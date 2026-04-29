@@ -114,6 +114,11 @@ export default function PrivacyPolicy() {
           management platform. This policy explains what information we collect,
           how we use it, and how you can request deletion of your data.
         </p>
+        <p className="mt-3 max-w-3xl text-base leading-8 text-[#6f7291]">
+          Anyone who creates a BlipOut account, lists a store, accepts delivery
+          work, contacts support, or uses BlipOut must accept this Privacy
+          Policy together with the applicable Terms before using the service.
+        </p>
 
         <div className="mt-8 space-y-7">
           {sections.map((section) => (

@@ -22,6 +22,7 @@ export const STORAGE_KEYS = {
   ONBOARDING_DONE: "blipout_onboarding_done",
   PUSH_PROMPT_SHOWN: "push_prompt_shown",
   TNC_ACCEPTED: "blipout_tnc_accepted",
+  PRIVACY_ACCEPTED: "blipout_privacy_accepted",
 };
 
 export const ROUTES = {

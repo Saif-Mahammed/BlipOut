@@ -42,6 +42,7 @@ export default function Signup() {
   const [signupLoading, setSignupLoading] = useState(false);
   const [signupError, setSignupError] = useState("");
   const [selectedRole, setSelectedRole] = useState(USER_ROLES.CUSTOMER);
+  const [acceptedLegal, setAcceptedLegal] = useState(false);
   const lockedRole = normalizeRole(localStorage.getItem(STORAGE_KEYS.ROLE_LOCK));
 
   useEffect(() => {
@@ -77,6 +78,11 @@ export default function Signup() {
   };
 
   const handleSignup = async () => {
+    if (!acceptedLegal) {
+      setSignupError("Please accept the Terms and Privacy Policy to create your account.");
+      return;
+    }
+
     setSignupLoading(true);
     setSignupError("");
     try {
@@ -227,10 +233,47 @@ export default function Signup() {
               <button
                 type="button"
                 onClick={handleSignup}
-                className="mt-4 w-full rounded-2xl bg-[#6c5ce7] py-3 font-semibold text-white transition-colors hover:bg-[#5b4bd6]"
+                disabled={signupLoading || !acceptedLegal}
+                className="mt-4 w-full rounded-2xl bg-[#6c5ce7] py-3 font-semibold text-white transition-colors hover:bg-[#5b4bd6] disabled:cursor-not-allowed disabled:opacity-55"
               >
                 {signupLoading ? "Creating account..." : "Create account"}
               </button>
+
+              <label className="mt-4 flex items-start gap-3 rounded-2xl border border-[#1e1633]/8 bg-[#fbfbff] px-4 py-3 text-left text-xs leading-5 text-[#6f7291]">
+                <input
+                  type="checkbox"
+                  checked={acceptedLegal}
+                  onChange={(event) => setAcceptedLegal(event.target.checked)}
+                  className="mt-1 h-4 w-4 rounded border-[#c9c5df] text-[#6c5ce7] focus:ring-[#6c5ce7]"
+                />
+                <span>
+                  I have read and accept the{" "}
+                  <Link
+                    className="font-semibold text-[#6c5ce7]"
+                    to={
+                      selectedRole === USER_ROLES.STORE_OWNER
+                        ? ROUTES.TERMS_STORE
+                        : selectedRole === USER_ROLES.THELA_VENDOR
+                          ? ROUTES.TERMS_THELA
+                          : ROUTES.TERMS_CUSTOMER
+                    }
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Terms
+                  </Link>{" "}
+                  and{" "}
+                  <Link
+                    className="font-semibold text-[#6c5ce7]"
+                    to={ROUTES.PRIVACY}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Privacy Policy
+                  </Link>
+                  .
+                </span>
+              </label>
 
               <div className="mt-5 text-center text-sm text-[#6f7291]">
                 Already have an account?{" "}
