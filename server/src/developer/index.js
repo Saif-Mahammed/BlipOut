@@ -61,7 +61,7 @@ router.post("/login", async (req, res) => {
     maxAge: 8 * 3600 * 1000,
   });
   if (wantsHtml(req)) {
-    return res.redirect(303, "/developer-portal/panel");
+    return res.redirect(303, "/developer-portal/panel?signedIn=1");
   }
   return res.json({ success: true, data: { token } });
 });

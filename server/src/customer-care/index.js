@@ -69,7 +69,7 @@ router.post("/login", async (req, res) => {
     maxAge: 8 * 3600 * 1000,
   });
   if (wantsHtml(req)) {
-    return res.redirect(303, "/customer-care/panel");
+    return res.redirect(303, "/customer-care/panel?signedIn=1");
   }
   return res.json({ success: true, data: { token, phone: env.customerCarePhone } });
 });
