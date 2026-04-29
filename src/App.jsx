@@ -4,6 +4,9 @@ import {
   BadgeIndianRupee,
   Building2,
   CheckCircle2,
+  Code2,
+  Headphones,
+  LockKeyhole,
   MapPin,
   Navigation,
   RadioTower,
@@ -15,6 +18,7 @@ import {
 } from "lucide-react";
 import { BlipOutWordmark } from "@/components/brand/BlipOutWordmark";
 import { ROUTES } from "@/lib/app-config";
+import { env } from "@/lib/env";
 
 const roleCards = [
   {
@@ -31,7 +35,7 @@ const roleCards = [
     body: "Bring products online, manage orders, and keep local buyers close.",
     cta: "Open store access",
     route: ROUTES.LOGIN_STORE,
-    accent: "text-[#0f766e]",
+    accent: "text-[#0284c7]",
   },
   {
     Icon: RadioTower,
@@ -50,6 +54,37 @@ const roleCards = [
     accent: "text-[#2563eb]",
   },
 ];
+
+function getPortalCards(apiUrl) {
+  const baseUrl = apiUrl.replace(/\/$/, "");
+
+  return [
+    {
+      Icon: ShieldCheck,
+      title: "Control plane",
+      body: "Superior admin access for users, stores, orders, payouts, support load, developer incidents, and live database work.",
+      cta: "Open admin",
+      href: `${baseUrl}/blipout-admin`,
+      accent: "text-[#38bdf8]",
+    },
+    {
+      Icon: Headphones,
+      title: "Customer care",
+      body: "A focused resolution desk with ticket queues, customer lookup, internal notes, escalation, and order context.",
+      cta: "Open care desk",
+      href: `${baseUrl}/customer-care`,
+      accent: "text-[#f59e0b]",
+    },
+    {
+      Icon: Code2,
+      title: "Developer ops",
+      body: "A dark operations console for readiness, incidents, backend errors, and daily developer updates.",
+      cta: "Open dev portal",
+      href: `${baseUrl}/developer-portal`,
+      accent: "text-[#60a5fa]",
+    },
+  ];
+}
 
 const workflow = [
   {
@@ -95,6 +130,13 @@ function SignInMenu() {
               {title}
             </Link>
           ))}
+          <a
+            className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold text-[#2a2147] transition hover:bg-[#f5f6fa]"
+            href={`${env.apiUrl.replace(/\/$/, "")}/blipout-admin`}
+          >
+            <LockKeyhole className="text-[#0284c7]" size={18} />
+            Operations suite
+          </a>
         </div>
       </div>
     </div>
@@ -102,6 +144,8 @@ function SignInMenu() {
 }
 
 export default function App() {
+  const portalCards = getPortalCards(env.apiUrl);
+
   return (
     <div className="min-h-screen overflow-hidden bg-[#f5f6fa] font-sans text-[#1e1633]">
       <header className="sticky top-0 z-30 border-b border-[#1e1633]/8 bg-[#f5f6fa]/88 backdrop-blur-xl">
@@ -115,6 +159,9 @@ export default function App() {
             </a>
             <a className="transition hover:text-[#6c5ce7]" href="#access">
               Access
+            </a>
+            <a className="transition hover:text-[#6c5ce7]" href="#operations">
+              Operations
             </a>
             <Link className="transition hover:text-[#6c5ce7]" to={ROUTES.PRIVACY}>
               Privacy
@@ -157,7 +204,7 @@ export default function App() {
                     key={item}
                     className="flex items-center gap-3 rounded-2xl border border-[#1e1633]/8 bg-white/82 px-4 py-3 text-sm font-bold text-[#2a2147] shadow-[0_14px_34px_rgba(30,22,51,0.06)]"
                   >
-                    <CheckCircle2 className="text-[#0f766e]" size={18} />
+                    <CheckCircle2 className="text-[#0284c7]" size={18} />
                     {item}
                   </div>
                 ))}
@@ -179,7 +226,7 @@ export default function App() {
                         <p className="text-xs font-semibold text-[#6f7291]">Neighbourhood operations</p>
                       </div>
                     </div>
-                    <span className="rounded-full bg-[#0f766e]/10 px-3 py-1 text-xs font-black text-[#0f766e]">
+                    <span className="rounded-full bg-[#2563eb]/10 px-3 py-1 text-xs font-black text-[#2563eb]">
                       Ready
                     </span>
                   </div>
@@ -219,7 +266,7 @@ export default function App() {
                         <p className="mt-1 text-xs font-semibold text-white/70">Payment-backed checkout</p>
                       </div>
                       <div className="rounded-2xl border border-[#1e1633]/8 bg-white p-4 shadow-[0_12px_30px_rgba(30,22,51,0.08)]">
-                        <Building2 className="text-[#0f766e]" size={22} />
+                        <Building2 className="text-[#0284c7]" size={22} />
                         <p className="mt-4 text-2xl font-black text-[#1e1633]">4 roles</p>
                         <p className="mt-1 text-xs font-semibold text-[#6f7291]">One product system</p>
                       </div>
@@ -293,6 +340,57 @@ export default function App() {
                     <span className="text-white">{cta}</span>
                   </Link>
                 </article>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section id="operations" className="bg-[#07080d] px-4 py-16 text-[#f6f8ff] sm:px-6 lg:px-8">
+          <div className="mx-auto max-w-7xl">
+            <div className="grid gap-8 lg:grid-cols-[0.86fr_1.14fr] lg:items-end">
+              <div>
+                <h2 className="text-3xl font-black tracking-[-0.045em] sm:text-4xl">
+                  One frontend, three command surfaces.
+                </h2>
+                <p className="mt-4 max-w-2xl text-base font-medium leading-7 text-[#98a3ba]">
+                  The production backend panels are now linked directly from BlipOut so admin, care, and developer work stay one click away from the public product.
+                </p>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div className="rounded-2xl border border-[#bed0ff]/12 bg-[#10131c] p-4">
+                  <p className="text-xs font-black uppercase tracking-[0.16em] text-[#98a3ba]">Admin</p>
+                  <p className="mt-3 text-2xl font-black text-[#38bdf8]">Superior</p>
+                </div>
+                <div className="rounded-2xl border border-[#bed0ff]/12 bg-[#10131c] p-4">
+                  <p className="text-xs font-black uppercase tracking-[0.16em] text-[#98a3ba]">Care</p>
+                  <p className="mt-3 text-2xl font-black text-[#f59e0b]">Fast</p>
+                </div>
+                <div className="rounded-2xl border border-[#bed0ff]/12 bg-[#10131c] p-4">
+                  <p className="text-xs font-black uppercase tracking-[0.16em] text-[#98a3ba]">Dev</p>
+                  <p className="mt-3 text-2xl font-black text-[#60a5fa]">Sharp</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-8 grid gap-4 lg:grid-cols-3">
+              {portalCards.map(({ Icon, title, body, cta, href, accent }) => (
+                <a
+                  key={title}
+                  className="group flex min-h-[270px] flex-col rounded-2xl border border-[#bed0ff]/12 bg-[linear-gradient(180deg,#10131c,#0b0d14)] p-6 shadow-[0_28px_80px_rgba(0,0,0,0.24)] transition hover:-translate-y-1 hover:border-[#38bdf8]/40"
+                  href={href}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="flex size-12 items-center justify-center rounded-2xl border border-[#bed0ff]/12 bg-[#07080d]">
+                      <Icon className={accent} size={23} />
+                    </span>
+                    <ArrowRight className="text-[#6f7890] transition group-hover:translate-x-1 group-hover:text-[#38bdf8]" size={19} />
+                  </div>
+                  <h3 className="mt-6 text-xl font-black tracking-[-0.035em]">{title}</h3>
+                  <p className="mt-3 flex-1 text-sm font-medium leading-7 text-[#98a3ba]">{body}</p>
+                  <span className="mt-5 inline-flex min-h-11 items-center justify-center rounded-full bg-[#f6f8ff] px-4 text-sm font-black text-[#07080d] transition group-hover:bg-[#38bdf8]">
+                    {cta}
+                  </span>
+                </a>
               ))}
             </div>
           </div>

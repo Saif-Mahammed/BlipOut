@@ -8,7 +8,6 @@ import { getLivenessStatus, getReadinessStatus } from "../services/health-servic
 const router = Router();
 const sessions = new Map();
 
-const UPDATE_PRIORITIES = new Set(["low", "normal", "high", "critical"]);
 const INCIDENT_STATUSES = new Set(["open", "investigating", "monitoring", "resolved"]);
 const INCIDENT_SEVERITIES = new Set(["low", "medium", "high", "critical"]);
 
@@ -44,17 +43,45 @@ router.use(requireConfigured);
 
 router.post("/login", async (req, res) => {
   const { username, password } = req.body || {};
-  if (username !== env.developerPortalUsername) {
-    return res.status(401).json({ success: false, error: "Invalid credentials" });
+  const normalizedUsername = String(username || "").trim().toLowerCase();
+  const staff = await query(
+    `select id, username, display_name, password_hash
+     from portal_staff
+     where panel='developer' and username=$1 and is_active=true`,
+    [normalizedUsername],
+  );
+
+  let sessionUser = null;
+  if (staff.rows.length) {
+    const row = staff.rows[0];
+    const valid = await bcrypt.compare(String(password || ""), row.password_hash);
+    if (valid) {
+      sessionUser = {
+        id: row.id,
+        username: row.username,
+        displayName: row.display_name,
+        panel: "developer",
+      };
+      await query("update portal_staff set last_login_at=now(), updated_at=now() where id=$1", [row.id]);
+    }
   }
 
-  const valid = await bcrypt.compare(String(password || ""), env.developerPortalPasswordHash);
-  if (!valid) {
-    return res.status(401).json({ success: false, error: "Invalid credentials" });
+  if (!sessionUser && normalizedUsername === env.developerPortalUsername) {
+    const valid = await bcrypt.compare(String(password || ""), env.developerPortalPasswordHash);
+    if (valid) {
+      sessionUser = {
+        username: env.developerPortalUsername,
+        displayName: "Legacy Developer",
+        panel: "developer",
+      };
+    }
   }
 
+  if (!sessionUser) {
+    return res.status(401).json({ success: false, error: "Invalid credentials" });
+  }
   const token = randomUUID();
-  sessions.set(token, { username, at: Date.now() });
+  sessions.set(token, { ...sessionUser, at: Date.now() });
   res.cookie("blipout_developer", token, {
     httpOnly: true,
     sameSite: "strict",
@@ -63,7 +90,7 @@ router.post("/login", async (req, res) => {
   if (wantsHtml(req)) {
     return res.redirect(303, "/developer-portal/panel?signedIn=1");
   }
-  return res.json({ success: true, data: { token } });
+  return res.json({ success: true, data: { token, user: sessionUser } });
 });
 
 router.post("/logout", (req, res) => {
@@ -107,23 +134,11 @@ router.get("/updates", async (req, res) => {
   res.json({ success: true, data: rows });
 });
 
-router.post("/updates", async (req, res) => {
-  const body = req.body || {};
-  if (!body.title || !body.body) {
-    return res.status(400).json({ success: false, error: "title and body required" });
-  }
-  const { rows } = await query(
-    `insert into developer_updates (title, body, priority, published_by)
-     values ($1,$2,$3,$4)
-     returning *`,
-    [
-      body.title,
-      body.body,
-      normalize(body.priority, UPDATE_PRIORITIES, "normal"),
-      req.developerSession.username,
-    ],
-  );
-  res.status(201).json({ success: true, data: rows[0] });
+router.post("/updates", (req, res) => {
+  res.status(403).json({
+    success: false,
+    error: "Developer updates are dispatched from the admin center.",
+  });
 });
 
 router.get("/incidents", async (req, res) => {

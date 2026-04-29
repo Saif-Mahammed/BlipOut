@@ -522,3 +522,15 @@ export function resolveDispute(disputeId, payload, role) {
     role,
   });
 }
+
+export function getSupportTickets(role) {
+  return apiRequest("/api/v1/support/tickets", { role });
+}
+
+export function createSupportTicket(payload, role) {
+  return apiRequest("/api/v1/support/tickets", {
+    method: "POST",
+    body: payload,
+    role,
+  });
+}

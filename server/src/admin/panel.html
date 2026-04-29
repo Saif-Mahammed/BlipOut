@@ -5,83 +5,107 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>BlipOut Admin</title>
   <style>
+    @import url("https://fonts.googleapis.com/css2?family=Instrument+Sans:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700;14..32,800&display=swap");
     :root{
-      --ink:#1e1633;
-      --muted:#6f7291;
-      --line:rgba(30,22,51,.1);
-      --panel:#fff;
-      --soft:#f5f6fa;
-      --accent:#6c5ce7;
-      --accent-2:#0f766e;
-      --danger:#dc2626;
-      --shadow:0 24px 70px rgba(30,22,51,.1);
-      font-family:"Plus Jakarta Sans",Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+      --bg:#07080d;
+      --bg-2:#0b0d14;
+      --panel:#10131c;
+      --panel-2:#151927;
+      --panel-3:#1b2130;
+      --ink:#f6f8ff;
+      --muted:#98a3ba;
+      --soft:#d2d9ea;
+      --line:rgba(190,208,255,.12);
+      --line-strong:rgba(190,208,255,.22);
+      --accent:#38bdf8;
+      --accent-2:#60a5fa;
+      --danger:#ff5d6c;
+      --warn:#ffbf4c;
+      --good:#67e8f9;
+      --shadow:0 28px 90px rgba(0,0,0,.36);
+      font-family:"Claude Sans","Instrument Sans",Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
     }
     *{box-sizing:border-box}
-    body{margin:0;background:linear-gradient(180deg,#fff 0%,#f5f6fa 72%);color:var(--ink)}
+    [hidden]{display:none!important}
+    html{background:var(--bg)}
+    body{margin:0;background:
+      radial-gradient(circle at 18% 0%,rgba(56,189,248,.16),transparent 34%),
+      radial-gradient(circle at 88% 12%,rgba(96,165,250,.11),transparent 28%),
+      linear-gradient(180deg,var(--bg),var(--bg-2) 62%,#05060a);color:var(--ink);letter-spacing:0}
     button,input,select,textarea{font:inherit}
     button{cursor:pointer}
     .login-wrap{min-height:100vh;display:grid;place-items:center;padding:24px}
-    .login-card{width:min(440px,100%);border:1px solid var(--line);border-radius:28px;background:rgba(255,255,255,.94);padding:28px;box-shadow:var(--shadow)}
-    .brand{display:flex;align-items:center;gap:12px;font-weight:850;letter-spacing:-.04em}
-    .brand-mark{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;background:linear-gradient(135deg,#1e1633,#6c5ce7);color:#fff}
-    .eyebrow{margin:0 0 8px;color:var(--accent);font-size:12px;font-weight:800;letter-spacing:.18em;text-transform:uppercase}
-    h1{margin:0;font-size:clamp(28px,4vw,44px);line-height:1.05;letter-spacing:-.055em}
-    h2{margin:0;font-size:24px;letter-spacing:-.04em}
+    .login-card{width:min(460px,100%);border:1px solid var(--line-strong);border-radius:8px;background:linear-gradient(180deg,rgba(18,22,34,.94),rgba(10,12,19,.96));padding:30px;box-shadow:var(--shadow)}
+    .brand{display:flex;align-items:center;gap:12px;font-weight:850}
+    .brand-mark{width:40px;height:40px;border-radius:8px;display:grid;place-items:center;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#06111a;font-weight:900;box-shadow:0 0 28px rgba(56,189,248,.18)}
+    .eyebrow{margin:0 0 8px;color:var(--accent);font-size:11px;font-weight:800;letter-spacing:.16em;text-transform:uppercase}
+    h1{margin:0;font-size:clamp(30px,4vw,48px);line-height:1;letter-spacing:-.04em}
+    h2{margin:0;font-size:22px;letter-spacing:-.025em}
     p{line-height:1.55}
     .muted{color:var(--muted)}
-    .field{width:100%;min-height:52px;border:1px solid var(--line);border-radius:18px;background:#fff;padding:0 16px;color:var(--ink);outline:none}
-    .field:focus{border-color:rgba(108,92,231,.55);box-shadow:0 0 0 4px rgba(108,92,231,.12)}
-    textarea.field{min-height:220px;padding:14px 16px;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono",monospace;font-size:13px;line-height:1.5}
+    .field{width:100%;min-height:48px;border:1px solid var(--line);border-radius:8px;background:#0b0d14;padding:0 14px;color:var(--ink);outline:none}
+    .field::placeholder{color:#6f7890}
+    .field:focus{border-color:rgba(56,189,248,.72);box-shadow:0 0 0 4px rgba(56,189,248,.1)}
+    textarea.field{min-height:220px;padding:14px 16px;font-family:"SFMono-Regular",ui-monospace,Menlo,Monaco,Consolas,monospace;font-size:13px;line-height:1.5}
     .stack{display:grid;gap:14px}
-    .btn{min-height:44px;border:0;border-radius:999px;padding:0 18px;font-weight:800;transition:.18s ease;display:inline-flex;align-items:center;justify-content:center;gap:8px}
-    .btn-primary{background:var(--accent);color:#fff;box-shadow:0 14px 34px rgba(108,92,231,.26)}
-    .btn-primary:hover{background:#5b4bd6;transform:translateY(-1px)}
-    .btn-ghost{background:#fff;border:1px solid var(--line);color:var(--ink)}
-    .btn-danger{background:#fff;border:1px solid rgba(220,38,38,.24);color:var(--danger)}
-    .btn-success{background:#0f766e;color:#fff}
-    .layout{min-height:100vh;display:grid;grid-template-columns:280px 1fr}
-    .sidebar{position:sticky;top:0;height:100vh;padding:22px;border-right:1px solid var(--line);background:rgba(255,255,255,.86);backdrop-filter:blur(18px)}
-    .nav{display:grid;gap:8px;margin-top:28px}
-    .nav button{width:100%;border:0;border-radius:16px;background:transparent;padding:13px 14px;text-align:left;color:#4f5270;font-weight:800}
-    .nav button.active,.nav button:hover{background:#f1eeff;color:var(--accent)}
-    .content{padding:26px;max-width:1480px;width:100%;margin:0 auto}
-    .topbar{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:22px}
-    .card{border:1px solid var(--line);border-radius:26px;background:rgba(255,255,255,.94);box-shadow:0 18px 45px rgba(30,22,51,.07)}
+    .btn{min-height:42px;border:0;border-radius:8px;padding:0 16px;font-weight:800;transition:.18s ease;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+    .btn-primary{background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#06111a;box-shadow:0 14px 34px rgba(56,189,248,.18)}
+    .btn-primary:hover{filter:brightness(1.08);transform:translateY(-1px)}
+    .btn-ghost{background:#0b0d14;border:1px solid var(--line);color:var(--soft)}
+    .btn-ghost:hover{border-color:var(--accent);color:var(--ink)}
+    .btn-danger{background:rgba(255,93,108,.1);border:1px solid rgba(255,93,108,.28);color:var(--danger)}
+    .btn-success{background:rgba(103,232,249,.16);border:1px solid rgba(103,232,249,.3);color:var(--good)}
+    .layout{min-height:100vh;display:grid;grid-template-columns:260px minmax(0,1fr);background:linear-gradient(135deg,#06070c,#10131c)}
+    .sidebar{position:sticky;top:0;height:100vh;padding:20px;border-right:1px solid var(--line);background:rgba(8,10,17,.86);backdrop-filter:blur(18px)}
+    .nav{display:grid;gap:6px;margin-top:28px}
+    .nav button{width:100%;border:1px solid transparent;border-radius:8px;background:transparent;padding:12px 12px;text-align:left;color:var(--muted);font-weight:800}
+    .nav button.active,.nav button:hover{background:rgba(56,189,248,.1);border-color:rgba(56,189,248,.22);color:var(--ink)}
+    .content{padding:28px;max-width:1560px;width:100%;min-width:0;margin:0 auto}
+    .topbar{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;margin-bottom:22px;padding-bottom:18px;border-bottom:1px solid var(--line)}
+    .card{border:1px solid var(--line);border-radius:8px;background:linear-gradient(180deg,rgba(18,22,34,.96),rgba(13,16,25,.96));box-shadow:0 18px 50px rgba(0,0,0,.22)}
     .card-pad{padding:20px}
-    .stats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px}
-    .stat{padding:18px}
-    .stat p{margin:0 0 8px;font-size:12px;font-weight:850;text-transform:uppercase;letter-spacing:.14em;color:#8a8fab}
-    .stat strong{font-size:30px;letter-spacing:-.04em}
-    .toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:18px 0}
+    .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+    .stat{padding:16px;min-height:104px}
+    .stat p{margin:0 0 10px;font-size:11px;font-weight:850;text-transform:uppercase;letter-spacing:.12em;color:var(--muted);overflow-wrap:anywhere}
+    .stat strong{font-size:30px;letter-spacing:-.035em}
+    .toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:18px 0;flex-wrap:wrap}
     .actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap}
-    .micro{font-size:12px;font-weight:800;color:#8a8fab}
-    .quick-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:16px}
-    .quick{padding:18px;min-height:122px}
+    .action-cluster{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    .micro{font-size:12px;font-weight:800;color:var(--muted)}
+    .quick-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:16px}
+    .quick{padding:18px;min-height:136px;text-align:left;color:var(--ink)}
     .quick strong{display:block;margin-top:8px;font-size:16px;letter-spacing:-.02em}
-    .quick span{display:inline-flex;min-height:30px;align-items:center;border-radius:999px;background:#f1eeff;color:#5b4bd6;padding:0 10px;font-size:12px;font-weight:850}
+    .quick span{display:inline-flex;min-height:28px;align-items:center;border-radius:999px;background:rgba(56,189,248,.12);color:var(--accent);padding:0 10px;font-size:12px;font-weight:850}
+    .quick:hover{border-color:rgba(56,189,248,.4);transform:translateY(-1px)}
+    .command-grid{display:grid;grid-template-columns:1.3fr .7fr;gap:12px;margin:0 0 14px}
+    .command-panel{padding:18px;display:grid;gap:12px}
+    .command-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+    .command-tile{border:1px solid var(--line);border-radius:8px;background:#0b0d14;padding:14px;color:var(--soft)}
+    .command-tile strong{display:block;color:var(--ink);font-size:15px;margin-bottom:5px}
+    .command-tile span{color:var(--muted);font-size:13px;line-height:1.4}
     .section-title{margin:22px 0 12px;display:flex;align-items:center;justify-content:space-between;gap:12px}
-    .db-grid{display:grid;grid-template-columns:280px 1fr;gap:16px;align-items:start}
+    .db-grid{display:grid;grid-template-columns:260px minmax(0,1fr);gap:14px;align-items:start}
+    .db-main{min-width:0}
     .db-list{display:grid;gap:8px;max-height:72vh;overflow:auto;padding:8px}
-    .db-list button{border:0;border-radius:14px;background:transparent;padding:11px 12px;text-align:left;color:#4f5270;font-weight:800}
-    .db-list button.active,.db-list button:hover{background:#f1eeff;color:var(--accent)}
+    .db-list button{border:1px solid transparent;border-radius:8px;background:transparent;padding:11px 12px;text-align:left;color:var(--muted);font-weight:800}
+    .db-list button.active,.db-list button:hover{background:rgba(56,189,248,.1);border-color:rgba(56,189,248,.22);color:var(--ink)}
     .db-cell{max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .editor{margin-top:16px}
-    .table-card{overflow:hidden}
-    .table-wrap{overflow:auto}
+    .table-card{overflow:hidden;max-width:100%}
+    .table-wrap{max-width:100%;overflow:auto;overscroll-behavior-x:contain}
     table{width:100%;border-collapse:collapse;min-width:860px}
-    th,td{padding:15px 16px;text-align:left;border-bottom:1px solid rgba(30,22,51,.08);vertical-align:middle}
-    th{font-size:12px;text-transform:uppercase;letter-spacing:.14em;color:#7b7f9b;background:#fafafe}
-    td{font-size:14px;color:#29233f}
-    tr:hover td{background:#fcfbff}
-    .pill{display:inline-flex;align-items:center;border-radius:999px;padding:6px 10px;font-size:12px;font-weight:850;background:#f1eeff;color:#5b4bd6}
-    .pill.good{background:#ecfdf5;color:#047857}
-    .pill.warn{background:#fff7ed;color:#c2410c}
+    th,td{padding:14px 15px;text-align:left;border-bottom:1px solid rgba(190,208,255,.08);vertical-align:middle}
+    th{font-size:11px;text-transform:uppercase;letter-spacing:.12em;color:var(--muted);background:#10131c}
+    td{font-size:14px;color:var(--soft)}
+    tr:hover td{background:rgba(56,189,248,.04)}
+    .pill{display:inline-flex;align-items:center;border-radius:999px;padding:6px 10px;font-size:12px;font-weight:850;background:rgba(56,189,248,.12);color:var(--accent)}
+    .pill.good{background:rgba(103,232,249,.13);color:var(--good)}
+    .pill.warn{background:rgba(255,191,76,.13);color:var(--warn)}
     .empty{padding:48px 24px;text-align:center;color:var(--muted)}
     .error{margin-top:12px;color:var(--danger);font-size:13px;font-weight:700}
     .form-panel{max-width:620px}
-    @media(max-width:1100px){.layout{grid-template-columns:1fr}.sidebar{height:auto;position:relative}.stats,.quick-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.nav{grid-template-columns:repeat(2,minmax(0,1fr))}.db-grid{grid-template-columns:1fr}.db-list{grid-template-columns:repeat(2,minmax(0,1fr));max-height:none}}
-    @media(max-width:680px){.content{padding:16px}.topbar{align-items:flex-start;flex-direction:column}.stats,.quick-grid{grid-template-columns:1fr}.nav{grid-template-columns:1fr}.sidebar{padding:16px}.actions{width:100%;justify-content:flex-start}.db-list{grid-template-columns:1fr}}
+    @media(max-width:1100px){.layout{grid-template-columns:1fr}.sidebar{height:auto;position:relative}.nav{grid-template-columns:repeat(2,minmax(0,1fr))}.db-grid,.command-grid{grid-template-columns:1fr}.db-list{grid-template-columns:repeat(2,minmax(0,1fr));max-height:none}}
+    @media(max-width:680px){.content{padding:16px}.topbar{align-items:flex-start;flex-direction:column}.topbar>div:last-child,.toolbar>div,.actions{width:100%}.stats,.quick-grid,.command-row{grid-template-columns:1fr}.nav{grid-template-columns:1fr}.sidebar{padding:16px}.actions{justify-content:flex-start}.actions .btn{flex:1 1 130px}.db-list{grid-template-columns:1fr}h1{font-size:34px}table{min-width:760px}th,td{padding:12px 13px}.db-cell{max-width:220px}}
   </style>
 </head>
 <body>
@@ -112,7 +136,7 @@
   </main>
 
   <script>
-    const tabs=["Dashboard","Users","Stores","Orders","Transactions","Disputes","Database","Small Vendor Access","Create Delivery Partner"];
+    const tabs=["Dashboard","Users","Stores","Orders","Transactions","Disputes","Employee Access","Dev Dispatch","Database","Small Vendor Access","Create Delivery Partner"];
     let active="Dashboard";
     let databaseTables=[];
     let databaseState={table:"profiles",page:1,limit:50,total:0,rows:[],selected:null};
@@ -149,7 +173,7 @@
       const blocked=new Set(["id","created_at","password_hash","gateway_txn_id","razorpay_payment_id"]);
       return Object.fromEntries(Object.entries(row||{}).filter(([key])=>!blocked.has(key)));
     }
-    function statLabel(key){return titleize(key).replace("Thelas","Small Vendors");}
+    function statLabel(key){return titleize(String(key).replace(/([a-z])([A-Z])/g,"$1 $2")).replace("Thelas","Small Vendors");}
     function statusPill(status){
       const normalized=String(status||"").toLowerCase();
       const cls=normalized.includes("approved")||normalized.includes("active")||normalized.includes("verified")?"good":normalized.includes("pending")||normalized.includes("open")?"warn":"";
@@ -162,18 +186,20 @@
         if(active==="Dashboard"){
           const d=await api("/stats");
           const stats=Object.entries(d).map(([k,v])=>`<div class="card stat"><p>${esc(statLabel(k))}</p><strong>${k.toLowerCase().includes("revenue")?money(v):esc(v)}</strong></div>`).join("");
+          const command=`<div class="command-grid"><section class="card command-panel"><div><p class="eyebrow">Command stack</p><h2>Control what matters first</h2><p class="muted">Admin is the command center. Employees get only the console access you create here.</p></div><div class="command-row"><button class="command-tile" onclick="active='Employee Access';render()"><strong>Employee access</strong><span>Create care and developer logins from the admin center.</span></button><button class="command-tile" onclick="active='Dev Dispatch';render()"><strong>Developer dispatch</strong><span>Send priorities and work notes to the developer portal.</span></button><button class="command-tile" onclick="active='Database';render()"><strong>Live database</strong><span>Browse approved production tables and patch editable records.</span></button></div></section><section class="card command-panel"><div><p class="eyebrow">System posture</p><h2>${esc(d.activeStaff||0)} employees active</h2><p class="muted">${esc(d.urgentSupport||0)} urgent support items, ${esc(d.activeDeveloperIncidents||0)} active developer incidents, ${esc(d.errors24h||0)} errors today.</p></div><div class="actions"><button class="btn btn-ghost" onclick="window.location.href='/customer-care'">Care desk</button><button class="btn btn-ghost" onclick="window.location.href='/developer-portal'">Dev ops</button></div></section></div>`;
           const quick=[
             ["Stores waiting",d.pendingStores||0,"Review storefront approvals before they appear to customers.","Stores"],
             ["Orders moving",d.activeOrders||0,"Watch live customer fulfilment and proof capture.","Orders"],
             ["Open disputes",d.openDisputes||0,"Prioritize customer and store issues.","Disputes"],
             ["Support queue",d.supportTickets||0,`${d.urgentSupport||0} urgent tickets need customer-care action.`,"__customer_care"],
             ["Developer ops",d.activeDeveloperIncidents||0,`${d.errors24h||0} backend errors captured in the last 24h.`,"__developer_portal"],
+            ["Employee access",d.activeStaff||0,"Create, rotate, and disable employee panel credentials.","Employee Access"],
             ["Delivery partners",d.deliveryPartners||0,"Create and monitor partner access.","Create Delivery Partner"],
           ].map(([label,value,copy,target])=>`<button class="card quick" onclick="${target==="__customer_care"?"window.location.href='/customer-care'":target==="__developer_portal"?"window.location.href='/developer-portal'":`active='${esc(target)}';render()`}"><span>${esc(value)}</span><strong>${esc(label)}</strong><p class="muted">${esc(copy)}</p></button>`).join("");
-          shell("Operations overview","Real-time backend counts from the production database.",`<div class="stats">${stats}</div><div class="section-title"><h2>Priority lanes</h2><button class="btn btn-ghost" onclick="render()">Refresh live data</button></div><div class="quick-grid">${quick}</div>`);
+          shell("Operations overview","Real-time backend counts from the production database.",`${command}<div class="stats">${stats}</div><div class="section-title"><h2>Priority lanes</h2><button class="btn btn-ghost" onclick="render()">Refresh live data</button></div><div class="quick-grid">${quick}</div>`);
         } else if(active==="Users"){
-          const rows=(await api("/users")).map((u)=>`<tr><td>${esc(String(u.id).slice(0,8))}</td><td><strong>${esc(u.full_name||"Unnamed user")}</strong><br><span class="muted">${esc(u.email)}</span></td><td>${statusPill(u.default_role)}</td><td>${u.email_verified?statusPill("verified"):statusPill("unverified")}</td><td>${date(u.created_at)}</td><td><button class="btn btn-danger" onclick="suspendUser('${esc(u.id)}')">Suspend</button></td></tr>`);
-          shell("Users","Search, inspect, and restrict accounts.",table(["ID","User","Role","Email","Joined","Action"],rows));
+          const rows=(await api("/users")).map((u)=>`<tr><td>${esc(String(u.id).slice(0,8))}</td><td><strong>${esc(u.full_name||"Unnamed user")}</strong><br><span class="muted">${esc(u.email)}</span></td><td>${statusPill(u.default_role)}</td><td>${u.deleted_at?statusPill("deleted"):u.is_active===false?statusPill("suspended"):statusPill("active")}</td><td>${u.email_verified?statusPill("verified"):statusPill("unverified")}</td><td>${date(u.created_at)}</td><td><div class="action-cluster"><button class="btn btn-danger" ${u.deleted_at?"disabled":""} onclick="suspendUser('${esc(u.id)}')">Suspend</button><button class="btn btn-danger" ${u.deleted_at?"disabled":""} onclick="deleteUser('${esc(u.id)}','${esc(u.email)}')">Delete</button><button class="btn btn-ghost" onclick="databaseState.table='profiles';active='Database';render()">Database</button></div></td></tr>`);
+          shell("Users","Search, inspect, suspend, or delete accounts without breaking historical orders, wallet records, or disputes.",table(["ID","User","Role","Status","Email","Joined","Action"],rows));
         } else if(active==="Stores"){
           const rows=(await api("/stores")).map((s)=>`<tr><td><strong>${esc(s.business_name||"Unnamed store")}</strong><br><span class="muted">${esc(s.owner_email||"")}</span></td><td>${esc(s.owner_name||"Owner")}</td><td>${statusPill(s.onboarding_status)}</td><td>${esc(s.total_orders||0)}</td><td>${money(s.total_revenue)}</td><td><button class="btn btn-success" onclick="storeStatus('${esc(s.id)}','approved')">Approve</button> <button class="btn btn-danger" onclick="storeStatus('${esc(s.id)}','rejected')">Reject</button></td></tr>`);
           shell("Stores","Approve storefronts and review order/revenue activity.",table(["Store","Owner","Status","Orders","Revenue","Action"],rows));
@@ -186,6 +212,10 @@
         } else if(active==="Disputes"){
           const rows=(await api("/disputes")).map((d)=>`<tr><td>${esc(d.order_number||"")}</td><td>${esc(d.reporter_name||"Reporter")}</td><td>${esc(d.reason||d.title||"Dispute")}</td><td>${statusPill(d.status)}</td><td>${date(d.created_at)}</td></tr>`);
           shell("Disputes","Open customer/store issues requiring review.",table(["Order","Reporter","Reason","Status","Date"],rows));
+        } else if(active==="Employee Access"){
+          await renderStaff();
+        } else if(active==="Dev Dispatch"){
+          renderDevDispatch();
         } else if(active==="Database"){
           await renderDatabase();
         } else if(active==="Small Vendor Access"){
@@ -201,7 +231,21 @@
     }
     async function storeStatus(id,status){await api(`/stores/${encodeURIComponent(id)}/status`,{method:"PATCH",body:JSON.stringify({status})});render();}
     async function suspendUser(id){await api(`/users/${encodeURIComponent(id)}/suspend`,{method:"PATCH"});render();}
-    async function createPartner(e){e.preventDefault();const body=Object.fromEntries(new FormData(e.target));try{await api("/delivery-partners",{method:"POST",body:JSON.stringify(body)});document.getElementById("partnerMsg").style.color="#047857";document.getElementById("partnerMsg").textContent="Partner created.";e.target.reset();}catch(err){document.getElementById("partnerMsg").style.color="var(--danger)";document.getElementById("partnerMsg").textContent=err.message;}}
+    async function deleteUser(id,email){const ok=confirm(`Delete this user account?\\n\\n${email}\\n\\nThis removes login access and anonymizes personal fields while keeping linked records intact.`);if(!ok)return;await api(`/users/${encodeURIComponent(id)}`,{method:"DELETE"});render();}
+    async function createPartner(e){e.preventDefault();const body=Object.fromEntries(new FormData(e.target));try{await api("/delivery-partners",{method:"POST",body:JSON.stringify(body)});document.getElementById("partnerMsg").style.color="#38bdf8";document.getElementById("partnerMsg").textContent="Partner created.";e.target.reset();}catch(err){document.getElementById("partnerMsg").style.color="var(--danger)";document.getElementById("partnerMsg").textContent=err.message;}}
+    async function renderStaff(){
+      const staff=await api("/staff");
+      const rows=staff.map((s)=>`<tr><td><strong>${esc(s.display_name)}</strong><br><span class="muted">${esc(s.username)}</span></td><td>${statusPill(s.panel==="customer_care"?"customer care":"developer")}</td><td>${statusPill(s.is_active?"active":"disabled")}</td><td>${s.last_login_at?date(s.last_login_at):"Never"}</td><td><button class="btn btn-ghost" onclick="toggleStaff('${esc(s.id)}',${s.is_active?"false":"true"})">${s.is_active?"Disable":"Enable"}</button></td></tr>`);
+      shell("Employee access","Create and control customer-care and developer employee logins. This is owned by admin only.",`<div class="command-grid"><form id="staffForm" class="card card-pad stack"><h2>Create employee login</h2><select class="field" name="panel"><option value="customer_care">Customer care</option><option value="developer">Developer</option></select><input class="field" name="displayName" placeholder="Employee display name"><input class="field" name="username" placeholder="Username"><input class="field" name="password" type="password" placeholder="Temporary password"><button class="btn btn-primary" type="submit">Create employee</button><p id="staffMsg" class="error"></p></form><section class="card card-pad"><h2>Access model</h2><p class="muted">Care desk and developer portal are employee consoles. They sign in with accounts created here. Old env credentials still work as a fallback until you rotate them away.</p></section></div>${table(["Employee","Panel","Status","Last Login","Action"],rows)}`);
+      document.getElementById("staffForm").onsubmit=createStaff;
+    }
+    async function createStaff(e){e.preventDefault();const msg=document.getElementById("staffMsg");try{await api("/staff",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});msg.style.color="#38bdf8";msg.textContent="Employee created.";e.target.reset();await renderStaff();}catch(err){msg.style.color="var(--danger)";msg.textContent=err.message;}}
+    async function toggleStaff(id,isActive){await api(`/staff/${encodeURIComponent(id)}`,{method:"PATCH",body:JSON.stringify({isActive})});renderStaff();}
+    function renderDevDispatch(){
+      shell("Developer dispatch","Admin publishes the work notes and priorities developers see in the developer portal.",`<form id="dispatchForm" class="card card-pad form-panel stack"><input class="field" name="title" placeholder="Dispatch title"><select class="field" name="priority"><option>normal</option><option>high</option><option>critical</option><option>low</option></select><textarea class="field" name="body" placeholder="What developers need to do, watch, or understand"></textarea><button class="btn btn-primary" type="submit">Send to developers</button><p id="dispatchMsg" class="error"></p></form>`);
+      document.getElementById("dispatchForm").onsubmit=createDispatch;
+    }
+    async function createDispatch(e){e.preventDefault();const msg=document.getElementById("dispatchMsg");try{await api("/developer-updates",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});msg.style.color="#38bdf8";msg.textContent="Dispatch sent to developer portal.";e.target.reset();}catch(err){msg.style.color="var(--danger)";msg.textContent=err.message;}}
     async function ensureDatabaseTables(){
       if(databaseTables.length)return databaseTables;
       databaseTables=await api("/database/tables");
@@ -225,7 +269,7 @@
       shell(
         "Database control",
         "Browse and carefully edit live records from approved production tables.",
-        `<div class="db-grid"><aside class="card db-list">${tableButtons}</aside><section><div class="toolbar"><div><h2>${esc(data.label)}</h2><p class="muted">${esc(data.total)} rows · page ${esc(databaseState.page)} of ${esc(pageCount)}</p></div><div class="actions"><button class="btn btn-ghost" onclick="databaseState.page=Math.max(1,databaseState.page-1);render()">Previous</button><button class="btn btn-ghost" onclick="databaseState.page=Math.min(${pageCount},databaseState.page+1);render()">Next</button><button class="btn btn-primary" onclick="render()">Refresh</button></div></div>${table(["Action",...columns],rows)}<div id="dbEditor" class="editor"></div></section></div>`,
+        `<div class="db-grid"><aside class="card db-list">${tableButtons}</aside><section class="db-main"><div class="toolbar"><div><h2>${esc(data.label)}</h2><p class="muted">${esc(data.total)} rows · page ${esc(databaseState.page)} of ${esc(pageCount)}</p></div><div class="actions"><button class="btn btn-ghost" onclick="databaseState.page=Math.max(1,databaseState.page-1);render()">Previous</button><button class="btn btn-ghost" onclick="databaseState.page=Math.min(${pageCount},databaseState.page+1);render()">Next</button><button class="btn btn-primary" onclick="render()">Refresh</button></div></div>${table(["Action",...columns],rows)}<div id="dbEditor" class="editor"></div></section></div>`,
       );
       window.databaseRows=data.rows;
     }
@@ -243,7 +287,7 @@
         if(!row?.id)throw new Error("No row selected.");
         const fields=JSON.parse(document.getElementById("dbPatch").value);
         await api(`/database/${encodeURIComponent(databaseState.table)}/${encodeURIComponent(row.id)}`,{method:"PATCH",body:JSON.stringify({fields})});
-        msg.style.color="#047857";
+        msg.style.color="#38bdf8";
         msg.textContent="Row saved.";
         await renderDatabase();
       }catch(err){
@@ -259,7 +303,7 @@
         render();
       }catch{}
     }
-    document.getElementById("loginForm").addEventListener("submit",async(e)=>{e.preventDefault();const button=e.target.querySelector("button[type='submit']");button.disabled=true;button.textContent="Signing in...";try{await api("/login",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});document.getElementById("login").hidden=true;document.getElementById("app").hidden=false;render();}catch(err){document.getElementById("loginError").textContent=err.message;}finally{button.disabled=false;button.textContent="Sign in";}});
+    document.getElementById("loginForm").addEventListener("submit",async(e)=>{e.preventDefault();const button=e.target.querySelector("button[type='submit']");button.disabled=true;button.textContent="Signing in...";try{await api("/login",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});window.location.replace("/blipout-admin/panel?signedIn=1&t="+Date.now());}catch(err){document.getElementById("loginError").textContent=err.message;}finally{button.disabled=false;button.textContent="Sign in";}});
     document.getElementById("logout").onclick=async()=>{await api("/logout",{method:"POST"});location.reload();};
     if(new URLSearchParams(window.location.search).get("signedIn")==="1"){
       history.replaceState(null,"",window.location.pathname);

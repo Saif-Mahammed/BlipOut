@@ -52,17 +52,45 @@ router.use(requireConfigured);
 
 router.post("/login", async (req, res) => {
   const { username, password } = req.body || {};
-  if (username !== env.customerCareUsername) {
-    return res.status(401).json({ success: false, error: "Invalid credentials" });
+  const normalizedUsername = String(username || "").trim().toLowerCase();
+  const staff = await query(
+    `select id, username, display_name, password_hash
+     from portal_staff
+     where panel='customer_care' and username=$1 and is_active=true`,
+    [normalizedUsername],
+  );
+
+  let sessionUser = null;
+  if (staff.rows.length) {
+    const row = staff.rows[0];
+    const valid = await bcrypt.compare(String(password || ""), row.password_hash);
+    if (valid) {
+      sessionUser = {
+        id: row.id,
+        username: row.username,
+        displayName: row.display_name,
+        panel: "customer_care",
+      };
+      await query("update portal_staff set last_login_at=now(), updated_at=now() where id=$1", [row.id]);
+    }
   }
 
-  const valid = await bcrypt.compare(String(password || ""), env.customerCarePasswordHash);
-  if (!valid) {
-    return res.status(401).json({ success: false, error: "Invalid credentials" });
+  if (!sessionUser && normalizedUsername === env.customerCareUsername) {
+    const valid = await bcrypt.compare(String(password || ""), env.customerCarePasswordHash);
+    if (valid) {
+      sessionUser = {
+        username: env.customerCareUsername,
+        displayName: "Legacy Care Admin",
+        panel: "customer_care",
+      };
+    }
   }
 
+  if (!sessionUser) {
+    return res.status(401).json({ success: false, error: "Invalid credentials" });
+  }
   const token = randomUUID();
-  sessions.set(token, { username, at: Date.now() });
+  sessions.set(token, { ...sessionUser, at: Date.now() });
   res.cookie("blipout_care", token, {
     httpOnly: true,
     sameSite: "strict",
@@ -71,7 +99,7 @@ router.post("/login", async (req, res) => {
   if (wantsHtml(req)) {
     return res.redirect(303, "/customer-care/panel?signedIn=1");
   }
-  return res.json({ success: true, data: { token, phone: env.customerCarePhone } });
+  return res.json({ success: true, data: { token, phone: env.customerCarePhone, user: sessionUser } });
 });
 
 router.post("/logout", (req, res) => {
@@ -88,6 +116,7 @@ router.get("/config", (req, res) => {
     success: true,
     data: {
       phone: env.customerCarePhone,
+      user: req.careSession,
       statuses: [...TICKET_STATUSES],
       priorities: [...TICKET_PRIORITIES],
     },
@@ -166,48 +195,6 @@ router.get("/tickets", async (req, res) => {
   );
 
   res.json({ success: true, data: rows });
-});
-
-router.post("/tickets", async (req, res) => {
-  const body = req.body || {};
-  if (!body.subject || !body.description) {
-    return res.status(400).json({
-      success: false,
-      error: "subject and description required",
-    });
-  }
-
-  const { rows } = await query(
-    `insert into support_tickets (
-       requester_user_id, requester_name, requester_email, requester_phone,
-       dispute_id, order_id, store_id, category, priority, status, subject, description,
-       assigned_to
-     )
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
-     returning *`,
-    [
-      body.requesterUserId || null,
-      body.requesterName || null,
-      body.requesterEmail || null,
-      body.requesterPhone || null,
-      body.disputeId || null,
-      body.orderId || null,
-      body.storeId || null,
-      body.category || "general",
-      normalizePriority(body.priority),
-      normalizeStatus(body.status),
-      body.subject,
-      body.description,
-      body.assignedTo || req.careSession.username,
-    ],
-  );
-
-  await query(
-    "insert into support_ticket_messages (ticket_id, author_type, author_name, message, is_internal) values ($1,'agent',$2,$3,true)",
-    [rows[0].id, req.careSession.username, `Ticket created: ${body.description}`],
-  );
-
-  res.status(201).json({ success: true, data: rows[0] });
 });
 
 router.get("/tickets/:ticketId", async (req, res) => {
@@ -299,7 +286,7 @@ router.post("/tickets/:ticketId/messages", async (req, res) => {
 
   const { rows } = await query(
     "insert into support_ticket_messages (ticket_id, author_type, author_name, message, is_internal) values ($1,'agent',$2,$3,$4) returning *",
-    [req.params.ticketId, req.careSession.username, message, Boolean(isInternal)],
+    [req.params.ticketId, req.careSession.displayName || req.careSession.username, message, Boolean(isInternal)],
   );
 
   await query(

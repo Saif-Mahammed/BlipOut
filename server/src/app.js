@@ -81,6 +81,25 @@ const corsOptions = {
   ],
 };
 
+function noStorePortalResponses(req, res, next) {
+  delete req.headers["if-none-match"];
+  delete req.headers["if-modified-since"];
+  res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+  res.setHeader("Pragma", "no-cache");
+  res.setHeader("Expires", "0");
+  next();
+}
+
+function sendPortalHtml(res, html) {
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+  res.setHeader("Pragma", "no-cache");
+  res.setHeader("Expires", "0");
+  res.send(html);
+}
+
 app.disable("x-powered-by");
 app.set("trust proxy", env.trustProxy);
 app.use(attachRequestContext);
@@ -176,28 +195,19 @@ app.get("/api/readiness", async (req, res, next) => {
   }
 });
 
-app.use("/blipout-admin/api", adminPanel);
+app.use("/blipout-admin/api", noStorePortalResponses, adminPanel);
 app.get(["/blipout-admin", "/blipout-admin/panel"], (req, res) => {
-  res.setHeader("Content-Type", "text/html; charset=utf-8");
-  res.setHeader("X-Frame-Options", "DENY");
-  res.setHeader("X-Content-Type-Options", "nosniff");
-  res.send(adminPanelHtml);
+  sendPortalHtml(res, adminPanelHtml);
 });
 
-app.use("/customer-care/api", customerCarePanel);
+app.use("/customer-care/api", noStorePortalResponses, customerCarePanel);
 app.get(["/customer-care", "/customer-care/panel"], (req, res) => {
-  res.setHeader("Content-Type", "text/html; charset=utf-8");
-  res.setHeader("X-Frame-Options", "DENY");
-  res.setHeader("X-Content-Type-Options", "nosniff");
-  res.send(customerCarePanelHtml);
+  sendPortalHtml(res, customerCarePanelHtml);
 });
 
-app.use("/developer-portal/api", developerPanel);
+app.use("/developer-portal/api", noStorePortalResponses, developerPanel);
 app.get(["/developer-portal", "/developer-portal/panel"], (req, res) => {
-  res.setHeader("Content-Type", "text/html; charset=utf-8");
-  res.setHeader("X-Frame-Options", "DENY");
-  res.setHeader("X-Content-Type-Options", "nosniff");
-  res.send(developerPanelHtml);
+  sendPortalHtml(res, developerPanelHtml);
 });
 
 app.use("/api/v1/public", publicRoutes);

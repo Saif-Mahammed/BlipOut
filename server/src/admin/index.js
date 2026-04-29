@@ -25,6 +25,7 @@ const DATABASE_TABLES = {
   dispute_messages: "Dispute messages",
   support_tickets: "Support tickets",
   support_ticket_messages: "Support ticket messages",
+  portal_staff: "Portal staff",
   developer_updates: "Developer updates",
   developer_incidents: "Developer incidents",
   app_error_events: "Backend error events",
@@ -165,6 +166,7 @@ router.get("/stats", async (req, res) => {
     urgentSupport,
     activeDeveloperIncidents,
     errors24h,
+    staff,
   ] = await Promise.all([
     query("select count(*)::int as n from profiles"),
     query("select count(*)::int as n from stores"),
@@ -179,6 +181,7 @@ router.get("/stats", async (req, res) => {
     query("select count(*)::int as n from support_tickets where priority='urgent' and status not in ('resolved','closed')"),
     query("select count(*)::int as n from developer_incidents where status!='resolved'"),
     query("select count(*)::int as n from app_error_events where created_at > now() - interval '24 hours'"),
+    query("select count(*)::int as n from portal_staff where is_active=true"),
   ]);
   res.json({
     success: true,
@@ -196,8 +199,97 @@ router.get("/stats", async (req, res) => {
       urgentSupport: urgentSupport.rows[0].n,
       activeDeveloperIncidents: activeDeveloperIncidents.rows[0].n,
       errors24h: errors24h.rows[0].n,
+      activeStaff: staff.rows[0].n,
     },
   });
+});
+
+router.get("/staff", async (req, res) => {
+  const { rows } = await query(
+    `select id, panel, username, display_name, is_active, last_login_at, created_at
+     from portal_staff
+     order by panel asc, created_at desc`,
+  );
+  res.json({ success: true, data: rows });
+});
+
+router.post("/staff", async (req, res) => {
+  const { panel, username, displayName, password } = req.body || {};
+  const normalizedPanel = String(panel || "").trim();
+  const normalizedUsername = String(username || "").trim().toLowerCase();
+  if (!["customer_care", "developer"].includes(normalizedPanel)) {
+    return res.status(400).json({ success: false, error: "panel must be customer_care or developer" });
+  }
+  if (!normalizedUsername || !displayName || !password) {
+    return res.status(400).json({ success: false, error: "username, displayName, and password required" });
+  }
+  if (String(password).length < 8) {
+    return res.status(400).json({ success: false, error: "password must be at least 8 characters" });
+  }
+  const hash = await bcrypt.hash(password, 12);
+  try {
+    const { rows } = await query(
+      `insert into portal_staff (panel, username, display_name, password_hash, created_by)
+       values ($1,$2,$3,$4,$5)
+       returning id, panel, username, display_name, is_active, created_at`,
+      [normalizedPanel, normalizedUsername, displayName, hash, env.adminPanelUsername],
+    );
+    return res.status(201).json({ success: true, data: rows[0] });
+  } catch (error) {
+    if (error.code === "23505") {
+      return res.status(409).json({ success: false, error: "username already exists" });
+    }
+    throw error;
+  }
+});
+
+router.patch("/staff/:staffId", async (req, res) => {
+  const body = req.body || {};
+  const fields = [];
+  const values = [];
+  if (typeof body.isActive !== "undefined") {
+    values.push(Boolean(body.isActive));
+    fields.push(`is_active=$${values.length}`);
+  }
+  if (typeof body.password !== "undefined" && body.password) {
+    if (String(body.password).length < 8) {
+      return res.status(400).json({ success: false, error: "password must be at least 8 characters" });
+    }
+    values.push(await bcrypt.hash(String(body.password), 12));
+    fields.push(`password_hash=$${values.length}`);
+  }
+  if (!fields.length) {
+    return res.status(400).json({ success: false, error: "No staff fields supplied" });
+  }
+  fields.push("updated_at=now()");
+  values.push(req.params.staffId);
+  const { rows } = await query(
+    `update portal_staff set ${fields.join(", ")}
+     where id=$${values.length}
+     returning id, panel, username, display_name, is_active, last_login_at, created_at`,
+    values,
+  );
+  if (!rows.length) {
+    return res.status(404).json({ success: false, error: "Staff account not found" });
+  }
+  res.json({ success: true, data: rows[0] });
+});
+
+router.post("/developer-updates", async (req, res) => {
+  const body = req.body || {};
+  if (!body.title || !body.body) {
+    return res.status(400).json({ success: false, error: "title and body required" });
+  }
+  const priority = ["low", "normal", "high", "critical"].includes(String(body.priority || "").toLowerCase())
+    ? String(body.priority).toLowerCase()
+    : "normal";
+  const { rows } = await query(
+    `insert into developer_updates (title, body, priority, published_by)
+     values ($1,$2,$3,$4)
+     returning *`,
+    [body.title, body.body, priority, body.publishedBy || "BlipOut Admin"],
+  );
+  res.status(201).json({ success: true, data: rows[0] });
 });
 
 router.get("/users", async (req, res) => {
@@ -214,7 +306,10 @@ router.get("/users", async (req, res) => {
   const where = conds.length ? `where ${conds.join(" and ")}` : "";
   params.push(50, (Number(req.query.page || 1) - 1) * 50);
   const { rows } = await query(
-    `select id,full_name,email,default_role,email_verified,created_at,subscription_status,is_broadcasting from profiles ${where} order by created_at desc limit $${params.length - 1} offset $${params.length}`,
+    `select id,full_name,email,phone,default_role,email_verified,is_active,deleted_at,created_at,subscription_status,is_broadcasting
+     from profiles ${where}
+     order by deleted_at nulls first, created_at desc
+     limit $${params.length - 1} offset $${params.length}`,
     params,
   );
   res.json({ success: true, data: rows });
@@ -388,8 +483,40 @@ router.post("/delivery-partners", async (req, res) => {
 });
 
 router.patch("/users/:userId/suspend", async (req, res) => {
-  await query("update profiles set is_active=false where id=$1", [req.params.userId]);
-  res.json({ success: true });
+  const { rows } = await query(
+    `update profiles
+     set is_active=false, updated_at=now()
+     where id=$1 and deleted_at is null
+     returning id, full_name, email, default_role, is_active, deleted_at`,
+    [req.params.userId],
+  );
+  if (!rows.length) {
+    return res.status(404).json({ success: false, error: "Active user not found" });
+  }
+  res.json({ success: true, data: rows[0] });
+});
+
+router.delete("/users/:userId", async (req, res) => {
+  const { rows } = await query(
+    `update profiles
+     set
+       is_active=false,
+       wallet_enabled=false,
+       deleted_at=coalesce(deleted_at, now()),
+       updated_at=now(),
+       full_name='Deleted user',
+       email=('deleted+' || id::text || '@deleted.blipout.local')::citext,
+       phone=null,
+       avatar_url=null,
+       password_hash=null
+     where id=$1
+     returning id, full_name, email, default_role, is_active, deleted_at`,
+    [req.params.userId],
+  );
+  if (!rows.length) {
+    return res.status(404).json({ success: false, error: "User not found" });
+  }
+  res.json({ success: true, data: rows[0] });
 });
 
 export default router;
