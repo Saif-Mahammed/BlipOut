@@ -262,21 +262,24 @@ export default function App() {
         <section id="shop" className="relative px-4 pb-12 pt-7 sm:px-6 sm:pb-16 lg:px-8 lg:pt-12">
           <div className="absolute inset-0 -z-10 bg-[radial-gradient(circle_at_78%_16%,rgba(108,92,231,0.2),transparent_30%),linear-gradient(180deg,#fff_0%,#f7f4ff_68%,#fbfaff_100%)]" />
           <div className="mx-auto grid w-full max-w-7xl items-center gap-9 lg:grid-cols-[0.92fr_1.08fr]">
-            <div className="w-full min-w-0 max-w-3xl">
-              <h1 className="text-balance text-[2.35rem] font-black leading-[1.04] tracking-[-0.05em] text-[#1e1633] sm:text-6xl sm:tracking-[-0.055em] lg:text-7xl">
+            <div className="w-full min-w-0 max-w-[calc(100vw-2rem)] sm:max-w-3xl">
+              <p className="mb-4 inline-flex text-xl font-black italic tracking-[-0.035em] text-[#1e1633] sm:text-2xl">
+                Shop Local, <span className="ml-1 text-[#5b21d6]">Live better.</span>
+              </p>
+              <h1 className="max-w-[calc(100vw-2rem)] text-balance text-[2.35rem] font-black leading-[1.04] tracking-[-0.05em] text-[#1e1633] sm:max-w-none sm:text-6xl sm:tracking-[-0.055em] lg:text-7xl">
                 Your local stores,
                 <span className="block text-[#5b21d6]">delivered fast.</span>
               </h1>
-              <p className="mt-5 max-w-[min(36rem,100%)] text-base font-semibold leading-7 text-[#4f5270] sm:text-xl sm:leading-8">
-                Shop, sell, go live, or deliver from one clear local commerce
-                app. The first tap should take you exactly where you came to go.
+              <p className="mt-5 max-w-[21rem] text-base font-semibold leading-7 text-[#4f5270] sm:max-w-[36rem] sm:text-xl sm:leading-8">
+                Shop, sell, go live, or deliver from one clear app. Start
+                exactly where you need to go.
               </p>
 
-              <div className="mt-7 grid w-full max-w-2xl grid-cols-1 gap-3 min-[430px]:grid-cols-2 sm:grid-cols-4">
+              <div className="mt-7 flex w-full max-w-full gap-3 overflow-x-auto pb-2 sm:grid sm:max-w-2xl sm:grid-cols-4 sm:overflow-visible sm:pb-0">
                 {primaryActions.map(({ Icon, title, body, cta, route }) => (
                   <Link
                     key={title}
-                    className="group min-w-0 rounded-[1.35rem] border border-[#1e1633]/8 bg-white p-3 shadow-[0_16px_38px_rgba(30,22,51,0.08)] transition hover:-translate-y-0.5 hover:border-[#6c5ce7]/30 hover:shadow-[0_24px_54px_rgba(30,22,51,0.12)]"
+                    className="group min-w-[154px] rounded-[1.35rem] border border-[#1e1633]/8 bg-white p-3 shadow-[0_16px_38px_rgba(30,22,51,0.08)] transition hover:-translate-y-0.5 hover:border-[#6c5ce7]/30 hover:shadow-[0_24px_54px_rgba(30,22,51,0.12)] sm:min-w-0"
                     to={route}
                   >
                     <span className="flex size-11 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,#8b5cf6,#4c1d95)] text-white">
