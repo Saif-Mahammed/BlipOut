@@ -96,3 +96,9 @@ Open these in a browser:
 - The backend admin panel is API-driven; it should show empty states if no live records exist.
 - Small Vendor is the customer-facing label. Backend role IDs still use `thela_vendor` for compatibility.
 - If Safari still shows old UI, clear cache or use a private window after uploading the new `dist/`.
+
+## 8. Production Polish Note `2026-04-29`
+
+- Frontend builds should lazy-load Razorpay checkout from payment flows; `index.html` should not eagerly include the checkout script.
+- Customer dashboard QA should start with search, location permission, nearby map rendering, store previews, cart, notifications, and one Razorpay payment open attempt.
+- Admin panel QA should confirm priority lanes, refresh, database table browsing/editing, store approval actions, and delivery partner creation after backend deploy.

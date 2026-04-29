@@ -160,3 +160,14 @@ Latest backend-aligned clarification:
 - Rate limits are hardened for auth, OTP, and payment routes. Helmet and MIME/max-size upload protections remain active.
 - Local startup seeding now uses generic BlipOut local development identities through `server/src/services/local-seed-service.js`.
 - The local reset endpoint is now `/api/v1/dev/reset-local-seed-data`.
+
+## Backend Addendum `2026-04-29`
+
+- `/blipout-admin/api/stats` now includes operational counts for:
+  - pending store approvals
+  - active orders
+  - delivery partners
+- `/blipout-admin/api/database/tables`, `/database/:table`, and `/database/:table/:id` provide authenticated admin database browsing and guarded row editing for approved production tables.
+- The admin panel labels the Small vendor payment records as access records in the UI while preserving the existing backend route and data model.
+- Admin database editing protects immutable/sensitive fields such as IDs, timestamps, password hashes, and gateway transaction IDs.
+- Payment logic is unchanged. Customer and onboarding Razorpay flows continue through existing payment routes and lazy checkout loading.

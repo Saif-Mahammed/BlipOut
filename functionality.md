@@ -164,6 +164,15 @@ As of `2026-04-13 11:52 IST`:
 - store-owner dashboard now starts from cleaner backend-first defaults for its main wallet/order/inventory/settings state
 - owner settings save messaging is now backend-truthful instead of implying a local save path
 
+## Functionality Addendum `2026-04-29`
+
+- Customer dashboard home keeps all existing customer functions but prioritizes the likely first intent: search nearby products/stores and view nearby stores on a map.
+- Location-unavailable states now clearly ask the customer to enable location instead of silently showing empty local-store results.
+- Notifications remain reachable from the compact essentials rail and the existing notifications panel continues to own message state.
+- Razorpay flows still call their existing lazy checkout loaders; global eager checkout loading was removed to keep first paint lighter and avoid pre-payment console noise.
+- Admin stats now include pending store approvals, active orders, and delivery-partner counts so operations can triage the live platform faster.
+- Admin database control can browse approved live tables and submit guarded row-field edits without exposing raw SQL execution.
+
 ## Documentation Addendum `2026-04-21`
 
 Latest live-surface behavior clarification:

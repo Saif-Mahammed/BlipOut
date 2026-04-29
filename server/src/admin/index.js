@@ -7,6 +7,76 @@ import { query } from "../db/pool.js";
 const router = Router();
 const sessions = new Map();
 
+const DATABASE_TABLES = {
+  profiles: "Profiles",
+  user_roles: "User roles",
+  stores: "Stores",
+  store_memberships: "Store memberships",
+  products: "Products",
+  orders: "Orders",
+  order_items: "Order items",
+  order_status_history: "Order status history",
+  order_comments: "Order comments",
+  order_proofs: "Order proofs",
+  wallets: "Wallets",
+  wallet_transactions: "Wallet transactions",
+  payments: "Payments",
+  disputes: "Disputes",
+  dispute_messages: "Dispute messages",
+  reviews: "Reviews",
+  favorites: "Favorites",
+  delivery_partners: "Delivery partners",
+  feature_flags: "Feature flags",
+  app_settings: "App settings",
+  fee_configurations: "Fee configurations",
+  tax_configurations: "Tax configurations",
+  thela_subscriptions: "Small vendor access",
+  thela_followers: "Small vendor followers",
+  thela_stop_requests: "Small vendor stop requests",
+  notification_log: "Notification log",
+  push_subscriptions: "Push subscriptions",
+  tnc_acceptances: "Terms acceptances",
+  waitlist: "Waitlist",
+};
+
+const IMMUTABLE_DATABASE_COLUMNS = new Set([
+  "id",
+  "created_at",
+  "password_hash",
+  "gateway_txn_id",
+  "razorpay_payment_id",
+]);
+
+function quoteIdentifier(identifier) {
+  if (!/^[a-z_][a-z0-9_]*$/.test(identifier)) {
+    throw new Error("Invalid database identifier");
+  }
+  return `"${identifier}"`;
+}
+
+function getDatabaseTable(tableName) {
+  const normalized = String(tableName || "").trim();
+  if (!Object.hasOwn(DATABASE_TABLES, normalized)) {
+    return null;
+  }
+  return normalized;
+}
+
+function getSafeLimit(value, fallback = 50) {
+  const parsed = Number(value || fallback);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.min(Math.max(Math.trunc(parsed), 1), 100);
+}
+
+function sanitizePatch(payload) {
+  const source = payload && typeof payload === "object" && !Array.isArray(payload)
+    ? payload
+    : {};
+  return Object.fromEntries(
+    Object.entries(source).filter(([key]) => !IMMUTABLE_DATABASE_COLUMNS.has(key)),
+  );
+}
+
 export function esc(str) {
   if (str == null) return "";
   return String(str)
@@ -69,13 +139,16 @@ router.post("/logout", (req, res) => {
 router.use(requireSession);
 
 router.get("/stats", async (req, res) => {
-  const [u, s, o, rev, t, d] = await Promise.all([
+  const [u, s, o, rev, t, d, pendingStores, activeOrders, deliveryPartners] = await Promise.all([
     query("select count(*)::int as n from profiles"),
     query("select count(*)::int as n from stores"),
     query("select count(*)::int as n from orders where created_at > now() - interval '24 hours'"),
     query("select coalesce(sum(grand_total),0) as n from orders where status!='cancelled' and created_at > now() - interval '24 hours'"),
     query("select count(*)::int as n from profiles where default_role='thela_vendor' and is_broadcasting=true"),
     query("select count(*)::int as n from disputes where status in ('open','opened')"),
+    query("select count(*)::int as n from stores where lower(coalesce(onboarding_status,'')) in ('pending','submitted','under_review')"),
+    query("select count(*)::int as n from orders where lower(coalesce(status,'')) not in ('delivered','completed','cancelled')"),
+    query("select count(*)::int as n from profiles where default_role='local_mobility_provider'"),
   ]);
   res.json({
     success: true,
@@ -86,6 +159,9 @@ router.get("/stats", async (req, res) => {
       revenueToday: Number(rev.rows[0].n),
       activeThelasNow: t.rows[0].n,
       openDisputes: d.rows[0].n,
+      pendingStores: pendingStores.rows[0].n,
+      activeOrders: activeOrders.rows[0].n,
+      deliveryPartners: deliveryPartners.rows[0].n,
     },
   });
 });
@@ -173,6 +249,89 @@ router.get("/subscriptions", async (req, res) => {
     "select ts.*,p.full_name,p.email from thela_subscriptions ts join profiles p on p.id=ts.user_id order by ts.created_at desc limit 100",
   );
   res.json({ success: true, data: rows });
+});
+
+router.get("/database/tables", async (req, res) => {
+  res.json({
+    success: true,
+    data: Object.entries(DATABASE_TABLES).map(([name, label]) => ({ name, label })),
+  });
+});
+
+router.get("/database/:table", async (req, res) => {
+  const table = getDatabaseTable(req.params.table);
+  if (!table) {
+    return res.status(404).json({ success: false, error: "Table is not available" });
+  }
+
+  const limit = getSafeLimit(req.query.limit);
+  const page = Math.max(Number(req.query.page || 1), 1);
+  const offset = (page - 1) * limit;
+  const tableIdentifier = quoteIdentifier(table);
+  const columnsResult = await query(
+    "select column_name from information_schema.columns where table_schema='public' and table_name=$1 order by ordinal_position",
+    [table],
+  );
+  if (!columnsResult.rows.length) {
+    return res.status(404).json({ success: false, error: "Table does not exist" });
+  }
+  const columns = columnsResult.rows.map((row) => row.column_name);
+  const orderBy = columns.includes("id")
+    ? " order by id desc"
+    : columns.includes("created_at")
+      ? " order by created_at desc"
+      : "";
+  const [{ rows }, countResult] = await Promise.all([
+    query(`select * from ${tableIdentifier}${orderBy} limit $1 offset $2`, [limit, offset]),
+    query(`select count(*)::int as n from ${tableIdentifier}`),
+  ]);
+
+  return res.json({
+    success: true,
+    data: {
+      table,
+      label: DATABASE_TABLES[table],
+      page,
+      limit,
+      total: countResult.rows[0]?.n || 0,
+      columns,
+      rows,
+    },
+  });
+});
+
+router.patch("/database/:table/:id", async (req, res) => {
+  const table = getDatabaseTable(req.params.table);
+  if (!table) {
+    return res.status(404).json({ success: false, error: "Table is not available" });
+  }
+
+  const patch = sanitizePatch(req.body?.fields);
+  const entries = Object.entries(patch);
+  if (!entries.length) {
+    return res.status(400).json({
+      success: false,
+      error: "No editable fields supplied",
+    });
+  }
+
+  const tableIdentifier = quoteIdentifier(table);
+  const assignments = entries.map(([key], index) => (
+    `${quoteIdentifier(key)}=$${index + 1}`
+  ));
+  const values = entries.map(([, value]) => value);
+  values.push(req.params.id);
+
+  const { rows } = await query(
+    `update ${tableIdentifier} set ${assignments.join(", ")} where id=$${values.length} returning *`,
+    values,
+  );
+
+  if (!rows.length) {
+    return res.status(404).json({ success: false, error: "Row not found" });
+  }
+
+  return res.json({ success: true, data: rows[0] });
 });
 
 router.post("/delivery-partners", async (req, res) => {

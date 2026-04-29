@@ -133,3 +133,10 @@ Latest launch-oriented context, kept additive to the earlier product story:
   - `infra/vps/setup.sh` for first install
   - `infra/vps/update.sh` for post-pull updates
   - `infra/vps/run.txt` and `requirements.txt` for operator handoff
+
+## Production Polish Addendum `2026-04-29`
+
+- current customer UX direction is search/location/store discovery first, with cart, orders, wallet, saved places, notifications, and assistant kept close but visually quieter
+- Razorpay checkout should be initialized only when payment is requested; eager global loading is intentionally avoided for a lighter first load
+- local stores shown to customers should come from backend public store/product reads and should update when store-owner onboarding/approval makes a store public
+- backend admin is now treated as a lightweight production control plane with priority lanes for approvals, active orders, disputes, delivery-partner access, and guarded database row editing

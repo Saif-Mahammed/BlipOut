@@ -19,7 +19,7 @@
     }
     *{box-sizing:border-box}
     body{margin:0;background:linear-gradient(180deg,#fff 0%,#f5f6fa 72%);color:var(--ink)}
-    button,input{font:inherit}
+    button,input,select,textarea{font:inherit}
     button{cursor:pointer}
     .login-wrap{min-height:100vh;display:grid;place-items:center;padding:24px}
     .login-card{width:min(440px,100%);border:1px solid var(--line);border-radius:28px;background:rgba(255,255,255,.94);padding:28px;box-shadow:var(--shadow)}
@@ -32,6 +32,7 @@
     .muted{color:var(--muted)}
     .field{width:100%;min-height:52px;border:1px solid var(--line);border-radius:18px;background:#fff;padding:0 16px;color:var(--ink);outline:none}
     .field:focus{border-color:rgba(108,92,231,.55);box-shadow:0 0 0 4px rgba(108,92,231,.12)}
+    textarea.field{min-height:220px;padding:14px 16px;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono",monospace;font-size:13px;line-height:1.5}
     .stack{display:grid;gap:14px}
     .btn{min-height:44px;border:0;border-radius:999px;padding:0 18px;font-weight:800;transition:.18s ease;display:inline-flex;align-items:center;justify-content:center;gap:8px}
     .btn-primary{background:var(--accent);color:#fff;box-shadow:0 14px 34px rgba(108,92,231,.26)}
@@ -53,6 +54,19 @@
     .stat p{margin:0 0 8px;font-size:12px;font-weight:850;text-transform:uppercase;letter-spacing:.14em;color:#8a8fab}
     .stat strong{font-size:30px;letter-spacing:-.04em}
     .toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:18px 0}
+    .actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap}
+    .micro{font-size:12px;font-weight:800;color:#8a8fab}
+    .quick-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:16px}
+    .quick{padding:18px;min-height:122px}
+    .quick strong{display:block;margin-top:8px;font-size:16px;letter-spacing:-.02em}
+    .quick span{display:inline-flex;min-height:30px;align-items:center;border-radius:999px;background:#f1eeff;color:#5b4bd6;padding:0 10px;font-size:12px;font-weight:850}
+    .section-title{margin:22px 0 12px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+    .db-grid{display:grid;grid-template-columns:280px 1fr;gap:16px;align-items:start}
+    .db-list{display:grid;gap:8px;max-height:72vh;overflow:auto;padding:8px}
+    .db-list button{border:0;border-radius:14px;background:transparent;padding:11px 12px;text-align:left;color:#4f5270;font-weight:800}
+    .db-list button.active,.db-list button:hover{background:#f1eeff;color:var(--accent)}
+    .db-cell{max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .editor{margin-top:16px}
     .table-card{overflow:hidden}
     .table-wrap{overflow:auto}
     table{width:100%;border-collapse:collapse;min-width:860px}
@@ -66,8 +80,8 @@
     .empty{padding:48px 24px;text-align:center;color:var(--muted)}
     .error{margin-top:12px;color:var(--danger);font-size:13px;font-weight:700}
     .form-panel{max-width:620px}
-    @media(max-width:1100px){.layout{grid-template-columns:1fr}.sidebar{height:auto;position:relative}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
-    @media(max-width:680px){.content{padding:16px}.topbar{align-items:flex-start;flex-direction:column}.stats{grid-template-columns:1fr}.nav{grid-template-columns:1fr}.sidebar{padding:16px}}
+    @media(max-width:1100px){.layout{grid-template-columns:1fr}.sidebar{height:auto;position:relative}.stats,.quick-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.nav{grid-template-columns:repeat(2,minmax(0,1fr))}.db-grid{grid-template-columns:1fr}.db-list{grid-template-columns:repeat(2,minmax(0,1fr));max-height:none}}
+    @media(max-width:680px){.content{padding:16px}.topbar{align-items:flex-start;flex-direction:column}.stats,.quick-grid{grid-template-columns:1fr}.nav{grid-template-columns:1fr}.sidebar{padding:16px}.actions{width:100%;justify-content:flex-start}.db-list{grid-template-columns:1fr}}
   </style>
 </head>
 <body>
@@ -98,8 +112,10 @@
   </main>
 
   <script>
-    const tabs=["Dashboard","Users","Stores","Orders","Transactions","Disputes","Subscriptions","Create Delivery Partner"];
+    const tabs=["Dashboard","Users","Stores","Orders","Transactions","Disputes","Database","Small Vendor Access","Create Delivery Partner"];
     let active="Dashboard";
+    let databaseTables=[];
+    let databaseState={table:"profiles",page:1,limit:50,total:0,rows:[],selected:null};
     const content=document.getElementById("content");
     const esc=(s)=>s==null?"":String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#039;");
     const titleize=(s)=>String(s||"").replaceAll("_"," ").replace(/\b\w/g,(m)=>m.toUpperCase());
@@ -117,11 +133,21 @@
       document.querySelectorAll("[data-tab]").forEach((button)=>button.onclick=()=>{active=button.dataset.tab;render();});
     }
     function shell(title,subtitle,body,actions=""){
-      content.innerHTML=`<div class="topbar"><div><p class="eyebrow">${esc(active)}</p><h1>${esc(title)}</h1>${subtitle?`<p class="muted">${esc(subtitle)}</p>`:""}</div><div>${actions}</div></div>${body}`;
+      const defaultActions=`<div class="actions"><span class="micro">Updated ${new Date().toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"})}</span><button class="btn btn-ghost" onclick="render()">Refresh</button></div>`;
+      content.innerHTML=`<div class="topbar"><div><p class="eyebrow">${esc(active)}</p><h1>${esc(title)}</h1>${subtitle?`<p class="muted">${esc(subtitle)}</p>`:""}</div><div>${actions||defaultActions}</div></div>${body}`;
     }
     function empty(label){return `<div class="empty"><h2>${esc(label)}</h2><p>No live records returned for this section yet.</p></div>`;}
     function table(head,rows){
       return `<div class="card table-card"><div class="table-wrap"><table><thead><tr>${head.map((h)=>`<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.length?rows.join(""):`<tr><td colspan="${head.length}">${empty("Nothing here yet")}</td></tr>`}</tbody></table></div></div>`;
+    }
+    function shortValue(value){
+      if(value==null)return "";
+      if(typeof value==="object")return JSON.stringify(value);
+      return String(value);
+    }
+    function editableFields(row){
+      const blocked=new Set(["id","created_at","password_hash","gateway_txn_id","razorpay_payment_id"]);
+      return Object.fromEntries(Object.entries(row||{}).filter(([key])=>!blocked.has(key)));
     }
     function statLabel(key){return titleize(key).replace("Thelas","Small Vendors");}
     function statusPill(status){
@@ -136,7 +162,13 @@
         if(active==="Dashboard"){
           const d=await api("/stats");
           const stats=Object.entries(d).map(([k,v])=>`<div class="card stat"><p>${esc(statLabel(k))}</p><strong>${k.toLowerCase().includes("revenue")?money(v):esc(v)}</strong></div>`).join("");
-          shell("Operations overview","Real-time backend counts from the production database.",`<div class="stats">${stats}</div>`);
+          const quick=[
+            ["Stores waiting",d.pendingStores||0,"Review storefront approvals before they appear to customers.","Stores"],
+            ["Orders moving",d.activeOrders||0,"Watch live customer fulfilment and proof capture.","Orders"],
+            ["Open disputes",d.openDisputes||0,"Prioritize customer and store issues.","Disputes"],
+            ["Delivery partners",d.deliveryPartners||0,"Create and monitor partner access.","Create Delivery Partner"],
+          ].map(([label,value,copy,target])=>`<button class="card quick" onclick="active='${esc(target)}';render()"><span>${esc(value)}</span><strong>${esc(label)}</strong><p class="muted">${esc(copy)}</p></button>`).join("");
+          shell("Operations overview","Real-time backend counts from the production database.",`<div class="stats">${stats}</div><div class="section-title"><h2>Priority lanes</h2><button class="btn btn-ghost" onclick="render()">Refresh live data</button></div><div class="quick-grid">${quick}</div>`);
         } else if(active==="Users"){
           const rows=(await api("/users")).map((u)=>`<tr><td>${esc(String(u.id).slice(0,8))}</td><td><strong>${esc(u.full_name||"Unnamed user")}</strong><br><span class="muted">${esc(u.email)}</span></td><td>${statusPill(u.default_role)}</td><td>${u.email_verified?statusPill("verified"):statusPill("unverified")}</td><td>${date(u.created_at)}</td><td><button class="btn btn-danger" onclick="suspendUser('${esc(u.id)}')">Suspend</button></td></tr>`);
           shell("Users","Search, inspect, and restrict accounts.",table(["ID","User","Role","Email","Joined","Action"],rows));
@@ -152,9 +184,11 @@
         } else if(active==="Disputes"){
           const rows=(await api("/disputes")).map((d)=>`<tr><td>${esc(d.order_number||"")}</td><td>${esc(d.reporter_name||"Reporter")}</td><td>${esc(d.reason||d.title||"Dispute")}</td><td>${statusPill(d.status)}</td><td>${date(d.created_at)}</td></tr>`);
           shell("Disputes","Open customer/store issues requiring review.",table(["Order","Reporter","Reason","Status","Date"],rows));
-        } else if(active==="Subscriptions"){
+        } else if(active==="Database"){
+          await renderDatabase();
+        } else if(active==="Small Vendor Access"){
           const rows=(await api("/subscriptions")).map((s)=>`<tr><td><strong>${esc(s.full_name||"Small vendor")}</strong><br><span class="muted">${esc(s.email||"")}</span></td><td>${money(Number(s.amount_paise||0)/100)}</td><td>${statusPill(s.status)}</td><td>${s.period_end?new Date(s.period_end).toLocaleDateString("en-IN"):""}</td><td>${date(s.created_at)}</td></tr>`);
-          shell("Small vendor subscriptions","Subscription records for mobile small vendors.",table(["Vendor","Amount","Status","Expires","Date"],rows));
+          shell("Small vendor access","Payment-backed access records for mobile small vendors.",table(["Vendor","Amount","Status","Expires","Date"],rows));
         } else {
           shell("Create delivery partner","Create an operational partner account. This writes to the real backend.",`<form id="partnerForm" class="card card-pad form-panel stack"><input class="field" name="fullName" placeholder="Full name"><input class="field" name="email" type="email" placeholder="Email"><input class="field" name="phone" placeholder="Phone"><input class="field" name="password" type="password" placeholder="Password"><button class="btn btn-primary" type="submit">Create partner</button><p id="partnerMsg" class="error"></p></form>`);
           document.getElementById("partnerForm").onsubmit=createPartner;
@@ -166,6 +200,55 @@
     async function storeStatus(id,status){await api(`/stores/${encodeURIComponent(id)}/status`,{method:"PATCH",body:JSON.stringify({status})});render();}
     async function suspendUser(id){await api(`/users/${encodeURIComponent(id)}/suspend`,{method:"PATCH"});render();}
     async function createPartner(e){e.preventDefault();const body=Object.fromEntries(new FormData(e.target));try{await api("/delivery-partners",{method:"POST",body:JSON.stringify(body)});document.getElementById("partnerMsg").style.color="#047857";document.getElementById("partnerMsg").textContent="Partner created.";e.target.reset();}catch(err){document.getElementById("partnerMsg").style.color="var(--danger)";document.getElementById("partnerMsg").textContent=err.message;}}
+    async function ensureDatabaseTables(){
+      if(databaseTables.length)return databaseTables;
+      databaseTables=await api("/database/tables");
+      if(!databaseTables.find((entry)=>entry.name===databaseState.table)){
+        databaseState.table=databaseTables[0]?.name||"profiles";
+      }
+      return databaseTables;
+    }
+    async function loadDatabaseRows(){
+      await ensureDatabaseTables();
+      const data=await api(`/database/${encodeURIComponent(databaseState.table)}?page=${databaseState.page}&limit=${databaseState.limit}`);
+      databaseState={...databaseState,...data,selected:null};
+      return data;
+    }
+    async function renderDatabase(){
+      const data=await loadDatabaseRows();
+      const columns=Array.from(new Set(data.rows.flatMap((row)=>Object.keys(row)))).slice(0,10);
+      const tableButtons=databaseTables.map((entry)=>`<button class="${entry.name===databaseState.table?"active":""}" onclick="databaseState.table='${esc(entry.name)}';databaseState.page=1;render()">${esc(entry.label)}<br><span class="micro">${esc(entry.name)}</span></button>`).join("");
+      const rows=data.rows.map((row,index)=>`<tr><td><button class="btn btn-ghost" onclick="selectDatabaseRow(${index})">Edit</button></td>${columns.map((column)=>`<td class="db-cell" title="${esc(shortValue(row[column]))}">${esc(shortValue(row[column]))}</td>`).join("")}</tr>`);
+      const pageCount=Math.max(1,Math.ceil((data.total||0)/databaseState.limit));
+      shell(
+        "Database control",
+        "Browse and carefully edit live records from approved production tables.",
+        `<div class="db-grid"><aside class="card db-list">${tableButtons}</aside><section><div class="toolbar"><div><h2>${esc(data.label)}</h2><p class="muted">${esc(data.total)} rows · page ${esc(databaseState.page)} of ${esc(pageCount)}</p></div><div class="actions"><button class="btn btn-ghost" onclick="databaseState.page=Math.max(1,databaseState.page-1);render()">Previous</button><button class="btn btn-ghost" onclick="databaseState.page=Math.min(${pageCount},databaseState.page+1);render()">Next</button><button class="btn btn-primary" onclick="render()">Refresh</button></div></div>${table(["Action",...columns],rows)}<div id="dbEditor" class="editor"></div></section></div>`,
+      );
+      window.databaseRows=data.rows;
+    }
+    function selectDatabaseRow(index){
+      const row=window.databaseRows[index];
+      if(!row)return;
+      databaseState.selected=row;
+      const fields=editableFields(row);
+      document.getElementById("dbEditor").innerHTML=`<div class="card card-pad stack"><div><p class="eyebrow">Edit row</p><h2>${esc(databaseState.table)} · ${esc(row.id)}</h2><p class="muted">Edit JSON fields, then save. ID, created_at, password hashes, and gateway IDs are protected.</p></div><textarea id="dbPatch" class="field" spellcheck="false">${esc(JSON.stringify(fields,null,2))}</textarea><div class="actions"><button class="btn btn-primary" onclick="saveDatabaseRow()">Save row</button><button class="btn btn-ghost" onclick="document.getElementById('dbEditor').innerHTML=''">Cancel</button></div><p id="dbMsg" class="error"></p></div>`;
+    }
+    async function saveDatabaseRow(){
+      const msg=document.getElementById("dbMsg");
+      try{
+        const row=databaseState.selected;
+        if(!row?.id)throw new Error("No row selected.");
+        const fields=JSON.parse(document.getElementById("dbPatch").value);
+        await api(`/database/${encodeURIComponent(databaseState.table)}/${encodeURIComponent(row.id)}`,{method:"PATCH",body:JSON.stringify({fields})});
+        msg.style.color="#047857";
+        msg.textContent="Row saved.";
+        await renderDatabase();
+      }catch(err){
+        msg.style.color="var(--danger)";
+        msg.textContent=err.message;
+      }
+    }
     document.getElementById("loginForm").onsubmit=async(e)=>{e.preventDefault();try{await api("/login",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});document.getElementById("login").hidden=true;document.getElementById("app").hidden=false;render();}catch(err){document.getElementById("loginError").textContent=err.message;}};
     document.getElementById("logout").onclick=async()=>{await api("/logout",{method:"POST"});location.reload();};
   </script>

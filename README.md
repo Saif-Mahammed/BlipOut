@@ -277,3 +277,13 @@ This section is additive and does not replace the earlier product/project-histor
   - customer
   - store owner
   - delivery partner
+
+## Production Polish Addendum `2026-04-29`
+
+- Customer dashboard is now lighter and more intent-focused:
+  - primary search on the first screen
+  - nearby-store map on the home surface
+  - compact essentials for cart, orders, wallet, saved places, notifications, and assistant
+- Razorpay checkout remains available through the existing payment flows, but it is lazy-loaded on demand instead of being loaded globally on every page view.
+- Admin panel now exposes clearer priority lanes, extra stats for pending stores/active orders/disputes/delivery partners, and guarded database table browsing/editing.
+- The cleanup keeps functionality in place while reducing first-screen clutter and unnecessary eager work.

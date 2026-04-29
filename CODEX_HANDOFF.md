@@ -457,3 +457,12 @@ Follow-up closure on `2026-04-28`:
 - Verified the codebase and root handoff docs are clear of the old map package names, old linked-store naming, old hardcoded Tirupati fallback coordinates, old product-pitch wording, and old browser-sync terms.
 - `npm run lint` passes with zero errors and zero warnings.
 - `npm run build` passes with zero errors and zero warnings.
+
+## Production Polish Addendum `2026-04-29`
+
+- Customer dashboard home is now search/location/store-discovery first, including a visible nearby-store map when location is available.
+- Cart, orders, wallet, saved places, notifications, and assistant remain available as compact essentials; functionality was simplified visually, not removed.
+- Razorpay checkout is no longer eagerly loaded from `index.html`; existing lazy checkout loaders remain in the payment flows.
+- Assistant chat opens in a constrained responsive panel to reduce overlap on mobile and desktop.
+- Backend admin stats now include pending store approvals, active orders, and delivery partners, and the panel shows priority lanes for faster operations triage.
+- Backend admin now has a Database tab for approved-table browsing and guarded row editing behind the existing admin session.

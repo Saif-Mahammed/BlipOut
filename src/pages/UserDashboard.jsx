@@ -4590,7 +4590,7 @@ const UserDashboard = () => {
     }
 
     const wrapperPosition = chatOpen
-      ? "bottom-0 right-0 left-0 sm:bottom-5 sm:right-6 sm:left-auto z-[100]"
+      ? "bottom-3 left-3 right-3 sm:bottom-5 sm:left-auto sm:right-6 z-[100]"
       : "bottom-24 right-4 sm:bottom-5 sm:right-6 z-[40]";
 
     // Get chat suggestions based on user preferences and context
@@ -4658,7 +4658,7 @@ const UserDashboard = () => {
           </motion.button>
         ) : (
           <motion.div
-            className="flex h-[80vh] max-h-[80vh] w-full flex-col overflow-hidden rounded-t-[1.75rem] border border-[#1e1633]/8 bg-white shadow-[0_26px_64px_rgba(30,22,51,0.18)] sm:h-[520px] sm:w-96 sm:rounded-[1.75rem]"
+            className="flex h-[min(620px,78vh)] w-full max-w-[440px] flex-col overflow-hidden rounded-[1.5rem] border border-[#1e1633]/8 bg-white shadow-[0_26px_64px_rgba(30,22,51,0.18)] sm:h-[540px] sm:w-[420px] sm:rounded-[1.75rem]"
             initial={{ y: 20, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 20, opacity: 0 }}
@@ -7745,25 +7745,58 @@ const UserDashboard = () => {
       {/* Main Content with improved layout */}
       <main className="container mx-auto max-w-[1600px] px-4 py-5 pb-28 sm:px-6 md:py-6 md:pb-8 xl:px-8">
         {/* Welcome Section with personalized greeting */}
-        <div className="mb-8 flex flex-col gap-4">
-          <div className="dashboard-hero-card overflow-hidden px-5 py-5 sm:px-7 sm:py-6">
-            <div className="relative z-[1] grid gap-5 xl:grid-cols-[minmax(0,1.18fr)_minmax(320px,0.82fr)] xl:items-end">
-              <div className="max-w-3xl">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#6f7291]">
-                  Customer dashboard
-                </p>
-                <h1 className="mt-3 text-[2.1rem] font-bold tracking-[-0.04em] text-[#1e1633] sm:text-[2.8rem] lg:text-[3.1rem]">
-                  Hello,{" "}
-                  {isLoadingProfile ? (
-                    <div className="inline-block h-4 w-24 animate-pulse rounded bg-white/20 align-middle" />
-                  ) : (
-                    <span>{username}</span>
-                  )}
-                </h1>
-                <p className="mt-3 max-w-2xl text-sm leading-7 text-[#6f7291] sm:text-base">
-                  Search nearby stores, keep an eye on live orders, and move between checkout, support, and profile without extra clutter.
-                </p>
-                <div className="mt-5 flex flex-wrap items-center gap-2.5">
+        <div className="mb-6 flex flex-col gap-4">
+          <div className="dashboard-hero-card overflow-hidden px-4 py-4 sm:px-6 sm:py-5">
+            <div className="relative z-[1] grid gap-4 xl:grid-cols-[minmax(0,1.05fr)_minmax(340px,0.95fr)] xl:items-stretch">
+              <div className="flex min-h-[260px] flex-col justify-between">
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
+                    Customer dashboard
+                  </p>
+                  <h1 className="mt-2 text-[2rem] font-bold tracking-[-0.04em] text-[#1e1633] sm:text-[2.5rem] lg:text-[2.9rem]">
+                    {isLoadingProfile ? (
+                      <span className="inline-block h-8 w-40 animate-pulse rounded-full bg-white/50 align-middle" />
+                    ) : (
+                      <>Hi {username}, what do you need nearby?</>
+                    )}
+                  </h1>
+                  <p className="mt-2 max-w-2xl text-sm leading-6 text-[#6f7291] sm:text-base">
+                    Search products or stores first. Orders, wallet, saved places, and help stay one tap away.
+                  </p>
+                </div>
+
+                <form
+                  className="mt-5 flex flex-col gap-2 rounded-[24px] border border-[#6c5ce7]/10 bg-white/88 p-2 shadow-[0_14px_34px_rgba(30,22,51,0.08)] sm:flex-row"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    if (searchTerm.trim()) {
+                      setActiveTab("home");
+                      setShowProductView(false);
+                    } else {
+                      openStoresHub();
+                    }
+                  }}
+                >
+                  <label className="relative flex min-h-12 flex-1 items-center">
+                    <Search size={18} className="absolute left-3 text-[#8a8fab]" />
+                    <span className="sr-only">Search nearby stores and products</span>
+                    <input
+                      type="search"
+                      value={searchTerm}
+                      onChange={(event) => handleSearch(event.target.value)}
+                      placeholder="Search groceries, lunch, stores, or essentials"
+                      className="h-12 w-full rounded-[18px] border-0 bg-transparent pl-10 pr-3 text-base font-medium text-[#1e1633] outline-none placeholder:text-[#9a9db5]"
+                    />
+                  </label>
+                  <button
+                    type="submit"
+                    className="min-h-12 rounded-[18px] bg-[#6c5ce7] px-5 text-sm font-semibold text-white shadow-[0_12px_28px_rgba(108,92,231,0.24)] transition-colors hover:bg-[#5b4bd6]"
+                  >
+                    {searchTerm.trim() ? "Search" : "Browse stores"}
+                  </button>
+                </form>
+
+                <div className="mt-4 flex flex-wrap items-center gap-2.5">
                   <span
                     className={`rounded-full px-3.5 py-1.5 text-xs font-semibold shadow-sm ${
                       backendOnline
@@ -7776,56 +7809,97 @@ const UserDashboard = () => {
                   <span className="text-xs font-medium text-[#8a8fab]">
                     {lastSyncedLabel}
                   </span>
+                  <button
+                    type="button"
+                    onClick={refreshCustomerDashboard}
+                    className="rounded-full px-3 py-1.5 text-xs font-semibold text-[#6f7291] transition-colors hover:bg-white/70 hover:text-[#1e1633]"
+                  >
+                    Refresh
+                  </button>
                 </div>
               </div>
-              <div className="rounded-[30px] border border-white/50 bg-white/62 p-4 shadow-[0_18px_40px_rgba(30,22,51,0.08)] backdrop-blur-sm">
-                <div className="flex items-start justify-between gap-3">
+
+              <div className="rounded-[28px] border border-white/60 bg-white/72 p-3 shadow-[0_18px_40px_rgba(30,22,51,0.08)] backdrop-blur-sm">
+                <div className="mb-3 flex items-center justify-between gap-3">
                   <div>
-                    <p className="px-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#8a8fab]">
-                      Jump in
+                    <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#8a8fab]">
+                      Nearby map
                     </p>
-                    <p className="mt-2 px-1 text-sm text-[#6f7291]">
-                      Keep the first move obvious, especially on mobile.
+                    <p className="mt-1 text-sm font-medium text-[#1e1633]">
+                      {userLocation
+                        ? `${nearbyStores.length} stores around ${locationLabel.toLowerCase()}`
+                        : "Enable location to see stores near you"}
                     </p>
                   </div>
-                  <span className="rounded-full bg-[#f3f0ff] px-3 py-1 text-[11px] font-semibold text-[#5b4bd6]">
-                    {cartItemCount} in cart
-                  </span>
-                </div>
-                <div className="mt-4 grid grid-cols-2 gap-2.5">
                   <button
-                    onClick={openStoresHub}
-                    className="rounded-2xl border border-[#6c5ce7]/10 bg-white px-3 py-3 text-left text-sm font-semibold text-[#1e1633] transition-all hover:-translate-y-0.5 hover:border-[#6c5ce7]/20 hover:bg-[#f7f5ff] sm:px-4"
+                    type="button"
+                    onClick={requestUserLocation}
+                    className="min-h-10 rounded-full border border-[#6c5ce7]/15 bg-white px-3 text-xs font-semibold text-[#5b4bd6] transition-colors hover:bg-[#f1eeff]"
                   >
-                    Browse stores
-                  </button>
-                  <button
-                    onClick={openOrdersHub}
-                    className="rounded-2xl border border-[#6c5ce7]/10 bg-white px-3 py-3 text-left text-sm font-semibold text-[#1e1633] transition-all hover:-translate-y-0.5 hover:border-[#6c5ce7]/20 hover:bg-[#f7f5ff] sm:px-4"
-                  >
-                    Track orders
-                  </button>
-                  <button
-                    onClick={() => openAssistantChat("")}
-                    className="rounded-2xl bg-[#6c5ce7] px-3 py-3 text-left text-sm font-semibold text-white shadow-[0_12px_30px_rgba(108,92,231,0.24)] transition-all hover:-translate-y-0.5 hover:bg-[#5b4bd6] sm:px-4"
-                  >
-                    Chat with BlipOut
-                  </button>
-                  <button
-                    onClick={() => {
-                      openAssistantChat("Help me choose the best nearby store");
-                    }}
-                    className="rounded-2xl border border-[#6c5ce7]/10 bg-white px-3 py-3 text-left text-sm font-semibold text-[#1e1633] transition-all hover:-translate-y-0.5 hover:border-[#6c5ce7]/20 hover:bg-[#f7f5ff] sm:px-4"
-                  >
-                    Quick help
+                    Share Location
                   </button>
                 </div>
-                <button
-                  onClick={refreshCustomerDashboard}
-                  className="mt-3 w-full rounded-2xl border border-transparent px-4 py-2.5 text-sm font-semibold text-[#6f7291] transition-colors hover:bg-white/70 hover:text-[#1e1633]"
-                >
-                  Refresh dashboard
-                </button>
+
+                {userLocation ? (
+                  <div className="h-56 overflow-hidden rounded-[22px] border border-[#6c5ce7]/10 bg-[#f7f5ff] sm:h-64">
+                    <MapContainer
+                      center={[userLocation.latitude, userLocation.longitude]}
+                      zoom={13}
+                      className="h-full w-full"
+                      style={{ background: "#f7f5ff" }}
+                      zoomControl={false}
+                      zoomAnimation={false}
+                      markerZoomAnimation={false}
+                      fadeAnimation={false}
+                      scrollWheelZoom={false}
+                    >
+                      <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+                      <Marker position={[userLocation.latitude, userLocation.longitude]}>
+                        <Popup>Your location</Popup>
+                      </Marker>
+                      <Circle
+                        center={[userLocation.latitude, userLocation.longitude]}
+                        radius={3000}
+                        pathOptions={{
+                          fillColor: "#6c5ce7",
+                          fillOpacity: 0.08,
+                          weight: 1,
+                          color: "#6c5ce7",
+                        }}
+                      />
+                      {nearbyStores.slice(0, 8).map((store) => (
+                        <Marker
+                          key={`home-map-${store.id}`}
+                          position={[store.location.latitude, store.location.longitude]}
+                          icon={createStoreIcon(store.storeType)}
+                          eventHandlers={{ click: () => viewStoreDetails(store.id) }}
+                        >
+                          <Popup>
+                            <div className="font-medium text-sm">{store.name}</div>
+                            <div className="text-xs">{store.distance} km away</div>
+                          </Popup>
+                        </Marker>
+                      ))}
+                      {mapCenter && <SetViewOnChange center={mapCenter} />}
+                    </MapContainer>
+                  </div>
+                ) : (
+                  <div className="grid h-56 place-items-center rounded-[22px] border border-dashed border-[#6c5ce7]/20 bg-[#f7f5ff] px-5 text-center sm:h-64">
+                    <div>
+                      <MapPin size={28} className="mx-auto text-[#6c5ce7]" />
+                      <p className="mt-3 text-sm font-semibold text-[#1e1633]">
+                        Enable location to see stores near you
+                      </p>
+                      <button
+                        type="button"
+                        onClick={requestUserLocation}
+                        className="mt-3 min-h-11 rounded-full bg-[#6c5ce7] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#5b4bd6]"
+                      >
+                        Share Location
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -7857,200 +7931,108 @@ const UserDashboard = () => {
               </div>
             );
           })()}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <div className="dashboard-stat-card bg-white/92 px-5 py-5">
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
-                Nearby stores
-              </p>
-              <p className="mt-1 text-[1.7rem] font-semibold text-[#1e1633] sm:text-[2rem]">{nearbyStores.length}</p>
-              <p className="mt-1 text-sm text-[#6f7291]">Stores currently visible nearby.</p>
-            </div>
-            <div className="dashboard-stat-card bg-white/92 px-5 py-5">
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
-                Order activity
-              </p>
-              <p className="mt-1 text-[1.7rem] font-semibold text-[#1e1633] sm:text-[2rem]">{activeScheduledCount}</p>
-              <p className="mt-1 text-sm text-[#6f7291]">Scheduled or active deliveries.</p>
-            </div>
-            <div className="dashboard-stat-card bg-white/92 px-5 py-5">
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
-                Wallet balance
-              </p>
-              <p className="mt-1 text-[1.7rem] font-semibold text-[#1e1633] sm:text-[2rem]">
-                {walletLoading ? (
-                  <span className="inline-block h-5 w-16 animate-pulse rounded-full bg-[#ece8ff]" />
-                ) : (
-                  <span>₹{walletBalance.toLocaleString("en-IN")}</span>
-                )}
-              </p>
-              <p className="mt-1 text-sm text-[#6f7291]">Wallet balance available for orders and top-ups.</p>
-              <div className="mt-3 flex gap-1.5 flex-wrap">
-                {[100, 250, 500, 1000].map((amt) => (
-                  <button
-                    key={amt}
-                    onClick={() =>
-                      isLocalApiUrl()
-                        ? handleWalletTopup(amt)
-                        : handleRazorpayTopup(amt)
-                    }
-                    className="soft-chip px-3 py-1.5 text-xs font-semibold transition-colors hover:bg-[#6c5ce7] hover:text-white"
-                  >
-                    +₹{amt}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="dashboard-stat-card bg-white/92 px-5 py-5">
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
-                {assistantName}
-              </p>
-              <p className="mt-1 text-[1.7rem] font-semibold text-[#1e1633] sm:text-[2rem]">{unreadNotificationsCount}</p>
-              <p className="mt-1 text-sm text-[#6f7291]">Unread updates plus quick help with nearby stores and orders.</p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <button
-                  onClick={() => openAssistantChat("")}
-                  className="rounded-full bg-[#1e1633] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#2a2147]"
-                >
-                  Open Chat
-                </button>
-                <button
-                  onClick={() => setShowNotifications(true)}
-                  className="soft-chip px-3 py-1.5 text-xs font-semibold transition-colors hover:bg-[#6c5ce7] hover:text-white"
-                >
-                  View Updates
-                </button>
-              </div>
-            </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {[
+              ["Stores", nearbyStores.length, openStoresHub],
+              ["Orders", activeScheduledCount, openOrdersHub],
+              ["Cart", cartItemCount, openCartSheet],
+              walletEnabled
+                ? ["Wallet", walletLoading ? "..." : `₹${walletBalance.toLocaleString("en-IN")}`, openWalletHub]
+                : ["Saved", savedLocationCount, openSavedHub],
+            ].map(([label, value, action]) => (
+              <button
+                key={label}
+                type="button"
+                onClick={action}
+                className="rounded-[22px] border border-[#6c5ce7]/10 bg-white/92 px-4 py-4 text-left shadow-[0_12px_28px_rgba(30,22,51,0.05)] transition-all hover:-translate-y-0.5 hover:border-[#6c5ce7]/20"
+              >
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8a8fab]">
+                  {label}
+                </p>
+                <p className="mt-1 text-xl font-semibold text-[#1e1633] sm:text-2xl">
+                  {value}
+                </p>
+              </button>
+            ))}
           </div>
         </div>
 
         {activeTab === "home" ? (
-          <div className="mb-8 space-y-4">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              <button
-                onClick={openCartSheet}
-                className="rounded-[28px] border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#fcfbff_100%)] p-5 text-left shadow-[0_14px_30px_rgba(30,22,51,0.06)] transition-all hover:-translate-y-0.5 hover:shadow-[0_18px_38px_rgba(30,22,51,0.1)]"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#f1eeff] text-[#6c5ce7]">
-                    <ShoppingCart size={20} />
-                  </div>
-                  <span className="rounded-full bg-[#f7f5ff] px-3 py-1 text-xs font-semibold text-[#6f7291]">
-                    {cartItemCount > 0 ? `${cartItemCount} item${cartItemCount === 1 ? "" : "s"}` : "Ready"}
-                  </span>
-                </div>
-                <p className="mt-4 text-lg font-semibold text-[#1e1633]">Resume cart</p>
-                <p className="mt-1 text-sm text-[#6f7291]">
-                  Review items, update quantities, and checkout without hunting for the cart.
-                </p>
-              </button>
-
-              <button
-                onClick={() => {
-                  const activeOrder = [...(scheduledOrdersState || []), ...(pastOrdersState || [])]
-                    .find((o) => !["Delivered", "Completed", "Cancelled", "delivered", "completed", "cancelled"].includes(o.status));
-                  if (activeOrder) {
-                    setSelectedCustomerOrder(activeOrder);
-                    setShowCustomerOrderDetails(true);
-                    return;
-                  }
-                  openOrdersHub();
-                }}
-                className="rounded-[28px] border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#fcfbff_100%)] p-5 text-left shadow-[0_14px_30px_rgba(30,22,51,0.06)] transition-all hover:-translate-y-0.5 hover:shadow-[0_18px_38px_rgba(30,22,51,0.1)]"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#eef8f2] text-[#1f8f4f]">
-                    <Truck size={20} />
-                  </div>
-                  <span className="rounded-full bg-[#f7f5ff] px-3 py-1 text-xs font-semibold text-[#6f7291]">
-                    {activeScheduledCount > 0 ? `${activeScheduledCount} live` : "History"}
-                  </span>
-                </div>
-                <p className="mt-4 text-lg font-semibold text-[#1e1633]">Track orders</p>
-                <p className="mt-1 text-sm text-[#6f7291]">
-                  Jump straight into your latest order updates, proofs, and rider progress.
-                </p>
-              </button>
-
-              {walletEnabled ? (
-                <button
-                  onClick={openWalletHub}
-                  className="rounded-[28px] border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#fcfbff_100%)] p-5 text-left shadow-[0_14px_30px_rgba(30,22,51,0.06)] transition-all hover:-translate-y-0.5 hover:shadow-[0_18px_38px_rgba(30,22,51,0.1)]"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#fff4e8] text-[#f39c12]">
-                      <Wallet size={20} />
-                    </div>
-                    <span className="rounded-full bg-[#f7f5ff] px-3 py-1 text-xs font-semibold text-[#6f7291]">
-                      ₹{walletBalance.toLocaleString("en-IN")}
-                    </span>
-                  </div>
-                  <p className="mt-4 text-lg font-semibold text-[#1e1633]">Wallet and payments</p>
-                  <p className="mt-1 text-sm text-[#6f7291]">
-                    Add money, review transaction history, and keep checkout friction-free.
+          <div className="mb-6 grid gap-4 lg:grid-cols-[minmax(0,1.45fr)_minmax(280px,0.55fr)]">
+            <div className="rounded-[28px] border border-[#6c5ce7]/10 bg-white/92 p-4 shadow-[0_14px_30px_rgba(30,22,51,0.06)]">
+              <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#8a8fab]">
+                    Stores near you
                   </p>
-                </button>
-              ) : null}
-
-              <button
-                onClick={openSavedHub}
-                className="rounded-[28px] border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#fcfbff_100%)] p-5 text-left shadow-[0_14px_30px_rgba(30,22,51,0.06)] transition-all hover:-translate-y-0.5 hover:shadow-[0_18px_38px_rgba(30,22,51,0.1)]"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#eef3ff] text-[#3498db]">
-                    <Bookmark size={20} />
-                  </div>
-                  <span className="rounded-full bg-[#f7f5ff] px-3 py-1 text-xs font-semibold text-[#6f7291]">
-                    {savedLocationCount > 0 ? `${savedLocationCount} places` : "Shortcuts"}
-                  </span>
+                  <h2 className="mt-1 text-xl font-semibold text-[#1e1633]">
+                    Browse local stores
+                  </h2>
                 </div>
-                <p className="mt-4 text-lg font-semibold text-[#1e1633]">Saved places</p>
-                <p className="mt-1 text-sm text-[#6f7291]">
-                  Open saved addresses and shortcuts without digging through profile menus.
-                </p>
-              </button>
-
+                <button
+                  type="button"
+                  onClick={openStoresHub}
+                  className="min-h-11 rounded-full bg-[#1e1633] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#2a2147]"
+                >
+                  View all stores
+                </button>
+              </div>
+              {nearbyStores.length ? (
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+                  {nearbyStores.slice(0, 3).map((store) => (
+                    <StoreCard
+                      key={`home-store-${store.id}`}
+                      store={store}
+                      onViewDetails={viewStoreDetails}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="rounded-[22px] border border-dashed border-[#6c5ce7]/20 bg-[#f7f5ff] px-5 py-8 text-center">
+                  <p className="text-sm font-semibold text-[#1e1633]">
+                    Enable location to see stores near you
+                  </p>
+                  <button
+                    type="button"
+                    onClick={requestUserLocation}
+                    className="mt-3 min-h-11 rounded-full bg-[#6c5ce7] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#5b4bd6]"
+                  >
+                    Share Location
+                  </button>
+                </div>
+              )}
             </div>
 
-            <div className="rounded-[28px] border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#faf9ff_100%)] p-5 shadow-[0_14px_30px_rgba(30,22,51,0.06)]">
-              <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#8a8fab]">
-                    Start fast
-                  </p>
-                  <p className="mt-2 text-lg font-semibold text-[#1e1633]">
-                    Pick what you want to do next
-                  </p>
-                  <p className="mt-1 text-sm text-[#6f7291]">
-                    Shortcuts for the most common shopping flows, with clearer mobile tap targets.
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-2.5">
+            <div className="rounded-[28px] border border-[#6c5ce7]/10 bg-white/92 p-4 shadow-[0_14px_30px_rgba(30,22,51,0.06)]">
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#8a8fab]">
+                Essentials
+              </p>
+              <div className="mt-3 grid gap-2">
+                {[
+                  { label: `Cart ${cartItemCount ? `(${cartItemCount})` : ""}`, icon: <ShoppingCart size={17} />, onClick: openCartSheet },
+                  { label: activeScheduledCount ? `Track ${activeScheduledCount} live order${activeScheduledCount === 1 ? "" : "s"}` : "Order history", icon: <Truck size={17} />, onClick: openOrdersHub },
+                  ...(walletEnabled
+                    ? [{ label: `Wallet ₹${walletBalance.toLocaleString("en-IN")}`, icon: <Wallet size={17} />, onClick: openWalletHub }]
+                    : []),
+                  { label: savedLocationCount ? `${savedLocationCount} saved place${savedLocationCount === 1 ? "" : "s"}` : "Saved places", icon: <Bookmark size={17} />, onClick: openSavedHub },
+                  { label: unreadNotificationsCount ? `${unreadNotificationsCount} update${unreadNotificationsCount === 1 ? "" : "s"}` : "Notifications", icon: <Bell size={17} />, onClick: () => setShowNotifications(true) },
+                  { label: "Ask BlipOut", icon: <Sparkles size={17} />, onClick: () => openAssistantChat("Help me find what I need nearby") },
+                ].map((item) => (
                   <button
-                    onClick={openStoresHub}
-                    className="soft-chip px-4 py-2 text-sm font-semibold transition-colors hover:bg-[#6c5ce7] hover:text-white"
+                    key={item.label}
+                    type="button"
+                    onClick={item.onClick}
+                    className="flex min-h-12 items-center justify-between rounded-[18px] border border-[#6c5ce7]/10 bg-[#fcfbff] px-3.5 text-left text-sm font-semibold text-[#1e1633] transition-colors hover:bg-[#f1eeff]"
                   >
-                    Browse nearby stores
+                    <span className="flex items-center gap-2.5">
+                      <span className="grid h-8 w-8 place-items-center rounded-full bg-white text-[#6c5ce7] shadow-sm">
+                        {item.icon}
+                      </span>
+                      {item.label}
+                    </span>
+                    <ChevronRight size={15} className="text-[#8a8fab]" />
                   </button>
-                  <button
-                    onClick={() => openAssistantChat("Show me the fastest stores open nearby right now")}
-                    className="soft-chip px-4 py-2 text-sm font-semibold transition-colors hover:bg-[#6c5ce7] hover:text-white"
-                  >
-                    Fastest delivery
-                  </button>
-                  <button
-                    onClick={() => openAssistantChat("Help me find groceries and essentials near me")}
-                    className="soft-chip px-4 py-2 text-sm font-semibold transition-colors hover:bg-[#6c5ce7] hover:text-white"
-                  >
-                    Groceries first
-                  </button>
-                  <button
-                    onClick={() => openAssistantChat("What should I reorder from my recent purchases?")}
-                    className="soft-chip px-4 py-2 text-sm font-semibold transition-colors hover:bg-[#6c5ce7] hover:text-white"
-                  >
-                    Reorder ideas
-                  </button>
-                </div>
+                ))}
               </div>
             </div>
           </div>

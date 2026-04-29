@@ -136,3 +136,12 @@ Latest UI/UX launch notes:
 - Dashboard map surfaces no longer import the old map package. They render through `src/components/MapPrimitives.jsx`, backed by the Google Maps wrapper.
 - Toast state now lives in `src/components/toast-context.js`, keeping `Toast.jsx` component-only for clean Fast Refresh linting.
 - Vite now uses manual chunks for vendor/maps/charts/motion/UI dependencies, keeping production builds warning-free.
+
+## UI Addendum `2026-04-29`
+
+- Customer dashboard first screen is now search/map-first while preserving cart, orders, wallet, saved places, notifications, and assistant access.
+- Nearby-store discovery now has a visible home map when location is available and a clear Share Location empty state when it is not.
+- Customer essentials are compact action rows instead of large competing panels, improving mobile scan speed without removing functionality.
+- Assistant chat now opens as a constrained responsive floating panel so it does not dominate the dashboard.
+- Razorpay checkout is loaded on demand from the payment flows instead of eagerly from `index.html`, reducing first-load work and avoiding checkout-static console noise before payment starts.
+- Admin panel has clearer live refresh affordances, priority lanes for pending stores, active orders, disputes, and delivery partners, plus a responsive database control tab.

@@ -107,3 +107,21 @@ Latest feature-surface clarification:
 - Delivery partners must upload pickup/dropoff photo proof from camera/file input before advancing order status.
 - Store owners get a final activation payment step with Rs 499 fee breakdown.
 - Public homepage now focuses on customer, store owner, Small vendor, and delivery partner access paths.
+
+## Feature Addendum `2026-04-29`
+
+- Customer home now emphasizes local discovery first:
+  - primary product/store search
+  - nearby-store map
+  - nearby store previews
+  - location permission recovery
+- Existing customer capabilities remain available through compact essentials:
+  - grouped cart
+  - order tracking
+  - wallet
+  - saved places
+  - notifications
+  - backend assistant
+- Razorpay remains the payment path, but the checkout script is lazy-loaded only when a payment flow starts.
+- Backend admin dashboard now surfaces extra operational counts for pending stores, active orders, and delivery partners.
+- Backend admin now includes a database control tab for browsing approved tables and carefully editing row fields behind the admin session.
