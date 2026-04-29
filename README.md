@@ -46,7 +46,7 @@ Latest active upgrade:
 - stepped order status timeline
 - comments, disputes, and proof visibility
 - backend-powered assistant chat
-- product discovery modules like `BazaarPulse`, `ParachuteDrops`, `ShaamKiChai`, `DukaanDiary`, `WishItGetIt`, and `ThelaTracker`
+- product discovery modules like `BazaarPulse`, `ParachuteDrops`, `ShaamKiChai`, `DukaanDiary`, `WishItGetIt`, and `SmallVendorTracker`
 
 ### Store Owner
 
@@ -246,7 +246,7 @@ This section is additive and does not replace the earlier product/project-histor
   - backend-first dispute/comment/proof state
   - backend-first store-owner order progression
 - removed from the active shipped frontend surface:
-  - Thela role routes/pages
+  - Small vendor role routes/pages
   - customer/store-owner backend-first continuity runtime bridge
   - legacy local-dev dashboard modules
 - still intentionally preserved for local development:

@@ -54,17 +54,17 @@ const roleMeta = {
     primaryCta: "Continue as delivery partner",
   },
   [USER_ROLES.THELA_VENDOR]: {
-    eyebrow: "Thela vendor sign in",
+    eyebrow: "Small vendor sign in",
     title: "Back to your mobile store.",
     description: "Go live on the map. Your customers are waiting nearby.",
-    panelLabel: "Thela access",
+    panelLabel: "Small vendor access",
     panelTitle: "Your neighbourhood knows you.",
     panelBody: "Start broadcasting your location and let nearby subscribers know you are here.",
     icon: ShoppingCart,
     bullets: ["Go live on map", "Manage inventory", "Subscription status"],
     alternateRoute: ROUTES.LOGIN_CUSTOMER,
     alternateCta: "Customer access?",
-    primaryCta: "Continue as Thela vendor",
+    primaryCta: "Continue as small vendor",
   },
 };
 
@@ -75,7 +75,7 @@ function formatRoleLabel(role) {
     case USER_ROLES.LOCAL_MOBILITY_PROVIDER:
       return "delivery partner";
     case USER_ROLES.THELA_VENDOR:
-      return "thela vendor";
+      return "small vendor";
     case USER_ROLES.CUSTOMER:
     default:
       return "customer";

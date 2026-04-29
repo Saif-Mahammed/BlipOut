@@ -123,9 +123,9 @@ Latest UI/UX launch notes:
 
 - earlier UI direction explicitly allowed local-dev modules to support the product story without overwhelming the commerce UX
 - older polishing notes specifically called out:
-  - `ThelaTracker` needing calmer, more production-ready treatment
+  - `SmallVendorTracker` needing calmer, more production-ready treatment
   - `StoreOwnerFlashTools` reading like an product widget
-  - `BazaarPulse`, `DukaanDiary`, `ThelaTracker`, and the rider shell moving toward one visual family
+  - `BazaarPulse`, `DukaanDiary`, `SmallVendorTracker`, and the rider shell moving toward one visual family
 ## UI Addendum `2026-04-28`
 
 - Inter is now the global font via `index.html`, `src/index.css`, and Tailwind config.

@@ -248,7 +248,13 @@ export default function CustomerOnboarding() {
                   </div>
                 </>
               ) : (
-                <NotInArea location={location} />
+                <NotInArea
+                  location={location}
+                  onContinue={completeOnboarding}
+                  onChangeLocation={() => setStep(1)}
+                  title="No active store is listed for this exact spot yet."
+                  body="Your account can still continue into BlipOut. We will keep this location saved, show stores as soon as they are active nearby, and notify you if you leave your contact."
+                />
               )}
             </div>
           </div>

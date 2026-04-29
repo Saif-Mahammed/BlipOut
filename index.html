@@ -3,8 +3,7 @@
   <head>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,300..700;1,14..32,300..700&display=swap" rel="stylesheet">
-    <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400..800;1,400..800&display=swap" rel="stylesheet">
     <link rel="manifest" href="/manifest.json">
     <meta name="theme-color" content="#6c5ce7">
     <meta name="mobile-web-app-capable" content="yes">
@@ -19,6 +18,15 @@
       content="BlipOut helps nearby stores and customers discover each other, coordinate local orders, manage payments, and track delivery handoffs with more clarity."
     />
     <title>BlipOut</title>
+    <script>
+      window.reportError = window.reportError || function (error) {
+        window.dispatchEvent(new ErrorEvent("error", {
+          message: error && error.message ? error.message : String(error),
+          error: error
+        }));
+      };
+    </script>
+    <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
   </head>
   <body>
     <div id="root"></div>

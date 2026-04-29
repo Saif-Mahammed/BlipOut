@@ -30,7 +30,9 @@ function requireConfigured(req, res, next) {
 function requireSession(req, res, next) {
   const token = req.cookies?.blipout_admin || req.headers["x-admin-token"];
   if (!token || !sessions.has(token)) {
-    if (req.accepts("html")) return res.redirect("/blipout-admin/panel");
+    if (!req.originalUrl.startsWith("/blipout-admin/api") && req.accepts("html")) {
+      return res.redirect("/blipout-admin/panel");
+    }
     return res.status(401).json({ success: false, error: "Unauthorized" });
   }
   return next();

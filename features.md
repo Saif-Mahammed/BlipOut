@@ -76,7 +76,7 @@ Latest feature-surface clarification:
   - owner operations for real backend orders
   - rider pickup-to-delivery workflow
 - removed from the active shipped frontend:
-  - Thela role pages
+  - Small vendor role pages
   - legacy local-dev home modules
   - backend-first continuity-based cross-dashboard behavior
 
@@ -98,12 +98,12 @@ Latest feature-surface clarification:
 - ShaamKiChai
 - DukaanDiary
 - WishItGetIt
-- ThelaTracker
+- SmallVendorTracker
 - StoreOwnerFlashTools
 ## Feature Addendum `2026-04-28`
 
-- Thela vendor is an active role again with login route, protected dashboard route, live broadcast controls, stop request polling, subscription renewal, simple inventory, and earnings view.
+- Small vendor is an active role again with login route, protected dashboard route, live broadcast controls, stop request polling, subscription renewal, simple inventory, and earnings view.
 - Signup routes users to role-specific Terms & Conditions before dashboard entry.
 - Delivery partners must upload pickup/dropoff photo proof from camera/file input before advancing order status.
 - Store owners get a final activation payment step with Rs 499 fee breakdown.
-- Public homepage now focuses on customer, store owner, Thela vendor, and delivery partner access paths.
+- Public homepage now focuses on customer, store owner, Small vendor, and delivery partner access paths.

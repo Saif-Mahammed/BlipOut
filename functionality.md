@@ -113,7 +113,7 @@
 - latest feature-module cleanup pass also:
   - replaced several customer-facing emoji treatments with branded text glyphs and icon chips
   - tightened live-deal CTA wording and palette consistency in `ParachuteDrops` and `ShaamKiChai`
-  - improved `ThelaTracker` card verification/readability
+  - improved `SmallVendorTracker` card verification/readability
   - cleaned `WishItGetIt` into a more product-like request surface
 - latest deeper dashboard cleanup pass also:
   - upgraded `StoreOwnerFlashTools` to the production palette and removed more emoji-like affordances
@@ -205,5 +205,5 @@ Latest live-surface behavior clarification:
 - `ShaamKiChai`
 - `DukaanDiary`
 - `WishItGetIt`
-- `ThelaTracker`
+- `SmallVendorTracker`
 - `StoreOwnerFlashTools`

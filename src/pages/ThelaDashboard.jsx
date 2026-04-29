@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { LogOut, Plus, Radio, RefreshCw, Wallet } from "lucide-react";
+import {
+  Activity,
+  CheckCircle2,
+  Clock,
+  LogOut,
+  MapPin,
+  Plus,
+  Radio,
+  RefreshCw,
+  Wallet,
+} from "lucide-react";
 import {
   createRazorpayOrder,
   getThelaFollowers,
@@ -15,9 +25,53 @@ import { useClerk, useUser } from "@/lib/auth";
 
 const tabs = ["Go Live", "Stop Requests", "Inventory", "Earnings", "Subscription"];
 
+async function loadRazorpayCheckout() {
+  if (typeof window === "undefined") return false;
+  if (window.Razorpay) return true;
+  const existingScript = document.querySelector('script[data-razorpay-checkout="true"]');
+  if (existingScript) {
+    await new Promise((resolve, reject) => {
+      if (window.Razorpay) {
+        resolve();
+        return;
+      }
+      existingScript.addEventListener("load", resolve, { once: true });
+      existingScript.addEventListener("error", reject, { once: true });
+    });
+    return Boolean(window.Razorpay);
+  }
+  await new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.async = true;
+    script.dataset.razorpayCheckout = "true";
+    script.onload = resolve;
+    script.onerror = () => reject(new Error("Razorpay checkout failed to load."));
+    document.body.appendChild(script);
+  });
+  return Boolean(window.Razorpay);
+}
+
 function formatDate(value) {
-  if (!value) return "";
-  return new Date(value).toLocaleDateString("en-IN");
+  if (!value) return "Not set";
+  return new Date(value).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function currency(value) {
+  return `₹${Number(value || 0).toLocaleString("en-IN")}`;
+}
+
+function EmptyState({ title, body }) {
+  return (
+    <div className="rounded-[28px] border border-[#1e1633]/10 bg-[#faf9ff] px-5 py-10 text-center">
+      <p className="text-lg font-semibold text-[#1e1633]">{title}</p>
+      <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#6f7291]">{body}</p>
+    </div>
+  );
 }
 
 export default function ThelaDashboard() {
@@ -29,10 +83,7 @@ export default function ThelaDashboard() {
   const [requests, setRequests] = useState([]);
   const [wallet, setWallet] = useState(null);
   const [message, setMessage] = useState("");
-  const [items, setItems] = useState([
-    { id: "tea", name: "Masala chai", price: 15, stock: 40 },
-    { id: "samosa", name: "Samosa", price: 20, stock: 25 },
-  ]);
+  const [items, setItems] = useState([]);
   const expiresAt = user?.subscription_expires_at || user?.publicMetadata?.subscriptionExpiresAt;
   const active = !expiresAt || new Date(expiresAt) > new Date();
 
@@ -62,28 +113,50 @@ export default function ThelaDashboard() {
       setMessage("Location is not available on this device.");
       return;
     }
-    navigator.geolocation.getCurrentPosition(async (position) => {
-      await startThelaBroadcast({
-        lat: position.coords.latitude,
-        lon: position.coords.longitude,
-      });
-      setIsLive(true);
-      setMessage("You are live.");
-    });
+    navigator.geolocation.getCurrentPosition(
+      async (position) => {
+        await startThelaBroadcast({
+          lat: position.coords.latitude,
+          lon: position.coords.longitude,
+        });
+        setIsLive(true);
+        setMessage("You are live. Nearby customers can now see your location.");
+      },
+      () => setMessage("Location permission is required before going live.")
+    );
   };
 
   const stopLive = async () => {
     await stopThelaBroadcast();
     setIsLive(false);
-    setMessage("Broadcast stopped.");
+    setMessage("Live broadcast stopped.");
   };
 
   const renew = async () => {
-    const order = await createRazorpayOrder({ type: "thela" }, USER_ROLES.THELA_VENDOR);
-    const paymentId = window.prompt(`Razorpay order ${order.data.orderId} created. Enter payment id after checkout.`);
-    if (paymentId) {
-      await renewThelaSubscription({ razorpay_payment_id: paymentId });
-      setMessage("Subscription renewed.");
+    try {
+      const orderResponse = await createRazorpayOrder({ type: "thela" }, USER_ROLES.THELA_VENDOR);
+      const order = orderResponse?.data || {};
+      const ready = await loadRazorpayCheckout();
+      if (!ready || !window.Razorpay) {
+        setMessage("Payment checkout is not available right now.");
+        return;
+      }
+      const checkout = new window.Razorpay({
+        key: order.keyId,
+        amount: order.amountPaise,
+        currency: order.currency || "INR",
+        order_id: order.orderId,
+        name: "BlipOut",
+        description: "Small vendor subscription",
+        handler: async (payment) => {
+          await renewThelaSubscription({ razorpay_payment_id: payment.razorpay_payment_id });
+          setMessage("Subscription renewed.");
+          load();
+        },
+      });
+      checkout.open();
+    } catch (error) {
+      setMessage(error.message || "Could not start renewal.");
     }
   };
 
@@ -92,26 +165,54 @@ export default function ThelaDashboard() {
     return { today: balance, week: balance, month: balance };
   }, [wallet]);
 
+  const stats = [
+    { label: "Followers", value: followers.length, icon: Activity },
+    { label: "Pending stops", value: requests.length, icon: Clock },
+    { label: "Wallet", value: currency(earnings.today), icon: Wallet },
+  ];
+
   return (
-    <main className="min-h-screen bg-[#f5f6fa] px-4 py-5 text-[#1e1633]">
-      <section className="mx-auto max-w-6xl">
-        <header className="flex flex-col gap-3 rounded-lg bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="text-sm font-semibold text-[#6c5ce7]">Thela Dashboard</p>
-            <h1 className="text-3xl font-bold">{user?.fullName || "Thela Vendor"}</h1>
+    <main className="min-h-screen bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_72%)] px-4 py-5 text-[#1e1633] sm:px-6">
+      <section className="mx-auto max-w-7xl">
+        <header className="rounded-[32px] border border-[#1e1633]/10 bg-white/92 p-5 shadow-[0_24px_70px_rgba(30,22,51,0.08)] sm:p-6">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#6c5ce7]">Small vendor dashboard</p>
+              <h1 className="mt-2 text-3xl font-semibold tracking-[-0.055em] sm:text-5xl">
+                {user?.fullName || "Small Vendor"}
+              </h1>
+              <p className="mt-3 max-w-2xl text-sm leading-6 text-[#6f7291]">
+                Broadcast your location, handle stop requests, review wallet activity, and keep your mobile catalog tidy.
+              </p>
+            </div>
+            <button className="inline-flex min-h-12 items-center justify-center rounded-full border border-[#1e1633]/10 px-5 text-sm font-semibold transition-colors hover:bg-[#f7f5ff]" onClick={signOut}>
+              <LogOut className="mr-2 size-4" /> Sign out
+            </button>
           </div>
-          <button className="min-h-12 rounded-full border px-5 font-semibold" onClick={signOut}>
-            <LogOut className="mr-2 inline size-4" /> Sign out
-          </button>
+          <div className="mt-6 grid gap-3 sm:grid-cols-3">
+            {stats.map(({ label, value, icon: Icon }) => (
+              <div key={label} className="rounded-3xl border border-[#6c5ce7]/10 bg-[#faf9ff] p-4">
+                <Icon className="text-[#6c5ce7]" size={20} />
+                <p className="mt-3 text-xs font-semibold uppercase tracking-[0.16em] text-[#8a8fab]">{label}</p>
+                <p className="mt-1 text-2xl font-semibold tracking-[-0.04em]">{value}</p>
+              </div>
+            ))}
+          </div>
         </header>
 
-        {message ? <div className="mt-4 rounded-lg bg-white p-3 text-sm text-[#6c5ce7]">{message}</div> : null}
+        {message ? (
+          <div className="mt-4 rounded-2xl border border-[#6c5ce7]/10 bg-white px-4 py-3 text-sm font-semibold text-[#5b4bd6]">
+            {message}
+          </div>
+        ) : null}
 
-        <nav className="mt-4 flex gap-2 overflow-x-auto">
+        <nav className="mt-5 flex gap-2 overflow-x-auto rounded-[24px] border border-[#1e1633]/10 bg-white/80 p-2 shadow-[0_16px_40px_rgba(30,22,51,0.06)]">
           {tabs.map((tab) => (
             <button
               key={tab}
-              className={`min-h-12 rounded-full px-4 font-semibold ${activeTab === tab ? "bg-[#6c5ce7] text-white" : "bg-white"}`}
+              className={`min-h-11 shrink-0 rounded-2xl px-4 text-sm font-semibold transition-colors ${
+                activeTab === tab ? "bg-[#6c5ce7] text-white" : "text-[#6f7291] hover:bg-[#f7f5ff] hover:text-[#1e1633]"
+              }`}
               onClick={() => setActiveTab(tab)}
             >
               {tab}
@@ -119,75 +220,98 @@ export default function ThelaDashboard() {
           ))}
         </nav>
 
-        <section className="mt-4 rounded-lg bg-white p-5 shadow-sm">
+        <section className="mt-5 rounded-[32px] border border-[#1e1633]/10 bg-white/94 p-5 shadow-[0_24px_70px_rgba(30,22,51,0.08)] sm:p-6">
           {activeTab === "Go Live" ? (
-            <div className="text-center">
-              <div className={`inline-flex rounded-full px-4 py-2 text-sm font-bold ${active ? "bg-green-50 text-green-700" : "bg-red-50 text-red-700"}`}>
-                {active ? `Active until ${formatDate(expiresAt) || "current period"}` : "Subscription Expired"}
+            <div className="grid gap-6 lg:grid-cols-[1fr_0.75fr]">
+              <div>
+                <span className={`inline-flex rounded-full px-4 py-2 text-sm font-semibold ${active ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}>
+                  {active ? `Active until ${formatDate(expiresAt)}` : "Subscription expired"}
+                </span>
+                <h2 className="mt-5 text-3xl font-semibold tracking-[-0.05em]">Go live when you are ready to serve nearby customers.</h2>
+                <p className="mt-3 max-w-2xl text-sm leading-6 text-[#6f7291]">
+                  Your location is shared only while the broadcast is active. Customers nearby can send a stop request from their app.
+                </p>
+                <div className="mt-7">
+                  {isLive ? (
+                    <button className="inline-flex min-h-14 items-center rounded-full bg-[#dc2626] px-7 text-base font-semibold text-white" onClick={stopLive}>
+                      <Radio className="mr-2 size-5" /> Stop broadcast
+                    </button>
+                  ) : (
+                    <button disabled={!active} className="inline-flex min-h-14 items-center rounded-full bg-[#0f766e] px-7 text-base font-semibold text-white disabled:opacity-50" onClick={goLive}>
+                      <MapPin className="mr-2 size-5" /> Go live
+                    </button>
+                  )}
+                </div>
               </div>
-              <div className="mt-8">
-                {isLive ? (
-                  <button className="min-h-16 rounded-full bg-red-600 px-8 text-xl font-bold text-white" onClick={stopLive}>
-                    🔴 Stop Broadcasting
-                  </button>
-                ) : (
-                  <button disabled={!active} className="min-h-16 rounded-full bg-green-600 px-8 text-xl font-bold text-white disabled:opacity-50" onClick={goLive}>
-                    🛺 Go Live
-                  </button>
-                )}
+              <div className="rounded-[28px] border border-[#6c5ce7]/10 bg-[#faf9ff] p-5">
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#8a8fab]">Broadcast status</p>
+                <div className="mt-5 flex items-center gap-3">
+                  <span className={`h-3 w-3 rounded-full ${isLive ? "bg-emerald-500" : "bg-[#d1d5db]"}`} />
+                  <p className="text-lg font-semibold">{isLive ? "Live now" : "Not broadcasting"}</p>
+                </div>
+                <p className="mt-3 text-sm leading-6 text-[#6f7291]">
+                  {isLive ? "Nearby customers can discover you and request a stop." : "Start a broadcast only when you are physically available."}
+                </p>
               </div>
-              {isLive ? <p className="mt-4 animate-pulse font-semibold text-green-700">Live - customers within 75m can see you</p> : null}
-              <p className="mt-6 text-[#6f7291]">{followers.length} people follow your Thela</p>
             </div>
           ) : null}
 
           {activeTab === "Stop Requests" ? (
-            <div className="space-y-3">
-              <button className="min-h-12 rounded-full border px-4" onClick={load}><RefreshCw className="mr-2 inline size-4" />Refresh</button>
-              {requests.map((request) => (
-                <div key={request.id} className="rounded-lg border p-4">
-                  <p className="font-bold">{request.customer_name || "Customer"}</p>
+            <div className="space-y-4">
+              <button className="inline-flex min-h-11 items-center rounded-full border border-[#1e1633]/10 px-4 text-sm font-semibold hover:bg-[#f7f5ff]" onClick={load}>
+                <RefreshCw className="mr-2 size-4" /> Refresh
+              </button>
+              {requests.length ? requests.map((request) => (
+                <div key={request.id} className="rounded-[24px] border border-[#1e1633]/10 p-4">
+                  <p className="font-semibold">{request.customer_name || "Customer"}</p>
                   <p className="text-sm text-[#6f7291]">{formatDate(request.created_at)}</p>
-                  <button className="mt-3 min-h-12 rounded-full bg-[#6c5ce7] px-5 font-bold text-white" onClick={() => updateThelaStopRequest(request.id, { status: "acknowledged" }).then(load)}>
-                    On My Way
+                  <button className="mt-3 min-h-11 rounded-full bg-[#6c5ce7] px-5 text-sm font-semibold text-white" onClick={() => updateThelaStopRequest(request.id, { status: "acknowledged" }).then(load)}>
+                    On my way
                   </button>
                 </div>
-              ))}
-              {!requests.length ? <p className="text-[#6f7291]">No pending stop requests.</p> : null}
+              )) : <EmptyState title="No pending stop requests" body="When nearby customers ask you to stop, their requests will appear here." />}
             </div>
           ) : null}
 
           {activeTab === "Inventory" ? (
             <div>
-              <button className="min-h-12 rounded-full bg-[#6c5ce7] px-5 font-bold text-white" onClick={() => setItems((current) => [...current, { id: Date.now(), name: "New item", price: 0, stock: 0 }])}>
-                <Plus className="mr-2 inline size-4" /> Add Item
+              <button className="inline-flex min-h-12 items-center rounded-full bg-[#6c5ce7] px-5 text-sm font-semibold text-white" onClick={() => setItems((current) => [...current, { id: Date.now(), name: "New item", price: 0, stock: 0 }])}>
+                <Plus className="mr-2 size-4" /> Add item
               </button>
               <div className="mt-4 grid gap-3">
-                {items.map((item) => (
-                  <div key={item.id} className="rounded-lg border p-4">
-                    <p className="font-bold">{item.name}</p>
-                    <p className="text-sm text-[#6f7291]">Rs {item.price} - Stock {item.stock}</p>
+                {items.length ? items.map((item) => (
+                  <div key={item.id} className="rounded-[24px] border border-[#1e1633]/10 p-4">
+                    <p className="font-semibold">{item.name}</p>
+                    <p className="text-sm text-[#6f7291]">{currency(item.price)} · Stock {item.stock}</p>
                   </div>
-                ))}
+                )) : <EmptyState title="No catalog items yet" body="Add the first item when your real catalog is ready. Empty catalogs stay private and clean." />}
               </div>
             </div>
           ) : null}
 
           {activeTab === "Earnings" ? (
             <div className="grid gap-3 md:grid-cols-3">
-              <div className="rounded-lg border p-4"><Wallet className="mb-3" /> Today<br /><b>Rs {earnings.today}</b></div>
-              <div className="rounded-lg border p-4">This week<br /><b>Rs {earnings.week}</b></div>
-              <div className="rounded-lg border p-4">This month<br /><b>Rs {earnings.month}</b></div>
+              {[
+                ["Today", earnings.today],
+                ["This week", earnings.week],
+                ["This month", earnings.month],
+              ].map(([label, value]) => (
+                <div key={label} className="rounded-[24px] border border-[#1e1633]/10 p-5">
+                  <Wallet className="mb-4 text-[#6c5ce7]" />
+                  <p className="text-sm text-[#6f7291]">{label}</p>
+                  <p className="mt-1 text-2xl font-semibold">{currency(value)}</p>
+                </div>
+              ))}
             </div>
           ) : null}
 
           {activeTab === "Subscription" ? (
-            <div>
-              <Radio className="mb-3 text-[#6c5ce7]" />
-              <h2 className="text-2xl font-bold">{active ? "Subscription Active" : "Subscription Expired"}</h2>
-              <p className="mt-2 text-[#6f7291]">Rs 83.90 + Rs 15.10 GST = Rs 99.00</p>
-              <button className="mt-5 min-h-12 rounded-full bg-[#6c5ce7] px-6 font-bold text-white" onClick={renew}>
-                Renew - Rs 99
+            <div className="max-w-2xl">
+              <CheckCircle2 className="mb-4 text-[#6c5ce7]" />
+              <h2 className="text-3xl font-semibold tracking-[-0.05em]">{active ? "Subscription active" : "Subscription expired"}</h2>
+              <p className="mt-3 text-sm leading-6 text-[#6f7291]">₹83.90 + ₹15.10 GST = ₹99.00 per month. Renewals keep location broadcasting enabled.</p>
+              <button className="mt-6 min-h-12 rounded-full bg-[#6c5ce7] px-6 text-sm font-semibold text-white" onClick={renew}>
+                Renew - ₹99
               </button>
             </div>
           ) : null}

@@ -4,54 +4,170 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>BlipOut Admin</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <style>
-    body{font-family:Inter,sans-serif;background:#f8f9fa;color:#1e1633}.sidebar{background:#1e1633;min-height:100vh}.nav-link{color:#dcd7ff}.nav-link.active,.nav-link:hover{background:#6c5ce7;color:#fff}.card{border:0;border-radius:14px;box-shadow:0 18px 45px rgba(30,22,51,.08)}.btn-primary{background:#6c5ce7;border-color:#6c5ce7}.table{vertical-align:middle}
+    :root{
+      --ink:#1e1633;
+      --muted:#6f7291;
+      --line:rgba(30,22,51,.1);
+      --panel:#fff;
+      --soft:#f5f6fa;
+      --accent:#6c5ce7;
+      --accent-2:#0f766e;
+      --danger:#dc2626;
+      --shadow:0 24px 70px rgba(30,22,51,.1);
+      font-family:"Plus Jakarta Sans",Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;background:linear-gradient(180deg,#fff 0%,#f5f6fa 72%);color:var(--ink)}
+    button,input{font:inherit}
+    button{cursor:pointer}
+    .login-wrap{min-height:100vh;display:grid;place-items:center;padding:24px}
+    .login-card{width:min(440px,100%);border:1px solid var(--line);border-radius:28px;background:rgba(255,255,255,.94);padding:28px;box-shadow:var(--shadow)}
+    .brand{display:flex;align-items:center;gap:12px;font-weight:850;letter-spacing:-.04em}
+    .brand-mark{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;background:linear-gradient(135deg,#1e1633,#6c5ce7);color:#fff}
+    .eyebrow{margin:0 0 8px;color:var(--accent);font-size:12px;font-weight:800;letter-spacing:.18em;text-transform:uppercase}
+    h1{margin:0;font-size:clamp(28px,4vw,44px);line-height:1.05;letter-spacing:-.055em}
+    h2{margin:0;font-size:24px;letter-spacing:-.04em}
+    p{line-height:1.55}
+    .muted{color:var(--muted)}
+    .field{width:100%;min-height:52px;border:1px solid var(--line);border-radius:18px;background:#fff;padding:0 16px;color:var(--ink);outline:none}
+    .field:focus{border-color:rgba(108,92,231,.55);box-shadow:0 0 0 4px rgba(108,92,231,.12)}
+    .stack{display:grid;gap:14px}
+    .btn{min-height:44px;border:0;border-radius:999px;padding:0 18px;font-weight:800;transition:.18s ease;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+    .btn-primary{background:var(--accent);color:#fff;box-shadow:0 14px 34px rgba(108,92,231,.26)}
+    .btn-primary:hover{background:#5b4bd6;transform:translateY(-1px)}
+    .btn-ghost{background:#fff;border:1px solid var(--line);color:var(--ink)}
+    .btn-danger{background:#fff;border:1px solid rgba(220,38,38,.24);color:var(--danger)}
+    .btn-success{background:#0f766e;color:#fff}
+    .layout{min-height:100vh;display:grid;grid-template-columns:280px 1fr}
+    .sidebar{position:sticky;top:0;height:100vh;padding:22px;border-right:1px solid var(--line);background:rgba(255,255,255,.86);backdrop-filter:blur(18px)}
+    .nav{display:grid;gap:8px;margin-top:28px}
+    .nav button{width:100%;border:0;border-radius:16px;background:transparent;padding:13px 14px;text-align:left;color:#4f5270;font-weight:800}
+    .nav button.active,.nav button:hover{background:#f1eeff;color:var(--accent)}
+    .content{padding:26px;max-width:1480px;width:100%;margin:0 auto}
+    .topbar{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:22px}
+    .card{border:1px solid var(--line);border-radius:26px;background:rgba(255,255,255,.94);box-shadow:0 18px 45px rgba(30,22,51,.07)}
+    .card-pad{padding:20px}
+    .stats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px}
+    .stat{padding:18px}
+    .stat p{margin:0 0 8px;font-size:12px;font-weight:850;text-transform:uppercase;letter-spacing:.14em;color:#8a8fab}
+    .stat strong{font-size:30px;letter-spacing:-.04em}
+    .toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:18px 0}
+    .table-card{overflow:hidden}
+    .table-wrap{overflow:auto}
+    table{width:100%;border-collapse:collapse;min-width:860px}
+    th,td{padding:15px 16px;text-align:left;border-bottom:1px solid rgba(30,22,51,.08);vertical-align:middle}
+    th{font-size:12px;text-transform:uppercase;letter-spacing:.14em;color:#7b7f9b;background:#fafafe}
+    td{font-size:14px;color:#29233f}
+    tr:hover td{background:#fcfbff}
+    .pill{display:inline-flex;align-items:center;border-radius:999px;padding:6px 10px;font-size:12px;font-weight:850;background:#f1eeff;color:#5b4bd6}
+    .pill.good{background:#ecfdf5;color:#047857}
+    .pill.warn{background:#fff7ed;color:#c2410c}
+    .empty{padding:48px 24px;text-align:center;color:var(--muted)}
+    .error{margin-top:12px;color:var(--danger);font-size:13px;font-weight:700}
+    .form-panel{max-width:620px}
+    @media(max-width:1100px){.layout{grid-template-columns:1fr}.sidebar{height:auto;position:relative}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    @media(max-width:680px){.content{padding:16px}.topbar{align-items:flex-start;flex-direction:column}.stats{grid-template-columns:1fr}.nav{grid-template-columns:1fr}.sidebar{padding:16px}}
   </style>
 </head>
 <body>
-  <main id="login" class="container min-vh-100 d-flex align-items-center justify-content-center">
-    <form id="loginForm" class="card p-4" style="width:min(420px,100%)">
-      <h1 class="h3 fw-bold mb-1">BlipOut Admin</h1>
-      <p class="text-secondary mb-4">Sign in to continue.</p>
-      <input class="form-control form-control-lg mb-3" name="username" placeholder="Username" autocomplete="username">
-      <input class="form-control form-control-lg mb-3" name="password" type="password" placeholder="Password" autocomplete="current-password">
-      <button class="btn btn-primary btn-lg w-100" type="submit">Sign In</button>
-      <p id="loginError" class="text-danger small mt-3 mb-0"></p>
+  <main id="login" class="login-wrap">
+    <form id="loginForm" class="login-card stack">
+      <div class="brand"><span class="brand-mark">B</span><span>BlipOut Admin</span></div>
+      <div>
+        <p class="eyebrow">Control plane</p>
+        <h1>Sign in to manage BlipOut.</h1>
+        <p class="muted">Live users, stores, orders, payouts, disputes, and partner access.</p>
+      </div>
+      <input class="field" name="username" placeholder="Username" autocomplete="username">
+      <input class="field" name="password" type="password" placeholder="Password" autocomplete="current-password">
+      <button class="btn btn-primary" type="submit">Sign in</button>
+      <p id="loginError" class="error"></p>
     </form>
   </main>
-  <main id="app" class="d-none">
-    <div class="container-fluid">
-      <div class="row">
-        <aside class="col-12 col-md-3 col-lg-2 sidebar p-3">
-          <h2 class="h4 text-white fw-bold px-2 py-3">BlipOut</h2>
-          <nav id="nav" class="nav flex-column gap-1"></nav>
-          <button id="logout" class="btn btn-outline-light w-100 mt-4">Logout</button>
-        </aside>
-        <section class="col-12 col-md-9 col-lg-10 p-4">
-          <div id="content"></div>
-        </section>
-      </div>
-    </div>
+
+  <main id="app" class="layout" hidden>
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-mark">B</span><span>BlipOut</span></div>
+      <nav id="nav" class="nav"></nav>
+      <button id="logout" class="btn btn-ghost" style="width:100%;margin-top:24px">Logout</button>
+    </aside>
+    <section class="content">
+      <div id="content"></div>
+    </section>
   </main>
+
   <script>
-    function esc(s){if(s==null)return '';return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;');}
-    const tabs=['Dashboard','Users','Stores','Orders','Transactions','Disputes','Subscriptions','Create Delivery Partner'];
-    let active='Dashboard';
-    const content=document.getElementById('content');
-    async function api(path,opts={}){const res=await fetch('/blipout-admin/api'+path,{headers:{'Content-Type':'application/json'},...opts});const data=await res.json().catch(()=>({success:false,error:'Request failed'}));if(!res.ok)throw new Error(data.error||'Request failed');return data.data;}
-    function money(v){return '₹'+Number(v||0).toLocaleString('en-IN');}
-    function table(head,rows){return `<div class="card p-3"><div class="table-responsive"><table class="table table-hover"><thead><tr>${head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div></div>`;}
-    function setNav(){document.getElementById('nav').innerHTML=tabs.map(t=>`<button class="nav-link text-start rounded ${t===active?'active':''}" data-tab="${esc(t)}">${esc(t)}</button>`).join('');document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{active=b.dataset.tab;render();});}
-    async function render(){setNav();content.innerHTML='<p class="text-secondary">Loading...</p>';try{if(active==='Dashboard'){const d=await api('/stats');content.innerHTML=`<h1 class="h3 fw-bold mb-4">Dashboard</h1><div class="row g-3">${Object.entries(d).map(([k,v])=>`<div class="col-sm-6 col-xl-4"><div class="card p-4"><p class="text-secondary mb-1">${esc(k)}</p><h2 class="fw-bold">${esc(v)}</h2></div></div>`).join('')}</div>`;}else if(active==='Users'){const rows=(await api('/users')).map(u=>`<tr><td>${esc(String(u.id).slice(0,8))}</td><td>${esc(u.full_name)}</td><td>${esc(u.email)}</td><td><span class="badge text-bg-secondary">${esc(u.default_role)}</span></td><td>${u.email_verified?'Yes':'No'}</td><td>${esc(new Date(u.created_at).toLocaleDateString())}</td><td><button class="btn btn-sm btn-outline-danger" onclick="suspendUser('${esc(u.id)}')">Suspend</button></td></tr>`);content.innerHTML='<h1 class="h3 fw-bold mb-4">Users</h1>'+table(['ID','Name','Email','Role','Verified','Joined','Action'],rows);}else if(active==='Stores'){const rows=(await api('/stores')).map(s=>`<tr><td>${esc(s.business_name)}</td><td>${esc(s.owner_name)}</td><td><span class="badge text-bg-info">${esc(s.onboarding_status)}</span></td><td>${esc(s.total_orders)}</td><td>${money(s.total_revenue)}</td><td><button class="btn btn-sm btn-success me-2" onclick="storeStatus('${esc(s.id)}','approved')">Approve</button><button class="btn btn-sm btn-outline-danger" onclick="storeStatus('${esc(s.id)}','rejected')">Reject</button></td></tr>`);content.innerHTML='<h1 class="h3 fw-bold mb-4">Stores</h1>'+table(['Name','Owner','Status','Orders','Revenue','Action'],rows);}else if(active==='Orders'){const rows=(await api('/orders')).map(o=>`<tr><td>${esc(o.order_number)}</td><td>${esc(o.customer_name)}</td><td>${esc(o.store_name)}</td><td>${esc(o.status)}</td><td>${money(o.grand_total)}</td><td>${o.pickup_photo_url?'✓':'✗'}</td><td>${o.dropoff_photo_url?'✓':'✗'}</td><td>${esc(new Date(o.created_at).toLocaleString())}</td></tr>`);content.innerHTML='<h1 class="h3 fw-bold mb-4">Orders</h1>'+table(['Order#','Customer','Store','Status','Total','Pickup Photo','Dropoff Photo','Date'],rows);}else if(active==='Transactions'){const rows=(await api('/transactions')).map(t=>`<tr><td>${esc(t.full_name)}</td><td>${esc(t.transaction_type)}</td><td>${money(t.amount)}</td><td>${esc(t.note||t.description)}</td><td>${esc(new Date(t.created_at).toLocaleString())}</td></tr>`);content.innerHTML='<h1 class="h3 fw-bold mb-4">Transactions</h1>'+table(['User','Type','Amount','Description','Date'],rows);}else if(active==='Disputes'){const rows=(await api('/disputes')).map(d=>`<tr><td>${esc(d.order_number)}</td><td>${esc(d.reporter_name)}</td><td>${esc(d.reason||d.title)}</td><td>${esc(d.status)}</td><td>${esc(new Date(d.created_at).toLocaleString())}</td></tr>`);content.innerHTML='<h1 class="h3 fw-bold mb-4">Disputes</h1>'+table(['Order#','Reporter','Reason','Status','Date'],rows);}else if(active==='Subscriptions'){const rows=(await api('/subscriptions')).map(s=>`<tr><td>${esc(s.full_name)}</td><td>${money(Number(s.amount_paise)/100)}</td><td>${esc(s.status)}</td><td>${esc(s.period_end?new Date(s.period_end).toLocaleDateString():'')}</td><td>${esc(new Date(s.created_at).toLocaleString())}</td></tr>`);content.innerHTML='<h1 class="h3 fw-bold mb-4">Subscriptions</h1>'+table(['Vendor','Amount','Status','Expires','Date'],rows);}else{content.innerHTML=`<h1 class="h3 fw-bold mb-4">Create Delivery Partner</h1><form id="partnerForm" class="card p-4" style="max-width:560px"><input class="form-control form-control-lg mb-3" name="fullName" placeholder="Full name"><input class="form-control form-control-lg mb-3" name="email" type="email" placeholder="Email"><input class="form-control form-control-lg mb-3" name="phone" placeholder="Phone"><input class="form-control form-control-lg mb-3" name="password" type="password" placeholder="Password"><button class="btn btn-primary btn-lg" type="submit">Create</button><p id="partnerMsg" class="small mt-3 mb-0"></p></form>`;document.getElementById('partnerForm').onsubmit=createPartner;}}catch(e){content.innerHTML=`<div class="alert alert-danger">${esc(e.message)}</div>`;}}
-    async function storeStatus(id,status){await api(`/stores/${encodeURIComponent(id)}/status`,{method:'PATCH',body:JSON.stringify({status})});render();}
-    async function suspendUser(id){await api(`/users/${encodeURIComponent(id)}/suspend`,{method:'PATCH'});render();}
-    async function createPartner(e){e.preventDefault();const body=Object.fromEntries(new FormData(e.target));try{await api('/delivery-partners',{method:'POST',body:JSON.stringify(body)});document.getElementById('partnerMsg').textContent='Created.';e.target.reset();}catch(err){document.getElementById('partnerMsg').textContent=err.message;}}
-    document.getElementById('loginForm').onsubmit=async(e)=>{e.preventDefault();try{await api('/login',{method:'POST',body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});document.getElementById('login').classList.add('d-none');document.getElementById('app').classList.remove('d-none');render();}catch(err){document.getElementById('loginError').textContent=err.message;}};
-    document.getElementById('logout').onclick=async()=>{await api('/logout',{method:'POST'});location.reload();};
+    const tabs=["Dashboard","Users","Stores","Orders","Transactions","Disputes","Subscriptions","Create Delivery Partner"];
+    let active="Dashboard";
+    const content=document.getElementById("content");
+    const esc=(s)=>s==null?"":String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#039;");
+    const titleize=(s)=>String(s||"").replaceAll("_"," ").replace(/\b\w/g,(m)=>m.toUpperCase());
+    const money=(v)=>"₹"+Number(v||0).toLocaleString("en-IN");
+    const date=(v)=>v?new Date(v).toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"}):"";
+    function errorMessage(data){return typeof data?.error==="string"?data.error:data?.error?.message||data?.message||"Request failed";}
+    async function api(path,opts={}){
+      const res=await fetch("/blipout-admin/api"+path,{headers:{"Content-Type":"application/json"},...opts});
+      const data=await res.json().catch(()=>({success:false,error:"Request failed"}));
+      if(!res.ok)throw new Error(errorMessage(data));
+      return data.data;
+    }
+    function setNav(){
+      document.getElementById("nav").innerHTML=tabs.map((t)=>`<button class="${t===active?"active":""}" data-tab="${esc(t)}">${esc(t)}</button>`).join("");
+      document.querySelectorAll("[data-tab]").forEach((button)=>button.onclick=()=>{active=button.dataset.tab;render();});
+    }
+    function shell(title,subtitle,body,actions=""){
+      content.innerHTML=`<div class="topbar"><div><p class="eyebrow">${esc(active)}</p><h1>${esc(title)}</h1>${subtitle?`<p class="muted">${esc(subtitle)}</p>`:""}</div><div>${actions}</div></div>${body}`;
+    }
+    function empty(label){return `<div class="empty"><h2>${esc(label)}</h2><p>No live records returned for this section yet.</p></div>`;}
+    function table(head,rows){
+      return `<div class="card table-card"><div class="table-wrap"><table><thead><tr>${head.map((h)=>`<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.length?rows.join(""):`<tr><td colspan="${head.length}">${empty("Nothing here yet")}</td></tr>`}</tbody></table></div></div>`;
+    }
+    function statLabel(key){return titleize(key).replace("Thelas","Small Vendors");}
+    function statusPill(status){
+      const normalized=String(status||"").toLowerCase();
+      const cls=normalized.includes("approved")||normalized.includes("active")||normalized.includes("verified")?"good":normalized.includes("pending")||normalized.includes("open")?"warn":"";
+      return `<span class="pill ${cls}">${esc(titleize(status||"Unknown"))}</span>`;
+    }
+    async function render(){
+      setNav();
+      shell(active,"Loading live data...","<div class='card card-pad'><p class='muted'>Loading...</p></div>");
+      try{
+        if(active==="Dashboard"){
+          const d=await api("/stats");
+          const stats=Object.entries(d).map(([k,v])=>`<div class="card stat"><p>${esc(statLabel(k))}</p><strong>${k.toLowerCase().includes("revenue")?money(v):esc(v)}</strong></div>`).join("");
+          shell("Operations overview","Real-time backend counts from the production database.",`<div class="stats">${stats}</div>`);
+        } else if(active==="Users"){
+          const rows=(await api("/users")).map((u)=>`<tr><td>${esc(String(u.id).slice(0,8))}</td><td><strong>${esc(u.full_name||"Unnamed user")}</strong><br><span class="muted">${esc(u.email)}</span></td><td>${statusPill(u.default_role)}</td><td>${u.email_verified?statusPill("verified"):statusPill("unverified")}</td><td>${date(u.created_at)}</td><td><button class="btn btn-danger" onclick="suspendUser('${esc(u.id)}')">Suspend</button></td></tr>`);
+          shell("Users","Search, inspect, and restrict accounts.",table(["ID","User","Role","Email","Joined","Action"],rows));
+        } else if(active==="Stores"){
+          const rows=(await api("/stores")).map((s)=>`<tr><td><strong>${esc(s.business_name||"Unnamed store")}</strong><br><span class="muted">${esc(s.owner_email||"")}</span></td><td>${esc(s.owner_name||"Owner")}</td><td>${statusPill(s.onboarding_status)}</td><td>${esc(s.total_orders||0)}</td><td>${money(s.total_revenue)}</td><td><button class="btn btn-success" onclick="storeStatus('${esc(s.id)}','approved')">Approve</button> <button class="btn btn-danger" onclick="storeStatus('${esc(s.id)}','rejected')">Reject</button></td></tr>`);
+          shell("Stores","Approve storefronts and review order/revenue activity.",table(["Store","Owner","Status","Orders","Revenue","Action"],rows));
+        } else if(active==="Orders"){
+          const rows=(await api("/orders")).map((o)=>`<tr><td><strong>${esc(o.order_number||String(o.id).slice(0,8))}</strong></td><td>${esc(o.customer_name||"Customer")}</td><td>${esc(o.store_name||"Store")}</td><td>${statusPill(o.status)}</td><td>${money(o.grand_total)}</td><td>${o.pickup_photo_url?statusPill("yes"):statusPill("missing")}</td><td>${o.dropoff_photo_url?statusPill("yes"):statusPill("missing")}</td><td>${date(o.created_at)}</td></tr>`);
+          shell("Orders","Track fulfilment, proof capture, and payment totals.",table(["Order","Customer","Store","Status","Total","Pickup","Dropoff","Date"],rows));
+        } else if(active==="Transactions"){
+          const rows=(await api("/transactions")).map((t)=>`<tr><td><strong>${esc(t.full_name||"User")}</strong><br><span class="muted">${esc(t.email||"")}</span></td><td>${statusPill(t.transaction_type)}</td><td>${money(t.amount)}</td><td>${esc(t.note||t.description||"")}</td><td>${date(t.created_at)}</td></tr>`);
+          shell("Transactions","Wallet and payment movement across the platform.",table(["User","Type","Amount","Description","Date"],rows));
+        } else if(active==="Disputes"){
+          const rows=(await api("/disputes")).map((d)=>`<tr><td>${esc(d.order_number||"")}</td><td>${esc(d.reporter_name||"Reporter")}</td><td>${esc(d.reason||d.title||"Dispute")}</td><td>${statusPill(d.status)}</td><td>${date(d.created_at)}</td></tr>`);
+          shell("Disputes","Open customer/store issues requiring review.",table(["Order","Reporter","Reason","Status","Date"],rows));
+        } else if(active==="Subscriptions"){
+          const rows=(await api("/subscriptions")).map((s)=>`<tr><td><strong>${esc(s.full_name||"Small vendor")}</strong><br><span class="muted">${esc(s.email||"")}</span></td><td>${money(Number(s.amount_paise||0)/100)}</td><td>${statusPill(s.status)}</td><td>${s.period_end?new Date(s.period_end).toLocaleDateString("en-IN"):""}</td><td>${date(s.created_at)}</td></tr>`);
+          shell("Small vendor subscriptions","Subscription records for mobile small vendors.",table(["Vendor","Amount","Status","Expires","Date"],rows));
+        } else {
+          shell("Create delivery partner","Create an operational partner account. This writes to the real backend.",`<form id="partnerForm" class="card card-pad form-panel stack"><input class="field" name="fullName" placeholder="Full name"><input class="field" name="email" type="email" placeholder="Email"><input class="field" name="phone" placeholder="Phone"><input class="field" name="password" type="password" placeholder="Password"><button class="btn btn-primary" type="submit">Create partner</button><p id="partnerMsg" class="error"></p></form>`);
+          document.getElementById("partnerForm").onsubmit=createPartner;
+        }
+      }catch(e){
+        shell(active,"Could not load this section.",`<div class="card card-pad"><p class="error">${esc(e.message)}</p></div>`);
+      }
+    }
+    async function storeStatus(id,status){await api(`/stores/${encodeURIComponent(id)}/status`,{method:"PATCH",body:JSON.stringify({status})});render();}
+    async function suspendUser(id){await api(`/users/${encodeURIComponent(id)}/suspend`,{method:"PATCH"});render();}
+    async function createPartner(e){e.preventDefault();const body=Object.fromEntries(new FormData(e.target));try{await api("/delivery-partners",{method:"POST",body:JSON.stringify(body)});document.getElementById("partnerMsg").style.color="#047857";document.getElementById("partnerMsg").textContent="Partner created.";e.target.reset();}catch(err){document.getElementById("partnerMsg").style.color="var(--danger)";document.getElementById("partnerMsg").textContent=err.message;}}
+    document.getElementById("loginForm").onsubmit=async(e)=>{e.preventDefault();try{await api("/login",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});document.getElementById("login").hidden=true;document.getElementById("app").hidden=false;render();}catch(err){document.getElementById("loginError").textContent=err.message;}};
+    document.getElementById("logout").onclick=async()=>{await api("/logout",{method:"POST"});location.reload();};
   </script>
 </body>
 </html>

@@ -154,7 +154,7 @@ Latest backend-aligned clarification:
 
 - Local auth now sends signup OTPs and supports `/api/v1/public/auth/otp/send`, `/api/v1/public/auth/otp/verify`, and `/api/v1/public/auth/tnc/accept`.
 - `/blipout-admin` serves the self-contained production admin panel; `/blipout-admin/api/*` is cookie-session protected and returns 503 when `ADMIN_PANEL_PASSWORD_HASH` is not configured.
-- Thela vendor APIs live under `/api/v1/thela`: broadcast start/stop, followers, stop requests, and subscription renewal.
+- Small vendor APIs live under `/api/v1/thela`: broadcast start/stop, followers, stop requests, and subscription renewal.
 - Razorpay onboarding APIs now support `POST /api/v1/payments/razorpay/create-order` with `{ type: "store" | "thela" }` and `POST /api/v1/payments/razorpay/verify-onboarding`.
 - Delivery proof APIs now support `POST /api/v1/orders/:orderId/pickup-photo` and `/dropoff-photo` with image-only uploads.
 - Rate limits are hardened for auth, OTP, and payment routes. Helmet and MIME/max-size upload protections remain active.

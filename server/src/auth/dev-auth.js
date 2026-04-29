@@ -22,7 +22,7 @@ const DEFAULT_IDENTITY_BY_ROLE = {
   [ROLES.THELA_VENDOR]: {
     sub: "local-thela_vendor",
     email: "thela@blipout.local",
-    name: "Thela Vendor",
+    name: "Small Vendor",
     role: ROLES.THELA_VENDOR,
   },
 };

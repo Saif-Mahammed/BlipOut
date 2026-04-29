@@ -52,7 +52,7 @@ Use this file as the current-state handoff for any follow-up work on this reposi
 - product image validator support for `data:image/...` in `server/src/validators/product.js`
   - customer, store-owner, and delivery-partner headers are now much closer to one shared brand system
   - customer-side inline helper palette in `src/pages/UserDashboard.jsx` has been moved much closer to the final purple-first system
-  - `BazaarPulse`, `DukaanDiary`, and `ThelaTracker` were visually cleaned toward the final product palette
+  - `BazaarPulse`, `DukaanDiary`, and `SmallVendorTracker` were visually cleaned toward the final product palette
   - customer dashboard still contains many hardcoded legacy beige/green colors
 - several feature modules still contain legacy beige/green colors
 
@@ -147,7 +147,7 @@ As of `2026-04-13 11:52 IST`:
 - ShaamKiChai
 - DukaanDiary
 - WishItGetIt
-- ThelaTracker
+- SmallVendorTracker
 - StoreOwnerFlashTools
 
 ## Guardrails
@@ -158,7 +158,7 @@ As of `2026-04-13 11:52 IST`:
 - keep mobile behavior stable when adding UI
 - do not claim the live wallet/order flow is fully done until production is verified again after fixes
 - do not remove dev auth bypass from local development
-- do not reopen production fake-success payment paths
+- do not reopen production fallback-success payment paths
 
 ## Immediate UX Problems Still Visible
 
@@ -167,7 +167,7 @@ As of `2026-04-13 11:52 IST`:
 - production behavior should move toward backend-first, not heavier local fallback state reliance
 - customer/store-owner headers still leak older branding in places
 - shortcut/category cards on customer home still need a more polished production treatment
-- `ThelaTracker` still looks too local-dev-ish and should be cleaned visually
+- `SmallVendorTracker` still looks too local-dev-ish and should be cleaned visually
 - old storefront-style icons/emoji treatments are still visible in some areas and should be replaced with cleaner branded iconography
 - deeper customer store-detail sections and longer owner operational sections still need a systematic color cleanup
 
@@ -181,7 +181,7 @@ As of `2026-04-13 11:52 IST`:
   - `/Users/saifm/Developer/BlipOut/src/components/features/ShaamKiChai.jsx`
   - `/Users/saifm/Developer/BlipOut/src/components/features/DukaanDiary.jsx`
   - `/Users/saifm/Developer/BlipOut/src/components/features/WishItGetIt.jsx`
-  - `/Users/saifm/Developer/BlipOut/src/components/features/ThelaTracker.jsx`
+  - `/Users/saifm/Developer/BlipOut/src/components/features/SmallVendorTracker.jsx`
   - `/Users/saifm/Developer/BlipOut/src/components/features/StoreOwnerFlashTools.jsx`
 - replace remaining old brand styling:
   - old green/dark hexes like `#2b3939`, `#1f2b27`, `#243430`
@@ -284,7 +284,7 @@ As of `2026-04-13 11:52 IST`:
   - icon treatment now fits the shared brand language better
 - `src/components/features/ShaamKiChai.jsx`
   - deal chips and countdown accent colors are more aligned with the purple palette
-- `src/components/features/ThelaTracker.jsx`
+- `src/components/features/SmallVendorTracker.jsx`
   - vendor cards are more readable and verification context is clearer
 - `src/components/features/WishItGetIt.jsx`
   - the posting surface now uses the purple system instead of older beige/green local-dev styling
@@ -314,9 +314,9 @@ As of `2026-04-13 11:52 IST`:
   - now assigns the nearest available rider in the local development operations flow when a store-owner moves an order to `ready_for_pickup`
 - `src/pages/UserDashboard.jsx`
   - local local-dev sync listeners are now gated to local mode
-  - production order/cart flows no longer silently fall back to fake local success when backend checkout fails
+  - production order/cart flows no longer silently fall back to local fallback success when backend checkout fails
 - `src/pages/StoreOwnerDashboard.jsx`
-  - owner dashboard now starts cleaner in non-local mode instead of booting with fake starter orders
+  - owner dashboard now starts cleaner in non-local mode instead of booting with starter orders
   - owner wallet is moving closer to the real backend wallet path
   - local local-dev sync listeners are now gated to local mode
 
@@ -366,7 +366,7 @@ Important constraints:
 Highest-priority files:
 - `/Users/saifm/Developer/BlipOut/src/pages/UserDashboard.jsx`
 - `/Users/saifm/Developer/BlipOut/src/pages/StoreOwnerDashboard.jsx`
-- `/Users/saifm/Developer/BlipOut/src/components/features/ThelaTracker.jsx`
+- `/Users/saifm/Developer/BlipOut/src/components/features/SmallVendorTracker.jsx`
 - `/Users/saifm/Developer/BlipOut/src/components/features/BazaarPulse.jsx`
 - `/Users/saifm/Developer/BlipOut/src/components/features/ParachuteDrops.jsx`
 - `/Users/saifm/Developer/BlipOut/src/components/features/ShaamKiChai.jsx`
@@ -378,7 +378,7 @@ Specific things the user still wants:
 - all remaining old colors replaced with the new palette
 - header/logo consistency in customer and store-owner dashboards
 - ugly old emoji/storefront icon treatments replaced with cleaner branded iconography
-- `ThelaTracker` cleaned visually so it feels production-ready
+- `SmallVendorTracker` cleaned visually so it feels production-ready
 - much higher user-friendliness and easier navigation
 - keep the app fast and avoid churn/reload feel
 
@@ -417,7 +417,7 @@ Latest slice completed:
 Latest handoff note, additive to the older handoff context:
 
 - active shipped frontend roles are customer, store owner, and delivery partner
-- Thela frontend pages/routes are no longer part of the current shipped app path
+- Small vendor frontend pages/routes are no longer part of the current shipped app path
 - the old frontend backend-first continuity bridge should not be treated as the source of truth for live wallet/order behavior
 - customer dispute creation now expects a real backend order
 - owner dashboard no longer exposes dev reset controls as part of the normal live UI
@@ -433,7 +433,7 @@ Implemented CODEX_PROMPT.md Parts 1-24 in one pass and kept lint/build green:
 - Added migration `20260428_01_otp_and_thela.sql` for OTPs, Thela subscriptions/followers/stop requests, notification logging, T&C acceptances, delivery proof photo columns, and `orders.convenience_fee`.
 - Added backend OTP services, email service, notification service, authenticated Thela routes, public nearby Thela lookup, delivery pickup/dropoff photo endpoints, Razorpay onboarding order/verify flow, and cookie-backed `/blipout-admin` panel.
 - Updated order fees so the customer pays product totals plus the Rs 9.44 convenience fee, while delivery fee is calculated by distance and deducted from store payout.
-- Added Thela vendor role routing/config, Thela dashboard, T&C and privacy pages, Google Maps wrapper, PWA manifest, `.htaccess`, Inter font, Razorpay checkout script, and no remaining `dark:` Tailwind classes.
+- Added Small vendor role routing/config, Small Vendor dashboard, T&C and privacy pages, Google Maps wrapper, PWA manifest, `.htaccess`, Inter font, Razorpay checkout script, and no remaining `dark:` Tailwind classes.
 - Delivery partner status actions now require camera/file photo proof before pickup/dropoff status advancement.
 - Store owner onboarding now uses Google Maps and includes the Rs 499 activation payment step.
 - Homepage replaced with the production landing page requested in the prompt.

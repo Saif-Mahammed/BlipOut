@@ -26,6 +26,41 @@ const defaultHours = [
   ["Sun", false, "09:00", "21:00"],
 ].map(([day, enabled, open, close]) => ({ day, enabled, open, close }));
 
+async function loadRazorpayCheckout() {
+  if (typeof window === "undefined") {
+    return false;
+  }
+
+  if (window.Razorpay) {
+    return true;
+  }
+
+  const existingScript = document.querySelector('script[data-razorpay-checkout="true"]');
+  if (existingScript) {
+    await new Promise((resolve, reject) => {
+      if (window.Razorpay) {
+        resolve();
+        return;
+      }
+      existingScript.addEventListener("load", resolve, { once: true });
+      existingScript.addEventListener("error", reject, { once: true });
+    });
+    return Boolean(window.Razorpay);
+  }
+
+  await new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.async = true;
+    script.dataset.razorpayCheckout = "true";
+    script.onload = resolve;
+    script.onerror = () => reject(new Error("Razorpay checkout failed to load."));
+    document.body.appendChild(script);
+  });
+
+  return Boolean(window.Razorpay);
+}
+
 export default function StoreOwnerOnboarding() {
   const navigate = useNavigate();
   const { user } = useUser();
@@ -176,7 +211,8 @@ export default function StoreOwnerOnboarding() {
       setSubmitting(true);
       const orderResponse = await createRazorpayOrder({ type: "store" }, "store_owner");
       const order = orderResponse?.data || {};
-      if (!window.Razorpay) {
+      const razorpayReady = await loadRazorpayCheckout();
+      if (!razorpayReady || !window.Razorpay) {
         throw new Error("Razorpay checkout is not available.");
       }
       const formattedAddress = form.address.formattedAddress || "";
@@ -429,22 +465,22 @@ export default function StoreOwnerOnboarding() {
           </div>
         ) : null}
 
-        <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-between">
+        <div className={`mt-8 flex flex-col items-start gap-3 ${step === 5 ? "max-w-xl" : "sm:flex-row sm:justify-between"}`}>
           <button
             type="button"
             onClick={() => setStep((current) => Math.max(1, current - 1))}
-            className="rounded-2xl border border-[#1e1633]/10 bg-white px-5 py-3 text-sm font-semibold text-[#1e1633] transition-colors hover:bg-[#f7f5ff]"
+            className="inline-flex min-h-12 items-center justify-center rounded-2xl border border-[#1e1633]/10 bg-white px-5 py-3 text-sm font-semibold text-[#1e1633] transition-colors hover:bg-[#f7f5ff] disabled:cursor-not-allowed disabled:opacity-45"
             disabled={step === 1 || submitting}
           >
             Back
           </button>
 
-          <div className="flex flex-col gap-3 sm:flex-row">
-            {step < 5 ? (
+          <div className="flex w-full flex-col items-stretch gap-3 sm:w-auto sm:flex-row sm:items-start">
+            {step < 4 ? (
               <button
                 type="button"
                 onClick={() => setStep((current) => Math.min(5, current + 1))}
-                className="rounded-2xl bg-[#6c5ce7] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#5b4bd6]"
+                className="inline-flex min-h-12 items-center justify-center rounded-2xl bg-[#6c5ce7] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#5b4bd6]"
               >
                 Continue
               </button>
@@ -460,16 +496,16 @@ export default function StoreOwnerOnboarding() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => goLive(false)}
+                  onClick={() => setStep(5)}
                   disabled={submitting}
                   className="inline-flex items-center justify-center rounded-2xl bg-[#6c5ce7] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#5b4bd6] disabled:opacity-60"
                 >
                   {submitting ? <Loader2 size={16} className="mr-2 animate-spin" /> : null}
-                  Add Product & Go Live
+                  Review Activation Fee
                 </button>
               </>
             ) : (
-              <div className="w-full max-w-sm rounded-2xl border border-[#1e1633]/10 bg-white p-4">
+              <div className="w-full rounded-[28px] border border-[#1e1633]/10 bg-white p-5 shadow-[0_18px_42px_rgba(30,22,51,0.08)] sm:w-[420px]">
                 <h2 className="text-xl font-bold">Activate Your Store</h2>
                 <p className="mt-1 text-sm text-[#6f7291]">One-time, non-refundable platform access fee</p>
                 <div className="mt-4 space-y-2 text-sm">

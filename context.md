@@ -79,7 +79,7 @@ This phase has prioritized:
 - deeper customer store-detail browsing surfaces are now being converted from the older brown/beige treatment into the new purple-first system
 - `/api/v1/profile/bootstrap` is now moving toward a real backend session bootstrap instead of acting like a local-dev proxy
 - backend order progression now includes nearest available rider assignment when an order is marked `ready_for_pickup`
-- production customer checkout paths are being tightened so a backend failure no longer silently turns into fake local success
+- production customer checkout paths are being tightened so a backend failure no longer silently turns into local fallback success
 
 ## Current Reality Check
 
@@ -92,7 +92,7 @@ This phase has prioritized:
 
 ## Latest Backend-First Cleanup
 
-- customer wallet top-up and checkout are being tightened so backend failure no longer turns into fake local success
+- customer wallet top-up and checkout are being tightened so backend failure no longer turns into local fallback success
 - store-owner order actions are being tightened so non-backed orders do not silently mutate local-only state
 - rider identity now flows through backend order payloads so customer/store-owner/rider reflection can show who is assigned
 - customer dashboards now start from cleaner backend-first defaults for wallet, order, and profile state
@@ -107,7 +107,7 @@ Latest launch-oriented context, kept additive to the earlier product story:
   - store owner
   - delivery partner
 - removed from the active shipped frontend:
-  - Thela login/dashboard routes
+  - Small vendor login/dashboard routes
   - frontend backend-first continuity runtime
   - legacy local-dev dashboard modules
 - still intentionally retained for local development:

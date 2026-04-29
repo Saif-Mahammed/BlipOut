@@ -124,7 +124,6 @@ import {
   getSessionProfile,
   getStoreProducts as getBackendStoreProducts,
   getWalletSummary,
-  isLocalApiUrl,
   sendAssistantChat,
   resolveDispute,
   uploadOrderProof,
@@ -371,323 +370,12 @@ const StoreActivityAnimation = ({ positions, orderId, status, activityLevel }) =
 };
 
 // Expanded initial orders with more variety
-const initialOrders = [
-  {
-    id: 1,
-    customer: "Saif",
-    location: [13.6347, 79.4212],
-    status: "Pending",
-    distance: "1.2 km",
-    price: 320,
-    priority: "Medium",
-    type: "Food",
-    quantity: "3 items",
-    createdAt: "2025-04-09T09:30:00",
-    eta: "15 min",
-    customerPhone: "+91 9876543210",
-    address: "42 Lotus Lane, Tirupati",
-    specialInstructions: "Leave at doorstep",
-  },
-  {
-    id: 2,
-    customer: "Ayaan",
-    location: [13.6379, 79.4321],
-    status: "Pending",
-    distance: "2.5 km",
-    price: 450,
-    priority: "High",
-    type: "Medicine",
-    quantity: "2 items",
-    createdAt: "2025-04-09T09:15:00",
-    eta: "12 min",
-    customerPhone: "+91 9876543211",
-    address: "78 Hospital Road, Tirupati",
-    specialInstructions: "Urgent delivery, hand to recipient only",
-  },
-  {
-    id: 3,
-    customer: "Kiran",
-    location: [13.65, 79.48],
-    status: "Pending",
-    distance: "5.3 km",
-    price: 680,
-    priority: "Low",
-    type: "Electronics",
-    quantity: "1 item",
-    createdAt: "2025-04-09T08:45:00",
-    eta: "25 min",
-    customerPhone: "+91 9876543212",
-    address: "15 Tech Park, Tirupati",
-    specialInstructions: "Handle with care, fragile items",
-  },
-  {
-    id: 4,
-    customer: "Priya",
-    location: [13.6423, 79.415],
-    status: "Pending",
-    distance: "3.1 km",
-    price: 520,
-    priority: "Medium",
-    type: "Groceries",
-    quantity: "8 items",
-    createdAt: "2025-04-09T10:05:00",
-    eta: "18 min",
-    customerPhone: "+91 9876543213",
-    address: "56 Market Street, Tirupati",
-    specialInstructions: "Call before delivery",
-  },
-  {
-    id: 5,
-    customer: "Rajan",
-    location: [13.6489, 79.4198],
-    status: "Pending",
-    distance: "4.0 km",
-    price: 750,
-    priority: "High",
-    type: "Documents",
-    quantity: "1 item",
-    createdAt: "2025-04-09T09:55:00",
-    eta: "15 min",
-    customerPhone: "+91 9876543214",
-    address: "23 Business Center, Tirupati",
-    specialInstructions: "Signature required",
-  },
-];
+const initialOrders = [];
 
-// Static store-related locations with expanded information
-const storeLocations = [
-  {
-    id: 1,
-    name: "Marketplace Operations HQ",
-    location: [13.6455, 79.4112],
-    type: "marketplace",
-    icon: marketplaceIcon,
-    description: "Main control center for marketplace operations",
-    staff: 12,
-    capabilities: ["Vendor Management", "Staff Training", "Support Center"],
-    operatingHours: "24/7",
-    contactPerson: "Rajiv Kumar",
-    phone: "+91 9876543220",
-    address: "120 Tech Park, Market Zone, Tirupati",
-    establishedYear: 2023,
-  },
-  {
-    id: 2,
-    name: "StoreFix Service Center",
-    location: [13.64, 79.43],
-    type: "service",
-    icon: serviceStationIcon,
-    description: "Repair and maintenance facility for store equipment",
-    staff: 8,
-    capabilities: ["Repairs", "Maintenance", "Part Replacement", "Diagnostics"],
-    operatingHours: "8AM - 8PM",
-    contactPerson: "Meera Singh",
-    phone: "+91 9876543221",
-    address: "45 Industrial Area, Tirupati",
-    establishedYear: 2023,
-  },
-  {
-    id: 3,
-    name: "RetailSupplies",
-    location: [13.635, 79.41],
-    type: "retail",
-    icon: retailStationIcon,
-    description: "Retail equipment and wholesale store",
-    staff: 6,
-    capabilities: ["Sales", "Rentals", "Accessories", "Consultations"],
-    operatingHours: "10AM - 7PM",
-    contactPerson: "Vikram Patel",
-    phone: "+91 9876543222",
-    address: "78 Market Street, Tirupati",
-    establishedYear: 2022,
-  },
-  {
-    id: 4,
-    name: "RetailVision Innovations",
-    location: [13.629, 79.435],
-    type: "entrepreneur",
-    icon: entrepreneurIcon,
-    description: "Retail startup incubator and innovation hub",
-    staff: 15,
-    capabilities: ["Funding", "Mentoring", "Prototyping", "Testing"],
-    operatingHours: "24/7",
-    contactPerson: "Neha Sharma",
-    phone: "+91 9876543223",
-    address: "34 Innovation Park, Tirupati",
-    establishedYear: 2023,
-    startups: 5,
-    fundingRaised: "₹8.5 Crore",
-    successStories: ["LocalEats", "FreshGoods", "UrbanMarket"],
-    specialization: "Food and Local Goods Marketplaces",
-  },
-  {
-    id: 5,
-    name: "Retail Research Lab",
-    location: [13.632, 79.425],
-    type: "research",
-    icon: franchiseHubIcon,
-    description: "Advanced retail technology research facility",
-    staff: 10,
-    capabilities: ["R&D", "Testing", "Prototyping", "Simulation"],
-    operatingHours: "9AM - 9PM",
-    contactPerson: "Dr. Suresh Rao",
-    phone: "+91 9876543224",
-    address: "12 University Road, Tirupati",
-    establishedYear: 2022,
-    currentProjects: 8,
-    publications: 15,
-    patents: 3,
-  },
-  {
-    id: 6,
-    name: "Central Market Hub",
-    location: [13.6347, 79.4212],
-    type: "hub",
-    icon: hubIcon,
-    description: "Primary marketplace operation center",
-    staff: 20,
-    capabilities: ["Logistics", "Storage", "Distribution", "Operations"],
-    operatingHours: "24/7",
-    contactPerson: "Anand Mehta",
-    phone: "+91 9876543225",
-    address: "1 Market Way, Tirupati",
-    establishedYear: 2023,
-  },
-  {
-    id: 7,
-    name: "TechRetail Suppliers",
-    location: [13.651, 79.415],
-    type: "supplier",
-    icon: supplierIcon,
-    description: "Retail equipment and supply chain hub",
-    staff: 30,
-    capabilities: ["Manufacturing", "Assembly", "QA Testing", "Customization"],
-    operatingHours: "8AM - 8PM",
-    contactPerson: "Deepak Joshi",
-    phone: "+91 9876543226",
-    address: "56 Industrial Zone, Tirupati",
-    establishedYear: 2022,
-    productionCapacity: "200 units per month",
-    models: "8 different retail equipment models",
-    exportMarkets: ["India", "Southeast Asia", "Middle East"],
-  },
-  {
-    id: 8,
-    name: "Retail Academy",
-    location: [13.638, 79.427],
-    type: "entrepreneur",
-    icon: entrepreneurIcon,
-    description: "Training center for store owners and entrepreneurs",
-    staff: 12,
-    capabilities: ["Training", "Certification", "Workshops", "Consulting"],
-    operatingHours: "9AM - 6PM",
-    contactPerson: "Priya Desai",
-    phone: "+91 9876543227",
-    address: "67 Education Street, Tirupati",
-    establishedYear: 2023,
-    studentsEnrolled: 150,
-    successStories: ["50+ Certified Store Managers", "25+ New Businesses"],
-    specialization: "Store Management & Entrepreneurship",
-  },
-];
+const storeLocations = [];
 
 // Historical orders for completed orders section
-const historicalOrders = [
-  {
-    id: 101,
-    customer: "Ravi",
-    location: [13.63, 79.42],
-    status: "Completed",
-    distance: "2.1 km",
-    price: 350,
-    priority: "Medium",
-    type: "Food",
-    quantity: "4 items",
-    completedAt: "2025-04-08T15:30:00",
-    customerRating: 5,
-    feedback: "Excellent service, delivered on time!",
-  },
-  {
-    id: 102,
-    customer: "Anjali",
-    location: [13.64, 79.43],
-    status: "Completed",
-    distance: "3.5 km",
-    price: 480,
-    priority: "Low",
-    type: "Books",
-    quantity: "2 items",
-    completedAt: "2025-04-08T14:15:00",
-    customerRating: 4,
-    feedback: "Good service, but packaging could be better.",
-  },
-  {
-    id: 103,
-    customer: "Mohan",
-    location: [13.62, 79.41],
-    status: "Completed",
-    distance: "1.8 km",
-    price: 620,
-    priority: "High",
-    type: "Medicine",
-    quantity: "3 items",
-    completedAt: "2025-04-08T12:45:00",
-    customerRating: 5,
-    feedback: "Very quick delivery for urgent medicine. Lifesaver!",
-  },
-  {
-    id: 104,
-    customer: "Lakshmi",
-    location: [13.65, 79.44],
-    status: "Completed",
-    distance: "4.2 km",
-    price: 580,
-    priority: "Medium",
-    type: "Electronics",
-    quantity: "1 item",
-    completedAt: "2025-04-08T11:20:00",
-    customerRating: 5,
-    feedback: "Careful handling of my fragile items. Thank you!",
-  },
-  {
-    id: 105,
-    customer: "Rahul",
-    location: [13.63, 79.44],
-    status: "Completed",
-    distance: "3.0 km",
-    price: 420,
-    priority: "Low",
-    type: "Groceries",
-    quantity: "5 items",
-    completedAt: "2025-04-08T10:05:00",
-    customerRating: 4,
-    feedback: "Everything delivered as ordered. Slightly delayed.",
-  },
-];
-
-const mergeOrdersById = (primary, secondary) => {
-  const map = new Map();
-  [...primary, ...secondary].forEach((order) => {
-    map.set(String(order.id), order);
-  });
-  return Array.from(map.values());
-};
-
-const isLinkedStoreWalletOrder = (order) =>
-  order?.paymentMethod === "Wallet" &&
-  order.ownerDashboardLinked === true;
-
-const getOrderPayoutAmount = (order) => {
-  const payoutAmount = Number(
-    order.storePayoutAmount ?? order.store_payout_amount ?? 0
-  );
-
-  if (Number.isFinite(payoutAmount)) {
-    return payoutAmount;
-  }
-
-  return 0;
-};
+const historicalOrders = [];
 
 const getStoreOwnerEarnings = (orders = []) => {
   const activeCapturedStatuses = new Set([
@@ -733,7 +421,7 @@ const ACTIVE_OWNER_STATUSES = [
 ];
 
 const getDisplayEarnings = (orders = []) =>
-  baseEarnings + getStoreOwnerEarnings(orders).settled;
+  getStoreOwnerEarnings(orders).settled;
 
 const mapBackendOrderToOwnerCard = (order) => {
   let status = "Pending";
@@ -798,246 +486,33 @@ const mapBackendOrderToOwnerCard = (order) => {
 };
 
 // Store inventory data
-const storeInventory = [
-  {
-    id: "PRD-001",
-    name: "Premium Basmati Rice",
-    status: "In Stock",
-    stockLevel: 85,
-    lastRestocked: "2025-03-28",
-    shelfLife: "365 days",
-    category: "Grains",
-    price: "110 units/kg",
-    supplier: "Golden Grain Co.",
-    purchaseDate: "2024-07-15",
-    image: "🌾",
-  },
-  {
-    id: "PRD-002",
-    name: "Organic Toor Dal",
-    status: "Low Stock",
-    stockLevel: 32,
-    lastRestocked: "2025-04-05",
-    shelfLife: "240 days",
-    category: "Pulses",
-    price: "140 units/kg",
-    supplier: "Harvest Pantry",
-    purchaseDate: "2024-08-20",
-    image: "🫘",
-  },
-  {
-    id: "PRD-003",
-    name: "Whole Wheat Bread",
-    status: "Out of Stock",
-    stockLevel: 0,
-    lastRestocked: "2025-04-10",
-    shelfLife: "5 days",
-    category: "Bakery",
-    price: "40 units/loaf",
-    supplier: "City Bakers",
-    purchaseDate: "2023-12-10",
-    image: "🍞",
-  },
-  {
-    id: "PRD-004",
-    name: "Premium Coffee",
-    status: "In Stock",
-    stockLevel: 72,
-    lastRestocked: "2025-03-15",
-    shelfLife: "180 days",
-    category: "Beverages",
-    price: "250 units/pack",
-    supplier: "Mountain Brew Co.",
-    purchaseDate: "2024-11-03",
-    image: "☕",
-  },
-  {
-    id: "PRD-005",
-    name: "Cold-Pressed Coconut Oil",
-    status: "In Stock",
-    stockLevel: 91,
-    lastRestocked: "2025-04-01",
-    shelfLife: "270 days",
-    category: "Oils",
-    price: "290 units/bottle",
-    supplier: "Coastal Press",
-    purchaseDate: "2025-01-15",
-    image: "🥥",
-  },
-  {
-    id: "PRD-006",
-    name: "Farm Fresh Eggs",
-    status: "In Stock",
-    stockLevel: 65,
-    lastRestocked: "2025-04-02",
-    shelfLife: "21 days",
-    category: "Dairy",
-    price: "80 units/dozen",
-    supplier: "Happy Hens Farm",
-    purchaseDate: "2025-04-02",
-    image: "🥚",
-  },
-  {
-    id: "PRD-007",
-    name: "Organic Honey",
-    status: "In Stock",
-    stockLevel: 80,
-    lastRestocked: "2025-04-01",
-    shelfLife: "365 days",
-    category: "Condiments",
-    price: "210 units/jar",
-    supplier: "Hill Apiaries",
-    purchaseDate: "2025-04-01",
-    image: "🍯",
-  },
-  {
-    id: "PRD-008",
-    name: "Artisanal Cheese Selection",
-    status: "In Stock",
-    stockLevel: 95,
-    lastRestocked: "2025-03-10",
-    shelfLife: "45 days",
-    category: "Dairy",
-    price: "350 units/pack",
-    supplier: "Creamery House",
-    purchaseDate: "2025-03-10",
-    image: "🧀",
-  },
-  {
-    id: "PRD-009",
-    name: "Extra Virgin Olive Oil",
-    status: "Low Stock",
-    stockLevel: 20,
-    lastRestocked: "2025-02-15",
-    shelfLife: "180 days",
-    category: "Oils",
-    price: "350 units/bottle",
-    supplier: "Mediterranean Imports",
-    purchaseDate: "2025-02-15",
-    image: "🫒",
-  },
-  {
-    id: "PRD-010",
-    name: "Honey",
-    status: "In Stock",
-    stockLevel: 60,
-    lastRestocked: "2025-03-20",
-    shelfLife: "720 days",
-    category: "Sweeteners",
-    price: "220 units/jar",
-    supplier: "Wild Bee Apiaries",
-    purchaseDate: "2025-03-20",
-    image: "🍯",
-  },
-];
+const storeInventory = [];
 
 // Monthly data for trend analysis
-const monthlyData = [
-  {
-    month: "Jan",
-    activity: 420,
-    orders: 180,
-    avgDeliveryTime: 16,
-    sales: 65000,
-  },
-  {
-    month: "Feb",
-    activity: 380,
-    orders: 165,
-    avgDeliveryTime: 15,
-    sales: 62000,
-  },
-  {
-    month: "Mar",
-    activity: 450,
-    orders: 200,
-    avgDeliveryTime: 14,
-    sales: 72000,
-  },
-  {
-    month: "Apr",
-    activity: 500,
-    orders: 220,
-    avgDeliveryTime: 13,
-    sales: 78000,
-  },
-];
+const monthlyData = [];
 
 const baseEarnings = monthlyData.reduce((sum, month) => sum + month.sales, 0);
 
 // Weekly activity data for charts
-const weeklyActivityData = [
-  { day: "Mon", activity: 32 },
-  { day: "Tue", activity: 45 },
-  { day: "Wed", activity: 28 },
-  { day: "Thu", activity: 51 },
-  { day: "Fri", activity: 42 },
-  { day: "Sat", activity: 48 },
-  { day: "Sun", activity: 55 },
-];
+const weeklyActivityData = [];
 
 // Daily activity data
-const dailyActivityData = [
-  { time: "6AM", activity: 12 },
-  { time: "8AM", activity: 18 },
-  { time: "10AM", activity: 24 },
-  { time: "12PM", activity: 35 },
-  { time: "2PM", activity: 29 },
-  { time: "4PM", activity: 32 },
-  { time: "6PM", activity: 41 },
-  { time: "8PM", activity: 38 },
-  { time: "10PM", activity: 27 },
-];
+const dailyActivityData = [];
 
 // Order type distribution
-const orderTypeData = [
-  { name: "Food", value: 35 },
-  { name: "Medicine", value: 20 },
-  { name: "Electronics", value: 15 },
-  { name: "Documents", value: 10 },
-  { name: "Groceries", value: 12 },
-  { name: "Others", value: 8 },
-];
+const orderTypeData = [];
 
 // Customer data for analytics
-const customerData = [
-  { month: "Jan", new: 125, returning: 280 },
-  { month: "Feb", new: 115, returning: 290 },
-  { month: "Mar", new: 135, returning: 310 },
-  { month: "Apr", new: 155, returning: 340 },
-];
+const customerData = [];
 
 // Order status distribution
-const orderStatusData = [
-  { name: "Delivered", value: 65 },
-  { name: "In Transit", value: 15 },
-  { name: "Processing", value: 12 },
-  { name: "Cancelled", value: 8 },
-];
+const orderStatusData = [];
 
 // Weekly sales data for charts
-const weeklySalesData = [
-  { day: "Mon", sales: 1200 },
-  { day: "Tue", sales: 1800 },
-  { day: "Wed", sales: 1400 },
-  { day: "Thu", sales: 2100 },
-  { day: "Fri", sales: 1900 },
-  { day: "Sat", sales: 2400 },
-  { day: "Sun", sales: 2200 },
-];
+const weeklySalesData = [];
 
 // Daily sales data by hour
-const dailySalesData = [
-  { time: "6AM", sales: 450 },
-  { time: "8AM", sales: 650 },
-  { time: "10AM", sales: 850 },
-  { time: "12PM", sales: 1250 },
-  { time: "2PM", sales: 950 },
-  { time: "4PM", sales: 1100 },
-  { time: "6PM", sales: 1450 },
-  { time: "8PM", sales: 1300 },
-  { time: "10PM", sales: 900 },
-];
+const dailySalesData = [];
 
 // COLORS for pie charts
 const COLORS = [
@@ -1050,57 +525,10 @@ const COLORS = [
 ];
 
 // Weather forecast data
-const weatherForecast = [
-  {
-    day: "Today",
-    temp: 32,
-    condition: "Sunny",
-    windSpeed: 8,
-    humidity: 65,
-    icon: "☀️",
-    businessImpact: 92,
-  },
-  {
-    day: "Tomorrow",
-    temp: 30,
-    condition: "Partly Cloudy",
-    windSpeed: 10,
-    humidity: 70,
-    icon: "⛅",
-    businessImpact: 85,
-  },
-  {
-    day: "Wed",
-    temp: 28,
-    condition: "Cloudy",
-    windSpeed: 12,
-    humidity: 75,
-    icon: "☁️",
-    businessImpact: 80,
-  },
-  {
-    day: "Thu",
-    temp: 33,
-    condition: "Sunny",
-    windSpeed: 7,
-    humidity: 60,
-    icon: "☀️",
-    businessImpact: 95,
-  },
-  {
-    day: "Fri",
-    temp: 31,
-    condition: "Partly Cloudy",
-    windSpeed: 9,
-    humidity: 65,
-    icon: "⛅",
-    businessImpact: 88,
-  },
-];
+const weatherForecast = [{ day: "Today", temp: 0, condition: "Live weather unavailable", windSpeed: 0, humidity: 0, icon: "", businessImpact: 0 }];
 
 // Store Owner Dashboard Component
 const StoreOwnerDashboard = () => {
-  const localMode = isLocalApiUrl();
   const { user } = useUser();
   const { signOut } = useClerk();
   const navigate = useNavigate();
@@ -1197,11 +625,11 @@ const StoreOwnerDashboard = () => {
 
       if (mergedOwnerOrders.length > 0) {
         const nextOrders = mergeOrdersById(
-          initialOrders,
+          [],
           mergedOwnerOrders.filter((order) => order.status !== "Completed")
         );
         const nextCompletedOrders = mergeOrdersById(
-          historicalOrders,
+          [],
           mergedOwnerOrders.filter((order) => order.status === "Completed")
         );
 
@@ -5427,184 +4855,9 @@ const StoreOwnerDashboard = () => {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    <TableRow className="hover:bg-gray-100">
-                      <TableCell className="py-3 sm:py-4">
-                        <div className="font-medium text-sm sm:text-base text-[#2b3939]">
-                          Local Farms Co.
-                        </div>
-                      </TableCell>
-                      <TableCell className="py-3 sm:py-4">
-                        <div className="text-sm sm:text-base">Rahul Sharma</div>
-                        <div className="text-xs sm:text-sm text-gray-600">
-                          contact@localfarms.in
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-sm sm:text-base py-3 sm:py-4 hidden md:table-cell">
-                        Fresh Produce
-                      </TableCell>
-                      <TableCell className="text-sm sm:text-base py-3 sm:py-4 hidden md:table-cell">
-                        2025-04-02
-                      </TableCell>
-                      <TableCell className="py-3 sm:py-4">
-                        <Badge
-                          variant="outline"
-                          className="bg-purple-100 text-purple-800 border-purple-300 py-1 px-2 sm:py-1.5 sm:px-3 text-xs sm:text-sm"
-                        >
-                          Active
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="py-3 sm:py-4">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-8 sm:h-9 px-2 sm:px-4 text-xs sm:text-sm border-gray-200 hover:bg-gray-100"
-                        >
-                          Order
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                    <TableRow className="hover:bg-gray-100">
-                      <TableCell className="py-3 sm:py-4">
-                        <div className="font-medium text-sm sm:text-base text-[#2b3939]">
-                          Green Dairy
-                        </div>
-                      </TableCell>
-                      <TableCell className="py-3 sm:py-4">
-                        <div className="text-sm sm:text-base">Anil Patel</div>
-                        <div className="text-xs sm:text-sm text-gray-600">
-                          orders@greendairy.in
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-sm sm:text-base py-3 sm:py-4 hidden md:table-cell">
-                        Dairy Products
-                      </TableCell>
-                      <TableCell className="text-sm sm:text-base py-3 sm:py-4 hidden md:table-cell">
-                        2025-04-05
-                      </TableCell>
-                      <TableCell className="py-3 sm:py-4">
-                        <Badge
-                          variant="outline"
-                          className="bg-purple-100 text-purple-800 border-purple-300 py-1 px-2 sm:py-1.5 sm:px-3 text-xs sm:text-sm"
-                        >
-                          Active
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="py-3 sm:py-4">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-8 sm:h-9 px-2 sm:px-4 text-xs sm:text-sm border-gray-200 hover:bg-gray-100"
-                        >
-                          Order
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                    <TableRow className="hover:bg-gray-100">
-                      <TableCell className="py-3 sm:py-4">
-                        <div className="font-medium text-sm sm:text-base text-[#2b3939]">
-                          City Bakers
-                        </div>
-                      </TableCell>
-                      <TableCell className="py-3 sm:py-4">
-                        <div className="text-sm sm:text-base">Priya Iyer</div>
-                        <div className="text-xs sm:text-sm text-gray-600">
-                          bakery@citybakers.in
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-sm sm:text-base py-3 sm:py-4 hidden md:table-cell">
-                        Bakery Items
-                      </TableCell>
-                      <TableCell className="text-sm sm:text-base py-3 sm:py-4 hidden md:table-cell">
-                        2025-04-10
-                      </TableCell>
-                      <TableCell className="py-3 sm:py-4">
-                        <Badge
-                          variant="outline"
-                          className="bg-purple-100 text-purple-800 border-purple-300 py-1 px-2 sm:py-1.5 sm:px-3 text-xs sm:text-sm"
-                        >
-                          Active
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="py-3 sm:py-4">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-8 sm:h-9 px-2 sm:px-4 text-xs sm:text-sm border-gray-200 hover:bg-gray-100"
-                        >
-                          Order
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                    <TableRow className="hover:bg-gray-100">
-                      <TableCell className="py-3 sm:py-4">
-                        <div className="font-medium text-sm sm:text-base text-[#2b3939]">
-                          Mountain Brew Co.
-                        </div>
-                      </TableCell>
-                      <TableCell className="py-3 sm:py-4">
-                        <div className="text-sm sm:text-base">Vijay Menon</div>
-                        <div className="text-xs sm:text-sm text-gray-600">
-                          info@mountainbrew.in
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-sm sm:text-base py-3 sm:py-4 hidden md:table-cell">
-                        Beverages
-                      </TableCell>
-                      <TableCell className="text-sm sm:text-base py-3 sm:py-4 hidden md:table-cell">
-                        2025-03-15
-                      </TableCell>
-                      <TableCell className="py-3 sm:py-4">
-                        <Badge
-                          variant="outline"
-                          className="bg-purple-100 text-purple-800 border-purple-300 py-1 px-2 sm:py-1.5 sm:px-3 text-xs sm:text-sm"
-                        >
-                          Active
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="py-3 sm:py-4">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-8 sm:h-9 px-2 sm:px-4 text-xs sm:text-sm border-gray-200 hover:bg-gray-100"
-                        >
-                          Order
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                    <TableRow className="hover:bg-gray-100">
-                      <TableCell className="py-3 sm:py-4">
-                        <div className="font-medium text-sm sm:text-base text-[#2b3939]">
-                          Sweet Delights
-                        </div>
-                      </TableCell>
-                      <TableCell className="py-3 sm:py-4">
-                        <div className="text-sm sm:text-base">Meera Shah</div>
-                        <div className="text-xs sm:text-sm text-gray-600">
-                          orders@sweetdelights.in
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-sm sm:text-base py-3 sm:py-4 hidden md:table-cell">
-                        Confectionery
-                      </TableCell>
-                      <TableCell className="text-sm sm:text-base py-3 sm:py-4 hidden md:table-cell">
-                        2025-04-01
-                      </TableCell>
-                      <TableCell className="py-3 sm:py-4">
-                        <Badge
-                          variant="outline"
-                          className="bg-purple-100 text-purple-800 border-purple-300 py-1 px-2 sm:py-1.5 sm:px-3 text-xs sm:text-sm"
-                        >
-                          Active
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="py-3 sm:py-4">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-8 sm:h-9 px-2 sm:px-4 text-xs sm:text-sm border-gray-200 hover:bg-gray-100"
-                        >
-                          Order
-                        </Button>
+                    <TableRow>
+                      <TableCell colSpan={6} className="py-10 text-center text-sm text-[#6f7291]">
+                        Supplier records will appear after real suppliers are added.
                       </TableCell>
                     </TableRow>
                   </TableBody>
@@ -7905,10 +7158,10 @@ const StoreOwnerDashboard = () => {
                       <TableCell>
                         <div>
                           <p className="font-medium text-sm">
-                            Local Market Summit
+                            Marketplace Readiness Review
                           </p>
                           <p className="text-xs text-muted-foreground">
-                            May 10-12, 2025 • Tirupati Convention Center
+                            Scheduled after approval
                           </p>
                         </div>
                       </TableCell>
@@ -8353,17 +7606,6 @@ const StoreOwnerDashboard = () => {
                         <SelectValue placeholder="Select a supplier" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="Local Farms Co.">
-                          Local Farms Co.
-                        </SelectItem>
-                        <SelectItem value="Green Dairy">Green Dairy</SelectItem>
-                        <SelectItem value="City Bakers">City Bakers</SelectItem>
-                        <SelectItem value="Mountain Brew Co.">
-                          Mountain Brew Co.
-                        </SelectItem>
-                        <SelectItem value="Sweet Delights">
-                          Sweet Delights
-                        </SelectItem>
                         <SelectItem value="Other">Other</SelectItem>
                       </SelectContent>
                     </Select>
@@ -8821,19 +8063,8 @@ const StoreOwnerDashboard = () => {
                       <SelectValue placeholder="Select a supplier" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="Local Farms Co.">
-                        Local Farms Co.
-                      </SelectItem>
-                      <SelectItem value="Green Dairy">Green Dairy</SelectItem>
-                      <SelectItem value="City Bakers">City Bakers</SelectItem>
-                      <SelectItem value="Mountain Brew Co.">
-                        Mountain Brew Co.
-                      </SelectItem>
-                      <SelectItem value="Sweet Delights">
-                        Sweet Delights
-                      </SelectItem>
-                      <SelectItem value="Other">Other</SelectItem>
-                    </SelectContent>
+                        <SelectItem value="Other">Other</SelectItem>
+                      </SelectContent>
                   </Select>
                 </div>
               </div>

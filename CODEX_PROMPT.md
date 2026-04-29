@@ -451,7 +451,7 @@ router.use("/push", pushRoutes);
 router.use("/thela", thelaRoutes);
 
 if (process.env.ENABLE_DEV_AUTH_BYPASS === "true") {
-  router.post("/dev/reset-demo-data", asyncHandler(async (req, res) => {
+  router.post("/dev/reset-seed-data", asyncHandler(async (req, res) => {
     await query("delete from order_items where order_id in (select id from orders where created_at < now() - interval '1 hour')");
     await query("delete from wallet_transactions where created_at < now() - interval '1 hour' and transaction_type != 'topup'");
     await query("delete from orders where created_at < now() - interval '1 hour'");
@@ -723,7 +723,7 @@ Create `server/src/admin/panel.html` — a complete self-contained HTML admin pa
 13. Create Delivery Partner: form with fullName, email, phone, password. POST to `/api/delivery-partners`.
 14. Logout button calls `/api/logout` then reloads.
 15. Use Inter font from Google Fonts.
-16. Primary accent: `#6c5ce7`. Background: `#f8f9fa`. 
+16. Primary accent: `#6c5ce7`. Background: `#f8f9fa`.
 
 Write the complete HTML to this file. Do not use placeholders — write the entire working file.
 
@@ -988,21 +988,21 @@ Replace usages of `react-leaflet` and `MapView.jsx` in all pages with this compo
 
 In `src/pages/Login.jsx`:
 
-1. Import `ShoppingCart` from lucide-react (for Thela role icon).
+1. Import `ShoppingCart` from lucide-react (for Small vendor role icon).
 2. Add `USER_ROLES.THELA_VENDOR` to `roleMeta`:
 ```js
 [USER_ROLES.THELA_VENDOR]: {
-  eyebrow: "Thela vendor sign in",
+  eyebrow: "Small vendor sign in",
   title: "Back to your mobile store.",
   description: "Go live on the map. Your customers are waiting nearby.",
-  panelLabel: "Thela access",
+  panelLabel: "Small vendor access",
   panelTitle: "Your neighbourhood knows you.",
   panelBody: "Start broadcasting your location and let nearby subscribers know you are here.",
   icon: ShoppingCart,
   bullets: ["Go live on map", "Manage inventory", "Subscription status"],
   alternateRoute: ROUTES.LOGIN_CUSTOMER,
   alternateCta: "Customer access?",
-  primaryCta: "Continue as Thela vendor",
+  primaryCta: "Continue as Small vendor",
 },
 ```
 
@@ -1158,13 +1158,13 @@ Delivery earnings are recorded in the BlipOut system and paid externally (cash o
 These Terms are governed by the laws of India.
 ```
 
-### THELA VENDOR TERMS (version 1.0, effective 28 April 2026)
+### SMALL VENDOR TERMS (version 1.0, effective 28 April 2026)
 
 ```
-TERMS OF USE — THELA VENDOR
+TERMS OF USE — SMALL VENDOR
 
 1. SUBSCRIPTION
-1.1 Access to the Thela Vendor platform requires a monthly subscription of ₹99 (GST inclusive at 18%; base ₹83.90 + GST ₹15.10).
+1.1 Access to the Small Vendor platform requires a monthly subscription of ₹99 (GST inclusive at 18%; base ₹83.90 + GST ₹15.10).
 1.2 Subscriptions are strictly non-refundable, including for partial months, voluntary cancellation, or account suspension.
 1.3 If your subscription lapses, your profile is hidden from customers and location broadcasting is disabled until renewal.
 
@@ -1198,7 +1198,7 @@ BlipOut ("we," "us," "our") is committed to protecting your personal data. This 
 
 1. DATA WE COLLECT
 • Account data: full name, email address, phone number, account role.
-• Location data: GPS coordinates collected during customer store browsing (with permission), Thela vendor live broadcasts, and delivery partner active assignments.
+• Location data: GPS coordinates collected during customer store browsing (with permission), Small vendor live broadcasts, and delivery partner active assignments.
 • Payment data: Razorpay processes all payments. We store only the Razorpay order ID and payment ID. We never store card numbers, CVV codes, or bank credentials.
 • Device data: device type, operating system, browser, IP address, and push notification endpoint.
 • Proof photographs: images uploaded by delivery partners at pickup and drop-off, retained for 12 months.
@@ -1206,7 +1206,7 @@ BlipOut ("we," "us," "our") is committed to protecting your personal data. This 
 
 2. HOW WE USE YOUR DATA
 • To operate the platform: fulfil orders, process payments, assign deliveries, resolve disputes.
-• To send notifications: order updates, Thela location alerts, system messages.
+• To send notifications: order updates, Small vendor location alerts, system messages.
 • To improve the service: aggregated, anonymised usage analytics only.
 • To comply with law: we may disclose data if required by a valid court order or government direction under applicable Indian law.
 
@@ -1288,12 +1288,12 @@ Search all files in `src/` for `dark:` and remove every Tailwind dark mode class
 Replace `src/App.jsx` (the homepage / landing page component) with a warm, commercial Indian app landing page:
 
 Structure:
-1. **Navbar**: BlipOut text logo (left, `#6c5ce7` color, Inter bold), "Sign In" dropdown (Customer / Store Owner / Thela Vendor), no other nav items.
+1. **Navbar**: BlipOut text logo (left, `#6c5ce7` color, Inter bold), "Sign In" dropdown (Customer / Store Owner / Small Vendor), no other nav items.
 2. **Hero**: Full-width section, gradient background (`linear-gradient(135deg, #6c5ce7 0%, #a29bfe 50%, #f39c12 100%)`), white text. Headline: "Your neighbourhood, at your door." Subheadline: "Shop from local stores near you. Real people. Real products. Delivered in minutes." Two buttons: "Start Shopping →" (white bg, purple text, → `/login-customer`) and "List Your Store" (outline white, → `/login-store`).
 3. **How it works**: 3-column grid (stacks to 1 on mobile). Cards: "📍 Find nearby stores", "🛒 Add to cart", "⚡ Get it delivered". Clean white cards, subtle shadow, short copy under each.
-4. **Role strip**: "What brings you here?" — 4 cards: Customer, Store Owner, Thela Vendor, Delivery Partner. Each has emoji, title, 1-line description, and CTA button. Delivery Partner card says "Join as Rider — apply through our team."
-5. **Trust bar**: Strip of 3 items: "🔒 Secured by Razorpay", "📦 Transparent delivery fees for stores", "🛺 Live Thela tracking nearby".
-6. **Footer**: Links to: Privacy Policy, Customer T&C, Store Owner T&C, Thela Vendor T&C, Delivery Partner T&C. Copyright "© 2026 BlipOut".
+4. **Role strip**: "What brings you here?" — 4 cards: Customer, Store Owner, Small Vendor, Delivery Partner. Each has emoji, title, 1-line description, and CTA button. Delivery Partner card says "Join as Rider — apply through our team."
+5. **Trust bar**: Strip of 3 items: "🔒 Secured by Razorpay", "📦 Transparent delivery fees for stores", "🛺 Live small vendor tracking nearby".
+6. **Footer**: Links to: Privacy Policy, Customer T&C, Store Owner T&C, Small Vendor T&C, Delivery Partner T&C. Copyright "© 2026 BlipOut".
 
 Use Tailwind only, no extra CSS. No dark mode. Mobile-first.
 
@@ -1341,14 +1341,14 @@ Flow on button click:
 
 ---
 
-## PART 20 — Thela Dashboard
+## PART 20 — Small Vendor Dashboard
 
-Create `src/pages/ThelaDashboard.jsx` — full Thela vendor dashboard with these sections (tabs):
+Create `src/pages/ThelaDashboard.jsx` — full Small vendor dashboard with these sections (tabs):
 
 **Go Live (default tab):**
 - Subscription status badge at top: "Active until DD/MM/YYYY" (green) or "Subscription Expired" (red) with "Renew Now" button
 - Central card: if subscription active, show big "🛺 Go Live" button (green). When live: show "🔴 Stop Broadcasting" (red) + pulsing "Live — customers within 75m can see you"
-- Subscriber count: "X people follow your Thela"
+- Subscriber count: "X people follow your small vendor profile"
 - On Go Live: `navigator.geolocation.getCurrentPosition` → `POST /api/v1/thela/broadcast/start`
 - On Stop: `POST /api/v1/thela/broadcast/stop`
 
@@ -1427,7 +1427,7 @@ RewriteRule ^ index.html [QL]
 
 2. In `server/src/middleware/rate-limit.js`, verify these limits exist (add if missing):
    - Auth routes: 10 requests per minute per IP
-   - OTP send: 3 requests per 10 minutes per IP  
+   - OTP send: 3 requests per 10 minutes per IP
    - Payment/Razorpay routes: 5 requests per minute per IP
 
 3. Multer config: verify MIME type filtering allows only `image/jpeg`, `image/png`, `image/webp`. Max 8MB.

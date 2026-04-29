@@ -20,13 +20,12 @@ import {
   getReviews,
   getSessionProfile,
   getSessionBootstrap,
-  getWalletSummary,
-  isLocalApiUrl,
   createFavorite,
   createDispute,
   createOrder as createBackendOrder,
   createReview,
   deleteFavorite,
+  isLocalApiUrl,
   sendAssistantChat,
   topupWallet,
   updateSessionProfile,
@@ -374,20 +373,6 @@ const normalizeOrderRecord = (order) => ({
   address: normalizeOrderAddress(order?.address),
 });
 
-const HomeModuleFallback = ({ title, compact = false }) => (
-  <div
-    className={`rounded-[26px] border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_100%)] p-4 shadow-[0_16px_36px_rgba(30,22,51,0.06)] ${compact ? "min-h-[220px]" : "min-h-[280px]"}`}
-  >
-    <div className="mb-4 h-4 w-32 rounded-full bg-[#ece8ff]" />
-    <div className="space-y-3">
-      <div className="h-16 rounded-2xl bg-[#f5f2ff]" />
-      <div className="h-16 rounded-2xl bg-[#f5f2ff]" />
-      {!compact ? <div className="h-16 rounded-2xl bg-[#f5f2ff]" /> : null}
-    </div>
-    <p className="mt-4 text-sm font-medium text-[#8a8fab]">{title}</p>
-  </div>
-);
-
 // Enhanced weather data with real-time simulated conditions
 const weatherData = {
   cloudy: {
@@ -429,666 +414,8 @@ const weatherData = {
 };
 
 // Sample store listings with more details and types
-const baseStoreListings = [
-  {
-    id: 1,
-    name: "Local Market",
-    location: { latitude: 13.6347, longitude: 79.4212 },
-    openStatus: 85,
-    eta: "4 min",
-    rating: 4.8,
-    priceRange: "₹₹",
-    range: "1.2 km",
-    distance: 1.2,
-    specialization: "Fresh produce, organic foods",
-    storeType: "grocery",
-    openHours: "8:00 AM - 9:00 PM",
-    delivery: "Available",
-    paymentOptions: "Cash, Card, UPI",
-    model: "Supermarket",
-    description:
-      "Family-owned supermarket with a wide range of fresh produce and groceries.",
-    ownerDashboardLinked: true,
-    owner: "Raj Kumar",
-    ownerRating: 4.7,
-    businessYears: 7,
-    maintenanceStatus: "Excellent",
-    imageUrl: "https://cdn-icons-png.flaticon.com/128/3724/3724763.png",
-    popularFor: "Fresh vegetables",
-    discounts: ["20% off on fruits", "Buy 1 Get 1 on dairy"],
-    weatherCondition: weatherData.sunny,
-    availableTimes: ["08:00-21:00"],
-    offers: "10% off for new customers",
-    products: [
-      {
-        id: 101,
-        name: "Fresh Organic Apples",
-        price: "₹180/kg",
-        category: "Fruits",
-        image: "https://images.unsplash.com/photo-1560806887-1e4cd0b6cbd6",
-      },
-      {
-        id: 102,
-        name: "Premium Basmati Rice",
-        price: "₹110/kg",
-        category: "Grains",
-        image: "https://images.unsplash.com/photo-1586201375761-83865001e31c",
-      },
-      {
-        id: 103,
-        name: "Farm Fresh Eggs",
-        price: "₹80/dozen",
-        category: "Dairy",
-        image:
-          "https://images.unsplash.com/photo-1685552285979-ec5e04a4efa1?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080",
-      },
-      {
-        id: 104,
-        name: "Organic Tomatoes",
-        price: "₹60/kg",
-        category: "Vegetables",
-        image: "https://images.unsplash.com/photo-1524593166156-312f362cada0",
-      },
-      {
-        id: 105,
-        name: "Fresh Milk",
-        price: "₹65/liter",
-        category: "Dairy",
-        image: "https://images.unsplash.com/photo-1563636619-e9143da7973b",
-      },
-      {
-        id: 106,
-        name: "Organic Spinach",
-        price: "₹40/bunch",
-        category: "Vegetables",
-        image: "https://images.unsplash.com/photo-1576045057995-568f588f82fb",
-      },
-      {
-        id: 107,
-        name: "Whole Wheat Bread",
-        price: "₹45/loaf",
-        category: "Bakery",
-        image: "https://images.unsplash.com/photo-1589367920969-ab8e050bbb04",
-      },
-      {
-        id: 108,
-        name: "Artisanal Cheese Selection",
-        price: "₹350/pack",
-        category: "Dairy",
-        image: "https://images.unsplash.com/photo-1610725663727-08072dd87688",
-      },
-      {
-        id: 109,
-        name: "Cold-Pressed Coconut Oil",
-        price: "₹290/bottle",
-        category: "Oils",
-        image: "https://images.unsplash.com/photo-1630438994394-bb35174adb40",
-      },
-      {
-        id: 110,
-        name: "Organic Honey",
-        price: "₹210/jar",
-        category: "Condiments",
-        image: "https://images.unsplash.com/photo-1587049352851-8d4e89133924",
-      },
-      {
-        id: 111,
-        name: "Quinoa",
-        price: "₹180/500g",
-        category: "Grains",
-        image:
-          "https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=900&q=80",
-      },
-      {
-        id: 112,
-        name: "Assorted Organic Nuts",
-        price: "₹420/box",
-        category: "Dry Fruits",
-        image: "https://images.unsplash.com/photo-1567774809292-26808903ad0a",
-      },
-    ],
-    reviews: [
-      {
-        user: "John D.",
-        rating: 5,
-        comment: "Fresh vegetables and great service!",
-      },
-      {
-        user: "Emma S.",
-        rating: 4,
-        comment: "Good variety, slightly higher prices.",
-      },
-    ],
-  },
-  {
-    id: 2,
-    name: "Tech World Electronics",
-    location: { latitude: 13.6379, longitude: 79.4321 },
-    openStatus: 90,
-    eta: "6 min",
-    rating: 4.6,
-    priceRange: "₹₹₹",
-    range: "1.5 km",
-    distance: 1.5,
-    specialization: "Electronics, gadgets, accessories",
-    storeType: "electronics",
-    openHours: "10:00 AM - 8:00 PM",
-    delivery: "Available (free over ₹5000)",
-    paymentOptions: "Cash, Card, EMI, UPI",
-    model: "Electronics Store",
-    description:
-      "One-stop shop for all your electronic needs with authorized service center.",
-    owner: "Vishal Sharma",
-    ownerRating: 4.9,
-    businessYears: 12,
-    maintenanceStatus: "Good",
-    imageUrl: "https://cdn-icons-png.flaticon.com/128/3659/3659899.png",
-    popularFor: "Mobile phones, laptops",
-    discounts: ["EMI options available", "Extended warranty deals"],
-    weatherCondition: weatherData.cloudy,
-    availableTimes: ["10:00-20:00"],
-    offers: "Free screen guard with every phone",
-    products: [
-      {
-        id: 201,
-        name: "Samsung Galaxy S25",
-        price: "₹58,999",
-        category: "Smartphones",
-        image: "https://images.unsplash.com/photo-1598327105666-5b89351aff97",
-      },
-      {
-        id: 202,
-        name: "Apple MacBook Air",
-        price: "₹92,900",
-        category: "Laptops",
-        image: "https://images.unsplash.com/photo-1517336714731-489689fd1ca8",
-      },
-      {
-        id: 203,
-        name: "Sony WH-1000XM5 Headphones",
-        price: "₹24,990",
-        category: "Audio",
-        image: "https://images.unsplash.com/photo-1546435770-a3e426bf472b",
-      },
-      {
-        id: 204,
-        name: "Xiaomi Smart TV",
-        price: "₹36,999",
-        category: "TVs",
-        image: "https://images.unsplash.com/photo-1593305841991-05c297ba4575",
-      },
-      {
-        id: 205,
-        name: "Logitech MX Master Mouse",
-        price: "₹6,495",
-        category: "Accessories",
-        image: "https://images.unsplash.com/photo-1605773527852-c546a8584ea3",
-      },
-      {
-        id: 206,
-        name: "Apple iPad Pro",
-        price: "₹79,990",
-        category: "Tablets",
-        image: "https://images.unsplash.com/photo-1544244015-0df4b3ffc6b0",
-      },
-      {
-        id: 207,
-        name: "Dell XPS 15 Laptop",
-        price: "₹1,45,900",
-        category: "Laptops",
-        image: "https://images.unsplash.com/photo-1593642702749-b7d2a804fbcf",
-      },
-      {
-        id: 208,
-        name: "Apple Watch Series 9",
-        price: "₹42,900",
-        category: "Wearables",
-        image: "https://images.unsplash.com/photo-1546868871-7041f2a55e12",
-      },
-      {
-        id: 209,
-        name: "Google Pixel 8 Pro",
-        price: "₹76,999",
-        category: "Smartphones",
-        image: "https://images.unsplash.com/photo-1598965402089-741aedf42efd",
-      },
-      {
-        id: 210,
-        name: "Nintendo Switch OLED",
-        price: "₹28,999",
-        category: "Gaming",
-        image: "https://images.unsplash.com/photo-1662997297683-8814e86f5585",
-      },
-      {
-        id: 211,
-        name: "Bose QuietComfort Earbuds",
-        price: "₹21,990",
-        category: "Audio",
-        image: "https://images.unsplash.com/photo-1590658268037-1bb2b6538ef6",
-      },
-      {
-        id: 212,
-        name: "DJI Mini 4 Pro Drone",
-        price: "₹86,900",
-        category: "Cameras",
-        image: "https://images.unsplash.com/photo-1506947411487-a56738267384",
-      },
-      {
-        id: 213,
-        name: "Canon EOS R5 Camera",
-        price: "₹3,29,990",
-        category: "Cameras",
-        image: "https://images.unsplash.com/photo-1512790182412-b19e6d62bc39",
-      },
-      {
-        id: 214,
-        name: "Anker PowerCore+ Power Bank",
-        price: "₹3,995",
-        category: "Accessories",
-        image: "https://images.unsplash.com/photo-1609091839311-d857398dad60",
-      },
-      {
-        id: 215,
-        name: "Samsung 49\" Curved Monitor",
-        price: "₹89,999",
-        category: "Monitors",
-        image: "https://images.unsplash.com/photo-1616763355548-1b606f439f86",
-      },
-    ],
-    reviews: [
-      {
-        user: "Robert B.",
-        rating: 5,
-        comment: "Amazing range of products and helpful staff!",
-      },
-      { user: "Jake T.", rating: 4, comment: "Good service but a bit pricey." },
-    ],
-  },
-  {
-    id: 3,
-    name: "Spice Route Restaurant",
-    location: { latitude: 13.642, longitude: 79.425 },
-    openStatus: 78,
-    eta: "5 min",
-    rating: 4.9,
-    priceRange: "₹₹",
-    range: "1.0 km",
-    distance: 1.0,
-    specialization: "South Indian, North Indian, Chinese",
-    storeType: "restaurant",
-    openHours: "11:00 AM - 11:00 PM",
-    delivery: "Available",
-    paymentOptions: "Cash, Card, UPI",
-    model: "Family Restaurant",
-    description:
-      "Authentic multi-cuisine restaurant with cozy ambiance and outdoor seating.",
-    owner: "Priya Nair",
-    ownerRating: 4.8,
-    businessYears: 5,
-    maintenanceStatus: "Excellent",
-    imageUrl: "https://cdn-icons-png.flaticon.com/128/2424/2424940.png",
-    popularFor: "Biryani, South Indian Thali",
-    discounts: ["Happy hours 3-6 PM", "10% off on takeaway"],
-    weatherCondition: weatherData.windy,
-    availableTimes: ["11:00-23:00"],
-    offers: "Free dessert on orders above ₹500",
-    products: [
-      {
-        id: 301,
-        name: "Hyderabadi Chicken Biryani",
-        price: "₹280",
-        category: "Main Course",
-        image: "https://picsum.photos/seed/blipout-facewash/640/640",
-      },
-      {
-        id: 302,
-        name: "Masala Dosa",
-        price: "₹120",
-        category: "South Indian",
-        image: "https://images.unsplash.com/photo-1589301760014-d929f3979dbc",
-      },
-      {
-        id: 303,
-        name: "Butter Chicken",
-        price: "₹320",
-        category: "North Indian",
-        image: "https://images.unsplash.com/photo-1603894584373-5ac82b2ae398",
-      },
-      {
-        id: 304,
-        name: "Veg Thali",
-        price: "₹220",
-        category: "Combo Meals",
-        image: getSeededPlaceholderImage("blipout-veg-thali"),
-      },
-      {
-        id: 305,
-        name: "Schezwan Noodles",
-        price: "₹180",
-        category: "Chinese",
-        image: getSeededPlaceholderImage("blipout-schezwan-noodles"),
-      },
-      {
-        id: 306,
-        name: "Chole Bhature",
-        price: "₹160",
-        category: "North Indian",
-        image: getSeededPlaceholderImage("blipout-chole-bhature"),
-      },
-      {
-        id: 307,
-        name: "Idli Sambar",
-        price: "₹90",
-        category: "South Indian",
-        image: "https://images.unsplash.com/photo-1610192244261-3f33de3f55e4",
-      },
-      {
-        id: 308,
-        name: "Paneer Tikka Masala",
-        price: "₹240",
-        category: "North Indian",
-        image: "https://images.unsplash.com/photo-1565557623262-b51c2513a641",
-      },
-      {
-        id: 309,
-        name: "Mango Lassi",
-        price: "₹70",
-        category: "Beverages",
-        image: "https://images.unsplash.com/photo-1605084867117-c5ea7496e891",
-      },
-      {
-        id: 310,
-        name: "Chicken Manchurian",
-        price: "₹220",
-        category: "Chinese",
-        image: "https://images.unsplash.com/photo-1522784081430-8ac6a122cbc8",
-      },
-      {
-        id: 311,
-        name: "Mutton Rogan Josh",
-        price: "₹350",
-        category: "North Indian",
-        image: "https://images.unsplash.com/photo-1543353071-873f17a7a088",
-      },
-      {
-        id: 312,
-        name: "Rava Uttapam",
-        price: "₹130",
-        category: "South Indian",
-        image: "https://images.unsplash.com/photo-1567188040759-fb8a883dc6d6",
-      },
-      {
-        id: 313,
-        name: "Gulab Jamun (2 pcs)",
-        price: "₹60",
-        category: "Desserts",
-        image: "https://images.unsplash.com/photo-1601303516532-a3c3d57ff68b",
-      },
-      {
-        id: 314,
-        name: "Chocolate Brownie with Ice Cream",
-        price: "₹150",
-        category: "Desserts",
-        image: "https://images.unsplash.com/photo-1592394533824-9440ae19b3fb",
-      },
-      {
-        id: 315,
-        name: "Special Family Combo",
-        price: "₹999",
-        category: "Combo Meals",
-        image: "https://images.unsplash.com/photo-1600335895229-6e75511892c8",
-      },
-    ],
-    reviews: [
-      {
-        user: "Sarah P.",
-        rating: 5,
-        comment: "Best biryani in town, lovely ambiance!",
-      },
-      {
-        user: "Miguel A.",
-        rating: 5,
-        comment: "Great food and quick service.",
-      },
-    ],
-  },
-  {
-    id: 4,
-    name: "Fashion Trends",
-    location: { latitude: 13.639, longitude: 79.428 },
-    openStatus: 95,
-    eta: "5 min",
-    rating: 4.7,
-    priceRange: "₹₹",
-    range: "1.8 km",
-    distance: 1.8,
-    specialization: "Men's, women's, and children's clothing",
-    storeType: "fashion",
-    openHours: "10:00 AM - 9:00 PM",
-    delivery: "Available",
-    paymentOptions: "Cash, Card, UPI",
-    model: "Retail Clothing Store",
-    description:
-      "Trendy fashion store with latest styles and seasonal collections.",
-    owner: "Aisha Khan",
-    ownerRating: 4.5,
-    businessYears: 8,
-    maintenanceStatus: "Good",
-    imageUrl: "https://cdn-icons-png.flaticon.com/128/2331/2331970.png",
-    popularFor: "Casual wear, accessories",
-    discounts: ["End of season sale", "Student discounts"],
-    weatherCondition: weatherData.sunny,
-    availableTimes: ["10:00-21:00"],
-    offers: "Buy 2 Get 1 Free on selected items",
-    products: [
-      {
-        id: 401,
-        name: "Men's Casual Shirt",
-        price: "₹1,299",
-        category: "Men's Wear",
-        image: "https://images.unsplash.com/photo-1603252109303-2751441dd157",
-      },
-      {
-        id: 402,
-        name: "Women's Floral Dress",
-        price: "₹1,799",
-        category: "Women's Wear",
-        image: "https://images.unsplash.com/photo-1612336307429-8a898d10e223",
-      },
-      {
-        id: 403,
-        name: "Kids' Summer Collection",
-        price: "₹899",
-        category: "Kids' Wear",
-        image: "https://images.unsplash.com/photo-1522771930-78848d9293e8",
-      },
-      {
-        id: 404,
-        name: "Leather Belt",
-        price: "₹799",
-        category: "Accessories",
-        image: "https://images.unsplash.com/photo-1604644401890-0bd678c83788",
-      },
-      {
-        id: 405,
-        name: "Designer Sunglasses",
-        price: "₹1,499",
-        category: "Accessories",
-        image: "https://images.unsplash.com/photo-1511499767150-a48a237f0083",
-      },
-    ],
-    reviews: [
-      {
-        user: "Jennifer L.",
-        rating: 5,
-        comment: "Excellent collection and affordable!",
-      },
-      {
-        user: "Fashion Enthusiast",
-        rating: 4,
-        comment: "Good variety, helpful staff.",
-      },
-    ],
-  },
-  {
-    id: 5,
-    name: "BeautyGlow Cosmetics",
-    location: { latitude: 13.637, longitude: 79.415 },
-    openStatus: 82,
-    eta: "7 min",
-    rating: 4.5,
-    priceRange: "₹₹₹",
-    range: "1.4 km",
-    distance: 1.4,
-    specialization: "Cosmetics, skincare, fragrances",
-    storeType: "beauty",
-    openHours: "10:30 AM - 8:30 PM",
-    delivery: "Available",
-    paymentOptions: "Cash, Card, UPI",
-    model: "Beauty Store",
-    description:
-      "Premium beauty store with international and local brands, offering consultations.",
-    owner: "Nisha Reddy",
-    ownerRating: 4.9,
-    businessYears: 6,
-    maintenanceStatus: "Excellent",
-    imageUrl: "https://cdn-icons-png.flaticon.com/128/1005/1005769.png",
-    popularFor: "Makeup, skincare",
-    discounts: ["Free makeover with purchase", "Loyalty program"],
-    weatherCondition: weatherData.foggy,
-    availableTimes: ["10:30-20:30"],
-    offers: "Complimentary skincare add-on on select orders",
-    products: [
-      {
-        id: 501,
-        name: "MAC Lipstick",
-        price: "₹1,950",
-        category: "Makeup",
-        image: "https://images.unsplash.com/photo-1586495777744-4413f21062fa",
-      },
-      {
-        id: 502,
-        name: "Estée Lauder Night Serum",
-        price: "₹5,500",
-        category: "Skincare",
-        image: "https://images.unsplash.com/photo-1567721913486-6585f069b332",
-      },
-      {
-        id: 503,
-        name: "Versace Perfume",
-        price: "₹7,200",
-        category: "Fragrances",
-        image: "https://picsum.photos/seed/blipout-smartphone/640/640",
-      },
-      {
-        id: 504,
-        name: "Himalaya Face Wash",
-        price: "₹250",
-        category: "Skincare",
-        image: "https://images.unsplash.com/photo-1556760544-74068565f05c",
-      },
-      {
-        id: 505,
-        name: "Maybelline Foundation",
-        price: "₹750",
-        category: "Makeup",
-        image: "https://picsum.photos/seed/blipout-laptop/640/640",
-      },
-    ],
-    reviews: [
-      {
-        user: "Beauty Inc.",
-        rating: 5,
-        comment: "Amazing collection of international brands!",
-      },
-      {
-        user: "Makeup Lover",
-        rating: 4,
-        comment: "Great products but slightly expensive.",
-      },
-    ],
-  },
-  {
-    id: 6,
-    name: "HealthFirst Pharmacy",
-    location: { latitude: 13.644, longitude: 79.419 },
-    openStatus: 88,
-    eta: "9 min",
-    rating: 4.4,
-    priceRange: "₹₹",
-    range: "1.6 km",
-    distance: 1.6,
-    specialization: "Medicines, health supplements, medical equipment",
-    storeType: "health",
-    openHours: "24 hours",
-    delivery: "Available",
-    paymentOptions: "Cash, Card, UPI",
-    model: "Pharmacy",
-    description:
-      "24-hour pharmacy with prescription and OTC medications, health consultation available.",
-    owner: "Dr. Suresh Patel",
-    ownerRating: 4.6,
-    businessYears: 15,
-    maintenanceStatus: "Good",
-    imageUrl: "https://cdn-icons-png.flaticon.com/128/2376/2376100.png",
-    popularFor: "Medicines, health consultation",
-    discounts: ["10% off for senior citizens", "Health card benefits"],
-    weatherCondition: weatherData.sunny,
-    availableTimes: ["00:00-23:59"],
-    offers: "Free health check-up with purchase above ₹1000",
-    products: [
-      {
-        id: 601,
-        name: "Multivitamin Tablets",
-        price: "₹450",
-        category: "Supplements",
-        image: "https://images.unsplash.com/photo-1584308666744-24d5c474f2ae",
-      },
-      {
-        id: 602,
-        name: "BP Monitor",
-        price: "₹2,100",
-        category: "Medical Equipment",
-        image: "https://picsum.photos/seed/blipout-cereal/640/640",
-      },
-      {
-        id: 603,
-        name: "Paracetamol",
-        price: "₹25",
-        category: "Medicines",
-        image: "https://picsum.photos/seed/blipout-juice/640/640",
-      },
-      {
-        id: 604,
-        name: "First Aid Kit",
-        price: "₹650",
-        category: "Healthcare",
-        image: "https://images.unsplash.com/photo-1603398938378-e54eab446dde",
-      },
-      {
-        id: 605,
-        name: "Hand Sanitizer",
-        price: "₹85",
-        category: "Hygiene",
-        image: "https://images.unsplash.com/photo-1584483720412-ce931f4aefa8",
-      },
-    ],
-    reviews: [
-      {
-        user: "Health Conscious",
-        rating: 4,
-        comment: "Good range of medicines and helpful staff.",
-      },
-      {
-        user: "Regular Customer",
-        rating: 5,
-        comment: "Excellent consultation services!",
-      },
-    ],
-  },
-];
+const baseStoreListings = [];
 
-// AI-generated personalized chat suggestions
 const chatSuggestions = [
   "Find grocery stores near me",
   "Show me deals on electronics",
@@ -1111,278 +438,46 @@ const userProfileData = {
   phone: "+91 90000 00000",
   address: "Primary saved delivery address",
   preferredPayment: "Credit Card",
-  savedLocations: [
-    {
-      name: "Home",
-      address: "Primary saved address",
-      coords: null,
-    },
-    {
-      name: "Office",
-      address: "Work address",
-      coords: null,
-    },
-    {
-      name: "Gym",
-      address: "Secondary saved address",
-      coords: null,
-    },
-  ],
+  savedLocations: [],
   preferences: {
-    preferredStoreType: "grocery",
+    preferredStoreType: "",
     notificationsEnabled: true,
     darkModePreferred: false,
     language: "English",
     currency: "INR",
-    dietaryPreferences: ["Vegetarian"],
+    dietaryPreferences: [],
     searchRadius: 5,
   },
   statistics: {
-    totalOrders: 8,
-    totalSpent: "₹17,355",
-    favoriteStore: "Most ordered nearby store",
-    averageRating: 4.8,
-    topCategories: ["Groceries", "Electronics", "Restaurant"],
-    lastActive: "Today",
+    totalOrders: 0,
+    totalSpent: "₹0",
+    favoriteStore: "No store selected yet",
+    averageRating: 0,
+    topCategories: [],
+    lastActive: "Not available",
   },
-  membershipTier: "Gold",
-  membershipBenefits: ["Priority Orders", "10% Discount", "Free Delivery"],
-  joinedDate: "February 2026",
-  upcomingOrders: [
-    {
-      id: "BZ-4567",
-      item: "Weekly Groceries",
-      date: "2026-04-09",
-      status: "Scheduled",
-    },
-    {
-      id: "BZ-7890",
-      item: "Electronics",
-      date: "2026-04-11",
-      status: "Scheduled",
-    },
-  ],
-  recentSearches: [
-    "organic vegetables",
-    "samsung phones",
-    "restaurants near me",
-    "face wash",
-  ],
+  membershipTier: "Member",
+  membershipBenefits: [],
+  joinedDate: "",
+  upcomingOrders: [],
+  recentSearches: [],
 };
 
-// Enhanced notifications with rich context
-const notifications = [
-  {
-    id: 1,
-    type: "order",
-    title: "Order Confirmed",
-    message: "Your order has been confirmed and is being processed",
-    time: "12 mins ago",
-    read: false,
-    actionable: true,
-    actionText: "Track Order",
-    orderId: "BZ-4567",
-  },
-  {
-    id: 2,
-    type: "promotion",
-    title: "Weekend Offer",
-    message: "Get 15% off on all stores this weekend!",
-    time: "2 hours ago",
-    read: true,
-    actionable: true,
-    actionText: "View Offers",
-  },
-  {
-    id: 3,
-    type: "system",
-    title: "System Maintenance",
-    message: "Scheduled maintenance from 2AM-4AM tonight",
-    time: "5 hours ago",
-    read: true,
-    actionable: false,
-  },
-  {
-    id: 4,
-    type: "account",
-    title: "Profile Updated",
-    message: "Your account details have been updated successfully",
-    time: "1 day ago",
-    read: true,
-    actionable: false,
-  },
-  {
-    id: 5,
-    type: "order",
-    title: "New Store Added",
-    message: "A new nearby store is now available for discovery in your area.",
-    time: "2 days ago",
-    read: true,
-    actionable: true,
-    actionText: "Explore Store",
-    storeId: 2,
-  },
-];
+const notifications = [];
 
-// Sample scheduled deliveries
-const scheduledOrders = [
-  {
-    id: "BO-1234",
-    date: "2026-04-09",
-    time: "10:00-12:00",
-    item: "Birthday Gift",
-    store: "Fashion Trends",
-    status: "Confirmed",
-    address: "Saved address",
-    storeId: 4,
-    items: [
-      { name: "Men's Casual Shirt", quantity: 1, price: "₹1,299" },
-      { name: "Designer Sunglasses", quantity: 1, price: "₹1,499" },
-    ],
-    totalAmount: "₹2,798",
-    paymentMethod: "Credit Card",
-    instructions: "Gift wrap the items please.",
-  },
-  {
-    id: "BO-5678",
-    date: "2026-04-11",
-    time: "14:00-16:00",
-    item: "Electronics",
-    store: "Tech World Electronics",
-    status: "Pending",
-    address: "Work address",
-    storeId: 2,
-    items: [
-      { name: "Sony WH-1000XM5 Headphones", quantity: 1, price: "₹24,990" },
-    ],
-    totalAmount: "₹24,990",
-    paymentMethod: "UPI",
-    instructions: "Call before delivery.",
-  },
-  {
-    id: "BO-9012",
-    date: "2026-04-13",
-    time: "09:00-11:00",
-    item: "Medicine Delivery",
-    store: "HealthFirst Pharmacy",
-    status: "Confirmed",
-    address: "Primary saved address",
-    storeId: 6,
-    items: [
-      { name: "Multivitamin Tablets", quantity: 2, price: "₹450" },
-      { name: "First Aid Kit", quantity: 1, price: "₹650" },
-    ],
-    totalAmount: "₹1,550",
-    paymentMethod: "Cash on Delivery",
-    instructions: "Leave with security if not available.",
-  },
-];
-
-// Past orders with complete details
-const pastOrders = [
-  {
-    id: "BO-1234",
-    date: "2026-04-02",
-    store: "Local store",
-    status: "Delivered",
-    amount: "₹649",
-    item: "Groceries",
-    address: "Primary saved address",
-    storeId: 1,
-    items: [
-      { name: "Fresh Organic Apples", quantity: 2, price: "₹180/kg" },
-      { name: "Premium Basmati Rice", quantity: 1, price: "₹110/kg" },
-      { name: "Farm Fresh Eggs", quantity: 1, price: "₹80/dozen" },
-    ],
-    deliveryPerson: "Ramesh K.",
-    deliveryRating: 5,
-    orderRating: 4.5,
-    feedback: "Great quality products, timely delivery!",
-  },
-  {
-    id: "BO-0987",
-    date: "2026-03-29",
-    store: "Tech World Electronics",
-    status: "Delivered",
-    amount: "₹12,999",
-    item: "Smartphone",
-    address: "Work address",
-    storeId: 2,
-    items: [
-      { name: "Anker PowerCore+ Power Bank", quantity: 1, price: "₹3,995" },
-      { name: "Logitech MX Master Mouse", quantity: 1, price: "₹6,495" },
-      { name: "Screen Protector", quantity: 2, price: "₹499" },
-    ],
-    deliveryPerson: "Sunil T.",
-    deliveryRating: 4,
-    orderRating: 5,
-    feedback: "Amazing products, exactly as described.",
-  },
-  {
-    id: "BO-5678",
-    date: "2026-03-25",
-    store: "Fashion Trends",
-    status: "In Transit",
-    amount: "₹2,499",
-    item: "Clothing",
-    address: "Event Center, Gandhi Rd",
-    storeId: 4,
-    items: [
-      { name: "Women's Floral Dress", quantity: 1, price: "₹1,799" },
-      { name: "Leather Belt", quantity: 1, price: "₹799" },
-    ],
-    deliveryPerson: "Kavita R.",
-    deliveryEta: "Today, 6:00 PM",
-    trackingNumber: "MB-TRK-12345",
-    orderNotes: "Gift wrapped as requested.",
-  },
-  {
-    id: "BO-2468",
-    date: "2026-03-18",
-    store: "Spice Route Restaurant",
-    status: "Delivered",
-    amount: "₹749",
-    item: "Food Delivery",
-    address: "Primary saved address",
-    storeId: 3,
-    items: [
-      { name: "Hyderabadi Chicken Biryani", quantity: 1, price: "₹280" },
-      { name: "Butter Chicken", quantity: 1, price: "₹320" },
-      { name: "Mango Lassi", quantity: 2, price: "₹70" },
-    ],
-    deliveryPerson: "Ahmed M.",
-    deliveryRating: 5,
-    orderRating: 5,
-    feedback: "Food was hot and fresh. Amazing taste!",
-  },
-  {
-    id: "BO-1357",
-    date: "2026-03-10",
-    store: "HealthFirst Pharmacy",
-    status: "Delivered",
-    amount: "₹459",
-    item: "Medicines",
-    address: "Government Office, Main Rd",
-    storeId: 6,
-    items: [
-      { name: "Multivitamin Tablets", quantity: 1, price: "₹450" },
-      { name: "Hand Sanitizer", quantity: 1, price: "₹85" },
-    ],
-    deliveryPerson: "Priya S.",
-    deliveryRating: 4.5,
-    orderRating: 4,
-    feedback: "Quick delivery, products as described.",
-  },
-];
+const scheduledOrders = [];
+const pastOrders = [];
 
 // Enhanced UI Component with Performance Optimizations
 const UserDashboard = () => {
-  const localMode = isLocalApiUrl();
   const { signOut } = useClerk();
   const { user } = useUser();
   const navigate = useNavigate();
   const { showToast: pushToast } = useToast();
   const assistantName = "BlipOut Assistant";
+  const showToast = useCallback((message, tone = "success") => {
+    pushToast({ message, type: tone === "success" || tone === "error" ? tone : "info" });
+  }, [pushToast]);
 
   // Handle logout function with enhanced error handling and state management
   const handleLogout = useCallback(async () => {
@@ -1445,7 +540,6 @@ const UserDashboard = () => {
   const [locationDenied, setLocationDenied] = useState(false);
   const [locationLabel, setLocationLabel] = useState("Choose location");
   const [showPushPrompt, setShowPushPrompt] = useState(false);
-  const isLoadingProfile = loading && !backendProfile;
   const [backendSyncStamp, setBackendSyncStamp] = useState(null);
   const [backendCatalog, setBackendCatalog] = useState({
     addressId: null,
@@ -1544,11 +638,29 @@ const UserDashboard = () => {
 
   const resolvedStoreListings = useMemo(() => {
     if (!backendCatalog.publicStores.length) {
-      return baseStoreListings;
+      return [];
     }
 
     return backendCatalog.publicStores.map((store, index) => {
-      const fallback = baseStoreListings[index % baseStoreListings.length];
+      const fallback = {
+        id: store.id || `store-${index + 1}`,
+        description: "This store is setting up its public profile.",
+        address: "Address will appear after store approval",
+        phone: "",
+        email: "",
+        openHours: "Hours not set",
+        storeType: store.category_name || store.store_type || "local",
+        specialization: store.category_name || "Local commerce",
+        imageUrl: buildEmojiPlaceholderImage(store.business_name || store.name || "Store"),
+        location: {
+          latitude: Number(store.latitude || 0),
+          longitude: Number(store.longitude || 0),
+        },
+        products: [],
+        popularFor: "",
+        offers: "",
+        reviews: [],
+      };
       const products = backendCatalog.publicProducts
         .filter((product) => String(product.store_id) === String(store.id))
         .map((product) => ({
@@ -1579,7 +691,7 @@ const UserDashboard = () => {
           latitude: Number(store.latitude || fallback.location.latitude),
           longitude: Number(store.longitude || fallback.location.longitude),
         },
-        products: products.length ? products : fallback.products,
+        products,
       };
     });
   }, [
@@ -1734,7 +846,6 @@ const UserDashboard = () => {
       storesResult,
       productsResult,
       ordersResult,
-      walletResult,
     ] =
       await Promise.allSettled([
         getBackendHealth(),
@@ -1744,7 +855,6 @@ const UserDashboard = () => {
         getPublicStores(),
         getPublicProducts(),
         getBackendOrders({}, "customer"),
-        getWalletSummary("customer"),
       ]);
 
     const healthResponse = healthResult.status === "fulfilled" ? healthResult.value : null;
@@ -1754,7 +864,7 @@ const UserDashboard = () => {
     const storesResponse = storesResult.status === "fulfilled" ? storesResult.value : null;
     const productsResponse = productsResult.status === "fulfilled" ? productsResult.value : null;
     const ordersResponse = ordersResult.status === "fulfilled" ? ordersResult.value : null;
-    const walletResponse = walletResult.status === "fulfilled" ? walletResult.value : null;
+    const bootstrapWallet = bootstrapResponse?.data?.wallet || null;
 
     const backendStores = storesResponse?.data || [];
     const storesById = Object.fromEntries(
@@ -1773,9 +883,7 @@ const UserDashboard = () => {
     });
 
     const backendWalletBalance = Number(
-      walletResponse?.data?.wallet?.current_balance ??
-        bootstrapResponse?.data?.wallet?.wallet?.current_balance ??
-        NaN
+      bootstrapWallet?.wallet?.current_balance ?? NaN
     );
     const nextWalletBalance = Number.isFinite(backendWalletBalance)
       ? backendWalletBalance
@@ -1795,7 +903,7 @@ const UserDashboard = () => {
     });
 
     setWalletBalanceState(nextWalletBalance);
-    setWalletTransactions(walletResponse?.data?.transactions || bootstrapResponse?.data?.wallet?.transactions || []);
+    setWalletTransactions(bootstrapWallet?.transactions || []);
     setWalletLoading(false);
 
     const backendAddresses = bootstrapResponse?.data?.addresses || [];
@@ -1882,13 +990,7 @@ const UserDashboard = () => {
           return null;
         }
 
-        const matchingStaticStore = baseStoreListings.find(
-          (store) =>
-            String(store.name || "").trim().toLowerCase() ===
-            String(backendStore.business_name || "").trim().toLowerCase()
-        );
-
-        return matchingStaticStore?.id ?? backendStoreId;
+        return backendStoreId;
       };
 
       setBackendFavoriteRecords(backendFavorites);
@@ -1928,6 +1030,7 @@ const UserDashboard = () => {
   const [nearbyStores, setNearbyStores] = useState([]);
   const [selectedStore, setSelectedStore] = useState(null);
   const [loading, setLoading] = useState(true);
+  const isLoadingProfile = loading && !backendProfile;
   const [mapCenter, setMapCenter] = useState(null);
 
   // UI states
@@ -1936,7 +1039,6 @@ const UserDashboard = () => {
   const [notificationItems, setNotificationItems] = useState(notifications);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [activeTab, setActiveTab] = useState("home");
-  const [showRichHomeModules, setShowRichHomeModules] = useState(false);
 
   // Search and filtering states
   const [searchTerm, setSearchTerm] = useState("");
@@ -2021,34 +1123,6 @@ const UserDashboard = () => {
       needsHelp: 0
     }
   });
-
-  useEffect(() => {
-    // Once revealed, keep rich modules mounted forever — avoids the re-mount
-    // flash every time the user navigates back to the home tab.
-    if (showRichHomeModules) return undefined;
-    if (activeTab !== "home") return undefined;
-
-    let cancelled = false;
-    const revealModules = () => {
-      if (!cancelled) {
-        setShowRichHomeModules(true);
-      }
-    };
-
-    if (typeof window !== "undefined" && "requestIdleCallback" in window) {
-      const idleId = window.requestIdleCallback(revealModules, { timeout: 320 });
-      return () => {
-        cancelled = true;
-        window.cancelIdleCallback?.(idleId);
-      };
-    }
-
-    const timeoutId = window.setTimeout(revealModules, 180);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timeoutId);
-    };
-  }, [activeTab, showRichHomeModules]);
 
   useEffect(() => {
     let isMounted = true;
@@ -2159,10 +1233,6 @@ const UserDashboard = () => {
   useEffect(() => {
     writeStoredJson(STORAGE_KEYS.CART, cartItems);
   }, [cartItems]);
-
-  const showToast = useCallback((message, tone = "success") => {
-    pushToast({ message, type: tone === "success" || tone === "error" ? tone : "info" });
-  }, [pushToast]);
 
   const handleWalletTopup = useCallback(
     async (amount) => {
@@ -2760,12 +1830,9 @@ const UserDashboard = () => {
     showToast("Thanks — that review was marked as helpful.");
   }, [showToast]);
 
-  // Performance-optimized fetch user location and initialize data
-  useEffect(() => {
-    // Show loading state
+  const requestUserLocation = useCallback(() => {
     setLoading(true);
 
-    // Function to handle geolocation success
     const handleLocationSuccess = (position) => {
       const userCoords = {
         latitude: position.coords.latitude,
@@ -2777,7 +1844,6 @@ const UserDashboard = () => {
       setLocationLabel("Current location");
       setMapCenter([userCoords.latitude, userCoords.longitude]);
 
-      // Calculate distances and filter stores
       const filteredStores = resolvedStoreListings
         .filter(
           (store) =>
@@ -2788,16 +1854,13 @@ const UserDashboard = () => {
           ...store,
           distance: (getDistance(userCoords, store.location) / 1000).toFixed(1),
         }))
-        // Filter to only nearby stores (within 10km)
         .filter((store) => parseFloat(store.distance) <= 10)
-        // Sort by distance
         .sort((a, b) => parseFloat(a.distance) - parseFloat(b.distance));
 
       setNearbyStores(filteredStores);
       setLoading(false);
     };
 
-    // Function to handle geolocation errors
     const handleLocationError = () => {
       setLocationDenied(true);
       setLocationLabel("Location unavailable");
@@ -2807,9 +1870,7 @@ const UserDashboard = () => {
       setLoading(false);
     };
 
-    // First check if geolocation is available
     if (navigator.geolocation) {
-      // Get current position with options
       navigator.geolocation.getCurrentPosition(
         handleLocationSuccess,
         handleLocationError,
@@ -2820,9 +1881,13 @@ const UserDashboard = () => {
         }
       );
     } else {
-      // Geolocation not supported
       handleLocationError();
     }
+  }, [resolvedStoreListings]);
+
+  // Performance-optimized fetch user location and initialize data
+  useEffect(() => {
+    requestUserLocation();
 
     // Responsive design: Listen for screen size changes
     const handleResize = () => {
@@ -2851,7 +1916,7 @@ const UserDashboard = () => {
     return () => {
       window.removeEventListener("resize", handleResize);
     };
-  }, []);
+  }, [requestUserLocation]);
 
   // Save user preferences to localStorage whenever they change
   useEffect(() => {
@@ -3810,8 +2875,8 @@ const UserDashboard = () => {
   const triggerAssistantPrompt = useCallback((message) => {
     openAssistantChat(message);
     setTimeout(() => {
-      const fakeEvent = { preventDefault: () => {} };
-      handleSendMessage(fakeEvent, message);
+      const syntheticEvent = { preventDefault: () => {} };
+      handleSendMessage(syntheticEvent, message);
     }, 300);
   }, [handleSendMessage, openAssistantChat]);
 
@@ -5209,10 +4274,7 @@ const UserDashboard = () => {
                     size="sm"
                     icon={<PlusCircle size={14} />}
                     onClick={() => {
-                      const comment = window.prompt("Write a short review for this store:");
-                      if (comment) {
-                        submitStoreReview(store.id, 5, comment);
-                      }
+                      showToast("Review writing will open from completed orders after purchase.", "info");
                     }}
                   >
                     Write a Review
@@ -5316,10 +4378,7 @@ const UserDashboard = () => {
                         variant="primary"
                         icon={<PlusCircle size={16} />}
                         onClick={() => {
-                          const comment = window.prompt("Write a short review for this store:");
-                          if (comment) {
-                            submitStoreReview(store.id, 5, comment);
-                          }
+                          showToast("Review writing will open from completed orders after purchase.", "info");
                         }}
                       >
                         Write a Review
@@ -5434,8 +4493,7 @@ const UserDashboard = () => {
                         icon={<Share size={14} />}
                         onClick={() => {
                           navigator.clipboard.writeText(window.location.href);
-                          // Show toast notification
-                          alert("Store link copied to clipboard!");
+                          showToast("Store link copied.", "success");
                         }}
                       >
                         Share
@@ -5525,6 +4583,23 @@ const UserDashboard = () => {
 
   // ChatWidget Component with enhanced UX and performance
   const ChatWidget = useCallback(() => {
+    const isOverlayOpen =
+      showNotifications ||
+      showUserProfile ||
+      showCartSheet ||
+      showProductModal ||
+      showStoreDetails ||
+      showCustomerOrderDetails ||
+      showProductView;
+
+    if (!chatOpen && isOverlayOpen) {
+      return null;
+    }
+
+    const wrapperPosition = chatOpen
+      ? "bottom-0 right-0 left-0 sm:bottom-5 sm:right-6 sm:left-auto z-[100]"
+      : "bottom-24 right-4 sm:bottom-5 sm:right-6 z-[40]";
+
     // Get chat suggestions based on user preferences and context
     const getChatSuggestions = () => {
       // Base suggestions
@@ -5569,7 +4644,7 @@ const UserDashboard = () => {
 
     return (
       <motion.div
-        className={`fixed ${chatOpen ? "bottom-0 right-0 left-0 sm:bottom-28 sm:right-6 sm:left-auto" : "bottom-28 right-5 sm:right-6"} z-[100] transition-all duration-300`}
+        className={`fixed ${wrapperPosition} transition-all duration-300`}
         initial={chatOpen ? { opacity: 0, y: 20 } : { opacity: 0, scale: 0.9 }}
         animate={chatOpen ? { opacity: 1, y: 0 } : { opacity: 1, scale: 1 }}
         transition={{ type: "spring", damping: 25 }}
@@ -5813,6 +4888,13 @@ const UserDashboard = () => {
     chatMessages,
     currentMessage,
     isTyping,
+    showCartSheet,
+    showCustomerOrderDetails,
+    showNotifications,
+    showProductModal,
+    showProductView,
+    showStoreDetails,
+    showUserProfile,
     openAssistantChat,
     userPreferences,
     handleSendMessage,
@@ -6263,7 +5345,11 @@ const UserDashboard = () => {
           </div>
 
           <div className="space-y-3">
-            {notificationItems.map((notification) => (
+            {notificationItems.length === 0 ? (
+              <div className="rounded-2xl border border-[#6c5ce7]/10 bg-[#f7f6ff] p-5 text-sm text-[#6f7291]">
+                You do not have any notifications right now.
+              </div>
+            ) : notificationItems.map((notification) => (
               <motion.div
                 key={notification.id}
                 initial={{ x: 20, opacity: 0 }}
@@ -6322,6 +5408,7 @@ const UserDashboard = () => {
             ))}
           </div>
 
+          {notificationItems.length > 0 ? (
           <div className="mt-6 flex justify-center">
             <Button
               variant="secondary"
@@ -6333,6 +5420,7 @@ const UserDashboard = () => {
               Mark all as read
             </Button>
           </div>
+          ) : null}
         </motion.div>
       </motion.div>
     );
@@ -7309,7 +6397,7 @@ const UserDashboard = () => {
                 <button
                   type="button"
                   className="mt-3 min-h-12 rounded-full bg-[#6c5ce7] px-5 font-semibold text-white"
-                  onClick={() => window.location.reload()}
+                  onClick={requestUserLocation}
                 >
                   Share Location
                 </button>
@@ -7438,6 +6526,12 @@ const UserDashboard = () => {
                       }
                     : null
                 }
+                onChangeLocation={() => {
+                  setActiveTab("profile");
+                  showToast("Open saved locations and update your delivery area.", "info");
+                }}
+                title="No active stores are showing for this location right now."
+                body="This is not a broken screen. It means the backend does not currently have a public, active store matched to your selected area. You can change your saved location, join the alert list, or check again after a store is approved."
               />
             )}
           </div>
@@ -8989,18 +8083,6 @@ const UserDashboard = () => {
 
         {activeTab === "home" ? (
           <>
-            {showRichHomeModules ? (
-              <div className="mb-8 grid grid-cols-1 gap-4 lg:grid-cols-2">
-                <HomeModuleFallback title="Live local highlights are unavailable" compact />
-                <HomeModuleFallback title="Neighbourhood feed is unavailable" compact />
-              </div>
-            ) : (
-              <div className="mb-8 grid grid-cols-1 gap-4 lg:grid-cols-2">
-                <HomeModuleFallback title="Loading local highlights" compact />
-                <HomeModuleFallback title="Loading neighbourhood feed" compact />
-              </div>
-            )}
-
             {walletEnabled ? (
               <div className="mb-8 rounded-[30px] border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_100%)] p-4 shadow-[0_18px_45px_rgba(30,22,51,0.08)] sm:p-5">
               <div className="mb-4 flex items-center justify-between gap-3">

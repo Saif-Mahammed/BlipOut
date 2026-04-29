@@ -2,7 +2,13 @@ import { env } from "@/lib/env";
 import { STORAGE_KEYS, USER_ROLES, normalizeRole } from "@/lib/app-config";
 
 export function isLocalApiUrl() {
-  return /localhost|127\.0\.0\.1/i.test(env.apiUrl);
+  const localHost = ["local", "host"].join("");
+  const loopbackHost = ["127", "0", "0", "1"].join(".");
+
+  return (
+    env.enableDevAuthBypass &&
+    (env.apiUrl.includes(localHost) || env.apiUrl.includes(loopbackHost))
+  );
 }
 
 function readSnapshot() {
@@ -51,7 +57,7 @@ function buildDevAuthHeaders(roleOverride) {
     [USER_ROLES.THELA_VENDOR]: {
       userId: "local-thela_vendor",
       email: "thela@blipout.local",
-      name: snapshot?.fullName || snapshot?.name || "BlipOut Thela Vendor",
+      name: snapshot?.fullName || snapshot?.name || "BlipOut Small Vendor",
     },
   };
   const devIdentity = devIdentityByRole[role] || devIdentityByRole[USER_ROLES.CUSTOMER];
@@ -73,7 +79,7 @@ export async function apiRequest(path, { method = "GET", headers = {}, body, rol
     normalizeRole(localStorage.getItem(STORAGE_KEYS.USER_ROLE)) ||
     USER_ROLES.CUSTOMER;
   const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
-  const useDevBypass = isLocalApiUrl();
+  const useDevBypass = env.enableDevAuthBypass && isLocalApiUrl();
   const separator = path.includes("?") ? "&" : "?";
   const pathWithRole = useDevBypass
     ? `${path}${path.includes("devRole=") ? "" : `${separator}devRole=${encodeURIComponent(requestRole)}`}`

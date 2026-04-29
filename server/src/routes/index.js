@@ -6,6 +6,7 @@ import engagementRoutes from "./engagement-routes.js";
 import orderRoutes from "./order-routes.js";
 import productRoutes from "./product-routes.js";
 import profileRoutes from "./profile-routes.js";
+import pushRoutes from "./push-routes.js";
 import razorpayRoutes from "./razorpay-routes.js";
 import storeRoutes from "./store-routes.js";
 import thelaRoutes from "./thela-routes.js";
@@ -25,16 +26,8 @@ router.use("/payments/razorpay", razorpayRoutes);
 router.use("/disputes", disputeRoutes);
 router.use("/engagement", engagementRoutes);
 router.use("/profile", profileRoutes);
+router.use("/push", pushRoutes);
 router.use("/thela", thelaRoutes);
-router.post("/push/subscribe", asyncHandler(async (req, res) => {
-  res.status(201).json({
-    success: true,
-    data: {
-      subscribed: true,
-      subscription: req.body?.subscription || null,
-    },
-  });
-}));
 
 if (process.env.ENABLE_DEV_AUTH_BYPASS === "true") {
   router.post("/dev/reset-local-seed-data", asyncHandler(async (req, res) => {

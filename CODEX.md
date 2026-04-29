@@ -99,7 +99,7 @@ Backend (`server/.env`): `DATABASE_URL`, `PORT`, `HOST`, `CORS_ORIGINS`, `AUTH_P
 Use this as the newest interpretation without deleting the historical guidance above.
 
 - the shipped frontend has moved further away from legacy local-dev runtime behavior
-- Thela frontend routes/pages are not part of the active app surface anymore
+- Small vendor frontend routes/pages are not part of the active app surface anymore
 - customer/store-owner critical state should be treated as backend-first
 - local dev auth bypass and backend seed/bootstrap behavior are still intentionally preserved for local work
 - latest validation on `2026-04-21`:

@@ -17,9 +17,6 @@ export default defineConfig({
           if (id.includes("node_modules/@react-google-maps") || id.includes("node_modules/@googlemaps")) {
             return "maps";
           }
-          if (id.includes("node_modules/recharts")) {
-            return "charts";
-          }
           if (id.includes("node_modules/framer-motion")) {
             return "motion";
           }

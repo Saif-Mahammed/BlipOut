@@ -80,7 +80,7 @@ Delivery earnings are recorded by BlipOut and paid externally at agreed interval
 
 7. GOVERNING LAW
 These Terms are governed by the laws of India.`,
-  [USER_ROLES.THELA_VENDOR]: `TERMS OF USE - THELA VENDOR
+  [USER_ROLES.THELA_VENDOR]: `TERMS OF USE - SMALL VENDOR
 
 1. SUBSCRIPTION
 Access requires a monthly subscription of Rs 99 (GST inclusive at 18%; base Rs 83.90 + GST Rs 15.10). Subscriptions are non-refundable. If your subscription lapses, broadcasting is disabled until renewal.
@@ -106,7 +106,7 @@ function titleForRole(role) {
     [USER_ROLES.CUSTOMER]: "Customer Terms",
     [USER_ROLES.STORE_OWNER]: "Store Owner Terms",
     [USER_ROLES.LOCAL_MOBILITY_PROVIDER]: "Delivery Partner Terms",
-    [USER_ROLES.THELA_VENDOR]: "Thela Vendor Terms",
+    [USER_ROLES.THELA_VENDOR]: "Small Vendor Terms",
   }[role] || "Terms";
 }
 

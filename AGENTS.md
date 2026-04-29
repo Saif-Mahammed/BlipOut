@@ -108,9 +108,9 @@ This addendum supplements the historical notes above without removing them.
 
 ### Current Launch-Hardening Truth
 
-- Thela frontend routes/pages are not part of the active shipped app surface
+- Small vendor frontend routes/pages are not part of the active shipped app surface
 - customer dispute creation should only succeed for backend-backed orders
-- owner-side status progression should not imply fake cross-dashboard sync
+- owner-side status progression should not imply frontend-only cross-dashboard sync
 - dev reset controls should stay out of the normal production dashboard UI
 
 ### Latest Validation

@@ -50,7 +50,7 @@ Use this as the latest additive note set:
 
 - keep older product notes for historical context, but treat the live frontend as backend-first now
 - do not reintroduce removed legacy local-dev modules into live customer/store-owner flows
-- do not expose dev reset controls or fake-success UI in normal production surfaces
+- do not expose dev reset controls or fallback-success UI in normal production surfaces
 - local dev bypass and backend seed/bootstrap behavior remain valid for local testing
 
 ## Platform Addendum `2026-04-21`

@@ -3,6 +3,7 @@ import helmet from "helmet";
 import path from "path";
 import cors from "cors";
 import cookieParser from "cookie-parser";
+import { createHash } from "crypto";
 import { readFileSync } from "fs";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
@@ -23,10 +24,14 @@ const adminPanelHtml = readFileSync(
   join(dirname(fileURLToPath(import.meta.url)), "admin/panel.html"),
   "utf-8",
 );
+const adminPanelScriptHashes = [...adminPanelHtml.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
+  ([, script]) => `'sha256-${createHash("sha256").update(script).digest("base64")}'`,
+);
 
 const allowedOrigins = [
   env.appUrl,
   ...env.corsOrigins,
+  "https://api.blipout.com",
   "https://www.blipout.com",
   "https://blipout.com",
   ...(env.nodeEnv === "production"
@@ -65,7 +70,31 @@ app.set("trust proxy", env.trustProxy);
 app.use(attachRequestContext);
 app.use(cors(corsOptions));
 app.options("*", cors(corsOptions));
-app.use(helmet());
+app.use(
+  helmet({
+    contentSecurityPolicy: {
+      directives: {
+        "connect-src": [
+          "'self'",
+          "https://api.blipout.com",
+          "https://maps.googleapis.com",
+          "https://maps.gstatic.com",
+          "https://api.razorpay.com",
+          "https://lumberjack.razorpay.com",
+        ],
+        "script-src": [
+          "'self'",
+          "'unsafe-inline'",
+          "https://checkout.razorpay.com",
+          "https://maps.googleapis.com",
+          ...adminPanelScriptHashes,
+        ],
+        "img-src": ["'self'", "data:", "https://maps.gstatic.com", "https://maps.googleapis.com"],
+        "frame-src": ["https://api.razorpay.com"],
+      },
+    },
+  }),
+);
 app.use(express.json({ limit: "2mb" }));
 app.use(cookieParser());
 app.use(express.urlencoded({ extended: true }));
