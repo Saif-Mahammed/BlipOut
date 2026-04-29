@@ -26,6 +26,7 @@ Last updated: 2026-04-29
 - Developer Portal now supports health/readiness context, daily developer updates, incident tracking, and backend error visibility.
 - Express 500-level errors are recorded in `app_error_events` for lightweight backend monitoring.
 - VPS Caddy config and repo template now proxy admin, customer care, and developer portal routes.
+- Helmet CSP allows the self-contained backend panel button handlers while keeping the panel scripts hashed and the customer frontend unchanged.
 - Production dependencies were hardened; `npm audit` now reports zero vulnerabilities.
 - Obsolete Markdown files were removed: `CODEX.md` and `CODEX_PROMPT.md`.
 

@@ -109,6 +109,7 @@ app.use(
         ],
         "img-src": ["'self'", "data:", "https://maps.gstatic.com", "https://maps.googleapis.com"],
         "frame-src": ["https://api.razorpay.com"],
+        "script-src-attr": ["'unsafe-inline'"],
       },
     },
   }),
