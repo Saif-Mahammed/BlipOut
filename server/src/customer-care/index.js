@@ -29,6 +29,10 @@ function requireSession(req, res, next) {
   return next();
 }
 
+function wantsHtml(req) {
+  return !req.is("application/json") && req.accepts("html");
+}
+
 function normalizeStatus(value, fallback = "open") {
   const next = String(value || fallback).trim().toLowerCase();
   return TICKET_STATUSES.has(next) ? next : fallback;
@@ -64,6 +68,9 @@ router.post("/login", async (req, res) => {
     sameSite: "strict",
     maxAge: 8 * 3600 * 1000,
   });
+  if (wantsHtml(req)) {
+    return res.redirect(303, "/customer-care/panel");
+  }
   return res.json({ success: true, data: { token, phone: env.customerCarePhone } });
 });
 

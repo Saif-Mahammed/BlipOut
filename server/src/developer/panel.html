@@ -22,7 +22,7 @@
 </head>
 <body>
   <main id="login" class="login">
-    <form id="loginForm" class="login-card stack">
+    <form id="loginForm" class="login-card stack" method="post" action="/developer-portal/api/login">
       <div class="brand"><span class="mark">D</span><span>BlipOut Dev</span></div>
       <div><p class="eyebrow">Developer portal</p><h1>Build with full context.</h1><p class="muted">Operational status, incidents, backend errors, and daily update notes for trusted developers.</p></div>
       <input class="field" name="username" placeholder="Username" autocomplete="username">
@@ -58,8 +58,10 @@
     async function createIncident(e){e.preventDefault();try{await api("/incidents",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});renderIncidents()}catch(err){document.getElementById("incidentMsg").textContent=err.message}}
     async function saveIncident(id){await api(`/incidents/${encodeURIComponent(id)}`,{method:"PATCH",body:JSON.stringify({status:document.getElementById(`status-${id}`).value,resolutionNote:document.getElementById(`note-${id}`).value})});renderIncidents()}
     async function renderErrors(){const rows=await api("/errors");const list=rows.map((e)=>`<div class="row"><div class="toolbar">${pill(e.status_code||"error")}<strong>${esc(e.method||"")} ${esc(e.path||"")}</strong></div><p>${esc(e.message)}</p><p class="muted">${esc(e.code||"")} · ${esc(e.request_id||"no request id")} · ${esc(date(e.created_at))}</p></div>`).join("")||"<p class='muted'>No backend errors captured.</p>";shell("Backend errors","Recent server-side failures captured by the Express error handler.",`<div class="card pad">${list}</div>`)}
-    document.getElementById("loginForm").onsubmit=async(e)=>{e.preventDefault();try{await api("/login",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});document.getElementById("login").hidden=true;document.getElementById("app").hidden=false;render()}catch(err){document.getElementById("loginError").textContent=err.message}};
+    async function showAppIfSession(){try{await api("/overview");document.getElementById("login").hidden=true;document.getElementById("app").hidden=false;render()}catch{}}
+    document.getElementById("loginForm").addEventListener("submit",async(e)=>{e.preventDefault();const button=e.target.querySelector("button[type='submit']");button.disabled=true;button.textContent="Signing in...";try{await api("/login",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});document.getElementById("login").hidden=true;document.getElementById("app").hidden=false;render()}catch(err){document.getElementById("loginError").textContent=err.message}finally{button.disabled=false;button.textContent="Sign in"}});
     document.getElementById("logout").onclick=async()=>{await api("/logout",{method:"POST"});location.reload()};
+    showAppIfSession();
   </script>
 </body>
 </html>

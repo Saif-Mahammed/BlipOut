@@ -27,6 +27,7 @@ Last updated: 2026-04-29
 - Express 500-level errors are recorded in `app_error_events` for lightweight backend monitoring.
 - VPS Caddy config and repo template now proxy admin, customer care, and developer portal routes.
 - Helmet CSP allows the self-contained backend panel button handlers while keeping the panel scripts hashed and the customer frontend unchanged.
+- Backend panel login forms now have real POST fallbacks and session auto-detection, so admin, customer care, and developer login still work if a browser blocks the JavaScript submit handler.
 - Production dependencies were hardened; `npm audit` now reports zero vulnerabilities.
 - Obsolete Markdown files were removed: `CODEX.md` and `CODEX_PROMPT.md`.
 

@@ -36,6 +36,10 @@ function requireSession(req, res, next) {
   return next();
 }
 
+function wantsHtml(req) {
+  return !req.is("application/json") && req.accepts("html");
+}
+
 router.use(requireConfigured);
 
 router.post("/login", async (req, res) => {
@@ -56,7 +60,10 @@ router.post("/login", async (req, res) => {
     sameSite: "strict",
     maxAge: 8 * 3600 * 1000,
   });
-  res.json({ success: true, data: { token } });
+  if (wantsHtml(req)) {
+    return res.redirect(303, "/developer-portal/panel");
+  }
+  return res.json({ success: true, data: { token } });
 });
 
 router.post("/logout", (req, res) => {

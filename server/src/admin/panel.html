@@ -86,7 +86,7 @@
 </head>
 <body>
   <main id="login" class="login-wrap">
-    <form id="loginForm" class="login-card stack">
+    <form id="loginForm" class="login-card stack" method="post" action="/blipout-admin/api/login">
       <div class="brand"><span class="brand-mark">B</span><span>BlipOut Admin</span></div>
       <div>
         <p class="eyebrow">Control plane</p>
@@ -251,8 +251,17 @@
         msg.textContent=err.message;
       }
     }
-    document.getElementById("loginForm").onsubmit=async(e)=>{e.preventDefault();try{await api("/login",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});document.getElementById("login").hidden=true;document.getElementById("app").hidden=false;render();}catch(err){document.getElementById("loginError").textContent=err.message;}};
+    async function showAppIfSession(){
+      try{
+        await api("/stats");
+        document.getElementById("login").hidden=true;
+        document.getElementById("app").hidden=false;
+        render();
+      }catch{}
+    }
+    document.getElementById("loginForm").addEventListener("submit",async(e)=>{e.preventDefault();const button=e.target.querySelector("button[type='submit']");button.disabled=true;button.textContent="Signing in...";try{await api("/login",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});document.getElementById("login").hidden=true;document.getElementById("app").hidden=false;render();}catch(err){document.getElementById("loginError").textContent=err.message;}finally{button.disabled=false;button.textContent="Sign in";}});
     document.getElementById("logout").onclick=async()=>{await api("/logout",{method:"POST"});location.reload();};
+    showAppIfSession();
   </script>
 </body>
 </html>

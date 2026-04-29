@@ -113,6 +113,10 @@ function requireSession(req, res, next) {
   return next();
 }
 
+function wantsHtml(req) {
+  return !req.is("application/json") && req.accepts("html");
+}
+
 router.use(requireConfigured);
 
 router.post("/login", async (req, res) => {
@@ -131,6 +135,9 @@ router.post("/login", async (req, res) => {
     sameSite: "strict",
     maxAge: 8 * 3600 * 1000,
   });
+  if (wantsHtml(req)) {
+    return res.redirect(303, "/blipout-admin/panel");
+  }
   return res.json({ success: true, token });
 });
 
