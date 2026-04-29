@@ -1,142 +1,231 @@
 import { Link } from "react-router-dom";
 import {
   ArrowRight,
-  BadgeIndianRupee,
-  Building2,
-  CheckCircle2,
-  Code2,
-  Headphones,
-  LockKeyhole,
+  Bell,
   MapPin,
   Navigation,
   RadioTower,
+  Search,
   ShieldCheck,
   ShoppingBag,
+  Star,
   Store,
   Truck,
-  WalletCards,
 } from "lucide-react";
 import { BlipOutWordmark } from "@/components/brand/BlipOutWordmark";
 import { ROUTES } from "@/lib/app-config";
-import { env } from "@/lib/env";
+
+const categories = [
+  { label: "Grocery", icon: "🛍️" },
+  { label: "Fruits", icon: "🍎" },
+  { label: "Pharmacy", icon: "➕" },
+  { label: "Household", icon: "🧴" },
+];
+
+const nearbyStores = [
+  {
+    name: "Green Mart",
+    distance: "0.3 km",
+    rating: "4.6",
+    image: "linear-gradient(135deg,#205c3b,#89c86d)",
+  },
+  {
+    name: "Fresh Basket",
+    distance: "0.4 km",
+    rating: "4.5",
+    image: "linear-gradient(135deg,#f97316,#facc15)",
+  },
+  {
+    name: "Daily Needs",
+    distance: "0.5 km",
+    rating: "4.4",
+    image: "linear-gradient(135deg,#7c2d12,#f59e0b)",
+  },
+];
+
+const quickActions = [
+  { Icon: MapPin, title: "Nearby shops", body: "See stores around your saved address." },
+  { Icon: Truck, title: "Fast delivery", body: "Track local handoffs with clarity." },
+  { Icon: ShieldCheck, title: "Safe and reliable", body: "Proof, support, and secure payments." },
+  { Icon: Store, title: "Support local", body: "Buy from neighbourhood businesses." },
+];
+
+const primaryActions = [
+  {
+    Icon: Search,
+    title: "Shop nearby",
+    body: "Search stores and products",
+    cta: "Start",
+    route: ROUTES.LOGIN_CUSTOMER,
+  },
+  {
+    Icon: Store,
+    title: "Manage store",
+    body: "Products, orders, payouts",
+    cta: "Open",
+    route: ROUTES.LOGIN_STORE,
+  },
+  {
+    Icon: RadioTower,
+    title: "Go live",
+    body: "Broadcast your thela",
+    cta: "Live",
+    route: ROUTES.LOGIN_THELA,
+  },
+  {
+    Icon: Truck,
+    title: "Deliver",
+    body: "Pickups and proofs",
+    cta: "Ride",
+    route: ROUTES.LOGIN_PARTNER,
+  },
+];
 
 const roleCards = [
   {
     Icon: ShoppingBag,
-    title: "Customer",
-    body: "Find nearby stores, pay securely, and track every local handoff.",
+    title: "Shop as customer",
+    body: "Search products, browse nearby stores, manage cart, and track orders.",
     cta: "Start shopping",
     route: ROUTES.LOGIN_CUSTOMER,
-    accent: "text-[#6c5ce7]",
   },
   {
     Icon: Store,
-    title: "Store owner",
-    body: "Bring products online, manage orders, and keep local buyers close.",
-    cta: "Open store access",
+    title: "Run your store",
+    body: "List products, receive orders, and stay visible to local customers.",
+    cta: "Store access",
     route: ROUTES.LOGIN_STORE,
-    accent: "text-[#0284c7]",
   },
   {
     Icon: RadioTower,
-    title: "Small vendor",
-    body: "Go live nearby, handle stop requests, and keep regulars updated.",
-    cta: "Small vendor sign in",
+    title: "Go live as vendor",
+    body: "Broadcast location, handle stop requests, and reach nearby regulars.",
+    cta: "Vendor access",
     route: ROUTES.LOGIN_THELA,
-    accent: "text-[#9a5b00]",
   },
   {
     Icon: Truck,
-    title: "Delivery partner",
-    body: "Claim pickups, upload proof, and complete deliveries with clarity.",
+    title: "Deliver locally",
+    body: "Claim pickups, upload proofs, and complete delivery handoffs.",
     cta: "Rider access",
     route: ROUTES.LOGIN_PARTNER,
-    accent: "text-[#2563eb]",
   },
-];
-
-function getPortalCards(apiUrl) {
-  const baseUrl = apiUrl.replace(/\/$/, "");
-
-  return [
-    {
-      Icon: ShieldCheck,
-      title: "Control plane",
-      body: "Superior admin access for users, stores, orders, payouts, support load, developer incidents, and live database work.",
-      cta: "Open admin",
-      href: `${baseUrl}/blipout-admin`,
-      accent: "text-[#38bdf8]",
-    },
-    {
-      Icon: Headphones,
-      title: "Customer care",
-      body: "A focused resolution desk with ticket queues, customer lookup, internal notes, escalation, and order context.",
-      cta: "Open care desk",
-      href: `${baseUrl}/customer-care`,
-      accent: "text-[#f59e0b]",
-    },
-    {
-      Icon: Code2,
-      title: "Developer ops",
-      body: "A dark operations console for readiness, incidents, backend errors, and daily developer updates.",
-      cta: "Open dev portal",
-      href: `${baseUrl}/developer-portal`,
-      accent: "text-[#60a5fa]",
-    },
-  ];
-}
-
-const workflow = [
-  {
-    Icon: MapPin,
-    title: "Discover",
-    body: "Customers see approved stores and small vendors serving their neighbourhood.",
-  },
-  {
-    Icon: WalletCards,
-    title: "Pay",
-    body: "Razorpay-backed checkout and wallet records keep money movement visible.",
-  },
-  {
-    Icon: Navigation,
-    title: "Fulfil",
-    body: "Stores and riders coordinate order status, proof, and delivery notes.",
-  },
-];
-
-const trustItems = [
-  "Backend-first orders",
-  "Razorpay payment path",
-  "Proof-backed delivery",
-  "Role-specific dashboards",
 ];
 
 function SignInMenu() {
   return (
     <div className="group relative">
-      <button className="inline-flex min-h-11 items-center gap-2 rounded-full border border-[#1e1633]/10 bg-white px-5 text-sm font-bold text-[#1e1633] shadow-[0_14px_32px_rgba(30,22,51,0.08)] transition hover:border-[#6c5ce7]/30 hover:text-[#6c5ce7] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#6c5ce7]/15">
+      <button className="inline-flex min-h-11 items-center gap-2 rounded-full border border-[#1e1633]/10 bg-white px-4 text-sm font-bold text-[#1e1633] shadow-[0_14px_32px_rgba(30,22,51,0.08)] transition hover:border-[#6c5ce7]/30 hover:text-[#6c5ce7] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#6c5ce7]/15 sm:px-5">
         Sign in
         <ArrowRight size={16} />
       </button>
       <div className="absolute right-0 z-20 hidden w-64 pt-3 group-hover:block group-focus-within:block">
         <div className="rounded-2xl border border-[#1e1633]/10 bg-white p-2 shadow-[0_24px_70px_rgba(30,22,51,0.18)]">
-          {roleCards.map(({ Icon, title, route, accent }) => (
+          {roleCards.map(({ Icon, title, route }) => (
             <Link
               key={title}
               className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold text-[#2a2147] transition hover:bg-[#f5f6fa]"
               to={route}
             >
-              <Icon className={accent} size={18} />
+              <Icon className="text-[#6c5ce7]" size={18} />
               {title}
             </Link>
           ))}
-          <a
-            className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold text-[#2a2147] transition hover:bg-[#f5f6fa]"
-            href={`${env.apiUrl.replace(/\/$/, "")}/blipout-admin`}
-          >
-            <LockKeyhole className="text-[#0284c7]" size={18} />
-            Operations suite
-          </a>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function PhonePreview() {
+  return (
+    <div className="relative mx-auto w-full max-w-[360px]">
+      <div className="absolute -right-8 top-10 hidden h-72 w-36 rounded-full bg-[#6c5ce7]/18 blur-3xl sm:block" />
+      <div className="relative rounded-[2.3rem] border-[10px] border-[#14101f] bg-[#fbfbff] p-4 shadow-[0_34px_90px_rgba(30,22,51,0.28)]">
+        <div className="absolute left-1/2 top-2 h-6 w-28 -translate-x-1/2 rounded-full bg-[#14101f]" />
+        <div className="pt-8">
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-lg font-black tracking-[-0.035em] text-[#1e1633]">
+                Hello, Saif
+              </p>
+              <p className="mt-2 text-xs font-semibold text-[#6f7291]">Delivering to</p>
+              <button className="mt-0.5 inline-flex items-center gap-1 text-sm font-black text-[#1e1633]">
+                Home
+                <span aria-hidden="true">⌄</span>
+              </button>
+            </div>
+            <button className="relative flex size-11 items-center justify-center rounded-full border border-[#1e1633]/10 bg-white shadow-[0_12px_28px_rgba(30,22,51,0.08)]">
+              <Bell size={18} />
+              <span className="absolute right-2 top-2 size-2.5 rounded-full bg-[#ef4444]" />
+            </button>
+          </div>
+
+          <div className="mt-5 flex min-h-12 items-center gap-3 rounded-2xl border border-[#1e1633]/10 bg-white px-4 text-sm font-semibold text-[#9a9fbc] shadow-[0_12px_28px_rgba(30,22,51,0.06)]">
+            <Search className="shrink-0 text-[#1e1633]" size={18} />
+            Search products or stores
+          </div>
+
+          <div className="mt-4 overflow-hidden rounded-[1.4rem] bg-[linear-gradient(135deg,#7c3aed,#4c1d95)] p-5 text-white shadow-[0_18px_38px_rgba(108,92,231,0.28)]">
+            <p className="text-2xl font-black leading-tight tracking-[-0.045em]">
+              Shop Local,
+              <br />
+              Live Better.
+            </p>
+            <p className="mt-2 max-w-44 text-sm font-semibold leading-5 text-white/82">
+              Support nearby stores. Get it delivered fast.
+            </p>
+            <div className="mt-4 flex items-end justify-between">
+              <div className="flex items-center gap-2">
+                <span className="flex size-10 items-center justify-center rounded-2xl bg-white/14 text-xl">
+                  🛵
+                </span>
+                <span className="text-xs font-bold text-white/78">Local delivery</span>
+              </div>
+              <span className="rounded-full bg-white px-3 py-1 text-xs font-black text-[#5b21b6]">
+                Live
+              </span>
+            </div>
+          </div>
+
+          <div className="mt-4 grid grid-cols-4 gap-2">
+            {categories.map((item) => (
+              <div key={item.label} className="rounded-2xl border border-[#1e1633]/8 bg-white p-2 text-center shadow-[0_10px_24px_rgba(30,22,51,0.05)]">
+                <span className="text-xl">{item.icon}</span>
+                <p className="mt-1 truncate text-[0.68rem] font-bold text-[#4f5270]">
+                  {item.label}
+                </p>
+              </div>
+            ))}
+          </div>
+
+          <div className="mt-5 flex items-center justify-between">
+            <h2 className="text-base font-black tracking-[-0.03em] text-[#1e1633]">
+              Nearby stores
+            </h2>
+            <span className="text-xs font-black text-[#6c5ce7]">See all</span>
+          </div>
+          <div className="mt-3 grid grid-cols-3 gap-2">
+            {nearbyStores.map((store) => (
+              <div key={store.name} className="rounded-2xl border border-[#1e1633]/8 bg-white p-2 shadow-[0_12px_26px_rgba(30,22,51,0.06)]">
+                <div className="h-16 rounded-xl" style={{ background: store.image }} />
+                <p className="mt-2 truncate text-xs font-black text-[#1e1633]">{store.name}</p>
+                <p className="text-[0.68rem] font-semibold text-[#6f7291]">{store.distance}</p>
+                <p className="mt-1 flex items-center gap-1 text-[0.68rem] font-black text-[#1e1633]">
+                  <Star size={11} className="fill-[#f59e0b] text-[#f59e0b]" />
+                  {store.rating}
+                </p>
+              </div>
+            ))}
+          </div>
+
+          <div className="mt-5 grid grid-cols-4 border-t border-[#1e1633]/8 pt-3 text-center text-[0.68rem] font-bold text-[#6f7291]">
+            {["Home", "Orders", "Wallet", "Profile"].map((item, index) => (
+              <span key={item} className={index === 0 ? "text-[#6c5ce7]" : ""}>
+                {item}
+              </span>
+            ))}
+          </div>
         </div>
       </div>
     </div>
@@ -144,24 +233,22 @@ function SignInMenu() {
 }
 
 export default function App() {
-  const portalCards = getPortalCards(env.apiUrl);
-
   return (
-    <div className="min-h-screen overflow-hidden bg-[#f5f6fa] font-sans text-[#1e1633]">
-      <header className="sticky top-0 z-30 border-b border-[#1e1633]/8 bg-[#f5f6fa]/88 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6 lg:px-8">
+    <div className="min-h-screen overflow-hidden bg-[#fbfaff] font-sans text-[#1e1633]">
+      <header className="sticky top-0 z-30 border-b border-[#1e1633]/8 bg-white/88 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
           <Link to={ROUTES.HOME} aria-label="BlipOut home">
             <BlipOutWordmark />
           </Link>
           <nav className="hidden items-center gap-7 text-sm font-bold text-[#4f5270] md:flex">
+            <a className="transition hover:text-[#6c5ce7]" href="#shop">
+              Shop
+            </a>
             <a className="transition hover:text-[#6c5ce7]" href="#how-it-works">
               How it works
             </a>
             <a className="transition hover:text-[#6c5ce7]" href="#access">
               Access
-            </a>
-            <a className="transition hover:text-[#6c5ce7]" href="#operations">
-              Operations
             </a>
             <Link className="transition hover:text-[#6c5ce7]" to={ROUTES.PRIVACY}>
               Privacy
@@ -172,17 +259,59 @@ export default function App() {
       </header>
 
       <main>
-        <section className="relative px-4 pb-16 pt-10 sm:px-6 sm:pb-20 lg:px-8 lg:pt-14">
-          <div className="absolute inset-x-0 top-0 -z-10 h-[620px] bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_78%)]" />
-          <div className="mx-auto grid max-w-7xl items-center gap-10 lg:grid-cols-[1.02fr_0.98fr]">
-            <div className="max-w-3xl">
-              <h1 className="text-balance text-5xl font-black leading-[0.98] tracking-[-0.055em] text-[#1e1633] sm:text-6xl lg:text-7xl">
-                Local commerce that feels close, clear, and dependable.
+        <section id="shop" className="relative px-4 pb-12 pt-7 sm:px-6 sm:pb-16 lg:px-8 lg:pt-12">
+          <div className="absolute inset-0 -z-10 bg-[radial-gradient(circle_at_78%_16%,rgba(108,92,231,0.2),transparent_30%),linear-gradient(180deg,#fff_0%,#f7f4ff_68%,#fbfaff_100%)]" />
+          <div className="mx-auto grid w-full max-w-7xl items-center gap-9 lg:grid-cols-[0.92fr_1.08fr]">
+            <div className="w-full min-w-0 max-w-3xl">
+              <h1 className="text-balance text-[2.35rem] font-black leading-[1.04] tracking-[-0.05em] text-[#1e1633] sm:text-6xl sm:tracking-[-0.055em] lg:text-7xl">
+                Your local stores,
+                <span className="block text-[#5b21d6]">delivered fast.</span>
               </h1>
-              <p className="mt-6 max-w-2xl text-lg font-medium leading-8 text-[#4f5270] sm:text-xl">
-                BlipOut connects customers, nearby stores, small vendors, and delivery partners in one calm operations flow.
+              <p className="mt-5 max-w-[min(36rem,100%)] text-base font-semibold leading-7 text-[#4f5270] sm:text-xl sm:leading-8">
+                Shop, sell, go live, or deliver from one clear local commerce
+                app. The first tap should take you exactly where you came to go.
               </p>
-              <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+
+              <div className="mt-7 grid w-full max-w-2xl grid-cols-1 gap-3 min-[430px]:grid-cols-2 sm:grid-cols-4">
+                {primaryActions.map(({ Icon, title, body, cta, route }) => (
+                  <Link
+                    key={title}
+                    className="group min-w-0 rounded-[1.35rem] border border-[#1e1633]/8 bg-white p-3 shadow-[0_16px_38px_rgba(30,22,51,0.08)] transition hover:-translate-y-0.5 hover:border-[#6c5ce7]/30 hover:shadow-[0_24px_54px_rgba(30,22,51,0.12)]"
+                    to={route}
+                  >
+                    <span className="flex size-11 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,#8b5cf6,#4c1d95)] text-white">
+                      <Icon size={20} />
+                    </span>
+                    <strong className="mt-3 block text-sm leading-5 text-[#1e1633]">
+                      {title}
+                    </strong>
+                    <span className="mt-1 block text-xs font-semibold leading-4 text-[#6f7291] sm:min-h-8">
+                      {body}
+                    </span>
+                    <span className="mt-3 inline-flex items-center gap-1 text-xs font-black text-[#6c5ce7]">
+                      {cta}
+                      <ArrowRight className="transition group-hover:translate-x-0.5" size={13} />
+                    </span>
+                  </Link>
+                ))}
+              </div>
+
+              <div className="mt-7 max-w-xl rounded-[1.6rem] border border-[#1e1633]/10 bg-white p-2 shadow-[0_22px_60px_rgba(30,22,51,0.1)]">
+                <div className="flex min-h-14 items-center gap-3 rounded-[1.2rem] bg-[#f6f4ff] px-4">
+                  <Search className="text-[#6c5ce7]" size={20} />
+                  <span className="flex-1 text-sm font-bold text-[#8a8fab]">
+                    Search groceries, medicines, stores...
+                  </span>
+                  <Link
+                    className="hidden min-h-10 items-center rounded-full bg-[#6c5ce7] px-4 text-sm font-black text-white sm:inline-flex"
+                    to={ROUTES.LOGIN_CUSTOMER}
+                  >
+                    Search
+                  </Link>
+                </div>
+              </div>
+
+              <div className="mt-5 flex flex-col gap-3 sm:flex-row">
                 <Link
                   className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#6c5ce7] px-6 text-sm font-black text-white shadow-[0_20px_44px_rgba(108,92,231,0.28)] transition hover:bg-[#5b4bd6] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#6c5ce7]/25"
                   to={ROUTES.LOGIN_CUSTOMER}
@@ -194,106 +323,70 @@ export default function App() {
                   className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full border border-[#1e1633]/12 bg-white px-6 text-sm font-black text-[#1e1633] shadow-[0_16px_36px_rgba(30,22,51,0.08)] transition hover:border-[#6c5ce7]/30 hover:text-[#6c5ce7]"
                   to={ROUTES.LOGIN_STORE}
                 >
-                  Open seller access
+                  I own a store
                 </Link>
               </div>
 
-              <div className="mt-9 grid max-w-2xl gap-3 sm:grid-cols-2">
-                {trustItems.map((item) => (
-                  <div
-                    key={item}
-                    className="flex items-center gap-3 rounded-2xl border border-[#1e1633]/8 bg-white/82 px-4 py-3 text-sm font-bold text-[#2a2147] shadow-[0_14px_34px_rgba(30,22,51,0.06)]"
-                  >
-                    <CheckCircle2 className="text-[#0284c7]" size={18} />
-                    {item}
+              <div className="mt-8 grid max-w-2xl grid-cols-2 gap-3 sm:grid-cols-4">
+                {quickActions.map(({ Icon, title }) => (
+                  <div key={title} className="rounded-2xl bg-white p-4 text-center shadow-[0_14px_34px_rgba(30,22,51,0.07)]">
+                    <span className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,#8b5cf6,#4c1d95)] text-white">
+                      <Icon size={22} />
+                    </span>
+                    <p className="mt-3 text-sm font-black leading-5 text-[#1e1633]">{title}</p>
                   </div>
                 ))}
               </div>
             </div>
 
-            <div className="relative">
-              <div className="relative overflow-hidden rounded-[2rem] border border-white/70 bg-[#1e1633] p-4 shadow-[0_34px_90px_rgba(30,22,51,0.26)]">
-                <div className="rounded-[1.5rem] bg-[linear-gradient(180deg,#fbfbff_0%,#f1f2fb_100%)] p-4">
-                  <div className="flex items-center justify-between rounded-2xl bg-white px-4 py-3 shadow-[0_12px_30px_rgba(30,22,51,0.08)]">
-                    <div className="flex items-center gap-3">
-                      <img
-                        src="/blipout-logo-mark.jpg"
-                        alt="BlipOut"
-                        className="size-11 rounded-2xl object-cover"
-                      />
-                      <div>
-                        <p className="text-sm font-black text-[#1e1633]">BlipOut Live</p>
-                        <p className="text-xs font-semibold text-[#6f7291]">Neighbourhood operations</p>
-                      </div>
-                    </div>
-                    <span className="rounded-full bg-[#2563eb]/10 px-3 py-1 text-xs font-black text-[#2563eb]">
-                      Ready
-                    </span>
-                  </div>
-
-                  <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_0.82fr]">
-                    <div className="rounded-2xl bg-white p-4 shadow-[0_12px_30px_rgba(30,22,51,0.08)]">
-                      <div className="flex items-center justify-between">
-                        <p className="text-xs font-black uppercase tracking-[0.16em] text-[#6f7291]">
-                          Order flow
-                        </p>
-                        <ShieldCheck className="text-[#6c5ce7]" size={18} />
-                      </div>
-                      <div className="mt-5 space-y-4">
-                        {["Customer paid", "Store preparing", "Rider assigned"].map((step, index) => (
-                          <div key={step} className="flex items-center gap-3">
-                            <span className="flex size-8 items-center justify-center rounded-full bg-[#6c5ce7] text-xs font-black text-white">
-                              {index + 1}
-                            </span>
-                            <div className="h-2 flex-1 rounded-full bg-[#e7e8f4]">
-                              <div
-                                className="h-full rounded-full bg-[#6c5ce7]"
-                                style={{ width: `${92 - index * 18}%` }}
-                              />
-                            </div>
-                            <span className="w-28 text-right text-xs font-bold text-[#4f5270]">
-                              {step}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="grid gap-3">
-                      <div className="rounded-2xl bg-[#2a2147] p-4 text-white shadow-[0_12px_30px_rgba(30,22,51,0.1)]">
-                        <BadgeIndianRupee className="text-[#f1d18a]" size={22} />
-                        <p className="mt-4 text-2xl font-black">₹ secure</p>
-                        <p className="mt-1 text-xs font-semibold text-white/70">Payment-backed checkout</p>
-                      </div>
-                      <div className="rounded-2xl border border-[#1e1633]/8 bg-white p-4 shadow-[0_12px_30px_rgba(30,22,51,0.08)]">
-                        <Building2 className="text-[#0284c7]" size={22} />
-                        <p className="mt-4 text-2xl font-black text-[#1e1633]">4 roles</p>
-                        <p className="mt-1 text-xs font-semibold text-[#6f7291]">One product system</p>
-                      </div>
+            <div className="relative lg:pl-6">
+              <div className="absolute right-[-22%] top-8 hidden h-[520px] w-[420px] rounded-l-[5rem] bg-[linear-gradient(135deg,#7c3aed,#3b0764)] lg:block" />
+              <div className="relative grid gap-5 lg:grid-cols-[0.72fr_1fr] lg:items-end">
+                <div className="hidden rounded-[2rem] bg-white/82 p-5 shadow-[0_24px_70px_rgba(30,22,51,0.12)] backdrop-blur lg:block">
+                  <div className="rounded-[1.5rem] bg-[linear-gradient(180deg,#f5f0ff,#fff)] p-5">
+                    <Store className="text-[#6c5ce7]" size={32} />
+                    <h2 className="mt-5 text-2xl font-black tracking-[-0.04em]">
+                      Local stores first.
+                    </h2>
+                    <p className="mt-2 text-sm font-semibold leading-6 text-[#6f7291]">
+                      Clean browsing, fast cart access, and order tracking
+                      without extra noise.
+                    </p>
+                    <div className="mt-5 space-y-2">
+                      {["Fresh products", "Nearby sellers", "Live support"].map((item) => (
+                        <div key={item} className="flex items-center gap-2 text-sm font-bold text-[#2a2147]">
+                          <CheckMark />
+                          {item}
+                        </div>
+                      ))}
                     </div>
                   </div>
                 </div>
+                <PhonePreview />
               </div>
             </div>
           </div>
         </section>
 
-        <section id="how-it-works" className="border-y border-[#1e1633]/8 bg-white px-4 py-14 sm:px-6 lg:px-8">
-          <div className="mx-auto max-w-7xl">
-            <div className="max-w-2xl">
+        <section id="how-it-works" className="border-y border-[#1e1633]/8 bg-white px-4 py-12 sm:px-6 lg:px-8">
+          <div className="mx-auto grid max-w-7xl gap-8 lg:grid-cols-[0.82fr_1.18fr] lg:items-center">
+            <div>
               <h2 className="text-3xl font-black tracking-[-0.045em] text-[#1e1633] sm:text-4xl">
-                Built for real local fulfilment.
+                Open BlipOut and move straight into the right workflow.
               </h2>
               <p className="mt-3 text-base font-medium leading-7 text-[#5e627d]">
-                The product stays focused on what matters: discovery, payment clarity, order work, and proof.
+                Customers shop, store owners manage, thela vendors go live, and
+                riders handle deliveries without digging through the wrong UI.
               </p>
             </div>
-            <div className="mt-8 grid gap-4 md:grid-cols-3">
-              {workflow.map(({ Icon, title, body }) => (
-                <article
-                  key={title}
-                  className="rounded-2xl border border-[#1e1633]/8 bg-[#f9f9fd] p-6 shadow-[0_16px_42px_rgba(30,22,51,0.06)]"
-                >
+            <div className="grid gap-3 sm:grid-cols-4">
+              {[
+                { Icon: Search, title: "Customer", body: "Search, cart, checkout, track." },
+                { Icon: Store, title: "Store owner", body: "Products, orders, visibility." },
+                { Icon: RadioTower, title: "Thela", body: "Go live, stop requests, local reach." },
+                { Icon: Navigation, title: "Rider", body: "Pickups, proofs, completion." },
+              ].map(({ Icon, title, body }) => (
+                <article key={title} className="rounded-2xl border border-[#1e1633]/8 bg-[#f9f9fd] p-5 shadow-[0_16px_42px_rgba(30,22,51,0.06)]">
                   <div className="flex size-12 items-center justify-center rounded-2xl bg-white text-[#6c5ce7] shadow-[0_12px_30px_rgba(30,22,51,0.08)]">
                     <Icon size={22} />
                   </div>
@@ -310,23 +403,24 @@ export default function App() {
             <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
               <div>
                 <h2 className="text-3xl font-black tracking-[-0.045em] text-[#1e1633] sm:text-4xl">
-                  Choose your BlipOut access.
+                  One simple entry for every role.
                 </h2>
                 <p className="mt-3 max-w-2xl text-base font-medium leading-7 text-[#5e627d]">
-                  Each role opens the dashboard made for that workflow, without clutter or local-dev shortcuts.
+                  Customers get shopping first. Stores, vendors, and riders get
+                  their own focused dashboards after sign in.
                 </p>
               </div>
             </div>
 
             <div className="mt-8 grid gap-4 lg:grid-cols-4">
-              {roleCards.map(({ Icon, title, body, cta, route, accent }) => (
+              {roleCards.map(({ Icon, title, body, cta, route }) => (
                 <article
                   key={title}
-                  className="group flex min-h-[280px] flex-col rounded-2xl border border-[#1e1633]/8 bg-white p-5 shadow-[0_18px_48px_rgba(30,22,51,0.07)] transition hover:-translate-y-1 hover:shadow-[0_28px_68px_rgba(30,22,51,0.12)]"
+                  className="group flex min-h-[250px] flex-col rounded-2xl border border-[#1e1633]/8 bg-white p-5 shadow-[0_18px_48px_rgba(30,22,51,0.07)] transition hover:-translate-y-1 hover:shadow-[0_28px_68px_rgba(30,22,51,0.12)]"
                 >
                   <div className="flex items-center justify-between">
-                    <div className="flex size-12 items-center justify-center rounded-2xl bg-[#f5f6fa]">
-                      <Icon className={accent} size={23} />
+                    <div className="flex size-12 items-center justify-center rounded-2xl bg-[#f3f0ff] text-[#6c5ce7]">
+                      <Icon size={23} />
                     </div>
                     <ArrowRight className="text-[#a0a4b8] transition group-hover:translate-x-1 group-hover:text-[#6c5ce7]" size={19} />
                   </div>
@@ -334,10 +428,9 @@ export default function App() {
                   <p className="mt-3 flex-1 text-sm font-medium leading-7 text-[#5e627d]">{body}</p>
                   <Link
                     className="mt-5 inline-flex min-h-11 items-center justify-center rounded-full bg-[#1e1633] px-4 text-sm font-black text-white transition hover:bg-[#6c5ce7]"
-                    style={{ color: "#ffffff" }}
                     to={route}
                   >
-                    <span className="text-white">{cta}</span>
+                    {cta}
                   </Link>
                 </article>
               ))}
@@ -345,52 +438,27 @@ export default function App() {
           </div>
         </section>
 
-        <section id="operations" className="bg-[#07080d] px-4 py-16 text-[#f6f8ff] sm:px-6 lg:px-8">
-          <div className="mx-auto max-w-7xl">
-            <div className="grid gap-8 lg:grid-cols-[0.86fr_1.14fr] lg:items-end">
-              <div>
-                <h2 className="text-3xl font-black tracking-[-0.045em] sm:text-4xl">
-                  One frontend, three command surfaces.
-                </h2>
-                <p className="mt-4 max-w-2xl text-base font-medium leading-7 text-[#98a3ba]">
-                  The production backend panels are now linked directly from BlipOut so admin, care, and developer work stay one click away from the public product.
-                </p>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div className="rounded-2xl border border-[#bed0ff]/12 bg-[#10131c] p-4">
-                  <p className="text-xs font-black uppercase tracking-[0.16em] text-[#98a3ba]">Admin</p>
-                  <p className="mt-3 text-2xl font-black text-[#38bdf8]">Superior</p>
-                </div>
-                <div className="rounded-2xl border border-[#bed0ff]/12 bg-[#10131c] p-4">
-                  <p className="text-xs font-black uppercase tracking-[0.16em] text-[#98a3ba]">Care</p>
-                  <p className="mt-3 text-2xl font-black text-[#f59e0b]">Fast</p>
-                </div>
-                <div className="rounded-2xl border border-[#bed0ff]/12 bg-[#10131c] p-4">
-                  <p className="text-xs font-black uppercase tracking-[0.16em] text-[#98a3ba]">Dev</p>
-                  <p className="mt-3 text-2xl font-black text-[#60a5fa]">Sharp</p>
-                </div>
-              </div>
+        <section className="bg-[#1e1633] px-4 py-10 text-white sm:px-6 lg:px-8">
+          <div className="mx-auto flex max-w-7xl flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-2xl font-black tracking-[-0.04em]">
+                Choose local. Create impact.
+              </h2>
+              <p className="mt-2 text-sm font-semibold leading-6 text-white/72">
+                Stronger neighbourhoods, happier communities, simpler shopping.
+              </p>
             </div>
-
-            <div className="mt-8 grid gap-4 lg:grid-cols-3">
-              {portalCards.map(({ Icon, title, body, cta, href, accent }) => (
-                <a
-                  key={title}
-                  className="group flex min-h-[270px] flex-col rounded-2xl border border-[#bed0ff]/12 bg-[linear-gradient(180deg,#10131c,#0b0d14)] p-6 shadow-[0_28px_80px_rgba(0,0,0,0.24)] transition hover:-translate-y-1 hover:border-[#38bdf8]/40"
-                  href={href}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="flex size-12 items-center justify-center rounded-2xl border border-[#bed0ff]/12 bg-[#07080d]">
-                      <Icon className={accent} size={23} />
-                    </span>
-                    <ArrowRight className="text-[#6f7890] transition group-hover:translate-x-1 group-hover:text-[#38bdf8]" size={19} />
-                  </div>
-                  <h3 className="mt-6 text-xl font-black tracking-[-0.035em]">{title}</h3>
-                  <p className="mt-3 flex-1 text-sm font-medium leading-7 text-[#98a3ba]">{body}</p>
-                  <span className="mt-5 inline-flex min-h-11 items-center justify-center rounded-full bg-[#f6f8ff] px-4 text-sm font-black text-[#07080d] transition group-hover:bg-[#38bdf8]">
-                    {cta}
-                  </span>
-                </a>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {[
+                ["Lightning", "delivery"],
+                ["Secure", "payments"],
+                ["24/7", "support"],
+                ["Best deals", "nearby"],
+              ].map(([top, bottom]) => (
+                <div key={top} className="rounded-2xl bg-white/8 px-4 py-3 text-sm font-bold">
+                  <p>{top}</p>
+                  <p className="text-white/60">{bottom}</p>
+                </div>
               ))}
             </div>
           </div>
@@ -402,6 +470,7 @@ export default function App() {
           <p>© 2026 BlipOut</p>
           <nav className="flex flex-wrap gap-x-5 gap-y-2">
             <Link className="hover:text-[#6c5ce7]" to={ROUTES.PRIVACY}>Privacy Policy</Link>
+            <Link className="hover:text-[#6c5ce7]" to={ROUTES.DELETE_ACCOUNT}>Delete Account</Link>
             <Link className="hover:text-[#6c5ce7]" to={ROUTES.TERMS_CUSTOMER}>Customer T&C</Link>
             <Link className="hover:text-[#6c5ce7]" to={ROUTES.TERMS_STORE}>Store Owner T&C</Link>
             <Link className="hover:text-[#6c5ce7]" to={ROUTES.TERMS_THELA}>Small Vendor T&C</Link>
@@ -410,5 +479,13 @@ export default function App() {
         </div>
       </footer>
     </div>
+  );
+}
+
+function CheckMark() {
+  return (
+    <span className="flex size-5 items-center justify-center rounded-full bg-[#6c5ce7] text-[0.66rem] font-black text-white">
+      ✓
+    </span>
   );
 }
