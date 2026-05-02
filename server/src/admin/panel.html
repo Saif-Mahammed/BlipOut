@@ -58,6 +58,8 @@
     .btn-success{background:rgba(103,232,249,.16);border:1px solid rgba(103,232,249,.3);color:var(--good)}
     .layout{min-height:100vh;display:grid;grid-template-columns:260px minmax(0,1fr);background:linear-gradient(135deg,#06070c,#10131c)}
     .sidebar{position:sticky;top:0;height:100vh;padding:20px;border-right:1px solid var(--line);background:rgba(8,10,17,.86);backdrop-filter:blur(18px)}
+    .sidebar-footer{position:absolute;left:20px;right:20px;bottom:18px;border-top:1px solid var(--line);padding-top:14px;color:var(--muted);font-size:11px;font-weight:800;line-height:1.45;text-transform:uppercase;letter-spacing:.1em}
+    .sidebar-footer strong{display:block;color:var(--soft);font-size:12px;letter-spacing:0;text-transform:none}
     .nav{display:grid;gap:6px;margin-top:28px}
     .nav button{width:100%;border:1px solid transparent;border-radius:8px;background:transparent;padding:12px 12px;text-align:left;color:var(--muted);font-weight:800}
     .nav button.active,.nav button:hover{background:rgba(56,189,248,.1);border-color:rgba(56,189,248,.22);color:var(--ink)}
@@ -110,6 +112,7 @@
     .empty{padding:48px 24px;text-align:center;color:var(--muted)}
     .error{margin-top:12px;color:var(--danger);font-size:13px;font-weight:700}
     .form-panel{max-width:620px}
+    .admin-footer{margin-top:24px;border-top:1px solid var(--line);padding:18px 4px;color:var(--muted);font-size:12px;font-weight:800;text-align:center;text-transform:uppercase;letter-spacing:.1em}
     .config-board{display:grid;gap:14px}
     .config-group{display:grid;gap:12px}
     .config-group-head{display:flex;align-items:end;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding-bottom:10px}
@@ -131,7 +134,7 @@
     .plain-value{min-height:46px;display:flex;align-items:center;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:#0b0d14;color:var(--soft);font-weight:800;overflow-wrap:anywhere}
     .pricing-panel{display:grid;grid-template-columns:minmax(280px,.75fr) minmax(0,1.25fr);gap:14px;align-items:start}
     .preview-result{border:1px solid var(--line);border-radius:8px;background:#0b0d14;padding:14px;color:var(--soft)}
-    @media(max-width:1100px){.layout{grid-template-columns:1fr}.sidebar{height:auto;position:relative}.nav{grid-template-columns:repeat(2,minmax(0,1fr))}.db-grid,.command-grid,.pricing-panel{grid-template-columns:1fr}.db-list{grid-template-columns:repeat(2,minmax(0,1fr));max-height:none}}
+    @media(max-width:1100px){.layout{grid-template-columns:1fr}.sidebar{height:auto;position:relative}.sidebar-footer{position:relative;left:auto;right:auto;bottom:auto;margin-top:18px}.nav{grid-template-columns:repeat(2,minmax(0,1fr))}.db-grid,.command-grid,.pricing-panel{grid-template-columns:1fr}.db-list{grid-template-columns:repeat(2,minmax(0,1fr));max-height:none}}
     @media(max-width:680px){.content{padding:16px}.topbar{align-items:flex-start;flex-direction:column}.topbar>div:last-child,.toolbar>div,.actions{width:100%}.stats,.quick-grid,.command-row{grid-template-columns:1fr}.nav{grid-template-columns:1fr}.sidebar{padding:16px}.actions{justify-content:flex-start}.actions .btn{flex:1 1 130px}.db-list{grid-template-columns:1fr}h1{font-size:34px}table{min-width:760px}th,td{padding:12px 13px}.db-cell{max-width:220px}}
   </style>
 </head>
@@ -148,6 +151,7 @@
       <input class="field" name="password" type="password" placeholder="Password" autocomplete="current-password">
       <button class="btn btn-primary" type="submit">Sign in</button>
       <p id="loginError" class="error"></p>
+      <p class="admin-footer">Made by Nocturnix Technologies Private Limited</p>
     </form>
   </main>
 
@@ -156,6 +160,7 @@
       <div class="brand"><span class="brand-mark">B</span><span>BlipOut</span></div>
       <nav id="nav" class="nav"></nav>
       <button id="logout" class="btn btn-ghost" style="width:100%;margin-top:24px">Logout</button>
+      <div class="sidebar-footer">Made by<strong>Nocturnix Technologies Private Limited</strong></div>
     </aside>
     <section class="content">
       <div id="content"></div>
