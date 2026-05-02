@@ -43,8 +43,8 @@ const LOCAL_SEED_STORE = {
   city: "Tirupati",
   state: "Andhra Pradesh",
   pincode: "517501",
-  latitude: 13.0827,
-  longitude: 80.2707,
+  latitude: 13.6288,
+  longitude: 79.4192,
   billingAddress: "42 Market Street, Tirupati, Andhra Pradesh 517501",
 };
 
@@ -56,8 +56,8 @@ const LOCAL_SEED_ADDRESS = {
   city: "Tirupati",
   state: "Andhra Pradesh",
   pincode: "517501",
-  latitude: 13.0827,
-  longitude: 80.2707,
+  latitude: 13.6288,
+  longitude: 79.4192,
 };
 
 const LOCAL_SEED_PRODUCTS = [

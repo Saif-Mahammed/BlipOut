@@ -26,6 +26,23 @@ const defaultHours = [
   ["Sun", false, "09:00", "21:00"],
 ].map(([day, enabled, open, close]) => ({ day, enabled, open, close }));
 
+function normalizeBrowserLocation(position) {
+  const latitude = Number(position?.coords?.latitude);
+  const longitude = Number(position?.coords?.longitude);
+
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+    return null;
+  }
+
+  return {
+    lat: latitude,
+    lng: longitude,
+    accuracy: Number.isFinite(Number(position.coords.accuracy))
+      ? Number(position.coords.accuracy)
+      : null,
+  };
+}
+
 async function loadRazorpayCheckout() {
   if (typeof window === "undefined") {
     return false;
@@ -71,6 +88,9 @@ export default function StoreOwnerOnboarding() {
   const [searchResults, setSearchResults] = useState([]);
   const [searching, setSearching] = useState(false);
   const [platformConfig, setPlatformConfig] = useState({});
+  const [detectedLocation, setDetectedLocation] = useState(null);
+  const [locatingStore, setLocatingStore] = useState(true);
+  const [locationMessage, setLocationMessage] = useState("");
   const [form, setForm] = useState({
     storeName: "",
     category: "Grocery",
@@ -89,8 +109,8 @@ export default function StoreOwnerOnboarding() {
   });
 
   const mapPosition = useMemo(
-    () => form.address?.coords || { lat: 13.0827, lng: 80.2707 },
-    [form.address]
+    () => form.address?.coords || detectedLocation,
+    [detectedLocation, form.address]
   );
   const activationAmount = Number(platformConfig.big_store_subscription_price ?? 499);
   const activationBase = activationAmount / 1.18;
@@ -117,6 +137,55 @@ export default function StoreOwnerOnboarding() {
 
     return () => {
       cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setLocatingStore(false);
+      setLocationMessage("Location is not available on this device. Search your address to pin the store.");
+      return undefined;
+    }
+
+    let cancelled = false;
+    let watchId = null;
+    const applyLocation = (position) => {
+      const nextLocation = normalizeBrowserLocation(position);
+      if (!nextLocation || cancelled) return;
+
+      setDetectedLocation(nextLocation);
+      setForm((current) => {
+        if (current.address?.coords) return current;
+        return {
+          ...current,
+          address: {
+            formattedAddress: "Current precise store location",
+            coords: { lat: nextLocation.lat, lng: nextLocation.lng },
+          },
+        };
+      });
+      setLocationMessage(
+        nextLocation.accuracy
+          ? `Using current GPS location. Accuracy about ${Math.round(nextLocation.accuracy)}m.`
+          : "Using current GPS location."
+      );
+      setLocatingStore(false);
+    };
+    const handleLocationError = () => {
+      if (cancelled) return;
+      setLocatingStore(false);
+      setLocationMessage("Allow location access or search your store address to place the pin accurately.");
+    };
+    const options = { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 };
+
+    navigator.geolocation.getCurrentPosition(applyLocation, handleLocationError, options);
+    watchId = navigator.geolocation.watchPosition(applyLocation, handleLocationError, options);
+
+    return () => {
+      cancelled = true;
+      if (watchId != null) {
+        navigator.geolocation.clearWatch(watchId);
+      }
     };
   }, []);
 
@@ -368,22 +437,56 @@ export default function StoreOwnerOnboarding() {
               </div>
             ) : null}
 
+            {locationMessage ? <p className="text-sm text-[#6f7291]">{locationMessage}</p> : null}
+
             <div className="overflow-hidden rounded-[28px] border border-[#6c5ce7]/10">
-              <GoogleMap
-                center={mapPosition}
-                className="h-[320px] w-full"
-                markers={[{ position: mapPosition, label: "Store" }]}
-                draggableMarker
-                onMarkerDrag={(coords) =>
-                  setForm((current) => ({
-                    ...current,
-                    address: {
-                      formattedAddress: current.address?.formattedAddress || "Pinned store location",
-                      coords: { lat: coords.lat, lng: coords.lon },
-                    },
-                  }))
-                }
-              />
+              {mapPosition ? (
+                <GoogleMap
+                  center={mapPosition}
+                  className="h-[320px] w-full"
+                  markers={[{ position: mapPosition, label: "Store" }]}
+                  circles={
+                    mapPosition.accuracy
+                      ? [
+                          {
+                            center: mapPosition,
+                            radius: Math.max(Number(mapPosition.accuracy), 25),
+                            pathOptions: {
+                              fillColor: "#38bdf8",
+                              fillOpacity: 0.1,
+                              color: "#0284c7",
+                              weight: 1,
+                            },
+                          },
+                        ]
+                      : []
+                  }
+                  draggableMarker
+                  onMarkerDrag={(coords) =>
+                    setForm((current) => ({
+                      ...current,
+                      address: {
+                        formattedAddress: current.address?.formattedAddress || "Pinned store location",
+                        coords: { lat: coords.lat, lng: coords.lon },
+                      },
+                    }))
+                  }
+                />
+              ) : (
+                <div className="grid h-[320px] place-items-center bg-[#f7f5ff] px-6 text-center">
+                  <div>
+                    <MapPin className="mx-auto text-[#6c5ce7]" size={28} />
+                    <p className="mt-3 text-sm font-semibold text-[#1e1633]">
+                      {locatingStore ? "Finding your precise location..." : "Search your store address"}
+                    </p>
+                    <p className="mt-2 text-sm leading-6 text-[#6f7291]">
+                      {locatingStore
+                        ? "The map will center on your GPS position instead of a preselected city."
+                        : "No random city is selected. Pick an address result to place the map pin."}
+                    </p>
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="rounded-2xl bg-[#f7f5ff] px-4 py-3 text-sm text-[#4b4484]">
