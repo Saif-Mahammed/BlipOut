@@ -315,6 +315,29 @@ const formatDisplayRupees = (value) => {
   return `₹${Math.round(Number.isFinite(amount) ? amount : 0).toLocaleString("en-IN")}`;
 };
 
+const normalizeGeolocationPosition = (position) => ({
+  latitude: Number(position.coords.latitude),
+  longitude: Number(position.coords.longitude),
+  accuracy: Number.isFinite(Number(position.coords.accuracy))
+    ? Number(position.coords.accuracy)
+    : null,
+  capturedAt: Date.now(),
+});
+
+const shouldReplaceLocation = (previous, next) => {
+  if (!previous) return true;
+
+  const movedMeters = getDistance(previous, next);
+  const previousAccuracy = Number(previous.accuracy ?? Number.POSITIVE_INFINITY);
+  const nextAccuracy = Number(next.accuracy ?? Number.POSITIVE_INFINITY);
+
+  return (
+    movedMeters >= 20 ||
+    nextAccuracy + 10 < previousAccuracy ||
+    Date.now() - Number(previous.capturedAt || 0) > 45000
+  );
+};
+
 const buildCustomerAssistantFallbackReply = ({
   activeTab,
   walletBalance,
@@ -802,9 +825,9 @@ const UserDashboard = () => {
         getSessionProfile("customer"),
         getSessionBootstrap("customer"),
         getPublicConfig(),
-        getPublicStores(userLocation ? {
-          lat: userLocation.latitude,
-          lon: userLocation.longitude,
+        getPublicStores(userLocationRef.current ? {
+          lat: userLocationRef.current.latitude,
+          lon: userLocationRef.current.longitude,
         } : {}),
         getPublicProducts(),
         getBackendOrders({}, "customer"),
@@ -911,7 +934,7 @@ const UserDashboard = () => {
     } finally {
       isSyncingBackendRef.current = false;
     }
-  }, [mapBackendOrdersToDashboard, toCatalogKey, userLocation]);
+  }, [mapBackendOrdersToDashboard, toCatalogKey]);
 
   const syncEngagementData = useCallback(async () => {
     if (isSyncingEngagementRef.current) {
@@ -978,6 +1001,8 @@ const UserDashboard = () => {
 
   // Location and map states
   const [userLocation, setUserLocation] = useState(null);
+  const userLocationRef = useRef(null);
+  const lastLocationBackendSyncRef = useRef(0);
   const [nearbyStores, setNearbyStores] = useState([]);
   const [selectedStore, setSelectedStore] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -1779,12 +1804,11 @@ const UserDashboard = () => {
 
   const requestUserLocation = useCallback(() => {
     const handleLocationSuccess = (position) => {
-      const userCoords = {
-        latitude: position.coords.latitude,
-        longitude: position.coords.longitude,
-      };
+      const userCoords = normalizeGeolocationPosition(position);
 
-      setUserLocation(userCoords);
+      userLocationRef.current = userCoords;
+
+      setUserLocation((prev) => (shouldReplaceLocation(prev, userCoords) ? userCoords : prev));
       setLocationDenied(false);
       setLocationLabel("Current location");
       setMapCenter([userCoords.latitude, userCoords.longitude]);
@@ -1793,6 +1817,7 @@ const UserDashboard = () => {
     const handleLocationError = () => {
       setLocationDenied(true);
       setLocationLabel("Location unavailable");
+      userLocationRef.current = null;
       setUserLocation(null);
       setMapCenter(null);
       setNearbyStores([]);
@@ -1805,19 +1830,33 @@ const UserDashboard = () => {
         handleLocationError,
         {
           enableHighAccuracy: true,
-          timeout: 10000,
-          maximumAge: 600000
+          timeout: 15000,
+          maximumAge: 0
         }
       );
+
+      const watchId = navigator.geolocation.watchPosition(
+        handleLocationSuccess,
+        () => {},
+        {
+          enableHighAccuracy: true,
+          timeout: 20000,
+          maximumAge: 15000
+        }
+      );
+
+      return () => navigator.geolocation.clearWatch(watchId);
     } else {
       handleLocationError();
     }
+
+    return undefined;
   }, []);
 
   // Performance-optimized fetch user location and initialize data
   useEffect(() => {
     setLoading(true);
-    requestUserLocation();
+    const stopLocationWatch = requestUserLocation();
 
     // Responsive design: Listen for screen size changes
     const handleResize = () => {
@@ -1844,6 +1883,7 @@ const UserDashboard = () => {
 
     // Cleanup function
     return () => {
+      if (typeof stopLocationWatch === "function") stopLocationWatch();
       window.removeEventListener("resize", handleResize);
     };
   }, [requestUserLocation]);
@@ -1876,6 +1916,16 @@ const UserDashboard = () => {
     ));
     setLoading(false);
   }, [resolvedStoreListings, userLocation]);
+
+  useEffect(() => {
+    if (!userLocation) return;
+
+    const previousSyncedAt = lastLocationBackendSyncRef.current;
+    if (Date.now() - previousSyncedAt < 12000) return;
+
+    lastLocationBackendSyncRef.current = Date.now();
+    syncBackendData().catch(() => {});
+  }, [syncBackendData, userLocation]);
 
   // Save user preferences to localStorage whenever they change
   useEffect(() => {
@@ -4368,12 +4418,12 @@ const UserDashboard = () => {
                         </Marker>
                         <Circle
                           center={[userLocation.latitude, userLocation.longitude]}
-                          radius={1000}
+                          radius={Math.max(Number(userLocation.accuracy || 35), 25)}
                           pathOptions={{
                             fillColor: "#bce5ff",
-                            fillOpacity: 0.1,
+                            fillOpacity: 0.16,
                             weight: 1,
-                            color: "#2b3939",
+                            color: "#0ea5e9",
                           }}
                         />
                       </>
@@ -5768,6 +5818,16 @@ const UserDashboard = () => {
                     fillOpacity: 0.1,
                     weight: 1,
                     color: "#5b4a40",
+                  }}
+                />
+                <Circle
+                  center={[userLocation.latitude, userLocation.longitude]}
+                  radius={Math.max(Number(userLocation.accuracy || 35), 25)}
+                  pathOptions={{
+                    fillColor: "#0ea5e9",
+                    fillOpacity: 0.16,
+                    weight: 1,
+                    color: "#0284c7",
                   }}
                 />
                 {nearbyStores.map((store) => (
@@ -7754,6 +7814,16 @@ const UserDashboard = () => {
                           fillOpacity: 0.08,
                           weight: 1,
                           color: "#6c5ce7",
+                        }}
+                      />
+                      <Circle
+                        center={[userLocation.latitude, userLocation.longitude]}
+                        radius={Math.max(Number(userLocation.accuracy || 35), 25)}
+                        pathOptions={{
+                          fillColor: "#0ea5e9",
+                          fillOpacity: 0.16,
+                          weight: 1,
+                          color: "#0284c7",
                         }}
                       />
                       {nearbyStores.slice(0, 8).map((store) => (
