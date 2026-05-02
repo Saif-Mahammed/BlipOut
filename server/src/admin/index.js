@@ -715,6 +715,35 @@ router.patch("/staff/:staffId", async (req, res) => {
   res.json({ success: true, data: rows[0] });
 });
 
+router.delete("/staff/:staffId", async (req, res) => {
+  const { rows } = await query(
+    `update portal_staff
+     set is_active=false,
+         updated_at=now()
+     where id=$1
+     returning id, panel, username, display_name, is_active, last_login_at, created_at`,
+    [req.params.staffId],
+  );
+  if (!rows.length) {
+    return res.status(404).json({ success: false, error: "Staff account not found" });
+  }
+  res.json({ success: true, data: rows[0] });
+});
+
+router.get("/developer-updates", async (req, res) => {
+  const { rows } = await query(
+    `select du.*, ps.display_name as assigned_display_name
+     from developer_updates du
+     left join portal_staff ps on ps.id=du.assigned_staff_id
+     order by
+       case du.status when 'open' then 1 when 'in_progress' then 2 when 'done' then 3 else 4 end,
+       du.due_date nulls last,
+       du.created_at desc
+     limit 100`,
+  );
+  res.json({ success: true, data: rows });
+});
+
 router.post("/developer-updates", async (req, res) => {
   const body = req.body || {};
   if (!body.title || !body.body) {
@@ -723,11 +752,39 @@ router.post("/developer-updates", async (req, res) => {
   const priority = ["low", "normal", "high", "critical"].includes(String(body.priority || "").toLowerCase())
     ? String(body.priority).toLowerCase()
     : "normal";
+  let assignedStaff = null;
+  if (body.assignedStaffId) {
+    const staff = await query(
+      "select id, username from portal_staff where id=$1 and panel='developer' and is_active=true",
+      [body.assignedStaffId],
+    );
+    if (!staff.rows.length) {
+      return res.status(400).json({ success: false, error: "Assigned developer is not active" });
+    }
+    assignedStaff = staff.rows[0];
+  }
   const { rows } = await query(
-    `insert into developer_updates (title, body, priority, published_by)
-     values ($1,$2,$3,$4)
+    `insert into developer_updates (
+       title,
+       body,
+       priority,
+       published_by,
+       assigned_staff_id,
+       assigned_username,
+       due_date,
+       status
+     )
+     values ($1,$2,$3,$4,$5,$6,$7,'open')
      returning *`,
-    [body.title, body.body, priority, body.publishedBy || "BlipOut Admin"],
+    [
+      body.title,
+      body.body,
+      priority,
+      body.publishedBy || "BlipOut Admin",
+      assignedStaff?.id || null,
+      assignedStaff?.username || null,
+      body.dueDate || null,
+    ],
   );
   res.status(201).json({ success: true, data: rows[0] });
 });

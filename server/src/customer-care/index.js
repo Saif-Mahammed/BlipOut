@@ -315,4 +315,64 @@ router.get("/customers/search", async (req, res) => {
   res.json({ success: true, data: rows });
 });
 
+router.get("/disputes", async (req, res) => {
+  const { rows } = await query(
+    `select
+       d.id,
+       d.order_id,
+       d.dispute_type,
+       coalesce(d.reason, d.dispute_type) as reason,
+       d.description,
+       d.status,
+       d.refund_amount,
+       d.resolution_summary,
+       d.admin_notes,
+       d.resolved_at,
+       d.created_at,
+       o.order_number,
+       o.grand_total,
+       p.full_name as customer_name,
+       p.email as customer_email,
+       s.business_name as store_name
+     from disputes d
+     join orders o on o.id=d.order_id
+     join profiles p on p.id=d.raised_by_user_id
+     left join stores s on s.id=o.store_id
+     where d.deleted_at is null
+     order by
+       case lower(d.status) when 'opened' then 1 when 'open' then 1 when 'under_review' then 2 else 3 end,
+       d.created_at desc
+     limit 100`,
+  );
+  res.json({ success: true, data: rows });
+});
+
+router.patch("/disputes/:disputeId", async (req, res) => {
+  const status = String(req.body?.status || "under_review").trim().toLowerCase();
+  const allowed = new Set(["opened", "open", "under_review", "resolved_customer", "resolved_vendor", "refunded", "closed"]);
+  if (!allowed.has(status)) {
+    return res.status(400).json({ success: false, error: "Invalid dispute status" });
+  }
+  const { rows } = await query(
+    `update disputes
+     set status=$2,
+         admin_notes=coalesce($3, admin_notes),
+         resolution_summary=coalesce($4, resolution_summary),
+         resolved_at=case when $2 in ('resolved_customer','resolved_vendor','refunded','closed') then coalesce(resolved_at, now()) else resolved_at end,
+         updated_at=now()
+     where id=$1 and deleted_at is null
+     returning *`,
+    [
+      req.params.disputeId,
+      status,
+      req.body?.adminNotes || null,
+      req.body?.resolutionSummary || null,
+    ],
+  );
+  if (!rows.length) {
+    return res.status(404).json({ success: false, error: "Dispute not found" });
+  }
+  res.json({ success: true, data: rows[0] });
+});
+
 export default router;

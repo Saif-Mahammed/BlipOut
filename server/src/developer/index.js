@@ -129,7 +129,17 @@ router.get("/overview", async (req, res) => {
 
 router.get("/updates", async (req, res) => {
   const { rows } = await query(
-    "select * from developer_updates order by created_at desc limit 50",
+    `select *
+     from developer_updates
+     where assigned_staff_id is null
+        or assigned_staff_id=$1
+        or assigned_username=$2
+     order by
+       case status when 'open' then 1 when 'in_progress' then 2 when 'done' then 3 else 4 end,
+       due_date nulls last,
+       created_at desc
+     limit 50`,
+    [req.developerSession.id || null, req.developerSession.username || null],
   );
   res.json({ success: true, data: rows });
 });
@@ -139,6 +149,32 @@ router.post("/updates", (req, res) => {
     success: false,
     error: "Developer updates are dispatched from the admin center.",
   });
+});
+
+router.patch("/updates/:updateId/status", async (req, res) => {
+  const status = normalize(req.body?.status, new Set(["open", "in_progress", "done"]), "open");
+  const { rows } = await query(
+    `update developer_updates
+     set status=$2,
+         updated_at=now()
+     where id=$1
+       and (
+         assigned_staff_id is null
+         or assigned_staff_id=$3
+         or assigned_username=$4
+       )
+     returning *`,
+    [
+      req.params.updateId,
+      status,
+      req.developerSession.id || null,
+      req.developerSession.username || null,
+    ],
+  );
+  if (!rows.length) {
+    return res.status(404).json({ success: false, error: "Developer update not found" });
+  }
+  res.json({ success: true, data: rows[0] });
 });
 
 router.get("/incidents", async (req, res) => {
