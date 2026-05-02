@@ -1,5 +1,6 @@
 import { env } from "@/lib/env";
 import { STORAGE_KEYS, USER_ROLES, normalizeRole } from "@/lib/app-config";
+import { readAuthSnapshot } from "@/lib/auth";
 
 export function isLocalApiUrl() {
   const localHost = ["local", "host"].join("");
@@ -11,19 +12,6 @@ export function isLocalApiUrl() {
   );
 }
 
-function readSnapshot() {
-  if (typeof window === "undefined") {
-    return null;
-  }
-
-  try {
-    const raw = localStorage.getItem(STORAGE_KEYS.AUTH_SNAPSHOT);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-}
-
 function readAuthToken() {
   if (typeof window === "undefined") {
     return null;
@@ -33,7 +21,7 @@ function readAuthToken() {
 }
 
 function buildDevAuthHeaders(roleOverride) {
-  const snapshot = readSnapshot();
+  const snapshot = readAuthSnapshot();
   const role =
     roleOverride ||
     normalizeRole(localStorage.getItem(STORAGE_KEYS.USER_ROLE)) ||
@@ -352,6 +340,22 @@ export function deleteStoreProduct(productId, role) {
     method: "DELETE",
     role,
   });
+}
+
+export function getThelaProducts(role) {
+  return apiRequest("/api/v1/products", { role });
+}
+
+export function createThelaProduct(payload, role) {
+  return apiRequest("/api/v1/products", { method: "POST", body: payload, role });
+}
+
+export function updateThelaProduct(productId, payload, role) {
+  return apiRequest(`/api/v1/products/${productId}`, { method: "PATCH", body: payload, role });
+}
+
+export function deleteThelaProduct(productId, role) {
+  return apiRequest(`/api/v1/products/${productId}`, { method: "DELETE", role });
 }
 
 export function sendAssistantChat(payload, role) {

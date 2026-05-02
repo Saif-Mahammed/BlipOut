@@ -59,7 +59,7 @@ router.post(
       `update orders
        set pickup_photo_url=$1, pickup_photo_at=now(), status='out_for_delivery'
        where id=$2 and delivery_partner_id in (select id from delivery_partners where user_id=$3)`,
-      [url, req.params.orderId, req.auth.userId],
+      [url, req.params.orderId, req.auth.profile.id],
     );
     return res.json({ success: true, data: { photoUrl: url } });
   }),
@@ -76,7 +76,7 @@ router.post(
       `update orders
        set dropoff_photo_url=$1, dropoff_photo_at=now(), status='delivered', delivered_at=now()
        where id=$2 and delivery_partner_id in (select id from delivery_partners where user_id=$3)`,
-      [url, req.params.orderId, req.auth.userId],
+      [url, req.params.orderId, req.auth.profile.id],
     );
     return res.json({ success: true, data: { photoUrl: url } });
   }),

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { CheckCircle2, Loader2, Search, Store, Users } from "lucide-react";
+import { Banknote, Loader2, Package, Search, Store, Users } from "lucide-react";
 import {
   getAdminStats,
   getAdminUsers,
@@ -79,13 +79,13 @@ export default function AdminDashboard() {
           {[
             { label: "Total users", value: users.length, icon: Users },
             { label: "Pending stores", value: stores.length, icon: Store },
-            { label: "Orders", value: stats?.total_orders ?? "—", icon: CheckCircle2 },
+            { label: "Orders", value: stats?.total_orders ?? "—", icon: Package },
             {
               label: "Revenue",
               value: stats?.total_platform_revenue != null
                 ? `₹${Math.round(Number(stats.total_platform_revenue)).toLocaleString("en-IN")}`
                 : "—",
-              icon: CheckCircle2,
+              icon: Banknote,
             },
           ].map((item) => (
             <div
@@ -124,14 +124,22 @@ export default function AdminDashboard() {
                     <div className="mt-3 flex gap-2">
                       <button
                         type="button"
-                        onClick={() => updateApproval(store.id, "approved")}
+                        onClick={() => {
+                          if (window.confirm(`Approve "${store.business_name}"?`)) {
+                            updateApproval(store.id, "approved");
+                          }
+                        }}
                         className="rounded-xl bg-[#6c5ce7] px-4 py-2 text-sm font-semibold text-white"
                       >
                         Approve
                       </button>
                       <button
                         type="button"
-                        onClick={() => updateApproval(store.id, "rejected")}
+                        onClick={() => {
+                          if (window.confirm(`Reject "${store.business_name}"? This cannot be undone.`)) {
+                            updateApproval(store.id, "rejected");
+                          }
+                        }}
                         className="rounded-xl border border-[#1e1633]/10 px-4 py-2 text-sm font-semibold text-[#1e1633]"
                       >
                         Reject
@@ -177,19 +185,21 @@ export default function AdminDashboard() {
                   </tr>
                 </thead>
                 <tbody>
-                  {(filteredUsers.length ? filteredUsers : [{ id: "empty" }]).map((user) => (
-                    <tr key={user.id} className="border-t border-[#1e1633]/8">
-                      <td className="px-4 py-3 text-[#1e1633]">
-                        {user.full_name || (user.id === "empty" ? "No matching users" : "Unnamed user")}
-                      </td>
-                      <td className="px-4 py-3 text-[#6f7291]">
-                        {user.email || (user.id === "empty" ? "Try a different search" : "—")}
-                      </td>
-                      <td className="px-4 py-3 text-[#6f7291]">
-                        {user.default_role || (user.id === "empty" ? "—" : "—")}
+                  {filteredUsers.length === 0 ? (
+                    <tr>
+                      <td colSpan={3} className="px-4 py-6 text-center text-sm text-[#6f7291]">
+                        {query.trim() ? "No users match that search." : "No users found."}
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    filteredUsers.map((user) => (
+                      <tr key={user.id} className="border-t border-[#1e1633]/8">
+                        <td className="px-4 py-3 text-[#1e1633]">{user.full_name || "Unnamed user"}</td>
+                        <td className="px-4 py-3 text-[#6f7291]">{user.email || "—"}</td>
+                        <td className="px-4 py-3 text-[#6f7291]">{user.default_role || "—"}</td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>

@@ -1,5 +1,16 @@
 import React from "react";
-import GoogleMap from "@/components/GoogleMap";
+
+const GoogleMap = React.lazy(() => import("@/components/GoogleMap"));
+
+function MapFallback({ className = "h-full w-full" }) {
+  return (
+    <div
+      className={`${className} grid place-items-center bg-[#f7f5ff] text-sm font-semibold text-[#6f7291]`}
+    >
+      Loading map...
+    </div>
+  );
+}
 
 function toLatLng(position) {
   if (!position) return null;
@@ -33,11 +44,13 @@ export function MapContainer({ center, children, className = "", style }) {
 
   return (
     <div className={className} style={{ ...style, height, width }}>
-      <GoogleMap
-        center={mapCenter}
-        markers={markers.length ? markers : mapCenter ? [{ position: mapCenter }] : []}
-        className="h-full w-full"
-      />
+      <React.Suspense fallback={<MapFallback />}>
+        <GoogleMap
+          center={mapCenter}
+          markers={markers.length ? markers : mapCenter ? [{ position: mapCenter }] : []}
+          className="h-full w-full"
+        />
+      </React.Suspense>
     </div>
   );
 }

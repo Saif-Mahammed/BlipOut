@@ -107,6 +107,10 @@ export const env = {
   ),
 };
 
+if (env.enableDevAuthBypass && env.nodeEnv === "production") {
+  throw new Error("ENABLE_DEV_AUTH_BYPASS must be false in production.");
+}
+
 export function assertServerEnv() {
   if (!env.databaseUrl) {
     throw new Error(

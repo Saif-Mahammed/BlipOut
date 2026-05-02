@@ -14,6 +14,12 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
+          if (id.includes("node_modules/lucide-react")) {
+            return "icons";
+          }
+          if (id.includes("node_modules/recharts")) {
+            return "charts";
+          }
           if (id.includes("node_modules/@react-google-maps") || id.includes("node_modules/@googlemaps")) {
             return "maps";
           }

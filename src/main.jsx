@@ -145,6 +145,26 @@ ReactDOM.createRoot(document.getElementById("root")).render(
             element={<AuthRoute element={<Signup />} />}
           />
           <Route
+            path="/forgot-password"
+            element={
+              <div className="flex min-h-screen items-center justify-center bg-[#f5f6fa] px-6">
+                <div className="max-w-md rounded-[2rem] border border-[#1e1633]/8 bg-white p-8 text-center shadow-[0_24px_60px_rgba(30,22,51,0.08)]">
+                  <h1 className="text-2xl font-bold text-[#1e1633]">Reset your password</h1>
+                  <p className="mt-3 text-sm leading-7 text-[#6f7291]">
+                    Password reset is handled by our support team. Email us at{" "}
+                    <a href="mailto:help@blipout.com" className="font-semibold text-[#6c5ce7]">
+                      help@blipout.com
+                    </a>{" "}
+                    with your registered email address and we&apos;ll send reset instructions within 24 hours.
+                  </p>
+                  <a href="/" className="mt-6 inline-flex min-h-11 items-center justify-center rounded-full bg-[#6c5ce7] px-6 text-sm font-semibold text-white">
+                    Back to home
+                  </a>
+                </div>
+              </div>
+            }
+          />
+          <Route
             path={ROUTES.CUSTOMER_ONBOARDING}
             element={
               <ProtectedRoute requiredRole={USER_ROLES.CUSTOMER}>
@@ -232,7 +252,7 @@ ReactDOM.createRoot(document.getElementById("root")).render(
           />
           <Route
             path={ROUTES.SUPPORT}
-            element={<Navigate to={ROUTES.HOME} replace />}
+            element={<Navigate to="/forgot-password" replace />}
           />
 
           <Route path="*" element={<Navigate to={ROUTES.HOME} replace />} />

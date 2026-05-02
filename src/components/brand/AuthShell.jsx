@@ -65,7 +65,7 @@ export function AuthShell({
               {eyebrow}
             </Badge>
 
-            <h1 className="mt-6 max-w-4xl text-balance font-display text-[3.1rem] leading-[0.96] tracking-[-0.06em] text-[#1e1633] sm:text-[4.1rem] xl:text-[4.75rem]">
+            <h1 className="mt-6 max-w-4xl text-balance font-display text-[2.55rem] font-semibold leading-[1.03] text-[#1e1633] sm:text-[3.65rem] xl:text-[4.35rem]">
               {title}
             </h1>
             <p className="mt-6 max-w-2xl text-base leading-8 text-[#6f7291] sm:text-lg">
@@ -105,7 +105,7 @@ export function AuthShell({
                 </Badge>
               </div>
 
-              <h2 className="mt-5 text-balance text-[1.85rem] font-semibold tracking-[-0.05em] text-[#1e1633] sm:text-[2.25rem]">
+              <h2 className="mt-5 text-balance text-[1.55rem] font-semibold leading-tight text-[#1e1633] sm:text-[2rem]">
                 {panelTitle}
               </h2>
               <p className="mt-4 text-sm leading-7 text-[#6f7291] sm:text-base">

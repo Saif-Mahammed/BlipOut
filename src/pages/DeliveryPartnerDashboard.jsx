@@ -32,6 +32,7 @@ import {
 } from "@/lib/api";
 import { useClerk, useUser } from "@/lib/auth";
 import { ROUTES } from "@/lib/app-config";
+import { formatAddress } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -88,44 +89,6 @@ function normalizeStatus(value = "") {
     .replace(/\b\w/g, (match) => match.toUpperCase());
 }
 
-function formatAddressText(value, fallback = "Address not available") {
-  if (typeof value === "string") {
-    return value.trim() || fallback;
-  }
-
-  if (typeof value === "number") {
-    return Number.isFinite(value) ? String(value) : fallback;
-  }
-
-  if (!value || typeof value !== "object") {
-    return fallback;
-  }
-
-  if (typeof value.address === "string" && value.address.trim()) {
-    return value.address.trim();
-  }
-
-  const latitude = value.latitude ?? value.lat;
-  const longitude = value.longitude ?? value.lng;
-
-  if (latitude != null || longitude != null) {
-    const latText = Number.isFinite(Number(latitude))
-      ? Number(latitude).toFixed(4)
-      : latitude;
-    const lngText = Number.isFinite(Number(longitude))
-      ? Number(longitude).toFixed(4)
-      : longitude;
-    return [latText, lngText].filter(Boolean).join(", ") || fallback;
-  }
-
-  const text = Object.values(value)
-    .filter((entry) => typeof entry === "string" || typeof entry === "number")
-    .join(", ")
-    .trim();
-
-  return text || fallback;
-}
-
 function statusMeta(status) {
   switch (status) {
     case "ready_for_pickup":
@@ -163,13 +126,13 @@ function buildPickupAddress(order, store) {
   const parts = [
     store?.business_name || store?.name,
     store?.specialization,
-    formatAddressText(order?.pickup_address, ""),
+    formatAddress(order?.pickup_address, ""),
   ].filter(Boolean);
   return parts.join(" • ") || "Pickup point shared by the store";
 }
 
 function buildDropAddress(order) {
-  return formatAddressText(
+  return formatAddress(
     order?.delivery_address || order?.customer_address || order?.address_label,
     "Customer drop point available after pickup"
   );
@@ -1442,20 +1405,12 @@ export default function DeliveryPartnerDashboard() {
         </DialogContent>
       </Dialog>
 
-      {showDisputeModal ? (
-        <div
-          className="fixed inset-0 z-[999] flex items-end bg-black/50"
-          onClick={() => setShowDisputeModal(false)}
-        >
-          <div
-            className="w-full rounded-t-3xl bg-white p-6"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="mx-auto mb-1 h-1 w-10 rounded-full bg-[#d1d5db]" />
-            <h3 className="mt-4 text-lg font-bold text-[#1e1633]">Raise a dispute</h3>
-            <p className="mt-1 text-sm text-[#6f7291]">
-              Describe the issue. Our team will review within 24 hours.
-            </p>
+      <Dialog open={showDisputeModal} onOpenChange={setShowDisputeModal}>
+        <DialogContent className="max-w-lg rounded-[28px] border border-[#6c5ce7]/10 bg-white p-6 shadow-2xl">
+          <DialogHeader>
+            <DialogTitle>Raise a dispute</DialogTitle>
+            <DialogDescription>Describe the issue. Our team will review within 24 hours.</DialogDescription>
+          </DialogHeader>
             <textarea
               rows={4}
               placeholder="e.g. Customer was unreachable, wrong address, damaged item..."
@@ -1492,9 +1447,8 @@ export default function DeliveryPartnerDashboard() {
             >
               {disputeLoading ? "Submitting..." : "Submit dispute"}
             </button>
-          </div>
-        </div>
-      ) : null}
+        </DialogContent>
+      </Dialog>
 
       {photoModal ? (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#1e1633]/60 px-4">

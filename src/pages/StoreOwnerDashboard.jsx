@@ -1,25 +1,9 @@
-import { useState, useEffect, useMemo, useCallback, Suspense, useRef } from "react";
+import { lazy, useState, useEffect, useMemo, useCallback, Suspense, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { useUser, useClerk } from "@/lib/auth";
 import { normalizeStatusMedia } from "@/lib/status-media";
+import { formatAddress } from "@/lib/utils";
 import { Circle, MapContainer, Marker, Polyline, Popup, TileLayer } from "@/components/MapPrimitives";
-import {
-  ResponsiveContainer,
-  BarChart,
-  CartesianGrid,
-  XAxis,
-  YAxis,
-  Tooltip,
-  Legend,
-  Bar,
-  LineChart,
-  Line,
-  PieChart,
-  Pie,
-  Cell,
-  AreaChart,
-  Area,
-} from "recharts";
 
 // Import shadcn/ui components
 import { Button } from "@/components/ui/button";
@@ -133,6 +117,8 @@ import {
 } from "@/lib/api";
 import { BlipOutWordmark } from "@/components/brand/BlipOutWordmark";
 
+const SalesBarChart = lazy(() => import("@/components/SalesBarChart"));
+
 function OrderRowSkeleton() {
   return <div className="animate-pulse rounded-lg bg-white/5 h-14 w-full" />;
 }
@@ -141,57 +127,8 @@ function InventoryRowSkeleton() {
   return <div className="animate-pulse rounded-lg bg-white/5 h-12 w-full" />;
 }
 
-const createColoredIcon = (color) => color;
 const activeStoreIcon = "active-store";
 const warningStoreIcon = "warning-store";
-
-// Different colored icons
-const marketplaceIcon = createColoredIcon("violet");
-const serviceStationIcon = createColoredIcon("orange");
-const retailStationIcon = createColoredIcon("green");
-const entrepreneurIcon = createColoredIcon("red");
-const franchiseHubIcon = createColoredIcon("yellow");
-const hubIcon = createColoredIcon("blue");
-const supplierIcon = createColoredIcon("black");
-const customerIcon = createColoredIcon("green");
-
-const formatAddressText = (value, fallback = "Address not available") => {
-  if (typeof value === "string") {
-    return value.trim() || fallback;
-  }
-
-  if (typeof value === "number") {
-    return Number.isFinite(value) ? String(value) : fallback;
-  }
-
-  if (!value || typeof value !== "object") {
-    return fallback;
-  }
-
-  if (typeof value.address === "string" && value.address.trim()) {
-    return value.address.trim();
-  }
-
-  const latitude = value.latitude ?? value.lat;
-  const longitude = value.longitude ?? value.lng;
-
-  if (latitude != null || longitude != null) {
-    const latText = Number.isFinite(Number(latitude))
-      ? Number(latitude).toFixed(4)
-      : latitude;
-    const lngText = Number.isFinite(Number(longitude))
-      ? Number(longitude).toFixed(4)
-      : longitude;
-    return [latText, lngText].filter(Boolean).join(", ") || fallback;
-  }
-
-  const text = Object.values(value)
-    .filter((entry) => typeof entry === "string" || typeof entry === "number")
-    .join(", ")
-    .trim();
-
-  return text || fallback;
-};
 
 const buildInventoryEmojiPlaceholder = (glyph = "BL") =>
   `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
@@ -449,18 +386,18 @@ const mapBackendOrderToOwnerCard = (order) => {
     id: order.id,
     orderNumber: order.order_number,
     customer: order.customer_name || order.customerName || order.customer || "Customer",
-    location: [13.6347, 79.4212],
+    location: null,
     status,
-    distance: "1.4 km",
+    distance: null,
     price: totalAmount,
     priority,
     type: "Store order",
     quantity: `${Number(order.paid_via_wallet_amount || 0) > 0 ? "Wallet" : "Mixed"} payment`,
     createdAt: order.created_at || new Date().toISOString(),
-    eta: "25 min",
-    customerPhone: order.customer_phone || order.phone || "+91 9876543210",
-    address: "Primary saved address",
-    specialInstructions: "Live backend order",
+    eta: null,
+    customerPhone: order.customer_phone || order.phone || null,
+    address: order.delivery_address_line || order.address_label || "Address on file",
+    specialInstructions: order.special_instructions || "",
     storeId: order.store_id,
     storeName: "Your store",
     ownerDashboardLinked: true,
@@ -523,9 +460,6 @@ const COLORS = [
   "#8884d8",
   "#82ca9d",
 ];
-
-// Weather forecast data
-const weatherForecast = [{ day: "Today", temp: 0, condition: "Live weather unavailable", windSpeed: 0, humidity: 0, icon: "", businessImpact: 0 }];
 
 // Store Owner Dashboard Component
 const StoreOwnerDashboard = () => {
@@ -595,9 +529,9 @@ const StoreOwnerDashboard = () => {
         ? {
             backendStoreId: ownerStore.id,
             name: ownerStore.business_name || "Your store",
-            address: ownerStore.address_line_1 || "42 Lotus Lane, Tirupati, Andhra Pradesh",
-            phone: ownerStore.phone || "+91 9876543210",
-            email: ownerStore.email || "freshbasket@blipout.com",
+            address: ownerStore.address_line_1 || "",
+            phone: ownerStore.phone || "",
+            email: ownerStore.email || "",
             isOpen: ownerStore.visibility_active !== false,
           }
         : {}),
@@ -749,7 +683,7 @@ const StoreOwnerDashboard = () => {
     }
 
     syncBackendSession();
-    intervalId = window.setInterval(syncBackendSession, 8000);
+    intervalId = window.setInterval(syncBackendSession, 30000);
 
     return () => {
       isMounted = false;
@@ -761,7 +695,7 @@ const StoreOwnerDashboard = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [activeTab, setActiveTab] = useState("dashboard");
   const [ordersTab, setOrdersTab] = useState("pending");
-  const [notificationCount, setNotificationCount] = useState(3);
+  const [notificationCount, setNotificationCount] = useState(0);
   const [showNotificationPanel, setShowNotificationPanel] = useState(false);
   const [ownerChatOpen, setOwnerChatOpen] = useState(false);
   const [ownerChatInput, setOwnerChatInput] = useState("");
@@ -777,6 +711,7 @@ const StoreOwnerDashboard = () => {
   const ownerChatScrollRef = useRef(null);
   const ownerChatMessageIdRef = useRef(2);
   const ownerSyncInFlightRef = useRef(false);
+  const notificationTimerRef = useRef(null);
   const [isMobile, setIsMobile] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -811,7 +746,6 @@ const StoreOwnerDashboard = () => {
 
   // Filter states
   const [showFilters, setShowFilters] = useState(false);
-  const [weatherData, setWeatherData] = useState(weatherForecast[0]);
   const [filters, setFilters] = useState({
     priority: "",
     type: "",
@@ -830,9 +764,9 @@ const StoreOwnerDashboard = () => {
 
   // Store status
   const [storeStatus, setStoreStatus] = useState({
-    inventory: 85,
-    maintenance: "Good",
-    lastChecked: "Today",
+    inventory: 0,
+    maintenance: "Unknown",
+    lastChecked: "Never",
   });
 
   // Completed orders state with historical data
@@ -840,35 +774,7 @@ const StoreOwnerDashboard = () => {
     useState(initialCompletedOrders);
 
   // System notifications
-  const [systemNotifications, setSystemNotifications] = useState([
-    {
-      id: 1,
-      title: "Store Maintenance Required",
-      message: "POS system needs software update",
-      time: "1 hour ago",
-      priority: "high",
-      read: false,
-      type: "maintenance",
-    },
-    {
-      id: 2,
-      title: "Weather Alert",
-      message: "High foot traffic expected tomorrow",
-      time: "2 hours ago",
-      priority: "medium",
-      read: false,
-      type: "weather",
-    },
-    {
-      id: 3,
-      title: "System Update Available",
-      message: "Dashboard v2.1 ready to install",
-      time: "5 hours ago",
-      priority: "low",
-      read: false,
-      type: "system",
-    },
-  ]);
+  const [systemNotifications, setSystemNotifications] = useState([]);
 
   // New product form state
   const [newProduct, setNewProduct] = useState({
@@ -899,44 +805,6 @@ const StoreOwnerDashboard = () => {
 
   // Additional Analytics state
   const [analyticsTimeframe, setAnalyticsTimeframe] = useState("week");
-  const [maintenanceStatus, setMaintenanceStatus] = useState([
-    {
-      id: 1,
-      device: "POS Terminal",
-      status: "Good",
-      lastMaintenance: "2025-03-15",
-      nextMaintenance: "2025-06-15",
-    },
-    {
-      id: 2,
-      device: "Barcode Scanner",
-      status: "Needs Attention",
-      lastMaintenance: "2025-01-10",
-      nextMaintenance: "2025-04-10",
-    },
-    {
-      id: 3,
-      device: "Receipt Printer",
-      status: "Good",
-      lastMaintenance: "2025-02-20",
-      nextMaintenance: "2025-05-20",
-    },
-    {
-      id: 4,
-      device: "Security Camera",
-      status: "Good",
-      lastMaintenance: "2025-03-05",
-      nextMaintenance: "2025-06-05",
-    },
-    {
-      id: 5,
-      device: "Refrigeration Unit",
-      status: "Critical",
-      lastMaintenance: "2024-11-30",
-      nextMaintenance: "2025-02-28",
-    },
-  ]);
-
   // Settings state
   const [storeSettings, setStoreSettings] = useState(() => ({
     name: "BlipOut Store",
@@ -1036,7 +904,7 @@ const StoreOwnerDashboard = () => {
       ? setInterval(() => {
           setOrders((prevOrders) =>
             prevOrders.map((order) => {
-              if (order.status === "Accepted") {
+              if (order.status === "Accepted" && order.location) {
                 const newLat = order.location[0] + (Math.random() * 0.001 - 0.0005);
                 const newLng = order.location[1] + (Math.random() * 0.001 - 0.0005);
                 return { ...order, location: [newLat, newLng] };
@@ -1171,9 +1039,21 @@ const StoreOwnerDashboard = () => {
   // Notification display
   const showNotificationMsg = (message, type = "info") => {
     setNotification({ message, type });
-    setTimeout(() => setNotification(null), 5000);
+    if (notificationTimerRef.current) {
+      window.clearTimeout(notificationTimerRef.current);
+    }
+    notificationTimerRef.current = window.setTimeout(() => {
+      setNotification(null);
+      notificationTimerRef.current = null;
+    }, 5000);
   };
   const showToast = showNotificationMsg;
+
+  useEffect(() => () => {
+    if (notificationTimerRef.current) {
+      window.clearTimeout(notificationTimerRef.current);
+    }
+  }, []);
 
   const advanceBackendOrderStatus = useCallback(
     async (targetOrder, nextBackendStatus, successMessage) => {
@@ -2020,7 +1900,7 @@ const StoreOwnerDashboard = () => {
     const storeLocation = [13.6347, 79.4212]; // Your store location
 
     orders
-      .filter((order) => order.status === "Accepted")
+      .filter((order) => order.status === "Accepted" && order.location)
       .forEach((order) => {
         paths.push({
           id: order.id,
@@ -3653,13 +3533,7 @@ const StoreOwnerDashboard = () => {
                                 }
                                 text-white text-xs sm:text-sm`}
                               >
-                                {location.type === "marketplace" && "🛍️"}
-                                {location.type === "service" && "🔧"}
-                                {location.type === "retail" && "🏪"}
-                                {location.type === "entrepreneur" && "🚀"}
-                                {location.type === "research" && "🔬"}
-                                {location.type === "hub" && "📦"}
-                                {location.type === "supplier" && "🏭"}
+                                {String(location.type || "st").slice(0, 2).toUpperCase()}
                               </div>
                               <div className="flex-1 min-w-0">
                                 <h4 className="font-medium text-xs sm:text-sm truncate">
@@ -3764,12 +3638,11 @@ const StoreOwnerDashboard = () => {
 
                         {/* Pending Orders */}
                         {orders
-                          .filter((order) => order.status === "Pending")
+                          .filter((order) => order.status === "Pending" && order.location)
                           .map((order) => (
                             <Marker
                               key={order.id}
                               position={order.location}
-                              icon={customerIcon}
                             >
                               <Popup>
                                 <div className="text-black text-sm">
@@ -3868,211 +3741,8 @@ const StoreOwnerDashboard = () => {
               </CardContent>
             </Card>
 
-            {/* Weather and Analytics */}
+            {/* Analytics */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <Card>
-                <CardHeader className="pb-2">
-                  <div className="flex justify-between items-center flex-wrap gap-2">
-                    <CardTitle className="text-lg sm:text-xl">
-                      Market Conditions
-                    </CardTitle>
-                    <Badge
-                      variant="outline"
-                      className={
-                        isLoading
-                          ? "bg-gray-200"
-                          : weatherData.businessImpact > 80
-                            ? theme.secondaryText
-                            : weatherData.businessImpact > 60
-                              ? theme.warningText
-                              : theme.accentText
-                      }
-                    >
-                      {isLoading ? (
-                        <Skeleton className="h-5 w-24 bg-gray-200" />
-                      ) : (
-                        `Impact: ${weatherData.businessImpact}%`
-                      )}
-                    </Badge>
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  {isLoading ? (
-                    <div className="space-y-4">
-                      <div className="flex justify-between items-center mb-4">
-                        <Skeleton className="h-12 w-12 rounded-full bg-gray-200" />
-                        <div className="space-y-2">
-                          <Skeleton className="h-6 w-20 bg-gray-200" />
-                          <Skeleton className="h-4 w-32 bg-gray-200" />
-                        </div>
-                        <div className="text-right space-y-2">
-                          <Skeleton className="h-5 w-24 bg-gray-200" />
-                          <Skeleton className="h-5 w-24 bg-gray-200" />
-                        </div>
-                      </div>
-                      <div>
-                        <Skeleton className="h-5 w-40 bg-gray-200 mb-2" />
-                        <div className="flex gap-2 overflow-x-auto pb-2">
-                          {[1, 2, 3, 4, 5].map((n) => (
-                            <Skeleton
-                              key={n}
-                              className="h-20 w-16 bg-gray-200 flex-shrink-0"
-                            />
-                          ))}
-                        </div>
-                      </div>
-                      <div>
-                        <Skeleton className="h-5 w-48 bg-gray-200 mb-3" />
-                        <Skeleton className="h-28 w-full bg-gray-200 rounded-lg" />
-                      </div>
-                    </div>
-                  ) : (
-                    <>
-                      <div className="flex justify-between items-center mb-4">
-                        <div className="flex items-center">
-                          <div className="text-xl sm:text-2xl mr-2 sm:mr-3">
-                            {weatherData.icon}
-                          </div>
-                          <div>
-                            <p className="font-medium text-base sm:text-xl">
-                              {weatherData.temp}°C
-                            </p>
-                            <p className="text-xs sm:text-sm text-muted-foreground">
-                              {weatherData.condition}
-                            </p>
-                          </div>
-                        </div>
-                        <div className="text-right text-xs sm:text-sm">
-                          <p className="font-medium">
-                            Wind: {weatherData.windSpeed} km/h
-                          </p>
-                          <p className="font-medium">
-                            Humidity: {weatherData.humidity}%
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="mb-4">
-                        <h3 className="text-xs sm:text-sm font-medium mb-2">
-                          5-Day Forecast
-                        </h3>
-                        <ScrollArea className="whitespace-nowrap pb-2">
-                          <div className="flex gap-2">
-                            {weatherForecast.map((day, index) => (
-                              <Card
-                                key={index}
-                                className={`p-2 text-center w-16 cursor-pointer ${
-                                  index === weatherForecast.indexOf(weatherData)
-                                    ? "bg-orange-100"
-                                    : ""
-                                }`}
-                                onClick={() => setWeatherData(day)}
-                              >
-                                <p className="text-xs font-medium">{day.day}</p>
-                                <p className="text-xl my-1">{day.icon}</p>
-                                <p className="text-xs">{day.temp}°</p>
-                              </Card>
-                            ))}
-                          </div>
-                        </ScrollArea>
-                      </div>
-
-                      <div>
-                        <h3 className="text-sm sm:text-base font-medium mb-3">
-                          Business Conditions
-                        </h3>
-                        <Card className="p-3">
-                          <div className="flex justify-between items-center text-xs sm:text-base mb-3">
-                            <p className="font-medium">Foot Traffic Index</p>
-                            <p
-                              className={`font-medium ${
-                                weatherData.businessImpact > 80
-                                  ? theme.secondaryText
-                                  : weatherData.businessImpact > 60
-                                    ? theme.warningText
-                                    : theme.accentText
-                              }`}
-                            >
-                              {weatherData.businessImpact}% -{" "}
-                              {weatherData.businessImpact > 80
-                                ? "Excellent"
-                                : weatherData.businessImpact > 60
-                                  ? "Good"
-                                  : "Caution"}
-                            </p>
-                          </div>
-                          <Progress
-                            value={weatherData.businessImpact}
-                            className="h-2 mb-3"
-                            indicatorclassname={
-                              weatherData.businessImpact > 80
-                                ? "bg-green-600"
-                                : weatherData.businessImpact > 60
-                                  ? "bg-amber-600"
-                                  : "bg-rose-600"
-                            }
-                          />
-                          <div className="text-xs sm:text-sm space-y-2 text-muted-foreground">
-                            {weatherData.businessImpact > 80 && (
-                              <>
-                                <p className="font-medium">
-                                  ✅ Ideal conditions for high customer traffic
-                                </p>
-                                <p className="font-medium">
-                                  ✅ Excellent for outdoor displays
-                                </p>
-                                <p className="font-medium">
-                                  ✅ Good visibility for signage
-                                </p>
-                                {weatherData.temp > 30 && (
-                                  <p className="font-medium">
-                                    ⚠️ Heat warning ({weatherData.temp}°C):
-                                    Consider promoting cold drinks & ice cream
-                                  </p>
-                                )}
-                              </>
-                            )}
-                            {weatherData.businessImpact <= 80 &&
-                              weatherData.businessImpact > 60 && (
-                                <>
-                                  <p className="font-medium">
-                                    ✅ Good conditions for store traffic
-                                  </p>
-                                  <p className="font-medium">
-                                    ⚠️ Moderate wind ({weatherData.windSpeed}{" "}
-                                    km/h): Secure outdoor displays
-                                  </p>
-                                  <p className="font-medium">
-                                    ⚠️ Consider indoor promotions
-                                  </p>
-                                </>
-                              )}
-                            {weatherData.businessImpact <= 60 && (
-                              <>
-                                <p className="font-medium">
-                                  ⚠️ Challenging conditions for foot traffic
-                                </p>
-                                <p className="font-medium">
-                                  ⚠️ High wind ({weatherData.windSpeed} km/h):
-                                  Bring in outdoor signage
-                                </p>
-                                <p className="font-medium">
-                                  ⚠️ Limited visibility: Focus on online orders
-                                </p>
-                                <p className="font-medium">
-                                  ⚠️ Consider special promotions to attract
-                                  customers
-                                </p>
-                              </>
-                            )}
-                          </div>
-                        </Card>
-                      </div>
-                    </>
-                  )}
-                </CardContent>
-              </Card>
-
               <Card>
                 <CardHeader className="pb-2">
                   <CardTitle className="text-lg sm:text-xl">
@@ -4088,28 +3758,9 @@ const StoreOwnerDashboard = () => {
                       {isLoading ? (
                         <Skeleton className="h-full w-full bg-gray-200 rounded" />
                       ) : (
-                        <ResponsiveContainer width="100%" height="100%">
-                          <BarChart data={weeklySalesData}>
-                            <CartesianGrid
-                              strokeDasharray="3 3"
-                              stroke="#e5e7eb"
-                            />
-                            <XAxis dataKey="day" stroke="#666" />
-                            <YAxis stroke="#666" />
-                            <Tooltip
-                              contentStyle={{
-                                backgroundColor: "#fff",
-                                border: "1px solid #e5e7eb",
-                                color: "#060808",
-                              }}
-                            />
-                            <Bar
-                              dataKey="sales"
-                              fill="#2b3939"
-                              radius={[4, 4, 0, 0]}
-                            />
-                          </BarChart>
-                        </ResponsiveContainer>
+                        <Suspense fallback={<Skeleton className="h-full w-full bg-gray-200 rounded" />}>
+                          <SalesBarChart data={weeklySalesData} />
+                        </Suspense>
                       )}
                     </div>
                   </div>
@@ -5322,7 +4973,7 @@ const StoreOwnerDashboard = () => {
           {/* Profile */}
           <Card className="overflow-hidden border-[#1d1714]/8 bg-[linear-gradient(180deg,#fffdf9_0%,#f5ebdf_100%)] shadow-[0_18px_45px_rgba(31,24,20,0.06)]">
             <CardHeader>
-              <CardTitle>Store Owner Profile</CardTitle>
+              <CardTitle>Store Profile</CardTitle>
               <CardDescription>Manage your account details</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -5827,12 +5478,12 @@ const StoreOwnerDashboard = () => {
               <div className="flex min-w-0 items-center gap-4">
                 <BlipOutWordmark className="scale-[0.68] origin-left sm:scale-[0.76]" />
                 <div className="min-w-0">
-                    <h1 className="truncate text-base font-bold tracking-[-0.04em] text-[#1e1633] sm:text-xl md:text-2xl">
+                    <h1 className="truncate text-base font-bold text-[#1e1633] sm:text-xl md:text-2xl">
                       {storeName}
                     </h1>
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="truncate text-xs font-medium text-[#6f7291] sm:text-sm">
-                      Store Owner
+                      Store
                     </p>
                     <span
                       className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
@@ -6000,7 +5651,7 @@ const StoreOwnerDashboard = () => {
                 <p className="text-sm sm:text-base font-medium">
                   {ownerDisplayName}
                 </p>
-                <p className="text-xs sm:text-sm text-muted-foreground">Store Owner</p>
+                <p className="text-xs sm:text-sm text-muted-foreground">Store</p>
               </div>
             </div>
           </div>
@@ -6334,7 +5985,7 @@ const StoreOwnerDashboard = () => {
                         Address
                       </span>
                       <p className="font-medium text-sm">
-                        {formatAddressText(selectedOrder.address, "N/A")}
+                        {formatAddress(selectedOrder.address, "N/A")}
                       </p>
                     </div>
                     <div>
@@ -6350,13 +6001,15 @@ const StoreOwnerDashboard = () => {
                         Location
                       </span>
                       <p className="font-medium text-xs">
-                        Lat: {selectedOrder.location[0].toFixed(6)}, Long:{" "}
-                        {selectedOrder.location[1].toFixed(6)}
+                        {selectedOrder.location
+                          ? `Lat: ${selectedOrder.location[0].toFixed(6)}, Long: ${selectedOrder.location[1].toFixed(6)}`
+                          : "Coordinates not available"}
                       </p>
                     </div>
                   </div>
                 </Card>
 
+                {selectedOrder.location ? (
                 <div className="mt-4 h-40">
                   <Suspense
                     fallback={
@@ -6389,13 +6042,12 @@ const StoreOwnerDashboard = () => {
                       </Marker>
                       <Marker
                         position={selectedOrder.location}
-                        icon={customerIcon}
                       >
                         <Popup>
                           <div className="text-black text-sm">
                             <p className="font-bold">Delivery Destination</p>
                             <p>Customer: {selectedOrder.customer}</p>
-                            <p>Address: {formatAddressText(selectedOrder.address, "N/A")}</p>
+                            <p>Address: {formatAddress(selectedOrder.address, "N/A")}</p>
                           </div>
                         </Popup>
                       </Marker>
@@ -6421,6 +6073,7 @@ const StoreOwnerDashboard = () => {
                     </MapContainer>
                   </Suspense>
                 </div>
+                ) : null}
               </div>
 
               <div className="md:col-span-2 grid grid-cols-1 gap-4 overflow-x-hidden lg:grid-cols-3">
@@ -6679,27 +6332,11 @@ const StoreOwnerDashboard = () => {
         <DialogContent className="sm:max-w-[600px] max-w-[95vw] bg-white">
           <DialogHeader>
             <DialogTitle className="flex items-center">
-              {selectedLocation?.type === "marketplace" && (
-                <span className="mr-2">🛍️</span>
-              )}
-              {selectedLocation?.type === "service" && (
-                <span className="mr-2">🔧</span>
-              )}
-              {selectedLocation?.type === "retail" && (
-                <span className="mr-2">🏪</span>
-              )}
-              {selectedLocation?.type === "entrepreneur" && (
-                <span className="mr-2">🚀</span>
-              )}
-              {selectedLocation?.type === "research" && (
-                <span className="mr-2">🔬</span>
-              )}
-              {selectedLocation?.type === "hub" && (
-                <span className="mr-2">📦</span>
-              )}
-              {selectedLocation?.type === "supplier" && (
-                <span className="mr-2">🏭</span>
-              )}
+              {selectedLocation?.type ? (
+                <span className="mr-2 rounded-full bg-[#f1eeff] px-2 py-0.5 text-xs font-semibold uppercase text-[#6c5ce7]">
+                  {selectedLocation.type}
+                </span>
+              ) : null}
               {selectedLocation?.name}
             </DialogTitle>
           </DialogHeader>
@@ -6732,7 +6369,7 @@ const StoreOwnerDashboard = () => {
                         Address
                       </span>
                       <p className="font-medium text-sm">
-                        {formatAddressText(selectedLocation.address)}
+                        {formatAddress(selectedLocation.address)}
                       </p>
                     </div>
                     <div>
@@ -6964,7 +6601,7 @@ const StoreOwnerDashboard = () => {
                             <p className="font-bold">{selectedLocation.name}</p>
                             <p>{selectedLocation.description}</p>
                             <p className="text-xs mt-1">
-                              {formatAddressText(selectedLocation.address)}
+                              {formatAddress(selectedLocation.address)}
                             </p>
                           </div>
                         </Popup>
@@ -7032,7 +6669,7 @@ const StoreOwnerDashboard = () => {
         <DialogContent className="sm:max-w-[900px] max-h-[90vh] overflow-y-auto bg-white max-w-[95vw]">
           <DialogHeader>
             <DialogTitle className="flex items-center">
-              <span className="mr-2">🚀</span>
+              <span className="mr-2 rounded-full bg-[#f1eeff] px-2 py-0.5 text-xs font-semibold text-[#6c5ce7]">BP</span>
               Retail Business Partners
             </DialogTitle>
             <DialogDescription>
@@ -7070,8 +6707,8 @@ const StoreOwnerDashboard = () => {
                             {entrepreneur.description}
                           </p>
                         </div>
-                        <div className="p-2 rounded-full bg-rose-500 text-white text-xs">
-                          🚀
+                        <div className="rounded-full bg-rose-500 px-2 py-1 text-xs font-semibold text-white">
+                          BP
                         </div>
                       </div>
                       <div className="text-xs text-muted-foreground mt-1">
@@ -7859,23 +7496,7 @@ const StoreOwnerDashboard = () => {
                         ) : (
                           <div className="text-xl sm:text-2xl md:text-3xl bg-white p-1.5 sm:p-2 md:p-3 rounded-lg shadow-sm">
                             {newProduct.emoji ||
-                              (newProduct.category === "Produce"
-                                ? "🥗"
-                                : newProduct.category === "Dairy"
-                                  ? "🥛"
-                                  : newProduct.category === "Bakery"
-                                    ? "🍞"
-                                    : newProduct.category === "Beverages"
-                                      ? "🧃"
-                                      : newProduct.category === "Confectionery"
-                                        ? "🍫"
-                                        : newProduct.category === "Grains"
-                                          ? "🌾"
-                                          : newProduct.category === "Oils"
-                                            ? "🫒"
-                                            : newProduct.category === "Sweeteners"
-                                              ? "🍯"
-                                              : "📦")}
+                              (newProduct.category || "Product").slice(0, 2).toUpperCase()}
                           </div>
                         )}
                         <div>
@@ -8189,12 +7810,12 @@ const StoreOwnerDashboard = () => {
                     htmlFor="edit-emoji"
                     className="font-['Satoshi',sans-serif] text-xs sm:text-sm md:text-base font-medium"
                   >
-                    Emoji Fallback
+                    Fallback Mark
                   </Label>
                   <Input
                     id="edit-emoji"
                     name="image"
-                    value={selectedProduct.image || "📦"}
+                    value={selectedProduct.image || "PK"}
                     onChange={handleEditProductChange}
                     maxLength={2}
                     className="border-gray-200 bg-white focus:border-blue-300 focus:ring-blue-300 h-8 sm:h-9 md:h-10 text-center text-lg"

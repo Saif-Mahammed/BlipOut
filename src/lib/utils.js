@@ -149,3 +149,18 @@ export function generateId(length = 8) {
     .toString(36)
     .substring(2, 2 + length);
 }
+
+export function formatAddress(value, fallback = "Address not available") {
+  if (typeof value === "string") return value.trim() || fallback;
+  if (typeof value === "number") return Number.isFinite(value) ? String(value) : fallback;
+  if (!value || typeof value !== "object") return fallback;
+  if (typeof value.address === "string" && value.address.trim()) return value.address.trim();
+  const lat = value.latitude ?? value.lat;
+  const lng = value.longitude ?? value.lng;
+  if (lat != null || lng != null) {
+    const latText = Number.isFinite(Number(lat)) ? Number(lat).toFixed(4) : lat;
+    const lngText = Number.isFinite(Number(lng)) ? Number(lng).toFixed(4) : lng;
+    return [latText, lngText].filter(Boolean).join(", ") || fallback;
+  }
+  return Object.values(value).filter((v) => typeof v === "string" || typeof v === "number").join(", ").trim() || fallback;
+}

@@ -13,20 +13,6 @@ import {
   normalizeRole,
 } from "@/lib/app-config";
 
-function formatRoleLabel(role) {
-  switch (normalizeRole(role)) {
-    case USER_ROLES.STORE_OWNER:
-      return "store owner";
-    case USER_ROLES.LOCAL_MOBILITY_PROVIDER:
-      return "delivery partner";
-    case USER_ROLES.THELA_VENDOR:
-      return "Small Vendor";
-    case USER_ROLES.CUSTOMER:
-    default:
-      return "customer";
-  }
-}
-
 export default function Signup() {
   const { isSignedIn } = useAuth();
   const { register } = useHostedAuthActions();
@@ -67,6 +53,18 @@ export default function Signup() {
   const handleSignup = async () => {
     if (!acceptedLegal) {
       setSignupError("Please accept the Terms and Privacy Policy to create your account.");
+      return;
+    }
+    if (!fullName.trim()) {
+      setSignupError("Please enter your full name.");
+      return;
+    }
+    if (!email.trim() || !email.includes("@")) {
+      setSignupError("Please enter a valid email address.");
+      return;
+    }
+    if (password.length < 8) {
+      setSignupError("Password must be at least 8 characters.");
       return;
     }
 
@@ -110,7 +108,7 @@ export default function Signup() {
             <Badge className="rounded-full bg-white/10 px-3 py-1 text-[0.68rem] uppercase tracking-[0.22em] text-[#f8f1ea]">
               Welcome
             </Badge>
-            <h3 className="mt-4 text-2xl font-semibold tracking-[-0.04em]">
+            <h3 className="mt-4 text-2xl font-semibold">
               Account created.
             </h3>
             <p className="mt-3 text-sm leading-7 text-white/78">
@@ -144,7 +142,13 @@ export default function Signup() {
                 </div>
               ) : null}
 
-              <div className="mt-5 space-y-3">
+              <form
+                className="mt-5 space-y-3"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleSignup();
+                }}
+              >
                 <input
                   type="text"
                   placeholder="Full name"
@@ -176,78 +180,78 @@ export default function Signup() {
                     {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                   </button>
                 </div>
-              </div>
 
-              <div className="mt-4 grid grid-cols-3 gap-2">
-                {[
-                  { id: USER_ROLES.CUSTOMER, label: "Customer", Icon: ShoppingBag },
-                  { id: USER_ROLES.STORE_OWNER, label: "Store Owner", Icon: Store },
-                  { id: USER_ROLES.THELA_VENDOR, label: "Small Vendor", Icon: ShoppingCart },
-                ].map(({ id, label, Icon }) => (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => {
-                      setSelectedRole(id);
-                      localStorage.setItem(STORAGE_KEYS.USER_ROLE, id);
-                      localStorage.setItem(STORAGE_KEYS.ROLE_LOCK, id);
-                    }}
-                    className={`rounded-2xl px-3 py-3 text-xs font-semibold transition-colors ${
-                      selectedRole === id
-                        ? "bg-[#6c5ce7] text-white"
-                        : "bg-[#f1eeff] text-[#6c5ce7]"
-                    }`}
-                  >
-                    <Icon size={16} className="mx-auto mb-1" />
-                    {label}
-                  </button>
-                ))}
-              </div>
+                <div className="mt-4 grid grid-cols-3 gap-2">
+                  {[
+                    { id: USER_ROLES.CUSTOMER, label: "Customer", shortLabel: "Customer", Icon: ShoppingBag },
+                    { id: USER_ROLES.STORE_OWNER, label: "Store", shortLabel: "Store", Icon: Store },
+                    { id: USER_ROLES.THELA_VENDOR, label: "Vendor", shortLabel: "Vendor", Icon: ShoppingCart },
+                  ].map(({ id, label, shortLabel, Icon }) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedRole(id);
+                        localStorage.setItem(STORAGE_KEYS.USER_ROLE, id);
+                        localStorage.setItem(STORAGE_KEYS.ROLE_LOCK, id);
+                      }}
+                      className={`min-h-20 rounded-2xl px-2 py-3 text-xs font-semibold leading-tight transition-colors sm:px-3 ${
+                        selectedRole === id
+                          ? "bg-[#6c5ce7] text-white"
+                          : "bg-[#f1eeff] text-[#6c5ce7]"
+                      }`}
+                      aria-label={label}
+                    >
+                      <Icon size={16} className="mx-auto mb-1" />
+                      <span className="block whitespace-nowrap">{shortLabel}</span>
+                    </button>
+                  ))}
+                </div>
 
-              <button
-                type="button"
-                onClick={handleSignup}
-                disabled={signupLoading || !acceptedLegal}
-                className="mt-4 w-full rounded-2xl bg-[#6c5ce7] py-3 font-semibold text-white transition-colors hover:bg-[#5b4bd6] disabled:cursor-not-allowed disabled:opacity-55"
-              >
-                {signupLoading ? "Creating account..." : "Create account"}
-              </button>
+                <button
+                  type="submit"
+                  disabled={signupLoading || !acceptedLegal}
+                  className="mt-4 w-full rounded-2xl bg-[#6c5ce7] py-3 font-semibold text-white transition-colors hover:bg-[#5b4bd6] disabled:cursor-not-allowed disabled:opacity-55"
+                >
+                  {signupLoading ? "Creating account..." : "Create account"}
+                </button>
 
-              <label className="mt-4 flex min-h-11 items-start gap-3 rounded-2xl border border-[#1e1633]/8 bg-[#fbfbff] px-4 py-3 text-left text-xs leading-5 text-[#6f7291]">
-                <input
-                  type="checkbox"
-                  checked={acceptedLegal}
-                  onChange={(event) => setAcceptedLegal(event.target.checked)}
-                  className="mt-1 h-4 w-4 rounded border-[#c9c5df] text-[#6c5ce7] focus:ring-[#6c5ce7]"
-                />
-                <span>
-                  I have read and accept the{" "}
-                  <Link
-                    className="font-semibold text-[#6c5ce7]"
-                    to={
-                      selectedRole === USER_ROLES.STORE_OWNER
-                        ? ROUTES.TERMS_STORE
-                        : selectedRole === USER_ROLES.THELA_VENDOR
-                          ? ROUTES.TERMS_THELA
-                          : ROUTES.TERMS_CUSTOMER
-                    }
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Terms
-                  </Link>{" "}
-                  and{" "}
-                  <Link
-                    className="font-semibold text-[#6c5ce7]"
-                    to={ROUTES.PRIVACY}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Privacy Policy
-                  </Link>
-                  .
-                </span>
-              </label>
+                <label className="mt-4 flex min-h-11 items-start gap-3 rounded-2xl border border-[#1e1633]/8 bg-[#fbfbff] px-4 py-3 text-left text-xs leading-5 text-[#6f7291]">
+                  <input
+                    type="checkbox"
+                    checked={acceptedLegal}
+                    onChange={(event) => setAcceptedLegal(event.target.checked)}
+                    className="mt-1 h-4 w-4 rounded border-[#c9c5df] text-[#6c5ce7] focus:ring-[#6c5ce7]"
+                  />
+                  <span>
+                    I have read and accept the{" "}
+                    <Link
+                      className="font-semibold text-[#6c5ce7]"
+                      to={
+                        selectedRole === USER_ROLES.STORE_OWNER
+                          ? ROUTES.TERMS_STORE
+                          : selectedRole === USER_ROLES.THELA_VENDOR
+                            ? ROUTES.TERMS_THELA
+                            : ROUTES.TERMS_CUSTOMER
+                      }
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Terms
+                    </Link>{" "}
+                    and{" "}
+                    <Link
+                      className="font-semibold text-[#6c5ce7]"
+                      to={ROUTES.PRIVACY}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Privacy Policy
+                    </Link>
+                    .
+                  </span>
+                </label>
+              </form>
 
               <div className="mt-5 text-center text-sm text-[#6f7291]">
                 Already have an account?{" "}

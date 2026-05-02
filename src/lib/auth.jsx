@@ -5,7 +5,7 @@ import { loginWithPassword, registerWithPassword } from "@/lib/api";
 
 const AuthContext = createContext(null);
 
-function readSnapshot() {
+export function readAuthSnapshot() {
   if (typeof window === "undefined") {
     return null;
   }
@@ -15,6 +15,16 @@ function readSnapshot() {
     return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
+  }
+}
+
+function isTokenExpired(token) {
+  if (!token) return true;
+  try {
+    const payload = JSON.parse(atob(token.split(".")[1]));
+    return payload.exp && payload.exp * 1000 < Date.now();
+  } catch {
+    return true;
   }
 }
 
@@ -73,7 +83,7 @@ export function updateLocalAuthSnapshot(patch) {
     return;
   }
 
-  const current = readSnapshot();
+  const current = readAuthSnapshot();
   if (!current) {
     return;
   }
@@ -89,13 +99,31 @@ export function updateLocalAuthSnapshot(patch) {
 }
 
 export function AuthProvider({ children }) {
-  const [snapshot, setSnapshot] = useState(() => readSnapshot());
-  const [token, setToken] = useState(() => readToken());
+  const [snapshot, setSnapshot] = useState(() => {
+    const initialToken = readToken();
+    if (isTokenExpired(initialToken)) {
+      clearSession();
+      return null;
+    }
+    return readAuthSnapshot();
+  });
+  const [token, setToken] = useState(() => {
+    const initialToken = readToken();
+    return isTokenExpired(initialToken) ? null : initialToken;
+  });
   const [isLoaded, setIsLoaded] = useState(false);
 
   useEffect(() => {
-    setSnapshot(readSnapshot());
-    setToken(readToken());
+    const nextToken = readToken();
+    if (isTokenExpired(nextToken)) {
+      clearSession();
+      setSnapshot(null);
+      setToken(null);
+      setIsLoaded(true);
+      return;
+    }
+    setSnapshot(readAuthSnapshot());
+    setToken(nextToken);
     setIsLoaded(true);
   }, []);
 

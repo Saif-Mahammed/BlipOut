@@ -34,6 +34,7 @@ import { BlipOutWordmark } from "@/components/brand/BlipOutWordmark";
 import NotInArea from "@/components/NotInArea";
 import { useToast } from "@/components/toast-context";
 import { requestPushPermission } from "@/lib/push";
+import { formatAddress } from "@/lib/utils";
 import {
   Sheet,
   SheetContent,
@@ -55,7 +56,6 @@ import { Textarea } from "@/components/ui/textarea";
 
 // Improved iconography and UI elements
 import {
-  Sun,
   Moon,
   Bell,
   User,
@@ -288,41 +288,6 @@ const writeStoredJson = (key, value) => {
   }
 };
 
-const formatAddressValue = (value) => {
-  if (typeof value === "string") {
-    return value.trim();
-  }
-
-  if (!value || typeof value !== "object") {
-    return "";
-  }
-
-  if (typeof value.address === "string") {
-    return value.address.trim();
-  }
-
-  const coordinatePairs = [
-    value.latitude != null || value.longitude != null
-      ? [value.latitude, value.longitude]
-      : null,
-    value.lat != null || value.lng != null
-      ? [value.lat, value.lng]
-      : null,
-  ].filter(Boolean);
-
-  if (coordinatePairs.length > 0) {
-    const [lat, lng] = coordinatePairs[0];
-    const latText = Number.isFinite(Number(lat)) ? Number(lat).toFixed(4) : lat;
-    const lngText = Number.isFinite(Number(lng)) ? Number(lng).toFixed(4) : lng;
-    return [latText, lngText].filter(Boolean).join(", ");
-  }
-
-  return Object.values(value)
-    .filter((entry) => typeof entry === "string" || typeof entry === "number")
-    .join(", ")
-    .trim();
-};
-
 const normalizeSavedLocation = (location, index = 0) => {
   const coords =
     location?.coords &&
@@ -339,14 +304,14 @@ const normalizeSavedLocation = (location, index = 0) => {
       (typeof location?.name === "string" && location.name.trim()) ||
       `Saved Place ${index + 1}`,
     address:
-      formatAddressValue(location?.address || location?.coords || location) ||
+      formatAddress(location?.address || location?.coords || location, "") ||
       "Address not added",
     ...(coords ? { coords } : {}),
   };
 };
 
 const normalizeOrderAddress = (value, fallback = "Address not added") =>
-  formatAddressValue(value) || fallback;
+  formatAddress(value, "") || fallback;
 
 const formatRenderableValue = (value, fallback = "Not available") => {
   if (typeof value === "string") {
@@ -362,7 +327,7 @@ const formatRenderableValue = (value, fallback = "Not available") => {
   }
 
   if (value && typeof value === "object") {
-    return formatAddressValue(value) || fallback;
+    return formatAddress(value, "") || fallback;
   }
 
   return fallback;
@@ -373,70 +338,26 @@ const normalizeOrderRecord = (order) => ({
   address: normalizeOrderAddress(order?.address),
 });
 
-// Enhanced weather data with real-time simulated conditions
-const weatherData = {
-  cloudy: {
-    condition: "Cloudy",
-    temperature: "24°C",
-    windSpeed: "15 km/h",
-    visibility: "Good",
-  },
-  rainy: {
-    condition: "Light Rain",
-    temperature: "22°C",
-    windSpeed: "18 km/h",
-    visibility: "Moderate",
-  },
-  sunny: {
-    condition: "Sunny",
-    temperature: "28°C",
-    windSpeed: "10 km/h",
-    visibility: "Excellent",
-  },
-  windy: {
-    condition: "Windy",
-    temperature: "25°C",
-    windSpeed: "30 km/h",
-    visibility: "Good",
-  },
-  foggy: {
-    condition: "Foggy",
-    temperature: "21°C",
-    windSpeed: "8 km/h",
-    visibility: "Poor",
-  },
-  stormy: {
-    condition: "Thunderstorms",
-    temperature: "20°C",
-    windSpeed: "35 km/h",
-    visibility: "Poor",
-  },
-};
-
 // Sample store listings with more details and types
 const baseStoreListings = [];
 
 const chatSuggestions = [
   "Find grocery stores near me",
-  "Show me deals on electronics",
-  "Where can I buy organic produce?",
-  "Best restaurants within 2km",
-  "Show me high-rated stores",
-  "Pharmacies open 24 hours",
-  "Fashion stores with discounts",
-  "Best place for South Indian food",
-  "Find electronics stores with EMI",
-  "Compare prices for smartphones",
-  "Cosmetics stores near me",
-  "Health supplements available nearby",
+  "Show me stores open now",
+  "What's in my cart?",
+  "Track my latest order",
+  "Show nearby stores",
+  "Find fresh produce nearby",
+  "Where can I buy dairy products?",
+  "Find the lowest price for atta",
 ];
 
 // User profile data with enhanced metadata
 const userProfileData = {
   name: "Customer",
-  email: "customer@blipout.com",
-  phone: "+91 90000 00000",
-  address: "Primary saved delivery address",
+  email: "",
+  phone: "",
+  address: "",
   preferredPayment: "Credit Card",
   savedLocations: [],
   preferences: {
@@ -480,53 +401,14 @@ const UserDashboard = () => {
   // Handle logout function with enhanced error handling and state management
   const handleLogout = useCallback(async () => {
     try {
-      // Show a logout message
-      const logoutMessage = document.createElement("div");
-      logoutMessage.className =
-        "fixed top-4 right-4 bg-[#bce5ff] text-[#2b3939] px-5 py-3 rounded-xl border border-[#bce5ff]/50 font-medium shadow-md z-50";
-      logoutMessage.textContent = "Signing you out...";
-      document.body.appendChild(logoutMessage);
-
-      // Clear user data from localStorage
       localStorage.removeItem(STORAGE_KEYS.USER_ROLE);
-
-      // Clear any stored tokens or session data
       sessionStorage.clear();
-
-      // Use Clerk's signOut method
       await signOut();
-
-      // Update the logout message
-      logoutMessage.textContent = "Successfully logged out";
-      logoutMessage.className =
-        "fixed top-4 right-4 bg-emerald-100 text-emerald-800 px-5 py-3 rounded-xl border border-emerald-200 font-medium shadow-md z-50";
-
-      // Remove the message after 3 seconds
-      setTimeout(() => {
-        if (document.body.contains(logoutMessage)) {
-          document.body.removeChild(logoutMessage);
-        }
-      }, 3000);
-
-      // Navigate to home page
       navigate(ROUTES.HOME);
     } catch (error) {
-      console.error("Error signing out:", error);
-      // Show error message
-      const errorMessage = document.createElement("div");
-      errorMessage.className =
-        "fixed top-4 right-4 bg-[#fdd6fd] text-[#2b3939] px-5 py-3 rounded-xl border border-[#fdd6fd]/50 font-medium shadow-md z-50";
-      errorMessage.textContent = "Error signing out. Please try again.";
-      document.body.appendChild(errorMessage);
-
-      // Remove the error message after 3 seconds
-      setTimeout(() => {
-        if (document.body.contains(errorMessage)) {
-          document.body.removeChild(errorMessage);
-        }
-      }, 3000);
+      showToast("Error signing out. Please try again.", "error");
     }
-  }, [signOut, navigate]);
+  }, [signOut, navigate, showToast]);
 
   // State variables with optimized organization
   const [username, setUsername] = useState(
@@ -577,6 +459,7 @@ const UserDashboard = () => {
   const lastBackendSyncAtRef = useRef(0);
   const previousOrderStatusMapRef = useRef(new Map());
   const orderStatusAudioRef = useRef(null);
+  const assistantPromptTimerRef = useRef(null);
 
   const currentUserProfile = useMemo(
     () => ({
@@ -599,7 +482,7 @@ const UserDashboard = () => {
         user?.phone ||
         user?.phone_number ||
         userProfileData.phone,
-      address: formatAddressValue(profileOverrides?.address || userProfileData.address) || "Address not added",
+      address: formatAddress(profileOverrides?.address || userProfileData.address, "") || "Address not added",
       preferredPayment:
         profileOverrides?.preferredPayment ||
         backendProfile?.preferred_payment ||
@@ -807,7 +690,7 @@ const UserDashboard = () => {
                 : "Gateway",
           deliveryPerson: order.delivery_partner_name || null,
           deliveryPartnerPhone: order.delivery_partner_phone || null,
-          instructions: "Placed through the BlipOut backend order flow.",
+          instructions: order.special_instructions || "",
           ownerDashboardLinked: Boolean(storesById[order.store_id]),
         };
 
@@ -965,13 +848,11 @@ const UserDashboard = () => {
     isSyncingEngagementRef.current = true;
 
     try {
-      const [storesResult, favoritesResult, reviewsResult] = await Promise.allSettled([
-        getPublicStores(),
+      const [favoritesResult, reviewsResult] = await Promise.allSettled([
         getFavorites("customer"),
         getReviews({}, "customer"),
       ]);
 
-      const backendStores = storesResult.status === "fulfilled" ? storesResult.value?.data || [] : [];
       const backendFavorites = favoritesResult.status === "fulfilled" ? favoritesResult.value?.data || [] : [];
       const backendReviews = reviewsResult.status === "fulfilled" ? reviewsResult.value?.data || [] : [];
 
@@ -980,7 +861,7 @@ const UserDashboard = () => {
           return null;
         }
 
-        const backendStore = backendStores.find(
+        const backendStore = backendCatalog.publicStores.find(
           (store) => String(store.id) === String(backendStoreId)
         );
         if (!backendStore) {
@@ -1020,7 +901,7 @@ const UserDashboard = () => {
     } finally {
       isSyncingEngagementRef.current = false;
     }
-  }, []);
+  }, [backendCatalog.publicStores]);
 
   // Location and map states
   const [userLocation, setUserLocation] = useState(null);
@@ -1060,7 +941,7 @@ const UserDashboard = () => {
   const [showCartSheet, setShowCartSheet] = useState(false);
   const [showCustomerOrderDetails, setShowCustomerOrderDetails] = useState(false);
   const [selectedCustomerOrder, setSelectedCustomerOrder] = useState(null);
-  const [liveRiderProgress, setLiveRiderProgress] = useState(0.22);
+  const [liveRiderProgress, setLiveRiderProgress] = useState(0);
   const [customerOrderDetailState, setCustomerOrderDetailState] = useState({
     items: [],
     comments: [],
@@ -1205,11 +1086,11 @@ const UserDashboard = () => {
       !showCustomerOrderDetails ||
       selectedCustomerOrder?.status !== "Out for Delivery"
     ) {
-      setLiveRiderProgress(0.22);
+      setLiveRiderProgress(0);
       return undefined;
     }
 
-    setLiveRiderProgress(0.22);
+    setLiveRiderProgress(0);
     const intervalId = window.setInterval(() => {
       setLiveRiderProgress((prev) => {
         const next = prev + 0.08;
@@ -2867,11 +2748,21 @@ const UserDashboard = () => {
 
   const triggerAssistantPrompt = useCallback((message) => {
     openAssistantChat(message);
-    setTimeout(() => {
+    if (assistantPromptTimerRef.current) {
+      window.clearTimeout(assistantPromptTimerRef.current);
+    }
+    assistantPromptTimerRef.current = window.setTimeout(() => {
       const syntheticEvent = { preventDefault: () => {} };
       handleSendMessage(syntheticEvent, message);
+      assistantPromptTimerRef.current = null;
     }, 300);
   }, [handleSendMessage, openAssistantChat]);
+
+  useEffect(() => () => {
+    if (assistantPromptTimerRef.current) {
+      window.clearTimeout(assistantPromptTimerRef.current);
+    }
+  }, []);
 
   const handleSuggestionClick = useCallback((suggestion) => {
     setCurrentMessage(suggestion);
@@ -4156,10 +4047,6 @@ const UserDashboard = () => {
                           <span className="font-medium text-[#1e1633]">{store.owner}</span>
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-gray-600">Maintenance Status:</span>
-                          <span className="font-medium text-[#1e1633]">{store.maintenanceStatus}</span>
-                        </div>
-                        <div className="flex justify-between">
                           <span className="text-gray-600">Popular For:</span>
                           <span className="font-medium text-[#1e1633]">{store.popularFor}</span>
                         </div>
@@ -4227,32 +4114,6 @@ const UserDashboard = () => {
                   </Card>
                 )}
 
-                {store.weatherCondition && (
-                  <Card variant="accent" className="p-4">
-                    <h3 className="font-medium text-[#2b3939] mb-2 flex items-center">
-                      <Sun size={16} className="mr-2 text-blue-500" />
-                      Current Weather at Store
-                    </h3>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
-                      <div className="bg-white rounded-lg p-3 text-center">
-                        <p className="text-gray-500 mb-1">Condition</p>
-                        <p className="font-medium text-[#2b3939]">{store.weatherCondition.condition}</p>
-                      </div>
-                      <div className="bg-white rounded-lg p-3 text-center">
-                        <p className="text-gray-500 mb-1">Temperature</p>
-                        <p className="font-medium text-[#2b3939]">{store.weatherCondition.temperature}</p>
-                      </div>
-                      <div className="bg-white rounded-lg p-3 text-center">
-                        <p className="text-gray-500 mb-1">Wind Speed</p>
-                        <p className="font-medium text-[#2b3939]">{store.weatherCondition.windSpeed}</p>
-                      </div>
-                      <div className="bg-white rounded-lg p-3 text-center">
-                        <p className="text-gray-500 mb-1">Visibility</p>
-                        <p className="font-medium text-[#2b3939]">{store.weatherCondition.visibility}</p>
-                      </div>
-                    </div>
-                  </Card>
-                )}
               </div>
             )}
 
@@ -4504,30 +4365,6 @@ const UserDashboard = () => {
                   </Card>
                 </div>
 
-                {store.weatherCondition && (
-                  <Card variant="accent" className="p-4 mb-6">
-                    <h3 className="font-medium text-[#2b3939] mb-2 flex items-center">
-                      <Sun size={16} className="mr-2 text-yellow-500" />
-                      Weather at Store Location
-                    </h3>
-                    <div className="flex items-center">
-                      <div className="mr-4 text-center">
-                        <div className="text-2xl font-bold text-[#2b3939]">{store.weatherCondition.temperature}</div>
-                        <div className="text-sm text-gray-600">{store.weatherCondition.condition}</div>
-                      </div>
-                      <div className="flex-1 grid grid-cols-2 gap-4 text-sm">
-                        <div>
-                          <div className="text-gray-500">Wind Speed</div>
-                          <div className="font-medium">{store.weatherCondition.windSpeed}</div>
-                        </div>
-                        <div>
-                          <div className="text-gray-500">Visibility</div>
-                          <div className="font-medium">{store.weatherCondition.visibility}</div>
-                        </div>
-                      </div>
-                    </div>
-                  </Card>
-                )}
               </div>
             )}
 
@@ -4591,7 +4428,9 @@ const UserDashboard = () => {
 
     const wrapperPosition = chatOpen
       ? "bottom-3 left-3 right-3 sm:bottom-5 sm:left-auto sm:right-6 z-[100]"
-      : "bottom-24 right-4 sm:bottom-5 sm:right-6 z-[40]";
+      : cartItemCount > 0
+        ? "bottom-40 right-4 sm:bottom-5 sm:right-6 z-[40]"
+        : "bottom-24 right-4 sm:bottom-5 sm:right-6 z-[40]";
 
     // Get chat suggestions based on user preferences and context
     const getChatSuggestions = () => {
@@ -4878,6 +4717,7 @@ const UserDashboard = () => {
     );
   }, [
     chatOpen,
+    cartItemCount,
     chatMessages,
     currentMessage,
     isTyping,
@@ -5211,7 +5051,7 @@ const UserDashboard = () => {
             {[
               ["name", "Full Name", "Your full name"],
               ["email", "Email", "you@blipout.com"],
-              ["phone", "Phone", "+91 90000 00000"],
+              ["phone", "Phone", "Phone number"],
               ["preferredPayment", "Preferred Payment", "Wallet / UPI / Card"],
             ].map(([key, label, placeholder]) => (
               <label key={key} className="block">

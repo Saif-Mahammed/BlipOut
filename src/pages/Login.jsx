@@ -53,25 +53,25 @@ const roleMeta = {
     primaryCta: "Continue as delivery partner",
   },
   [USER_ROLES.THELA_VENDOR]: {
-    eyebrow: "Small Vendor sign in",
+    eyebrow: "Vendor sign in",
     title: "Back to your mobile store.",
     description: "Go live on the map. Your customers are waiting nearby.",
-    panelLabel: "Small Vendor access",
+    panelLabel: "Vendor access",
     panelTitle: "Your neighbourhood knows you.",
     panelBody: "Start broadcasting your location and let nearby subscribers know you are here.",
     icon: ShoppingCart,
     bullets: ["Go live on map", "Manage inventory", "Access status"],
     alternateRoute: ROUTES.LOGIN_CUSTOMER,
     alternateCta: "Customer access?",
-    primaryCta: "Continue as Small Vendor",
+    primaryCta: "Continue as vendor",
   },
 };
 
 const loginTabs = [
-  { role: USER_ROLES.CUSTOMER, label: "Customer", route: ROUTES.LOGIN_CUSTOMER },
-  { role: USER_ROLES.STORE_OWNER, label: "Store", route: ROUTES.LOGIN_STORE },
-  { role: USER_ROLES.LOCAL_MOBILITY_PROVIDER, label: "Rider", route: ROUTES.LOGIN_PARTNER },
-  { role: USER_ROLES.THELA_VENDOR, label: "Small Vendor", route: ROUTES.LOGIN_THELA },
+  { role: USER_ROLES.CUSTOMER, label: "Customer", shortLabel: "Customer", route: ROUTES.LOGIN_CUSTOMER },
+  { role: USER_ROLES.STORE_OWNER, label: "Store", shortLabel: "Store", route: ROUTES.LOGIN_STORE },
+  { role: USER_ROLES.LOCAL_MOBILITY_PROVIDER, label: "Rider", shortLabel: "Rider", route: ROUTES.LOGIN_PARTNER },
+  { role: USER_ROLES.THELA_VENDOR, label: "Vendor", shortLabel: "Vendor", route: ROUTES.LOGIN_THELA },
 ];
 
 export default function Login({ role: initialRole }) {
@@ -114,6 +114,15 @@ export default function Login({ role: initialRole }) {
 
   const currentMeta = useMemo(() => roleMeta[role], [role]);
   const handleEmailLogin = async () => {
+    if (!email.trim()) {
+      setLoginError("Please enter your email address.");
+      return;
+    }
+    if (!password) {
+      setLoginError("Please enter your password.");
+      return;
+    }
+
     setLoginLoading(true);
     setLoginError("");
     try {
@@ -140,7 +149,7 @@ export default function Login({ role: initialRole }) {
           <Badge className="rounded-full bg-white/10 px-3 py-1 text-[0.68rem] uppercase tracking-[0.22em] text-[#f8f1ea]">
             Signed in
           </Badge>
-          <h3 className="mt-4 text-2xl font-semibold tracking-[-0.04em]">
+          <h3 className="mt-4 text-2xl font-semibold">
             Taking you in.
           </h3>
           <p className="mt-3 text-sm leading-7 text-white/78">
@@ -162,21 +171,26 @@ export default function Login({ role: initialRole }) {
               Sign in to continue
             </p>
 
-            <div className="mt-5 grid grid-cols-4 gap-1 rounded-[1.4rem] bg-[#f4f2ff] p-1 text-xs font-semibold">
+            <nav
+              aria-label="Choose sign in role"
+              className="mx-auto mt-5 flex w-fit max-w-full gap-1 overflow-x-auto rounded-full bg-[#f4f2ff] p-1 text-[0.78rem] font-semibold leading-none shadow-inner shadow-[#1e1633]/5"
+            >
               {loginTabs.map((item) => (
                 <Link
                   key={item.role}
                   to={item.route}
-                  className={`rounded-[1rem] px-2 py-2 text-center transition-colors ${
+                  className={`flex h-10 shrink-0 items-center justify-center rounded-full px-3.5 text-center transition-colors sm:h-11 sm:px-4 ${
                     role === item.role
-                      ? "bg-white text-[#1e1633] shadow-sm"
+                      ? "bg-white text-[#1e1633] shadow-[0_10px_24px_rgba(30,22,51,0.1)]"
                       : "text-[#6f7291] hover:text-[#1e1633]"
                   }`}
+                  aria-current={role === item.role ? "page" : undefined}
                 >
-                  {item.label}
+                  <span className="block whitespace-nowrap sm:hidden">{item.shortLabel}</span>
+                  <span className="hidden whitespace-nowrap sm:block">{item.label}</span>
                 </Link>
               ))}
-            </div>
+            </nav>
 
             {loginError ? (
               <div
@@ -187,7 +201,13 @@ export default function Login({ role: initialRole }) {
               </div>
             ) : null}
 
-            <div className="mt-5 space-y-3">
+            <form
+              className="mt-5 space-y-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleEmailLogin();
+              }}
+            >
               <label className="block">
                 <span className="mb-2 block text-sm font-medium text-[#4f5270]">Email</span>
                 <input
@@ -226,15 +246,23 @@ export default function Login({ role: initialRole }) {
                   {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
               </div>
-            </div>
 
-            <button
-              type="button"
-              onClick={handleEmailLogin}
-              className="mt-4 w-full rounded-2xl bg-[#6c5ce7] py-3 font-semibold text-white transition-colors hover:bg-[#5b4bd6] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#6c5ce7]/20"
-            >
-              {loginLoading ? "Signing in…" : "Sign In"}
-            </button>
+              <button
+                type="submit"
+                disabled={loginLoading}
+                className="mt-4 w-full rounded-2xl bg-[#6c5ce7] py-3 font-semibold text-white transition-colors hover:bg-[#5b4bd6] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#6c5ce7]/20 disabled:cursor-not-allowed disabled:opacity-55"
+              >
+                {loginLoading ? "Signing in…" : "Sign In"}
+              </button>
+            </form>
+
+            {role !== USER_ROLES.LOCAL_MOBILITY_PROVIDER && (
+              <div className="mt-3 text-center text-sm text-[#6f7291]">
+                <Link className="font-semibold text-[#6c5ce7]" to="/forgot-password">
+                  Forgot password?
+                </Link>
+              </div>
+            )}
 
             {role === USER_ROLES.LOCAL_MOBILITY_PROVIDER ? (
               <p className="mt-4 text-center text-sm text-[#8a8fab]">

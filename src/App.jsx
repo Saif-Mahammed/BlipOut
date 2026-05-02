@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowRight,
@@ -16,10 +17,10 @@ import { BlipOutWordmark } from "@/components/brand/BlipOutWordmark";
 import { ROUTES } from "@/lib/app-config";
 
 const categories = [
-  { label: "Grocery", icon: "🛍️" },
-  { label: "Fruits", icon: "🍎" },
-  { label: "Pharmacy", icon: "➕" },
-  { label: "Household", icon: "🧴" },
+  { label: "Grocery", Icon: ShoppingBag },
+  { label: "Fresh", Icon: Star },
+  { label: "Health", Icon: ShieldCheck },
+  { label: "Home", Icon: Store },
 ];
 
 const nearbyStores = [
@@ -68,7 +69,7 @@ const primaryActions = [
   {
     Icon: RadioTower,
     title: "Go live",
-    body: "Broadcast as Small Vendor",
+    body: "Broadcast as Vendor",
     cta: "Live",
     route: ROUTES.LOGIN_THELA,
   },
@@ -98,9 +99,9 @@ const roleCards = [
   },
   {
     Icon: RadioTower,
-    title: "Go live as Small Vendor",
+    title: "Go live as Vendor",
     body: "Broadcast location, handle stop requests, and reach nearby regulars.",
-    cta: "Small Vendor access",
+    cta: "Vendor access",
     route: ROUTES.LOGIN_THELA,
   },
   {
@@ -113,19 +114,38 @@ const roleCards = [
 ];
 
 function SignInMenu() {
+  const [open, setOpen] = useState(false);
+  const menuRef = useRef(null);
+
+  useEffect(() => {
+    const handlePointerDown = (event) => {
+      if (!menuRef.current?.contains(event.target)) {
+        setOpen(false);
+      }
+    };
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => document.removeEventListener("pointerdown", handlePointerDown);
+  }, []);
+
   return (
-    <div className="group relative">
-      <button className="inline-flex min-h-11 items-center gap-2 rounded-full border border-[#1e1633]/10 bg-white px-4 text-sm font-bold text-[#1e1633] shadow-[0_14px_32px_rgba(30,22,51,0.08)] transition hover:border-[#6c5ce7]/30 hover:text-[#6c5ce7] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#6c5ce7]/15 sm:px-5">
+    <div className="relative" ref={menuRef}>
+      <button
+        className="inline-flex min-h-11 items-center gap-2 rounded-full border border-[#1e1633]/10 bg-white px-4 text-sm font-bold text-[#1e1633] shadow-[0_14px_32px_rgba(30,22,51,0.08)] transition hover:border-[#6c5ce7]/30 hover:text-[#6c5ce7] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#6c5ce7]/15 sm:px-5"
+        onClick={() => setOpen((previous) => !previous)}
+        type="button"
+      >
         Sign in
         <ArrowRight size={16} />
       </button>
-      <div className="absolute right-0 z-20 hidden w-64 pt-3 group-hover:block group-focus-within:block">
+      <div className={`absolute right-0 z-20 w-64 pt-3 ${open ? "block" : "hidden"}`}>
         <div className="rounded-2xl border border-[#1e1633]/10 bg-white p-2 shadow-[0_24px_70px_rgba(30,22,51,0.18)]">
           {roleCards.map(({ Icon, title, route }) => (
             <Link
               key={title}
               className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold text-[#2a2147] transition hover:bg-[#f5f6fa]"
               to={route}
+              onClick={() => setOpen(false)}
             >
               <Icon className="text-[#6c5ce7]" size={18} />
               {title}
@@ -139,15 +159,15 @@ function SignInMenu() {
 
 function PhonePreview() {
   return (
-    <div className="relative mx-auto w-full max-w-[360px]">
+    <div className="relative mx-auto w-full max-w-[340px] sm:max-w-[360px]">
       <div className="absolute -right-8 top-10 hidden h-72 w-36 rounded-full bg-[#6c5ce7]/18 blur-3xl sm:block" />
-      <div className="relative rounded-[2.3rem] border-[10px] border-[#14101f] bg-[#fbfbff] p-4 shadow-[0_34px_90px_rgba(30,22,51,0.28)]">
-        <div className="absolute left-1/2 top-2 h-6 w-28 -translate-x-1/2 rounded-full bg-[#14101f]" />
-        <div className="pt-8">
+      <div className="relative rounded-[2rem] border-[8px] border-[#14101f] bg-[#fbfbff] p-3 shadow-[0_30px_78px_rgba(30,22,51,0.24)] sm:rounded-[2.3rem] sm:border-[10px] sm:p-4">
+        <div className="absolute left-1/2 top-2 h-5 w-24 -translate-x-1/2 rounded-full bg-[#14101f] sm:h-6 sm:w-28" />
+        <div className="pt-7 sm:pt-8">
           <div className="flex items-start justify-between">
             <div>
-              <p className="text-lg font-black tracking-[-0.035em] text-[#1e1633]">
-                Hello, Saif
+              <p className="text-lg font-bold text-[#1e1633]">
+                Hello there
               </p>
               <p className="mt-2 text-xs font-semibold text-[#6f7291]">Delivering to</p>
               <button className="mt-0.5 inline-flex min-h-10 items-center gap-1 rounded-full pr-2 text-sm font-black text-[#1e1633]">
@@ -166,8 +186,8 @@ function PhonePreview() {
             Search products or stores
           </div>
 
-          <div className="mt-4 overflow-hidden rounded-[1.4rem] bg-[linear-gradient(135deg,#7c3aed,#4c1d95)] p-5 text-white shadow-[0_18px_38px_rgba(108,92,231,0.28)]">
-            <p className="text-2xl font-black leading-tight tracking-[-0.045em]">
+          <div className="mt-4 overflow-hidden rounded-[1.4rem] bg-[linear-gradient(135deg,#7c3aed,#4c1d95)] p-5 text-white shadow-[0_18px_38px_rgba(108,92,231,0.24)]">
+            <p className="text-2xl font-bold leading-tight">
               Shop Local,
               <br />
               Live Better.
@@ -177,8 +197,8 @@ function PhonePreview() {
             </p>
             <div className="mt-4 flex items-end justify-between">
               <div className="flex items-center gap-2">
-                <span className="flex size-10 items-center justify-center rounded-2xl bg-white/14 text-xl">
-                  🛵
+                <span className="flex size-10 items-center justify-center rounded-2xl bg-white/14">
+                  <Truck size={19} />
                 </span>
                 <span className="text-xs font-bold text-white/78">Local delivery</span>
               </div>
@@ -189,18 +209,20 @@ function PhonePreview() {
           </div>
 
           <div className="mt-4 grid grid-cols-4 gap-2">
-            {categories.map((item) => (
-              <div key={item.label} className="rounded-2xl border border-[#1e1633]/8 bg-white p-2 text-center shadow-[0_10px_24px_rgba(30,22,51,0.05)]">
-                <span className="text-xl">{item.icon}</span>
+            {categories.map(({ Icon, label }) => (
+              <div key={label} className="rounded-2xl border border-[#1e1633]/8 bg-white p-2 text-center shadow-[0_10px_24px_rgba(30,22,51,0.05)]">
+                <span className="mx-auto flex size-8 items-center justify-center rounded-xl bg-[#f4f1ff] text-[#6c5ce7]">
+                  <Icon size={16} />
+                </span>
                 <p className="mt-1 truncate text-[0.68rem] font-bold text-[#4f5270]">
-                  {item.label}
+                  {label}
                 </p>
               </div>
             ))}
           </div>
 
           <div className="mt-5 flex items-center justify-between">
-            <h2 className="text-base font-black tracking-[-0.03em] text-[#1e1633]">
+            <h2 className="text-base font-bold text-[#1e1633]">
               Nearby stores
             </h2>
             <span className="text-xs font-black text-[#6c5ce7]">See all</span>
@@ -263,10 +285,10 @@ export default function App() {
           <div className="absolute inset-0 -z-10 bg-[radial-gradient(circle_at_78%_16%,rgba(108,92,231,0.2),transparent_30%),linear-gradient(180deg,#fff_0%,#f7f4ff_68%,#fbfaff_100%)]" />
           <div className="mx-auto grid w-full max-w-7xl items-center gap-9 lg:grid-cols-[0.92fr_1.08fr]">
             <div className="w-full min-w-0 max-w-[calc(100vw-2rem)] sm:max-w-3xl">
-              <p className="mb-4 inline-flex text-xl font-black italic tracking-[-0.035em] text-[#1e1633] sm:text-2xl">
+              <p className="mb-4 inline-flex text-xl font-bold italic text-[#1e1633] sm:text-2xl">
                 Shop Local, <span className="ml-1 text-[#5b21d6]">Live better.</span>
               </p>
-              <h1 className="max-w-[calc(100vw-2rem)] text-balance text-[2.35rem] font-black leading-[1.04] tracking-[-0.05em] text-[#1e1633] sm:max-w-none sm:text-6xl sm:tracking-[-0.055em] lg:text-7xl">
+              <h1 className="max-w-[calc(100vw-2rem)] text-balance text-[2.35rem] font-bold leading-[1.04] text-[#1e1633] sm:max-w-none sm:text-6xl lg:text-7xl">
                 Your local stores,
                 <span className="block text-[#5b21d6]">delivered fast.</span>
               </h1>
@@ -299,21 +321,6 @@ export default function App() {
                 ))}
               </div>
 
-              <div className="mt-7 max-w-xl rounded-[1.6rem] border border-[#1e1633]/10 bg-white p-2 shadow-[0_22px_60px_rgba(30,22,51,0.1)]">
-                <div className="flex min-h-14 items-center gap-3 rounded-[1.2rem] bg-[#f6f4ff] px-4">
-                  <Search className="text-[#6c5ce7]" size={20} />
-                  <span className="flex-1 text-sm font-bold text-[#8a8fab]">
-                    Search groceries, medicines, stores...
-                  </span>
-                  <Link
-                    className="hidden min-h-10 items-center rounded-full bg-[#6c5ce7] px-4 text-sm font-black text-white sm:inline-flex"
-                    to={ROUTES.LOGIN_CUSTOMER}
-                  >
-                    Search
-                  </Link>
-                </div>
-              </div>
-
               <div className="mt-5 flex flex-col gap-3 sm:flex-row">
                 <Link
                   className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#6c5ce7] px-6 text-sm font-black text-white shadow-[0_20px_44px_rgba(108,92,231,0.28)] transition hover:bg-[#5b4bd6] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#6c5ce7]/25"
@@ -330,13 +337,13 @@ export default function App() {
                 </Link>
               </div>
 
-              <div className="mt-8 grid max-w-2xl grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="mt-7 grid max-w-2xl grid-cols-2 gap-2 sm:grid-cols-4">
                 {quickActions.map(({ Icon, title }) => (
-                  <div key={title} className="rounded-2xl bg-white p-4 text-center shadow-[0_14px_34px_rgba(30,22,51,0.07)]">
-                    <span className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,#8b5cf6,#4c1d95)] text-white">
-                      <Icon size={22} />
+                  <div key={title} className="flex min-h-16 items-center gap-3 rounded-2xl border border-[#1e1633]/8 bg-white px-3 py-3 shadow-[0_12px_28px_rgba(30,22,51,0.06)]">
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,#8b5cf6,#4c1d95)] text-white">
+                      <Icon size={19} />
                     </span>
-                    <p className="mt-3 text-sm font-black leading-5 text-[#1e1633]">{title}</p>
+                    <p className="text-left text-sm font-bold leading-5 text-[#1e1633]">{title}</p>
                   </div>
                 ))}
               </div>
@@ -348,7 +355,7 @@ export default function App() {
                 <div className="hidden rounded-[2rem] bg-white/82 p-5 shadow-[0_24px_70px_rgba(30,22,51,0.12)] backdrop-blur lg:block">
                   <div className="rounded-[1.5rem] bg-[linear-gradient(180deg,#f5f0ff,#fff)] p-5">
                     <Store className="text-[#6c5ce7]" size={32} />
-                    <h2 className="mt-5 text-2xl font-black tracking-[-0.04em]">
+                    <h2 className="mt-5 text-2xl font-bold">
                       Local stores first.
                     </h2>
                     <p className="mt-2 text-sm font-semibold leading-6 text-[#6f7291]">
@@ -374,11 +381,11 @@ export default function App() {
         <section id="how-it-works" className="border-y border-[#1e1633]/8 bg-white px-4 py-12 sm:px-6 lg:px-8">
           <div className="mx-auto grid max-w-7xl gap-8 lg:grid-cols-[0.82fr_1.18fr] lg:items-center">
             <div>
-              <h2 className="text-3xl font-black tracking-[-0.045em] text-[#1e1633] sm:text-4xl">
+              <h2 className="text-3xl font-bold text-[#1e1633] sm:text-4xl">
                 Open BlipOut and move straight into the right workflow.
               </h2>
               <p className="mt-3 text-base font-medium leading-7 text-[#5e627d]">
-                Customers shop, store owners manage, Small Vendors go live, and
+                Customers shop, store owners manage, vendors go live, and
                 riders handle deliveries without digging through the wrong UI.
               </p>
             </div>
@@ -386,14 +393,14 @@ export default function App() {
               {[
                 { Icon: Search, title: "Customer", body: "Search, cart, checkout, track." },
                 { Icon: Store, title: "Store owner", body: "Products, orders, visibility." },
-                { Icon: RadioTower, title: "Small Vendor", body: "Go live, stop requests, local reach." },
+                { Icon: RadioTower, title: "Vendor", body: "Go live, stop requests, local reach." },
                 { Icon: Navigation, title: "Rider", body: "Pickups, proofs, completion." },
               ].map(({ Icon, title, body }) => (
                 <article key={title} className="rounded-2xl border border-[#1e1633]/8 bg-[#f9f9fd] p-5 shadow-[0_16px_42px_rgba(30,22,51,0.06)]">
                   <div className="flex size-12 items-center justify-center rounded-2xl bg-white text-[#6c5ce7] shadow-[0_12px_30px_rgba(30,22,51,0.08)]">
                     <Icon size={22} />
                   </div>
-                  <h3 className="mt-5 text-xl font-black tracking-[-0.035em] text-[#1e1633]">{title}</h3>
+                  <h3 className="mt-5 text-xl font-bold text-[#1e1633]">{title}</h3>
                   <p className="mt-2 text-sm font-medium leading-7 text-[#5e627d]">{body}</p>
                 </article>
               ))}
@@ -405,11 +412,11 @@ export default function App() {
           <div className="mx-auto max-w-7xl">
             <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
               <div>
-                <h2 className="text-3xl font-black tracking-[-0.045em] text-[#1e1633] sm:text-4xl">
+                <h2 className="text-3xl font-bold text-[#1e1633] sm:text-4xl">
                   One simple entry for every role.
                 </h2>
                 <p className="mt-3 max-w-2xl text-base font-medium leading-7 text-[#5e627d]">
-                  Customers get shopping first. Stores, Small Vendors, and riders get
+                  Customers get shopping first. Stores, vendors, and riders get
                   their own focused dashboards after sign in.
                 </p>
               </div>
@@ -427,7 +434,7 @@ export default function App() {
                     </div>
                     <ArrowRight className="text-[#a0a4b8] transition group-hover:translate-x-1 group-hover:text-[#6c5ce7]" size={19} />
                   </div>
-                  <h3 className="mt-6 text-xl font-black tracking-[-0.035em] text-[#1e1633]">{title}</h3>
+                  <h3 className="mt-6 text-xl font-bold text-[#1e1633]">{title}</h3>
                   <p className="mt-3 flex-1 text-sm font-medium leading-7 text-[#5e627d]">{body}</p>
                   <Link
                     className="mt-5 inline-flex min-h-11 items-center justify-center rounded-full bg-[#1e1633] px-4 text-sm font-black shadow-[0_14px_34px_rgba(30,22,51,0.16)] transition hover:bg-[#6c5ce7] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#6c5ce7]/20"
@@ -445,7 +452,7 @@ export default function App() {
         <section className="bg-[#1e1633] px-4 py-10 text-white sm:px-6 lg:px-8">
           <div className="mx-auto flex max-w-7xl flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h2 className="text-2xl font-black tracking-[-0.04em]">
+              <h2 className="text-2xl font-bold">
                 Choose local. Create impact.
               </h2>
               <p className="mt-2 text-sm font-semibold leading-6 text-white/72">
@@ -476,8 +483,8 @@ export default function App() {
             <Link className="hover:text-[#6c5ce7]" to={ROUTES.PRIVACY}>Privacy Policy</Link>
             <Link className="hover:text-[#6c5ce7]" to={ROUTES.DELETE_ACCOUNT}>Delete Account</Link>
             <Link className="hover:text-[#6c5ce7]" to={ROUTES.TERMS_CUSTOMER}>Customer T&C</Link>
-            <Link className="hover:text-[#6c5ce7]" to={ROUTES.TERMS_STORE}>Store Owner T&C</Link>
-            <Link className="hover:text-[#6c5ce7]" to={ROUTES.TERMS_THELA}>Small Vendor T&C</Link>
+            <Link className="hover:text-[#6c5ce7]" to={ROUTES.TERMS_STORE}>Store T&C</Link>
+            <Link className="hover:text-[#6c5ce7]" to={ROUTES.TERMS_THELA}>Vendor T&C</Link>
             <Link className="hover:text-[#6c5ce7]" to={ROUTES.TERMS_PARTNER}>Delivery Partner T&C</Link>
           </nav>
         </div>

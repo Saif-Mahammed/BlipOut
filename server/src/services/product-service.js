@@ -52,6 +52,86 @@ async function buildUniqueProductSlug(client, storeId, name) {
   return `${baseSlug}-${suffix}`;
 }
 
+async function resolveProductStore(client, { actor, storeId }) {
+  if (storeId) {
+    const existingStore = await client.query("select * from stores where id = $1 and deleted_at is null", [storeId]);
+    if (!existingStore.rowCount) {
+      throw new AppError("Store not found.", 404, "STORE_NOT_FOUND");
+    }
+    return existingStore.rows[0];
+  }
+
+  if (actor.profile.default_role !== ROLES.THELA_VENDOR) {
+    throw new AppError("Store not found.", 404, "STORE_NOT_FOUND");
+  }
+
+  const existingThelaStore = await client.query(
+    `
+      select *
+      from stores
+      where owner_user_id = $1
+        and deleted_at is null
+      order by created_at asc
+      limit 1
+    `,
+    [actor.profile.id]
+  );
+
+  if (existingThelaStore.rowCount) {
+    return existingThelaStore.rows[0];
+  }
+
+  const profileName = actor.profile.full_name || "Vendor";
+  const profileEmail = actor.profile.email || `${actor.profile.id}@blipout.local`;
+  const profilePhone = actor.profile.phone || "0000000000";
+  const createdStore = await client.query(
+    `
+      insert into stores (
+        owner_user_id,
+        business_name,
+        legal_name,
+        description,
+        phone,
+        email,
+        address_line_1,
+        locality_name,
+        city,
+        state,
+        pincode,
+        billing_address,
+        is_active,
+        visibility_active,
+        onboarding_status
+      )
+      values ($1,$2,$2,$3,$4,$5,$6,$7,$8,$9,$10,$6,true,false,'approved')
+      returning *
+    `,
+    [
+      actor.profile.id,
+      `${profileName} Catalog`,
+      "Mobile vendor catalog",
+      profilePhone,
+      profileEmail,
+      "Mobile vendor route",
+      "Local area",
+      "Local city",
+      "Local state",
+      "000000",
+    ]
+  );
+
+  await client.query(
+    `
+      insert into store_memberships (store_id, user_id, membership_role)
+      values ($1, $2, 'owner')
+      on conflict do nothing
+    `,
+    [createdStore.rows[0].id, actor.profile.id]
+  );
+
+  return createdStore.rows[0];
+}
+
 const PRODUCT_IMAGE_OVERRIDES = {
   peanuts:
     "https://images.unsplash.com/photo-1546545584-c03ac781caaf?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080",
@@ -90,12 +170,19 @@ export async function createProduct(client, { actor, input }) {
   const listingFeePaid = !businessConfig.featureFlags.product_listing_fee_enabled;
   const visibilityStatus = listingFeePaid ? "active" : "hidden";
 
-  const existingStore = await client.query("select * from stores where id = $1", [input.storeId]);
-  if (!existingStore.rowCount) {
-    throw new AppError("Store not found.", 404, "STORE_NOT_FOUND");
+  const store = await resolveProductStore(client, { actor, storeId: input.storeId });
+  if (
+    actor.profile.default_role !== ROLES.ADMIN &&
+    String(store.owner_user_id) !== String(actor.profile.id)
+  ) {
+    throw new AppError(
+      "You do not have access to this store inventory.",
+      403,
+      "STORE_FORBIDDEN"
+    );
   }
 
-  const uniqueSlug = await buildUniqueProductSlug(client, input.storeId, input.name);
+  const uniqueSlug = await buildUniqueProductSlug(client, store.id, input.name);
 
   let result;
   try {
@@ -127,7 +214,7 @@ export async function createProduct(client, { actor, input }) {
         returning *
       `,
       [
-        input.storeId,
+        store.id,
         input.categoryId ?? null,
         input.name,
         uniqueSlug,
@@ -168,7 +255,7 @@ export async function createProduct(client, { actor, input }) {
 
     payment = await createPaymentRecord(client, {
       userId: actor.profile.id,
-      storeId: input.storeId,
+      storeId: store.id,
       paymentPurpose: PAYMENT_PURPOSE.PRODUCT_LISTING_FEE,
       gatewayProvider: "manual",
       amount,
@@ -193,21 +280,7 @@ export async function createProduct(client, { actor, input }) {
 }
 
 export async function listStoreProducts(client, { actor, storeId }) {
-  const storeResult = await client.query(
-    `
-      select s.*
-      from stores s
-      where s.id = $1
-        and s.deleted_at is null
-    `,
-    [storeId]
-  );
-
-  if (!storeResult.rowCount) {
-    throw new AppError("Store not found.", 404, "STORE_NOT_FOUND");
-  }
-
-  const store = storeResult.rows[0];
+  const store = await resolveProductStore(client, { actor, storeId });
   if (
     actor.profile.default_role !== ROLES.ADMIN &&
     String(store.owner_user_id) !== String(actor.profile.id)
