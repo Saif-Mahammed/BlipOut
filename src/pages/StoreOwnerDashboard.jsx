@@ -807,11 +807,11 @@ const StoreOwnerDashboard = () => {
   const [analyticsTimeframe, setAnalyticsTimeframe] = useState("week");
   // Settings state
   const [storeSettings, setStoreSettings] = useState(() => ({
-    name: "BlipOut Store",
-    address: "123 Market Street, Tirupati, Andhra Pradesh",
-    phone: "+91 9876543200",
-    email: "store@blipout.com",
-    operatingHours: "9:00 AM - 9:00 PM",
+    name: "",
+    address: "",
+    phone: "",
+    email: "",
+    operatingHours: "",
     deliveryRadius: 10,
     notifications: true,
     autoAccept: false,

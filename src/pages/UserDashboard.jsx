@@ -99,9 +99,6 @@ import {
   HeartPulse,
   LogOut,
   Coffee,
-  Shirt,
-  Cpu,
-  Smartphone,
   ShoppingBasket,
   Mail,
   Pencil,
@@ -110,6 +107,79 @@ import {
   Wallet,
   Loader2,
 } from "lucide-react";
+
+const BLIPOUT_CATEGORIES = [
+  {
+    name: "Grocery",
+    type: "grocery",
+    icon: <ShoppingCart size={24} />,
+    color: "bg-[#bce5ff]",
+    accentIcon: <ShoppingBasket size={16} />,
+  },
+  {
+    name: "Produce",
+    type: "produce",
+    icon: <ShoppingBasket size={24} />,
+    color: "bg-[#d1f5d3]",
+    accentIcon: <Sparkles size={16} />,
+  },
+  {
+    name: "Dairy",
+    type: "dairy",
+    icon: <ShoppingBag size={24} />,
+    color: "bg-[#eef3ff]",
+    accentIcon: <HeartPulse size={16} />,
+  },
+  {
+    name: "Bakery",
+    type: "bakery",
+    icon: <Coffee size={24} />,
+    color: "bg-[#fff4e8]",
+    accentIcon: <ShoppingBag size={16} />,
+  },
+  {
+    name: "Grains",
+    type: "grains",
+    icon: <Package size={24} />,
+    color: "bg-[#f3efff]",
+    accentIcon: <ShoppingBasket size={16} />,
+  },
+  {
+    name: "Health",
+    type: "health",
+    icon: <HeartPulse size={24} />,
+    color: "bg-[#c2f5e9]",
+    accentIcon: <ShieldCheck size={16} />,
+  },
+  {
+    name: "Household",
+    type: "household",
+    icon: <Home size={24} />,
+    color: "bg-[#f5ecff]",
+    accentIcon: <Sparkles size={16} />,
+  },
+  {
+    name: "Snacks",
+    type: "snacks",
+    icon: <ShoppingBag size={24} />,
+    color: "bg-[#fdecef]",
+    accentIcon: <Star size={16} />,
+  },
+  {
+    name: "Beverages",
+    type: "beverages",
+    icon: <Coffee size={24} />,
+    color: "bg-[#edf5ff]",
+    accentIcon: <ShoppingBasket size={16} />,
+  },
+  {
+    name: "Street Food",
+    type: "street food",
+    icon: <ShoppingCart size={24} />,
+    color: "bg-[#ffd6bc]",
+    accentIcon: <Sparkles size={16} />,
+  },
+];
 
 function StoreSkeleton() {
   return (
@@ -2876,11 +2946,15 @@ const UserDashboard = () => {
       accent1: "bg-[#f3efff] text-[#6c5ce7]",
       accent2: "bg-[#eef3ff] text-[#3498db]",
       grocery: "bg-[#e9fbf1] text-[#2ecc71]",
-      restaurant: "bg-[#fff4e8] text-[#f39c12]",
-      electronics: "bg-[#edf5ff] text-[#3498db]",
-      fashion: "bg-[#fdecef] text-[#e74c3c]",
-      beauty: "bg-[#f5ecff] text-[#9b59b6]",
+      produce: "bg-[#e9fbf1] text-[#2ecc71]",
+      dairy: "bg-[#eef3ff] text-[#3498db]",
+      bakery: "bg-[#fff4e8] text-[#f39c12]",
+      grains: "bg-[#f3efff] text-[#6c5ce7]",
       health: "bg-[#eef3ff] text-[#3498db]",
+      household: "bg-[#f5ecff] text-[#9b59b6]",
+      snacks: "bg-[#fdecef] text-[#e74c3c]",
+      beverages: "bg-[#edf5ff] text-[#3498db]",
+      "street food": "bg-[#fff4e8] text-[#f39c12]",
       outline: "bg-transparent border border-[#1e1633]/14 text-[#6f7291]",
     };
 
@@ -5857,54 +5931,12 @@ const UserDashboard = () => {
           </div>
 
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-            {[
-              {
-                name: "Grocery",
-                icon: <ShoppingCart size={24} />,
-                color: "bg-[#bce5ff]",
-                type: "grocery",
-                accentIcon: <ShoppingBasket size={16} />
-              },
-              {
-                name: "Restaurant",
-                icon: <ShoppingBag size={24} />,
-                color: "bg-[#fdd6fd]",
-                type: "restaurant",
-                accentIcon: <Coffee size={16} />
-              },
-              {
-                name: "Electronics",
-                icon: <Zap size={24} />,
-                color: "bg-[#d1f5d3]",
-                type: "electronics",
-                accentIcon: <Smartphone size={16} />
-              },
-              {
-                name: "Fashion",
-                icon: <User size={24} />,
-                color: "bg-[#ffd6bc]",
-                type: "fashion",
-                accentIcon: <Shirt size={16} />
-              },
-              {
-                name: "Beauty",
-                icon: <User size={24} />,
-                color: "bg-[#e5c6ff]",
-                type: "beauty",
-                accentIcon: <Sparkles size={16} />
-              },
-              {
-                name: "Health",
-                icon: <Zap size={24} />,
-                color: "bg-[#c2f5e9]",
-                type: "health",
-                accentIcon: <HeartPulse size={16} />
-              },
-            ].map((category, index) => (
+            {BLIPOUT_CATEGORIES.map((category) => (
               <motion.div
-                key={index}
+                key={category.type}
                 className="group relative flex flex-col items-center justify-center rounded-[1.7rem] border border-[#171b1a]/8 bg-[linear-gradient(180deg,rgba(255,252,248,0.98),rgba(248,243,237,0.92))] p-5 shadow-[0_18px_42px_rgba(24,25,24,0.06)] transition-all hover:shadow-[0_24px_54px_rgba(24,25,24,0.08)] cursor-pointer"
                 onClick={() => {
+                  setCategoryFilter(category.type);
                   triggerAssistantPrompt(`Show me ${category.name.toLowerCase()} stores`);
                 }}
                 whileHover={{ y: -5 }}
@@ -6297,19 +6329,19 @@ const UserDashboard = () => {
                 <Filter size={14} className="mr-1" />
                 Filter
               </button>
-              {['grocery', 'restaurant', 'electronics', 'fashion', 'beauty', 'health'].map(category => (
+              {BLIPOUT_CATEGORIES.map(({ name, type }) => (
                 <button
-                  key={category}
+                  key={type}
                   className={`px-3 py-1.5 rounded-full text-sm whitespace-nowrap ${
-                    categoryFilter === category
+                    categoryFilter === type
                       ? "bg-[#2b3939] text-white"
                       : "bg-white border border-gray-200 text-[#2b3939]"
                   }`}
                   onClick={() =>
-                    setCategoryFilter((prev) => (prev === category ? null : category))
+                    setCategoryFilter((prev) => (prev === type ? null : type))
                   }
                 >
-                  {category.charAt(0).toUpperCase() + category.slice(1)}
+                  {name}
                 </button>
               ))}
             </div>
