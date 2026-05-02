@@ -43,6 +43,7 @@ export async function getReviews(req, res) {
       storeId: req.query.storeId,
       productId: req.query.productId,
       deliveryPartnerId: req.query.deliveryPartnerId,
+      vendorUserId: req.query.vendorUserId,
     })
   );
 

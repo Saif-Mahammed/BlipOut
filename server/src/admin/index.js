@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { randomUUID } from "crypto";
 import { env } from "../config/env.js";
 import { query } from "../db/pool.js";
+import { withTransaction } from "../db/transaction.js";
 import {
   getPlatformConfigRows,
   updatePlatformConfig,
@@ -13,6 +14,7 @@ import {
   unblocklistEntity,
 } from "../services/blocklist-service.js";
 import { sendNotification } from "../services/notification-service.js";
+import { AppError } from "../utils/app-error.js";
 
 const router = Router();
 const sessions = new Map();
@@ -1005,26 +1007,83 @@ router.patch("/users/:userId/suspend", async (req, res) => {
 });
 
 router.delete("/users/:userId", async (req, res) => {
-  const { rows } = await query(
-    `update profiles
-     set
-       is_active=false,
-       wallet_enabled=false,
-       deleted_at=coalesce(deleted_at, now()),
-       updated_at=now(),
-       full_name='Deleted user',
-       email=('deleted+' || id::text || '@deleted.blipout.local')::citext,
-       phone=null,
-       avatar_url=null,
-       password_hash=null
-     where id=$1
-     returning id, full_name, email, default_role, is_active, deleted_at`,
-    [req.params.userId],
-  );
-  if (!rows.length) {
+  const data = await withTransaction(async (client) => {
+    const profile = await client.query(
+      "select id, email, full_name, default_role from profiles where id=$1 for update",
+      [req.params.userId],
+    );
+    if (!profile.rows.length) {
+      return null;
+    }
+
+    const stores = await client.query("select id from stores where owner_user_id=$1", [req.params.userId]);
+    const partners = await client.query("select id from delivery_partners where user_id=$1", [req.params.userId]);
+    const storeIds = stores.rows.map((row) => row.id);
+    const partnerIds = partners.rows.map((row) => row.id);
+
+    const activeOrders = await client.query(
+      `
+        select count(*)::int as n
+        from orders
+        where (
+          user_id=$1
+          or store_id=any($2::uuid[])
+          or delivery_partner_id=any($3::uuid[])
+        )
+          and lower(status) not in ('delivered','completed','cancelled','failed')
+          and deleted_at is null
+      `,
+      [req.params.userId, storeIds, partnerIds],
+    );
+
+    if (activeOrders.rows[0]?.n > 0) {
+      throw new AppError(
+        "User has active orders. Close or cancel those orders before obliterating the account.",
+        409,
+        "USER_HAS_ACTIVE_ORDERS",
+      );
+    }
+
+    const orders = await client.query(
+      `
+        select id
+        from orders
+        where user_id=$1
+           or store_id=any($2::uuid[])
+           or delivery_partner_id=any($3::uuid[])
+      `,
+      [req.params.userId, storeIds, partnerIds],
+    );
+    const orderIds = orders.rows.map((row) => row.id);
+
+    await client.query("delete from support_tickets where requester_user_id=$1 or order_id=any($2::uuid[]) or store_id=any($3::uuid[])", [req.params.userId, orderIds, storeIds]);
+    await client.query("delete from payments where user_id=$1 or order_id=any($2::uuid[]) or store_id=any($3::uuid[])", [req.params.userId, orderIds, storeIds]);
+    await client.query("delete from disputes where raised_by_user_id=$1 or order_id=any($2::uuid[]) or vendor_id=any($3::uuid[])", [req.params.userId, orderIds, storeIds]);
+    await client.query("delete from orders where id=any($1::uuid[])", [orderIds]);
+    await client.query("delete from thela_stop_requests where thela_user_id=$1 or customer_user_id=$1", [req.params.userId]);
+    await client.query("delete from thela_followers where thela_user_id=$1 or follower_user_id=$1", [req.params.userId]);
+    await client.query("delete from thela_subscriptions where user_id=$1", [req.params.userId]);
+    await client.query("delete from vendor_scan_log where vendor_id=any($1::uuid[])", [storeIds]);
+    await client.query("delete from notifications where entity_id=$1 or entity_id=any($2::uuid[]) or entity_id=any($3::uuid[])", [req.params.userId, storeIds, partnerIds]);
+    await client.query("delete from location_overrides where entity_id=$1 or entity_id=any($2::uuid[])", [req.params.userId, storeIds]);
+    await client.query("delete from blocklist_entries where entity_id=$1 or entity_id=any($2::uuid[]) or entity_id=any($3::uuid[])", [req.params.userId, storeIds, partnerIds]);
+    await client.query("delete from stores where id=any($1::uuid[])", [storeIds]);
+    await client.query("delete from profiles where id=$1", [req.params.userId]);
+
+    return {
+      id: profile.rows[0].id,
+      email: profile.rows[0].email,
+      defaultRole: profile.rows[0].default_role,
+      deletedOrders: orderIds.length,
+      deletedStores: storeIds.length,
+      deletedDeliveryPartners: partnerIds.length,
+    };
+  });
+
+  if (!data) {
     return res.status(404).json({ success: false, error: "User not found" });
   }
-  res.json({ success: true, data: rows[0] });
+  res.json({ success: true, data });
 });
 
 export default router;

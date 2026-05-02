@@ -50,6 +50,16 @@ function hashToUnit(value = "") {
 }
 
 function buildPartnerCoordinates(partner, store) {
+  if (
+    Number.isFinite(Number(partner?.last_latitude)) &&
+    Number.isFinite(Number(partner?.last_longitude))
+  ) {
+    return {
+      latitude: Number(partner.last_latitude),
+      longitude: Number(partner.last_longitude),
+    };
+  }
+
   const baseLat = Number(store?.latitude || 0);
   const baseLng = Number(store?.longitude || 0);
   const latJitter = (hashToUnit(`${partner.id}:lat`) - 0.5) * 0.04;
@@ -89,6 +99,7 @@ async function assignNearestAvailablePartner(client, order) {
       join profiles p on p.id = dp.user_id
       where dp.is_available = true
         and dp.status = 'approved'
+        and coalesce(dp.is_blocklisted, false) = false
       order by dp.rating_avg desc, dp.updated_at asc
     `
   );

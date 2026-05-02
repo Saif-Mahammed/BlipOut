@@ -18,8 +18,17 @@ router.post(
       return res.status(400).json({ success: false, error: "lat and lng required" });
     }
     const { rows } = await query(
-      "select id from delivery_partners where user_id=$1 limit 1",
-      [req.auth.profile.id],
+      `
+        update delivery_partners
+        set last_latitude=$2,
+            last_longitude=$3,
+            last_location_at=now(),
+            is_available=true,
+            updated_at=now()
+        where user_id=$1
+        returning id
+      `,
+      [req.auth.profile.id, lat, lng],
     );
     if (!rows.length) return res.status(404).json({ success: false, error: "Delivery partner not found" });
     await assertNotBlocklisted("DELIVERY_PARTNER", rows[0].id);
@@ -33,6 +42,27 @@ router.post(
       );
     }
     res.json({ success: true });
+  }),
+);
+
+router.post(
+  "/availability",
+  requireRole(ROLES.LOCAL_MOBILITY_PROVIDER),
+  asyncHandler(async (req, res) => {
+    const isAvailable = req.body?.isAvailable !== false;
+    const { rows } = await query(
+      `
+        update delivery_partners
+        set is_available=$2,
+            updated_at=now()
+        where user_id=$1
+        returning id, is_available
+      `,
+      [req.auth.profile.id, isAvailable],
+    );
+    if (!rows.length) return res.status(404).json({ success: false, error: "Delivery partner not found" });
+    await assertNotBlocklisted("DELIVERY_PARTNER", rows[0].id);
+    res.json({ success: true, data: rows[0] });
   }),
 );
 

@@ -911,7 +911,7 @@ const UserDashboard = () => {
     } finally {
       isSyncingBackendRef.current = false;
     }
-  }, [mapBackendOrdersToDashboard, toCatalogKey]);
+  }, [mapBackendOrdersToDashboard, toCatalogKey, userLocation]);
 
   const syncEngagementData = useCallback(async () => {
     if (isSyncingEngagementRef.current) {
@@ -1778,8 +1778,6 @@ const UserDashboard = () => {
   }, [showToast]);
 
   const requestUserLocation = useCallback(() => {
-    setLoading(true);
-
     const handleLocationSuccess = (position) => {
       const userCoords = {
         latitude: position.coords.latitude,
@@ -1790,22 +1788,6 @@ const UserDashboard = () => {
       setLocationDenied(false);
       setLocationLabel("Current location");
       setMapCenter([userCoords.latitude, userCoords.longitude]);
-
-      const filteredStores = resolvedStoreListings
-        .filter(
-          (store) =>
-            Number.isFinite(Number(store?.location?.latitude)) &&
-            Number.isFinite(Number(store?.location?.longitude))
-        )
-        .map((store) => ({
-          ...store,
-          distance: (getDistance(userCoords, store.location) / 1000).toFixed(1),
-        }))
-        .filter((store) => parseFloat(store.distance) <= 10)
-        .sort((a, b) => parseFloat(a.distance) - parseFloat(b.distance));
-
-      setNearbyStores(filteredStores);
-      setLoading(false);
     };
 
     const handleLocationError = () => {
@@ -1830,10 +1812,11 @@ const UserDashboard = () => {
     } else {
       handleLocationError();
     }
-  }, [resolvedStoreListings]);
+  }, []);
 
   // Performance-optimized fetch user location and initialize data
   useEffect(() => {
+    setLoading(true);
     requestUserLocation();
 
     // Responsive design: Listen for screen size changes
@@ -1864,6 +1847,35 @@ const UserDashboard = () => {
       window.removeEventListener("resize", handleResize);
     };
   }, [requestUserLocation]);
+
+  useEffect(() => {
+    if (!userLocation) {
+      setNearbyStores([]);
+      setLoading(false);
+      return;
+    }
+
+    const filteredStores = resolvedStoreListings
+      .filter(
+        (store) =>
+          Number.isFinite(Number(store?.location?.latitude)) &&
+          Number.isFinite(Number(store?.location?.longitude))
+      )
+      .map((store) => ({
+        ...store,
+        distance: (getDistance(userLocation, store.location) / 1000).toFixed(1),
+      }))
+      .filter((store) => parseFloat(store.distance) <= 10)
+      .sort((a, b) => parseFloat(a.distance) - parseFloat(b.distance));
+
+    setNearbyStores((prev) => (
+      JSON.stringify(prev.map((store) => [store.id, store.distance])) ===
+      JSON.stringify(filteredStores.map((store) => [store.id, store.distance]))
+        ? prev
+        : filteredStores
+    ));
+    setLoading(false);
+  }, [resolvedStoreListings, userLocation]);
 
   // Save user preferences to localStorage whenever they change
   useEffect(() => {
@@ -6078,8 +6090,10 @@ const UserDashboard = () => {
       return;
     }
 
-    setNearbyStores([]);
-  }, [nearbyStores.length, resolvedStoreListings]);
+    if (resolvedStoreListings.length === 0) {
+      setNearbyStores([]);
+    }
+  }, [nearbyStores.length, resolvedStoreListings.length]);
 
   const unreadNotificationsCount = notificationItems.filter(
     (notification) => !notification.read
