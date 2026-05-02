@@ -137,6 +137,7 @@ class MainActivity : AppCompatActivity() {
             allowFileAccess = true
             mediaPlaybackRequiresUserGesture = false
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            setGeolocationEnabled(true)
             setSupportZoom(true)
             builtInZoomControls = true
             displayZoomControls = false
@@ -253,7 +254,7 @@ class MainActivity : AppCompatActivity() {
                     return
                 }
 
-                if (hasFineLocationPermission()) {
+                if (hasLocationPermission()) {
                     callback.invoke(origin, true, false)
                     return
                 }
@@ -427,6 +428,9 @@ class MainActivity : AppCompatActivity() {
             if (!hasPermission(Manifest.permission.ACCESS_FINE_LOCATION)) {
                 add(Manifest.permission.ACCESS_FINE_LOCATION)
             }
+            if (!hasPermission(Manifest.permission.ACCESS_COARSE_LOCATION)) {
+                add(Manifest.permission.ACCESS_COARSE_LOCATION)
+            }
             if (
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 !hasPermission(Manifest.permission.POST_NOTIFICATIONS)
@@ -444,6 +448,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun hasFineLocationPermission(): Boolean =
         hasPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+
+    private fun hasLocationPermission(): Boolean =
+        hasPermission(Manifest.permission.ACCESS_FINE_LOCATION) ||
+            hasPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
 
     private fun handleWebPermissionRequest(request: PermissionRequest) {
         val origin = request.origin?.toString()
@@ -483,7 +491,7 @@ class MainActivity : AppCompatActivity() {
         val origin = pendingGeolocationOrigin
         val granted = results[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             results[Manifest.permission.ACCESS_COARSE_LOCATION] == true ||
-            hasFineLocationPermission()
+            hasLocationPermission()
 
         callback.invoke(origin, granted, false)
         pendingGeolocationOrigin = null
@@ -558,7 +566,7 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun requestLocationPermission() {
             runOnUiThread {
-                if (!hasFineLocationPermission()) {
+                if (!hasLocationPermission()) {
                     permissionLauncher.launch(
                         arrayOf(
                             Manifest.permission.ACCESS_FINE_LOCATION,
@@ -570,7 +578,10 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun hasLocationPermission(): Boolean = hasFineLocationPermission()
+        fun hasLocationPermission(): Boolean = this@MainActivity.hasLocationPermission()
+
+        @JavascriptInterface
+        fun hasPreciseLocationPermission(): Boolean = hasFineLocationPermission()
 
         @JavascriptInterface
         fun openExternalUrl(url: String) {
