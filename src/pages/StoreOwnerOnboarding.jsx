@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Loader2, MapPin, Search, Store as StoreIcon } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { createRazorpayOrder, createStore, createStoreProduct, searchGeocoding, verifyStoreOnboarding } from "@/lib/api";
+import { createRazorpayOrder, createStore, createStoreProduct, getPublicConfig, searchGeocoding, verifyStoreOnboarding } from "@/lib/api";
 import { ROUTES } from "@/lib/app-config";
 import { useUser } from "@/lib/auth";
 import { useToast } from "@/components/toast-context";
@@ -70,6 +70,7 @@ export default function StoreOwnerOnboarding() {
   const [searchTerm, setSearchTerm] = useState("");
   const [searchResults, setSearchResults] = useState([]);
   const [searching, setSearching] = useState(false);
+  const [platformConfig, setPlatformConfig] = useState({});
   const [form, setForm] = useState({
     storeName: "",
     category: "Grocery",
@@ -91,6 +92,33 @@ export default function StoreOwnerOnboarding() {
     () => form.address?.coords || { lat: 13.0827, lng: 80.2707 },
     [form.address]
   );
+  const activationAmount = Number(platformConfig.big_store_subscription_price ?? 499);
+  const activationBase = activationAmount / 1.18;
+  const activationGst = activationAmount - activationBase;
+  const launchFreeEnabled = Boolean(
+    platformConfig.store_first_working_month_free_enabled ??
+      platformConfig.big_store_launch_free_enabled ??
+      platformConfig.kirana_launch_free_enabled
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    getPublicConfig()
+      .then((response) => {
+        if (!cancelled) {
+          setPlatformConfig(response?.data?.platformConfig || {});
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setPlatformConfig({});
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (searchTerm.trim().length < 3) {
@@ -501,26 +529,45 @@ export default function StoreOwnerOnboarding() {
                   className="inline-flex items-center justify-center rounded-2xl bg-[#6c5ce7] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#5b4bd6] disabled:opacity-60"
                 >
                   {submitting ? <Loader2 size={16} className="mr-2 animate-spin" /> : null}
-                  Review Activation Fee
+                  {launchFreeEnabled ? "Review Free Activation" : "Review Activation Fee"}
                 </button>
               </>
             ) : (
               <div className="w-full rounded-[28px] border border-[#1e1633]/10 bg-white p-5 shadow-[0_18px_42px_rgba(30,22,51,0.08)] sm:w-[420px]">
                 <h2 className="text-xl font-bold">Activate Your Store</h2>
-                <p className="mt-1 text-sm text-[#6f7291]">One-time, non-refundable platform access fee</p>
+                <p className="mt-1 text-sm text-[#6f7291]">
+                  {launchFreeEnabled
+                    ? "Launch-free activation is enabled by BlipOut Admin."
+                    : "One-time, non-refundable platform access fee"}
+                </p>
                 <div className="mt-4 space-y-2 text-sm">
-                  <div className="flex justify-between"><span>Platform access fee</span><b>₹423.73</b></div>
-                  <div className="flex justify-between"><span>GST @ 18%</span><b>₹76.27</b></div>
-                  <div className="border-t pt-2 flex justify-between text-base"><span>Total</span><b>₹499.00</b></div>
+                  {launchFreeEnabled ? (
+                    <>
+                      <div className="flex justify-between"><span>First working month</span><b>Free</b></div>
+                      <div className="flex justify-between"><span>Due today</span><b>₹0.00</b></div>
+                      <div className="border-t pt-2 flex justify-between text-base"><span>Total</span><b>₹0.00</b></div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="flex justify-between"><span>Platform access fee</span><b>₹{activationBase.toFixed(2)}</b></div>
+                      <div className="flex justify-between"><span>GST @ 18%</span><b>₹{activationGst.toFixed(2)}</b></div>
+                      <div className="border-t pt-2 flex justify-between text-base"><span>Total</span><b>₹{activationAmount.toFixed(2)}</b></div>
+                    </>
+                  )}
                 </div>
-                <p className="mt-3 text-xs text-[#6f7291]">The activation fee is non-refundable. Your store goes live immediately after successful payment.</p>
+                <p className="mt-3 text-xs text-[#6f7291]">
+                  {launchFreeEnabled
+                    ? "Your store goes live now. Admin can change launch-free mode later from the control panel."
+                    : "The activation fee is non-refundable. Your store goes live immediately after successful payment."}
+                </p>
                 <button
                   type="button"
-                  onClick={payAndGoLive}
+                  onClick={launchFreeEnabled ? () => goLive(false) : payAndGoLive}
                   disabled={submitting}
                   className="mt-4 min-h-12 w-full rounded-2xl bg-[#6c5ce7] px-5 text-sm font-semibold text-white disabled:opacity-60"
                 >
-                  Pay ₹499 & Go Live
+                  {submitting ? <Loader2 size={16} className="mr-2 inline animate-spin" /> : null}
+                  {launchFreeEnabled ? "Activate Free & Go Live" : `Pay ₹${activationAmount.toFixed(0)} & Go Live`}
                 </button>
               </div>
             )}

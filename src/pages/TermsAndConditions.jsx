@@ -41,8 +41,8 @@ BlipOut may update these Terms. Continued use after notification constitutes acc
 1. ACCEPTANCE
 By registering a store on BlipOut, you agree to these Terms in full.
 
-2. ONBOARDING FEE
-A one-time, non-refundable platform activation fee of Rs 499 (GST inclusive at 18%; base Rs 423.73 + GST Rs 76.27) is required to activate your store. Payment does not guarantee order volume and is strictly non-refundable.
+2. STORE ACTIVATION
+Store activation pricing, launch-free offers, and first-working-month benefits are controlled by BlipOut Admin. If a paid activation is shown at checkout, it is non-refundable once paid. If launch-free mode is enabled, the amount due at activation is Rs 0 for the eligible launch period.
 
 3. DELIVERY FEE
 A per-order delivery fee of Rs 2 per 100 metres (minimum Rs 2) is charged to you as store owner. GST at 5% applies. This fee is deducted from payout and is not visible to customers.

@@ -8,6 +8,7 @@ import { getPublicStores } from "../controllers/store-controller.js";
 import { withTransaction } from "../db/transaction.js";
 import { loadBusinessConfig } from "../services/config-service.js";
 import { getReviews } from "../controllers/engagement-controller.js";
+import { getPlatformConfigRows } from "../services/platform-config-service.js";
 
 const router = Router();
 
@@ -17,11 +18,18 @@ router.get("/products", asyncHandler(getPublicProducts));
 router.get("/reviews", asyncHandler(getReviews));
 router.get("/config", asyncHandler(async (req, res) => {
   const config = await withTransaction((client) => loadBusinessConfig(client));
+  const platformRows = await getPlatformConfigRows();
+  const platformConfig = platformRows.reduce((accumulator, row) => {
+    accumulator[row.key] = row.parsed_value;
+    return accumulator;
+  }, {});
+
   res.json({
     success: true,
     data: {
       featureFlags: config.featureFlags,
       appSettings: config.appSettings,
+      platformConfig,
     },
   });
 }));
