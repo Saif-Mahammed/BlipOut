@@ -15,7 +15,7 @@ router.post("/subscribe", requireAuth, asyncHandler(async (req, res) => {
     });
   }
 
-  const userId = req.auth.userId;
+  const userId = req.auth.profile.id;
 
   await query(
     `with updated as (
@@ -39,7 +39,7 @@ router.delete("/subscribe", requireAuth, asyncHandler(async (req, res) => {
   if (endpoint) {
     await query(
       "update push_subscriptions set is_active=false where endpoint=$1 and user_id=$2",
-      [endpoint, req.auth.userId],
+      [endpoint, req.auth.profile.id],
     );
   }
 
