@@ -14,6 +14,7 @@
     "localdb:start": "node server/scripts/localdb-start.js",
     "localdb:stop": "node server/scripts/localdb-stop.js",
     "localdb:reset": "node server/scripts/localdb-reset.js",
+    "test": "node --test \"server/src/**/*.test.js\"",
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview"

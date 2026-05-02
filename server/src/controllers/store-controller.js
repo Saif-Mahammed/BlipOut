@@ -17,7 +17,7 @@ export async function registerStore(req, res) {
 }
 
 export async function getPublicStores(req, res) {
-  const cacheKey = `public-stores:${req.query.localityId || "all"}`;
+  const cacheKey = `public-stores:${req.query.localityId || "all"}:${req.query.lat || "no-lat"}:${req.query.lon || "no-lon"}`;
   const cached = await getCachedJson(cacheKey);
 
   if (cached) {
@@ -26,7 +26,11 @@ export async function getPublicStores(req, res) {
   }
 
   const data = await withTransaction((client) =>
-    listPublicStores(client, { localityId: req.query.localityId })
+    listPublicStores(client, {
+      localityId: req.query.localityId,
+      lat: req.query.lat,
+      lon: req.query.lon,
+    })
   );
 
   await setCachedJson(cacheKey, data);

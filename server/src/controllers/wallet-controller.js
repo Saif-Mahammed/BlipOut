@@ -4,6 +4,7 @@ import {
   createWalletTopup,
   getWalletSummary,
 } from "../services/wallet-service.js";
+import { assertNotBlocklisted } from "../services/blocklist-service.js";
 import { AppError } from "../utils/app-error.js";
 
 export async function getWallet(req, res) {
@@ -15,6 +16,8 @@ export async function getWallet(req, res) {
 }
 
 export async function topupWallet(req, res) {
+  await assertNotBlocklisted("USER", req.auth.profile.id);
+
   if (!env.enableDevAuthBypass) {
     throw new AppError(
       "Direct wallet credits are disabled outside local development.",

@@ -12,6 +12,7 @@ import {
   canStoreBePublic,
 } from "./fee-service.js";
 import { createPaymentRecord } from "./payment-service.js";
+import { assertNotBlocklisted } from "./blocklist-service.js";
 import { writeAuditLog } from "../utils/audit-log.js";
 import { AppError } from "../utils/app-error.js";
 
@@ -171,6 +172,7 @@ export async function createProduct(client, { actor, input }) {
   const visibilityStatus = listingFeePaid ? "active" : "hidden";
 
   const store = await resolveProductStore(client, { actor, storeId: input.storeId });
+  await assertNotBlocklisted("VENDOR", store.id);
   if (
     actor.profile.default_role !== ROLES.ADMIN &&
     String(store.owner_user_id) !== String(actor.profile.id)
@@ -327,6 +329,7 @@ export async function updateProductDetails(client, { actor, productId, input }) 
   }
 
   const currentProduct = existing.rows[0];
+  await assertNotBlocklisted("VENDOR", currentProduct.store_id);
   if (
     actor.profile.default_role !== ROLES.ADMIN &&
     String(currentProduct.owner_user_id) !== String(actor.profile.id)

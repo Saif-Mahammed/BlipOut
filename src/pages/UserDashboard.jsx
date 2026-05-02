@@ -802,7 +802,10 @@ const UserDashboard = () => {
         getSessionProfile("customer"),
         getSessionBootstrap("customer"),
         getPublicConfig(),
-        getPublicStores(),
+        getPublicStores(userLocation ? {
+          lat: userLocation.latitude,
+          lon: userLocation.longitude,
+        } : {}),
         getPublicProducts(),
         getBackendOrders({}, "customer"),
       ]);

@@ -1,0 +1,39 @@
+import { Router } from "express";
+import { query } from "../db/pool.js";
+import { ensureRedisConnection } from "../lib/redis.js";
+import { requireRole } from "../middleware/require-role.js";
+import { ROLES } from "../config/constants.js";
+import { asyncHandler } from "../utils/async-handler.js";
+import { assertNotBlocklisted } from "../services/blocklist-service.js";
+
+const router = Router();
+
+router.post(
+  "/location-ping",
+  requireRole(ROLES.LOCAL_MOBILITY_PROVIDER),
+  asyncHandler(async (req, res) => {
+    const lat = Number(req.body?.lat ?? req.body?.latitude);
+    const lng = Number(req.body?.lng ?? req.body?.lon ?? req.body?.longitude);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      return res.status(400).json({ success: false, error: "lat and lng required" });
+    }
+    const { rows } = await query(
+      "select id from delivery_partners where user_id=$1 limit 1",
+      [req.auth.profile.id],
+    );
+    if (!rows.length) return res.status(404).json({ success: false, error: "Delivery partner not found" });
+    await assertNotBlocklisted("DELIVERY_PARTNER", rows[0].id);
+    const redis = await ensureRedisConnection();
+    if (redis) {
+      await redis.set(
+        `partner_location:${rows[0].id}`,
+        JSON.stringify({ lat, lng, at: new Date().toISOString() }),
+        "EX",
+        60,
+      );
+    }
+    res.json({ success: true });
+  }),
+);
+
+export default router;

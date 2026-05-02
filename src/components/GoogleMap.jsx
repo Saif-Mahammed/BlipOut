@@ -1,9 +1,10 @@
-import { GoogleMap as GMap, Marker, useJsApiLoader } from "@react-google-maps/api";
+import { Circle, GoogleMap as GMap, Marker, useJsApiLoader } from "@react-google-maps/api";
 
 const LIBRARIES = ["places"];
 
 export default function GoogleMap({
   center,
+  circles = [],
   markers = [],
   draggableMarker = false,
   onMarkerDrag,
@@ -51,6 +52,20 @@ export default function GoogleMap({
                   })
               : undefined
           }
+        />
+      ))}
+      {circles.map((circle, index) => (
+        <Circle
+          key={`${circle.center.lat}-${circle.center.lng}-${circle.radius}-${index}`}
+          center={circle.center}
+          radius={circle.radius}
+          options={{
+            fillColor: circle.pathOptions?.fillColor || "#6c5ce7",
+            fillOpacity: circle.pathOptions?.fillOpacity ?? 0.08,
+            strokeColor: circle.pathOptions?.color || "#6c5ce7",
+            strokeOpacity: 0.65,
+            strokeWeight: circle.pathOptions?.weight || 1,
+          }}
         />
       ))}
     </GMap>

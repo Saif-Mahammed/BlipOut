@@ -48,15 +48,13 @@ export function calculateDeliveryFee({ businessConfig, distanceKm = 0 }) {
 }
 
 export function calculateDeliveryFeeByDistance({ distanceMeters = 0 }) {
-  const units = Math.max(1, Math.ceil(Number(distanceMeters || 0) / 100));
-  return roundMoney(units * 2);
+  const units = Math.ceil(Number(distanceMeters || 0) / 150);
+  return roundMoney(Math.min(units * 0.5, 15));
 }
 
 export const CONVENIENCE_FEE_BASE = 8;
-export const CONVENIENCE_FEE_GST_RATE = 0.18;
-export const CONVENIENCE_FEE_TOTAL = roundMoney(
-  CONVENIENCE_FEE_BASE * (1 + CONVENIENCE_FEE_GST_RATE),
-);
+export const CONVENIENCE_FEE_GST_RATE = 0;
+export const CONVENIENCE_FEE_TOTAL = 8;
 
 export function calculateDeliveryPartnerPayout({
   businessConfig,
@@ -97,7 +95,14 @@ export function canStoreBePublic({ businessConfig, store }) {
   const visibilityWindowValid =
     !store.visibility_end_at || new Date(store.visibility_end_at) > new Date();
 
-  if (!store.is_active || store.onboarding_status !== "approved") {
+  if (
+    store.is_blocklisted ||
+    store.self_delivery_enabled ||
+    store.required_photos_uploaded === false ||
+    store.photos_approved === false ||
+    !store.is_active ||
+    store.onboarding_status !== "approved"
+  ) {
     return false;
   }
 

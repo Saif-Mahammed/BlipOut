@@ -3,9 +3,20 @@ import bcrypt from "bcryptjs";
 import { randomUUID } from "crypto";
 import { env } from "../config/env.js";
 import { query } from "../db/pool.js";
+import {
+  getPlatformConfigRows,
+  updatePlatformConfig,
+} from "../services/platform-config-service.js";
+import { previewPricing } from "../services/pricing-service.js";
+import {
+  blocklistEntity,
+  unblocklistEntity,
+} from "../services/blocklist-service.js";
+import { sendNotification } from "../services/notification-service.js";
 
 const router = Router();
 const sessions = new Map();
+const loginAttempts = new Map();
 
 const DATABASE_TABLES = {
   profiles: "Profiles",
@@ -40,6 +51,14 @@ const DATABASE_TABLES = {
   thela_followers: "Small Vendor followers",
   thela_stop_requests: "Small Vendor stop requests",
   notification_log: "Notification log",
+  notifications: "Notifications",
+  platform_config: "Platform config",
+  config_audit_logs: "Config audit logs",
+  blocklist_entries: "Blocklist entries",
+  vendor_photos: "Vendor photos",
+  financial_ledger: "Financial ledger",
+  settlements: "Settlements",
+  admin_audit_log: "Admin audit log",
   push_subscriptions: "Push subscriptions",
   tnc_acceptances: "Terms acceptances",
   waitlist: "Waitlist",
@@ -122,13 +141,32 @@ router.use(requireConfigured);
 
 router.post("/login", async (req, res) => {
   const { username, password } = req.body || {};
+  const ip = req.ip || req.socket?.remoteAddress || "unknown";
+  const attempt = loginAttempts.get(ip);
+  if (attempt?.lockedUntil && attempt.lockedUntil > Date.now()) {
+    return res.status(429).json({ success: false, error: "Too many attempts. Try again later." });
+  }
+  function recordFailedAttempt() {
+    const current = loginAttempts.get(ip) || { count: 0, firstAt: Date.now(), lockedUntil: 0 };
+    const withinWindow = Date.now() - current.firstAt < 15 * 60 * 1000;
+    const next = withinWindow
+      ? { ...current, count: current.count + 1 }
+      : { count: 1, firstAt: Date.now(), lockedUntil: 0 };
+    if (next.count >= 5) {
+      next.lockedUntil = Date.now() + 30 * 60 * 1000;
+    }
+    loginAttempts.set(ip, next);
+  }
   if (username !== env.adminPanelUsername) {
+    recordFailedAttempt();
     return res.status(401).json({ success: false, error: "Invalid credentials" });
   }
   const valid = await bcrypt.compare(String(password || ""), env.adminPanelPasswordHash);
   if (!valid) {
+    recordFailedAttempt();
     return res.status(401).json({ success: false, error: "Invalid credentials" });
   }
+  loginAttempts.delete(ip);
   const token = randomUUID();
   sessions.set(token, { at: Date.now() });
   res.cookie("blipout_admin", token, {
@@ -202,6 +240,408 @@ router.get("/stats", async (req, res) => {
       activeStaff: staff.rows[0].n,
     },
   });
+});
+
+router.get("/config", async (req, res) => {
+  const data = await getPlatformConfigRows();
+  res.json({ success: true, data });
+});
+
+router.get("/config/:category", async (req, res) => {
+  const data = await getPlatformConfigRows(String(req.params.category || "").toUpperCase());
+  res.json({ success: true, data });
+});
+
+router.patch("/config/:key", async (req, res) => {
+  const data = await updatePlatformConfig({
+    key: req.params.key,
+    value: req.body?.value,
+    valueJson: req.body?.valueJson,
+    comment: req.body?.comment,
+  });
+  res.json({ success: true, data });
+});
+
+router.get("/pricing", async (req, res) => {
+  const rows = await getPlatformConfigRows("PRICING");
+  res.json({ success: true, data: rows });
+});
+
+router.patch("/pricing", async (req, res) => {
+  const updates = Object.entries(req.body || {});
+  const data = [];
+  for (const [key, value] of updates) {
+    data.push(await updatePlatformConfig({ key, value, comment: "Pricing control update" }));
+  }
+  res.json({ success: true, data });
+});
+
+router.post("/pricing/preview", async (req, res) => {
+  const data = await previewPricing(Number(req.body?.distanceMeters || 0));
+  res.json({ success: true, data });
+});
+
+router.get("/vendors", async (req, res) => {
+  const { rows } = await query(
+    `
+      select
+        s.*,
+        p.full_name as owner_name,
+        p.email as owner_email
+      from stores s
+      join profiles p on p.id=s.owner_user_id
+      where s.deleted_at is null
+      order by s.created_at desc
+      limit 50
+    `,
+  );
+  res.json({ success: true, data: rows });
+});
+
+router.get("/vendors/:id", async (req, res) => {
+  const { rows } = await query("select * from stores where id=$1", [req.params.id]);
+  res.json({ success: true, data: rows[0] || null });
+});
+
+router.patch("/vendors/:id", async (req, res) => {
+  const body = req.body || {};
+  const { rows } = await query(
+    `
+      update stores
+      set vendor_type=coalesce($2, vendor_type),
+          status=coalesce($3, status),
+          profile_complete=coalesce($4, profile_complete),
+          updated_at=now()
+      where id=$1
+      returning *
+    `,
+    [req.params.id, body.vendorType || null, body.status || null, body.profileComplete],
+  );
+  res.json({ success: true, data: rows[0] || null });
+});
+
+router.patch("/vendors/:id/approval", async (req, res) => {
+  const approved = req.body?.approved === true || req.body?.status === "approved";
+  const { rows } = await query(
+    `
+      update stores
+      set onboarding_status=$2,
+          is_active=$3,
+          status=$4,
+          updated_at=now()
+      where id=$1
+      returning *
+    `,
+    [req.params.id, approved ? "approved" : "rejected", approved, approved ? "APPROVED" : "SUSPENDED"],
+  );
+  if (rows[0]?.owner_user_id) {
+    await sendNotification("VENDOR", rows[0].owner_user_id, {
+      title: approved ? "Vendor approved" : "Vendor rejected",
+      body: approved ? "Your BlipOut vendor profile is approved." : "Your BlipOut vendor profile needs review.",
+      type: approved ? "vendor_approved" : "vendor_rejected",
+      data: { event: approved ? "vendor_approved" : "vendor_rejected", vendorId: req.params.id },
+    });
+  }
+  res.json({ success: true, data: rows[0] || null });
+});
+
+router.patch("/vendors/:id/visibility", async (req, res) => {
+  const { rows } = await query(
+    "update stores set visibility_active=$2, updated_at=now() where id=$1 returning *",
+    [req.params.id, req.body?.visible === true],
+  );
+  res.json({ success: true, data: rows[0] || null });
+});
+
+router.patch("/vendors/:id/blocklist", async (req, res) => {
+  const blocklisted = req.body?.blocklisted !== false;
+  let entry = null;
+  if (blocklisted) {
+    entry = await blocklistEntity({
+      entityType: "VENDOR",
+      entityId: req.params.id,
+      reason: req.body?.reason || "Admin blocklist",
+      internalNotes: req.body?.internalNotes,
+    });
+  }
+  const { rows } = await query(
+    "update stores set is_blocklisted=$2, status=case when $2 then 'BLOCKLISTED' else status end, updated_at=now() where id=$1 returning *",
+    [req.params.id, blocklisted],
+  );
+  res.json({ success: true, data: { vendor: rows[0] || null, blocklist: entry } });
+});
+
+router.get("/thela", async (req, res) => {
+  const { rows } = await query(
+    "select * from profiles where default_role='thela_vendor' order by created_at desc limit 50",
+  );
+  res.json({ success: true, data: rows });
+});
+
+router.patch("/thela/:id/first-working-month", async (req, res) => {
+  const { rows } = await query(
+    "update profiles set subscription_status='active', subscription_expires_at=now() + interval '30 days' where id=$1 returning *",
+    [req.params.id],
+  );
+  res.json({ success: true, data: rows[0] || null });
+});
+
+router.patch("/thela/:id/visibility", async (req, res) => {
+  const { rows } = await query(
+    "update profiles set is_broadcasting=$2 where id=$1 returning *",
+    [req.params.id, req.body?.visible === true],
+  );
+  res.json({ success: true, data: rows[0] || null });
+});
+
+router.get("/vendor-photos/pending", async (req, res) => {
+  const { rows } = await query(
+    "select vp.*, s.business_name from vendor_photos vp join stores s on s.id=vp.vendor_id where vp.status='PENDING' order by vp.uploaded_at asc limit 100",
+  );
+  res.json({ success: true, data: rows });
+});
+
+router.patch("/vendor-photos/:photoId/approve", async (req, res) => {
+  const { rows } = await query(
+    "update vendor_photos set status='APPROVED', reviewed_by='Saif', reviewed_at=now() where id=$1 returning *",
+    [req.params.photoId],
+  );
+  if (rows[0]?.vendor_id) {
+    await query("update stores set photos_approved=true, updated_at=now() where id=$1", [rows[0].vendor_id]);
+  }
+  res.json({ success: true, data: rows[0] || null });
+});
+
+router.patch("/vendor-photos/:photoId/reject", async (req, res) => {
+  const { rows } = await query(
+    "update vendor_photos set status='REJECTED', rejection_reason=$2, reviewed_by='Saif', reviewed_at=now() where id=$1 returning *",
+    [req.params.photoId, req.body?.reason || "Photo rejected by admin"],
+  );
+  if (rows[0]?.vendor_id) {
+    await query("update stores set photos_approved=false, status='SUSPENDED', updated_at=now() where id=$1", [rows[0].vendor_id]);
+  }
+  res.json({ success: true, data: rows[0] || null });
+});
+
+router.get("/blocklist", async (req, res) => {
+  const { rows } = await query("select * from blocklist_entries order by blocklisted_at desc limit 100");
+  res.json({ success: true, data: rows });
+});
+
+router.post("/blocklist", async (req, res) => {
+  const data = await blocklistEntity({
+    entityType: req.body?.entityType,
+    entityId: req.body?.entityId,
+    reason: req.body?.reason || "Admin blocklist",
+    internalNotes: req.body?.internalNotes,
+  });
+  res.status(201).json({ success: true, data });
+});
+
+router.patch("/blocklist/:id/unblock", async (req, res) => {
+  const data = await unblocklistEntity(req.params.id);
+  res.json({ success: true, data });
+});
+
+router.get("/finance/overview", async (req, res) => {
+  const [ledger, settlements] = await Promise.all([
+    query("select coalesce(sum(amount) filter (where direction='CREDIT'),0) as credits, coalesce(sum(amount) filter (where direction='DEBIT'),0) as debits from financial_ledger"),
+    query("select coalesce(sum(amount),0) as pending from settlements where status='PENDING'"),
+  ]);
+  res.json({
+    success: true,
+    data: {
+      credits: Number(ledger.rows[0]?.credits || 0),
+      debits: Number(ledger.rows[0]?.debits || 0),
+      pendingSettlements: Number(settlements.rows[0]?.pending || 0),
+    },
+  });
+});
+
+router.get("/finance/vendors/:vendorId", async (req, res) => {
+  const { rows } = await query(
+    "select * from financial_ledger where vendor_id=$1 order by created_at desc limit 100",
+    [req.params.vendorId],
+  );
+  res.json({ success: true, data: rows });
+});
+
+router.get("/finance/settlements", async (req, res) => {
+  const { rows } = await query(
+    "select st.*, s.business_name from settlements st join stores s on s.id=st.vendor_id order by st.created_at desc limit 100",
+  );
+  res.json({ success: true, data: rows });
+});
+
+router.patch("/finance/settlements/:id/paid", async (req, res) => {
+  const { rows } = await query(
+    "update settlements set status='PAID', paid_at=now(), notes=coalesce($2, notes) where id=$1 returning *",
+    [req.params.id, req.body?.notes || null],
+  );
+  res.json({ success: true, data: rows[0] || null });
+});
+
+router.patch("/disputes/:id/resolve", async (req, res) => {
+  if (!req.body?.reason) {
+    return res.status(400).json({ success: false, error: "Resolution reason required" });
+  }
+  const { rows } = await query(
+    `
+      update disputes
+      set status=$2,
+          admin_notes=$3,
+          resolution_type=$4,
+          refund_amount=coalesce($5, refund_amount),
+          resolved_at=now(),
+          updated_at=now()
+      where id=$1
+      returning *
+    `,
+    [
+      req.params.id,
+      req.body.status || "resolved_customer",
+      req.body.reason,
+      req.body.resolutionType || null,
+      req.body.refundAmount || null,
+    ],
+  );
+  res.json({ success: true, data: rows[0] || null });
+});
+
+router.get("/delivery-partners", async (req, res) => {
+  const { rows } = await query(
+    `
+      select dp.*, p.full_name, p.email
+      from delivery_partners dp
+      join profiles p on p.id=dp.user_id
+      order by dp.created_at desc
+      limit 100
+    `,
+  );
+  res.json({ success: true, data: rows });
+});
+
+router.patch("/delivery-partners/:id/reset-credentials", async (req, res) => {
+  const password = req.body?.password;
+  if (!password || String(password).length < 8) {
+    return res.status(400).json({ success: false, error: "Temporary password must be at least 8 characters" });
+  }
+  const hash = await bcrypt.hash(String(password), 12);
+  const { rows } = await query(
+    `
+      update profiles
+      set password_hash=$2,
+          updated_at=now()
+      where id=(select user_id from delivery_partners where id=$1)
+      returning id, full_name, email
+    `,
+    [req.params.id, hash],
+  );
+  await query("update delivery_partners set must_change_password=true where id=$1", [req.params.id]);
+  res.json({ success: true, data: rows[0] || null });
+});
+
+router.get("/locations", async (req, res) => {
+  const { rows } = await query("select * from approved_locations order by active desc, city asc");
+  res.json({ success: true, data: rows });
+});
+
+router.post("/locations", async (req, res) => {
+  const body = req.body || {};
+  const id = body.id || `${String(body.city || "").toLowerCase().replace(/[^a-z0-9]+/g, "_")}_01`;
+  const { rows } = await query(
+    `
+      insert into approved_locations (id, city, state, country, center_lat, center_lng, radius_km, active)
+      values ($1,$2,$3,$4,$5,$6,$7,$8)
+      on conflict (id) do update
+      set city=excluded.city,
+          state=excluded.state,
+          country=excluded.country,
+          center_lat=excluded.center_lat,
+          center_lng=excluded.center_lng,
+          radius_km=excluded.radius_km,
+          active=excluded.active,
+          updated_at=now()
+      returning *
+    `,
+    [id, body.city, body.state, body.country || "India", body.centerLat, body.centerLng, body.radiusKm || 15, body.active !== false],
+  );
+  res.status(201).json({ success: true, data: rows[0] });
+});
+
+router.patch("/locations/:id", async (req, res) => {
+  const { rows } = await query(
+    "update approved_locations set active=coalesce($2, active), radius_km=coalesce($3, radius_km), updated_at=now() where id=$1 returning *",
+    [req.params.id, req.body?.active, req.body?.radiusKm || null],
+  );
+  res.json({ success: true, data: rows[0] || null });
+});
+
+router.post("/locations/override", async (req, res) => {
+  const { rows } = await query(
+    `
+      insert into location_overrides (entity_type, entity_id, reason)
+      values ($1,$2,$3)
+      on conflict (entity_type, entity_id) do update
+      set reason=excluded.reason,
+          granted_at=now()
+      returning *
+    `,
+    [req.body?.entityType, req.body?.entityId, req.body?.reason || "Admin override"],
+  );
+  res.status(201).json({ success: true, data: rows[0] });
+});
+
+router.get("/ai-scan/usage", async (req, res) => {
+  const { rows } = await query(
+    "select * from vendor_scan_log order by scanned_at desc limit 100",
+  );
+  res.json({ success: true, data: rows });
+});
+
+router.patch("/ai-scan/vendor-override/:vendorId", async (req, res) => {
+  const { rows } = await query(
+    "update stores set ai_scan_override_json=$2::jsonb, updated_at=now() where id=$1 returning *",
+    [req.params.vendorId, JSON.stringify(req.body || {})],
+  );
+  res.json({ success: true, data: rows[0] || null });
+});
+
+router.get("/audit-log", async (req, res) => {
+  const { rows } = await query(
+    `
+      select action, entity_type, entity_id, actor as actor_name, created_at from admin_audit_log
+      union all
+      select action, entity_type, entity_id, 'Saif' as actor_name, created_at from audit_logs
+      order by created_at desc
+      limit 100
+    `,
+  );
+  res.json({ success: true, data: rows });
+});
+
+router.post("/notifications/broadcast", async (req, res) => {
+  const entityType = req.body?.entityType || "USER";
+  const title = req.body?.title;
+  if (!title) return res.status(400).json({ success: false, error: "title required" });
+  const roleByEntity = {
+    USER: "customer",
+    VENDOR: "store_owner",
+    DELIVERY_PARTNER: "local_mobility_provider",
+  };
+  const { rows } = await query(
+    "select id from profiles where default_role=$1 and deleted_at is null limit 500",
+    [roleByEntity[entityType] || "customer"],
+  );
+  for (const row of rows) {
+    await sendNotification(entityType, row.id, {
+      title,
+      body: req.body?.body || "",
+      type: "admin_broadcast",
+      data: { event: "admin_broadcast" },
+    });
+  }
+  res.status(201).json({ success: true, data: { sent: rows.length } });
 });
 
 router.get("/staff", async (req, res) => {
@@ -379,7 +819,7 @@ router.get("/transactions", async (req, res) => {
 
 router.get("/disputes", async (req, res) => {
   const { rows } = await query(
-    "select d.*,p.full_name as reporter_name,o.order_number from disputes d join profiles p on p.id=d.reporter_id join orders o on o.id=d.order_id order by d.created_at desc limit 100",
+    "select d.*,p.full_name as reporter_name,o.order_number from disputes d join profiles p on p.id=d.raised_by_user_id join orders o on o.id=d.order_id order by d.created_at desc limit 100",
   );
   res.json({ success: true, data: rows });
 });

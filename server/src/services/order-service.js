@@ -8,8 +8,6 @@ import {
 } from "../config/constants.js";
 import { loadBusinessConfig } from "./config-service.js";
 import {
-  CONVENIENCE_FEE_TOTAL,
-  calculateDeliveryFeeByDistance,
   calculateDeliveryPartnerPayout,
   calculatePlatformFee,
   canProductBePublic,
@@ -19,6 +17,16 @@ import { createPaymentRecord } from "./payment-service.js";
 import { validateDeliveryCompletion } from "./proof-service.js";
 import { calculateProductTax, calculateServiceTax } from "./tax-service.js";
 import { creditWallet, debitWallet } from "./wallet-service.js";
+import {
+  calculateConvenienceFee,
+  calculateDeliveryFee,
+} from "./pricing-service.js";
+import { assertNotBlocklisted } from "./blocklist-service.js";
+import {
+  calculateVendorEarnings,
+  getCommissionRateForVendor,
+  normalizeVendorTypeForSnapshot,
+} from "./vendor-service.js";
 import { ROLES } from "../config/constants.js";
 import { writeAuditLog } from "../utils/audit-log.js";
 import { AppError, assertCondition } from "../utils/app-error.js";
@@ -156,6 +164,8 @@ async function loadProductsForCheckout(client, items) {
 export async function placeOrder(client, { actor, input }) {
   const businessConfig = await loadBusinessConfig(client);
   const store = await loadStore(client, input.storeId);
+  await assertNotBlocklisted("USER", actor.profile.id);
+  await assertNotBlocklisted("VENDOR", store.id);
   const mergedItems = Array.from(
     input.items
       .reduce((accumulator, item) => {
@@ -232,11 +242,10 @@ export async function placeOrder(client, { actor, input }) {
     });
   }
 
-  const effectiveDistanceKm = Number(input.distanceKm ?? 0);
-  const deliveryFee = calculateDeliveryFeeByDistance({
-    distanceMeters: input.distanceMeters || effectiveDistanceKm * 1000,
-  });
-  const convenienceFee = CONVENIENCE_FEE_TOTAL;
+  const effectiveDistanceMeters = Number(input.distanceMeters ?? Number(input.distanceKm ?? 0) * 1000);
+  const deliveryQuote = await calculateDeliveryFee(effectiveDistanceMeters);
+  const deliveryFee = deliveryQuote.finalDeliveryFee;
+  const convenienceFee = await calculateConvenienceFee();
   const deliveryPartnerPayout = calculateDeliveryPartnerPayout({
     businessConfig,
     deliveryFee,
@@ -252,6 +261,12 @@ export async function placeOrder(client, { actor, input }) {
   }).taxAmount;
 
   const discountTotal = roundMoney(input.discountTotal ?? 0);
+  const vendorTypeSnapshot = normalizeVendorTypeForSnapshot(store);
+  const commissionRateSnapshot = await getCommissionRateForVendor(store);
+  const vendorEarnings = calculateVendorEarnings({
+    itemsTotal: subtotal,
+    commissionRate: commissionRateSnapshot,
+  });
   const grandTotal = roundMoney(
     subtotal +
       productTaxTotal +
@@ -269,13 +284,8 @@ export async function placeOrder(client, { actor, input }) {
   }
 
   const gatewayAmount = roundMoney(grandTotal - walletAmount);
-  const platformDeliveryMargin = roundMoney(
-    deliveryFee - deliveryPartnerPayout,
-  );
-  const platformRevenueAmount = roundMoney(
-    platformFee + platformDeliveryMargin,
-  );
-  const storePayoutAmount = roundMoney(subtotal + productTaxTotal - deliveryFee);
+  const platformRevenueAmount = roundMoney(convenienceFee + vendorEarnings.commission);
+  const storePayoutAmount = roundMoney(vendorEarnings.vendorNet + productTaxTotal);
 
   const orderResult = await client.query(
     `
@@ -300,11 +310,25 @@ export async function placeOrder(client, { actor, input }) {
         delivery_partner_payout_amount,
         platform_revenue_amount,
         convenience_fee,
+        items_total,
+        delivery_distance_meters,
+        delivery_unit_meters_snapshot,
+        delivery_unit_price_snapshot,
+        delivery_fee_raw,
+        delivery_fee_final,
+        delivery_fee_cap_snapshot,
+        commission_rate_snapshot,
+        vendor_commission,
+        vendor_net_earning,
+        platform_earning,
+        vendor_type_snapshot,
         placed_at
       )
       values (
         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
-        $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, now()
+        $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
+        $21, $22, $23, $24, $25, $26, $27, $28, $29, $30,
+        $31, $32, now()
       )
       returning *
     `,
@@ -329,6 +353,18 @@ export async function placeOrder(client, { actor, input }) {
       deliveryPartnerPayout,
       platformRevenueAmount,
       convenienceFee,
+      subtotal,
+      deliveryQuote.distanceMeters,
+      deliveryQuote.deliveryUnitMeters,
+      deliveryQuote.deliveryUnitPrice,
+      deliveryQuote.rawDeliveryFee,
+      deliveryQuote.finalDeliveryFee,
+      deliveryQuote.deliveryFeeCapAmount,
+      commissionRateSnapshot,
+      vendorEarnings.commission,
+      vendorEarnings.vendorNet,
+      platformRevenueAmount,
+      vendorTypeSnapshot,
     ],
   );
 
@@ -565,15 +601,35 @@ export async function updateOrderStatus(
   client,
   { actor, orderId, status, note },
 ) {
-  if (status === ORDER_STATUS.DELIVERED) {
-    await validateDeliveryCompletion(client, orderId);
-  }
-
   const existing = await client.query("select * from orders where id = $1", [
     orderId,
   ]);
   if (!existing.rowCount) {
     throw new AppError("Order not found.", 404, "ORDER_NOT_FOUND");
+  }
+  const currentOrder = existing.rows[0];
+
+  if (
+    [ORDER_STATUS.OUT_FOR_DELIVERY, "picked_up", "in_transit"].includes(status) &&
+    !currentOrder.pickup_proof_url &&
+    !currentOrder.pickup_photo_url
+  ) {
+    throw new AppError(
+      "You must upload the Proof of Provision before confirming pickup.",
+      400,
+      "PICKUP_PROOF_REQUIRED",
+    );
+  }
+
+  if (status === ORDER_STATUS.DELIVERED) {
+    if (!currentOrder.delivery_proof_url && !currentOrder.dropoff_photo_url) {
+      throw new AppError(
+        "You must upload the Proof of Provision before confirming delivery.",
+        400,
+        "DELIVERY_PROOF_REQUIRED",
+      );
+    }
+    await validateDeliveryCompletion(client, orderId);
   }
 
   let deliveryPartnerId = existing.rows[0].delivery_partner_id;
@@ -592,6 +648,7 @@ export async function updateOrderStatus(
       [actor.profile.id, actor.profile.phone || "+91 9876500003"]
     );
     deliveryPartnerId = partnerResult.rows[0]?.id || deliveryPartnerId;
+    await assertNotBlocklisted("DELIVERY_PARTNER", deliveryPartnerId);
   }
 
   if (

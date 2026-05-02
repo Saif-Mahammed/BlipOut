@@ -36,9 +36,29 @@ function collectMarkers(children, markers = []) {
   return markers;
 }
 
-export function MapContainer({ center, children, className = "", style }) {
+function collectCircles(children, circles = []) {
+  React.Children.forEach(children, (child) => {
+    if (!React.isValidElement(child)) return;
+    if (child.type === Circle) {
+      const circleCenter = toLatLng(child.props.center);
+      if (circleCenter && Number.isFinite(Number(child.props.radius))) {
+        circles.push({
+          center: circleCenter,
+          radius: Number(child.props.radius),
+          pathOptions: child.props.pathOptions || {},
+        });
+      }
+      return;
+    }
+    if (child.props?.children) collectCircles(child.props.children, circles);
+  });
+  return circles;
+}
+
+export function MapContainer({ center, children, className = "", style, zoom = 15 }) {
   const mapCenter = toLatLng(center);
   const markers = collectMarkers(children);
+  const circles = collectCircles(children);
   const height = style?.height || "100%";
   const width = style?.width || "100%";
 
@@ -47,7 +67,9 @@ export function MapContainer({ center, children, className = "", style }) {
       <React.Suspense fallback={<MapFallback />}>
         <GoogleMap
           center={mapCenter}
+          circles={circles}
           markers={markers.length ? markers : mapCenter ? [{ position: mapCenter }] : []}
+          zoom={zoom}
           className="h-full w-full"
         />
       </React.Suspense>

@@ -7,6 +7,7 @@ export const placeOrderSchema = z.object({
   walletAmount: z.number().nonnegative().optional(),
   discountTotal: z.number().nonnegative().optional(),
   distanceKm: z.number().nonnegative().optional(),
+  distanceMeters: z.number().nonnegative().optional(),
   items: z
     .array(
       z.object({
@@ -23,8 +24,12 @@ export const updateOrderStatusSchema = z.object({
     "confirmed",
     "preparing",
     "ready_for_pickup",
+    "assigned_to_partner",
+    "picked_up",
     "out_for_delivery",
+    "in_transit",
     "delivered",
+    "failed",
     "cancelled",
     "disputed",
   ]),

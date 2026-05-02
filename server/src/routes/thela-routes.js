@@ -3,6 +3,8 @@ import { ROLES } from "../config/constants.js";
 import { query } from "../db/pool.js";
 import { requireAuth } from "../middleware/auth.js";
 import { requireRole } from "../middleware/require-role.js";
+import { assertNotBlocklisted } from "../services/blocklist-service.js";
+import { assertLocationAllowed } from "../services/location-service.js";
 import { notifyNearbyThela } from "../services/notification-service.js";
 import { asyncHandler } from "../utils/async-handler.js";
 
@@ -13,6 +15,13 @@ router.use(requireRole(ROLES.THELA_VENDOR));
 router.post("/broadcast/start", asyncHandler(async (req, res) => {
   const { lat, lon } = req.body;
   if (!lat || !lon) return res.status(400).json({ success: false, error: "lat and lon required" });
+  await assertNotBlocklisted("VENDOR", req.auth.profile.id);
+  await assertLocationAllowed({
+    entityType: "VENDOR",
+    entityId: req.auth.profile.id,
+    lat,
+    lng: lon,
+  });
   await query(
     "update profiles set is_broadcasting=true, broadcast_lat=$1, broadcast_lon=$2, broadcast_started_at=now() where id=$3",
     [lat, lon, req.auth.profile.id],
