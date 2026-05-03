@@ -54,6 +54,7 @@ export const ROUTES = {
   PRIVACY: "/privacy",
   PRIVACY_POLICY: "/privacy-policy",
   DELETE_ACCOUNT: "/delete-account",
+  COMMUNITY: "/community",
 };
 
 export function normalizeRole(role) {

@@ -147,3 +147,11 @@ Latest UI/UX launch notes:
 - Admin panel has clearer live refresh affordances, priority lanes for pending stores, active orders, disputes, and delivery partners, plus a responsive database control tab.
 - Admin remains the head control center and now surfaces lanes into the backend-only customer-care and developer portals.
 - Customer care and developer portal UIs are self-contained backend panels with responsive layouts, separate credentials, and no customer-frontend navigation entry.
+
+## UI Addendum `2026-05-03`
+
+- Customer onboarding now starts GPS lookup immediately, shows a visible "Finding your location..." state, and reveals manual search after a short fallback window.
+- The shared map wrapper now uses Google Maps options consistently, including disabled default UI, zoom controls, POI label hiding, transit hiding, `MarkerF`, and `InfoWindow` labels through existing map primitives.
+- Global typography now uses Plus Jakarta Sans with DM Mono available for numeric/price surfaces, and the admin panel font stack matches.
+- Store-owner activation and Small vendor access surfaces now show the first-working-month free launch offer treatment.
+- Signup now requires modal-based Terms and Privacy acceptance, with the accept button disabled until the reader reaches the bottom of each document.

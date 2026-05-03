@@ -1,7 +1,12 @@
 /* eslint-disable react-refresh/only-export-components */
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { STORAGE_KEYS, normalizeRole } from "@/lib/app-config";
-import { loginWithPassword, registerWithPassword } from "@/lib/api";
+import {
+  loginWithPassword,
+  loginWithPhoneOtp,
+  registerWithPassword,
+  registerWithPhoneOtp,
+} from "@/lib/api";
 
 const AuthContext = createContext(null);
 
@@ -46,6 +51,7 @@ function buildSnapshot(profile) {
     email: profile.email,
     fullName: profile.fullName,
     name: profile.fullName,
+    phone: profile.phone,
     publicMetadata: {
       role: profile.role,
     },
@@ -134,23 +140,35 @@ export function AuthProvider({ children }) {
       snapshot,
       isSignedIn: Boolean(token && snapshot),
       async login(options = {}) {
-        const response = await loginWithPassword({
-          email: options.email,
-          password: options.password,
-        });
+        const response = options.phone
+          ? await loginWithPhoneOtp({
+              phone: options.phone,
+              otp: options.otp,
+            })
+          : await loginWithPassword({
+              email: options.email,
+              password: options.password,
+            });
         const nextSnapshot = persistSession(response.data);
         setToken(response.data.token);
         setSnapshot(nextSnapshot);
         return response;
       },
       async register(options = {}) {
-        const response = await registerWithPassword({
-          fullName: options.fullName,
-          email: options.email,
-          password: options.password,
-          phone: options.phone,
-          role: options.role,
-        });
+        const response = options.otp && options.phone
+          ? await registerWithPhoneOtp({
+              fullName: options.fullName,
+              phone: options.phone,
+              otp: options.otp,
+              role: options.role,
+            })
+          : await registerWithPassword({
+              fullName: options.fullName,
+              email: options.email,
+              password: options.password,
+              phone: options.phone,
+              role: options.role,
+            });
         const nextSnapshot = persistSession(response.data);
         setToken(response.data.token);
         setSnapshot(nextSnapshot);

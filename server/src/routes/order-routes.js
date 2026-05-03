@@ -22,10 +22,20 @@ import {
   updateOrderStatusSchema,
 } from "../validators/order.js";
 import { ROLES } from "../config/constants.js";
+import { validateCoupon } from "../services/coupon-service.js";
 
 const router = Router();
 
 router.get("/", asyncHandler(getOrders));
+router.post("/apply-coupon", asyncHandler(async (req, res) => {
+  const data = await validateCoupon({
+    code: req.body?.code,
+    cartTotal: req.body?.cartTotal,
+    storeId: req.body?.storeId,
+    userId: req.auth.profile.id,
+  });
+  res.json({ success: true, data });
+}));
 router.get("/:orderId", asyncHandler(getOrderDetails));
 router.get("/:orderId/tracking", asyncHandler(async (req, res) => {
   const { rows } = await query(

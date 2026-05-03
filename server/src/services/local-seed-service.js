@@ -9,7 +9,7 @@ const LOCAL_SEED_LOCALITY = {
 };
 
 const LOCAL_SEED_CUSTOMER = {
-  kindeUserId: "local-customer",
+  authSubject: "local-customer",
   email: "customer@blipout.local",
   fullName: "BlipOut Customer",
   defaultRole: "customer",
@@ -17,7 +17,7 @@ const LOCAL_SEED_CUSTOMER = {
 };
 
 const LOCAL_SEED_STORE_OWNER = {
-  kindeUserId: "local-store_owner",
+  authSubject: "local-store_owner",
   email: "owner@blipout.local",
   fullName: "BlipOut Store Owner",
   defaultRole: "store_owner",
@@ -25,7 +25,7 @@ const LOCAL_SEED_STORE_OWNER = {
 };
 
 const LOCAL_SEED_DELIVERY_PARTNER = {
-  kindeUserId: "local-delivery_partner",
+  authSubject: "local-delivery_partner",
   email: "partner@blipout.local",
   fullName: "BlipOut Rider",
   defaultRole: "local_mobility_provider",
@@ -120,14 +120,14 @@ async function ensureProfile(data) {
   const result = await query(
     `
       insert into profiles (
-        kinde_user_id,
+        auth_subject,
         email,
         full_name,
         default_role,
         phone
       )
       values ($1, $2, $3, $4, $5)
-      on conflict (kinde_user_id)
+      on conflict (auth_subject)
       do update set
         email = excluded.email,
         full_name = excluded.full_name,
@@ -137,7 +137,7 @@ async function ensureProfile(data) {
       returning *
     `,
     [
-      data.kindeUserId,
+      data.authSubject,
       data.email,
       data.fullName,
       data.defaultRole,

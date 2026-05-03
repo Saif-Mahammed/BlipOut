@@ -6,7 +6,7 @@ COPY package*.json ./
 RUN npm ci --omit=dev
 
 COPY server ./server
-COPY supabase ./supabase
+COPY db ./db
 
 ENV NODE_ENV=production
 ENV PORT=4000

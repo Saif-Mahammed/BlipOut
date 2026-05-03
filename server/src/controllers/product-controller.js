@@ -9,6 +9,7 @@ import {
   payProductListingFee,
   updateProductDetails,
 } from "../services/product-service.js";
+import { translateArray } from "../services/translation-service.js";
 
 function buildProductPlaceholderImage(name = "BlipOut Product") {
   const safeName = String(name || "BlipOut Product").slice(0, 24);
@@ -98,7 +99,7 @@ export async function createStoreProduct(req, res) {
 }
 
 export async function getPublicProducts(req, res) {
-  const cacheKey = `public-products:${req.query.storeId || "all"}:${req.query.categoryId || "all"}`;
+  const cacheKey = `public-products:${req.query.storeId || "all"}:${req.query.categoryId || "all"}:${req.lang || "en"}`;
   const cached = await getCachedJson(cacheKey);
 
   if (cached) {
@@ -112,10 +113,15 @@ export async function getPublicProducts(req, res) {
       categoryId: req.query.categoryId,
     })
   );
+  const localizedData = await translateArray(data, req.lang, [
+    "name",
+    "description",
+    "category_name",
+  ]);
 
-  await setCachedJson(cacheKey, data);
+  await setCachedJson(cacheKey, localizedData);
 
-  res.json({ success: true, data, meta: { cache: "miss" } });
+  res.json({ success: true, data: localizedData, meta: { cache: "miss" } });
 }
 
 export async function getStoreProducts(req, res) {

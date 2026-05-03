@@ -28,12 +28,55 @@ function collectMarkers(children, markers = []) {
     if (!React.isValidElement(child)) return;
     if (child.type === Marker) {
       const position = toLatLng(child.props.position);
-      if (position) markers.push({ position, label: child.props.label });
+      const popup = collectPopupText(child.props.children);
+      if (position) {
+        markers.push({
+          position,
+          label: child.props.label,
+          title: child.props.title,
+          popup,
+        });
+      }
       return;
     }
     if (child.props?.children) collectMarkers(child.props.children, markers);
   });
   return markers;
+}
+
+function collectPopupText(children) {
+  const parts = [];
+
+  React.Children.forEach(children, (child) => {
+    if (!React.isValidElement(child)) {
+      if (typeof child === "string" || typeof child === "number") {
+        parts.push(String(child));
+      }
+      return;
+    }
+
+    if (child.type === Popup) {
+      parts.push(extractText(child.props.children));
+    } else if (child.props?.children) {
+      parts.push(extractText(child.props.children));
+    }
+  });
+
+  return parts.filter(Boolean).join(" ").trim();
+}
+
+function extractText(children) {
+  const parts = [];
+  React.Children.forEach(children, (child) => {
+    if (typeof child === "string" || typeof child === "number") {
+      parts.push(String(child));
+      return;
+    }
+    if (React.isValidElement(child) && child.props?.children) {
+      parts.push(extractText(child.props.children));
+    }
+  });
+  return parts.filter(Boolean).join(" ").trim();
 }
 
 function collectCircles(children, circles = []) {

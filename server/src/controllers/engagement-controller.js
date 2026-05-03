@@ -51,10 +51,11 @@ export async function getReviews(req, res) {
 }
 
 export async function createNewReview(req, res) {
+  const photoUrl = req.file ? `/uploads/review-photos/${req.file.filename}` : null;
   const data = await withTransaction((client) =>
     createReview(client, {
       actor: req.auth,
-      input: req.body,
+      input: { ...req.body, photoUrl },
     })
   );
 

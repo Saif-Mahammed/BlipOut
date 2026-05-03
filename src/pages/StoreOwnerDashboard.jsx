@@ -711,6 +711,7 @@ const StoreOwnerDashboard = () => {
   const ownerChatScrollRef = useRef(null);
   const ownerChatMessageIdRef = useRef(2);
   const ownerSyncInFlightRef = useRef(false);
+  const pendingOrderCountRef = useRef(null);
   const notificationTimerRef = useRef(null);
   const [isMobile, setIsMobile] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -1029,6 +1030,38 @@ const StoreOwnerDashboard = () => {
 
   const latestLinkedWalletOrder = linkedCapturedWalletOrders[0] || null;
 
+  const ownerTodayStats = useMemo(() => {
+    const todayKey = new Date().toISOString().slice(0, 10);
+    const todayOrders = [...orders, ...completedOrdersList].filter((order) => {
+      const orderDate = order.createdAt || order.timestamp || order.updatedAt;
+      return orderDate ? new Date(orderDate).toISOString().slice(0, 10) === todayKey : false;
+    });
+    return {
+      orders: todayOrders.length,
+      revenue: getStoreOwnerEarnings(todayOrders).settled,
+      pending: orders.filter((order) => order.status === "Pending" || order.status === "pending").length,
+    };
+  }, [completedOrdersList, orders]);
+
+  const ownerOnboardingChecklist = useMemo(() => {
+    const hasPhoto = Boolean(storeSettings.logo || storeSettings.imageUrl || storeSettings.coverImageUrl);
+    const hasFiveProducts = inventory.length >= 5;
+    const hasPhone = Boolean(storeSettings.phone || backendProfile?.phone);
+    const hasAcceptedOrder = [...orders, ...completedOrdersList].some((order) =>
+      ["Accepted", "Preparing", "Ready", "Completed", "Out for Delivery"].includes(order.status)
+    );
+    const items = [
+      { label: "Add your store photo", done: hasPhoto },
+      { label: "Add at least 5 products", done: hasFiveProducts },
+      { label: "Verify your phone number", done: hasPhone },
+      { label: "Accept first order to go live", done: hasAcceptedOrder },
+    ];
+    return {
+      items,
+      percent: Math.round((items.filter((item) => item.done).length / items.length) * 100),
+    };
+  }, [backendProfile?.phone, completedOrdersList, inventory.length, orders, storeSettings]);
+
   const syncInventoryState = useCallback((nextInventory) => {
     setInventory(nextInventory);
     setAvailableProducts(
@@ -1048,6 +1081,38 @@ const StoreOwnerDashboard = () => {
     }, 5000);
   };
   const showToast = showNotificationMsg;
+
+  useEffect(() => {
+    const pendingCount = ownerTodayStats.pending;
+    const previousCount = pendingOrderCountRef.current;
+    pendingOrderCountRef.current = pendingCount;
+
+    if (previousCount === null || pendingCount <= previousCount) {
+      return;
+    }
+
+    showNotificationMsg("New pending order received. Please review it now.", "info");
+
+    try {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContext) return;
+      const audioContext = new AudioContext();
+      const oscillator = audioContext.createOscillator();
+      const gain = audioContext.createGain();
+      oscillator.type = "sine";
+      oscillator.frequency.setValueAtTime(720, audioContext.currentTime);
+      gain.gain.setValueAtTime(0.001, audioContext.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.12, audioContext.currentTime + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + 0.35);
+      oscillator.connect(gain);
+      gain.connect(audioContext.destination);
+      oscillator.start();
+      oscillator.stop(audioContext.currentTime + 0.38);
+      window.setTimeout(() => audioContext.close().catch(() => {}), 500);
+    } catch {
+      // Browser autoplay policies may block this until the owner has interacted.
+    }
+  }, [ownerTodayStats.pending]);
 
   useEffect(() => () => {
     if (notificationTimerRef.current) {
@@ -1894,6 +1959,58 @@ const StoreOwnerDashboard = () => {
     ]
   );
 
+  const handleQuickStockToggle = useCallback(
+    async (product) => {
+      const nextInStock = product.status === "Out of Stock";
+      const nextStockLevel = nextInStock ? Math.max(Number(product.stockLevel || 0), 25) : 0;
+      const nextInventory = inventory.map((item) =>
+        item.id === product.id
+          ? {
+              ...item,
+              stockLevel: nextStockLevel,
+              status: nextInStock ? "In Stock" : "Out of Stock",
+              lastRestocked: nextInStock ? new Date().toISOString().split("T")[0] : item.lastRestocked,
+            }
+          : item
+      );
+      syncInventoryState(nextInventory);
+
+      if (backendOnline && product.backendProductId) {
+        try {
+          await updateBackendStoreProduct(
+            product.backendProductId,
+            {
+              stockQty: nextStockLevel,
+              isActive: nextInStock,
+              imageUrl: product.imageUrl || "",
+            },
+            "store_owner"
+          );
+          await syncOwnerBackendData();
+        } catch (error) {
+          console.error("Could not persist quick stock update to backend.", error);
+          showNotificationMsg(
+            "Stock changed locally, but the live backend update did not complete.",
+            "error"
+          );
+          return;
+        }
+      }
+
+      showNotificationMsg(
+        `${product.name} marked ${nextInStock ? "in stock" : "out of stock"}.`,
+        "success"
+      );
+    },
+    [
+      backendOnline,
+      inventory,
+      showNotificationMsg,
+      syncInventoryState,
+      syncOwnerBackendData,
+    ]
+  );
+
   // Generate paths for active orders
   const generateDeliveryPaths = () => {
     const paths = [];
@@ -2371,7 +2488,7 @@ const StoreOwnerDashboard = () => {
                     </svg>
                   </div>
                   <CardDescription className="text-xs sm:text-sm font-medium text-[#6f7291]">
-                    Completed Orders
+                    Today's Orders
                   </CardDescription>
                 </div>
               </div>
@@ -2379,12 +2496,12 @@ const StoreOwnerDashboard = () => {
                 {isLoading ? (
                   <Skeleton className="h-8 sm:h-10 w-16 sm:w-20 bg-gray-200" />
                 ) : (
-                  completedOrders
+                  ownerTodayStats.orders
                 )}
               </CardTitle>
               <div className="text-xs sm:text-sm mt-2 sm:mt-3 flex justify-between items-center">
                 <span className="font-medium text-[#6f7291]">
-                  Completion Rate
+                  Pending today
                 </span>
                 <Badge
                   variant="outline"
@@ -2393,16 +2510,7 @@ const StoreOwnerDashboard = () => {
                   {isLoading ? (
                     <Skeleton className="h-3 sm:h-4 w-6 sm:w-8 bg-gray-200" />
                   ) : (
-                    `${Math.round(
-                      completedOrders /
-                      Math.max(
-                        completedOrders +
-                          orders.filter(o =>
-                            o.status === 'Cancelled' || o.status === 'cancelled'
-                          ).length,
-                        1
-                      ) * 100
-                    )}%`
+                    ownerTodayStats.pending
                   )}
                 </Badge>
               </div>
@@ -2420,7 +2528,7 @@ const StoreOwnerDashboard = () => {
                     </svg>
                   </div>
                   <CardDescription className="text-xs sm:text-sm font-medium text-[#6f7291]">
-                    Active Orders
+                    Today's Revenue
                   </CardDescription>
                 </div>
               </div>
@@ -2428,13 +2536,11 @@ const StoreOwnerDashboard = () => {
                 {isLoading ? (
                   <Skeleton className="h-8 sm:h-10 w-16 sm:w-20 bg-gray-200" />
                 ) : (
-                  activeOrders
+                  `₹${ownerTodayStats.revenue.toLocaleString("en-IN")}`
                 )}
               </CardTitle>
               <div className="text-xs sm:text-sm mt-2 sm:mt-3 flex justify-between items-center">
-                <span className="font-medium text-[#6f7291]">
-                  Status
-                </span>
+                <span className="font-medium text-[#6f7291]">Active orders</span>
                 <Badge
                   className={`py-0.5 px-1.5 text-xs whitespace-nowrap ${
                     isLoading
@@ -2446,11 +2552,7 @@ const StoreOwnerDashboard = () => {
                 >
                   {isLoading ? (
                     <Skeleton className="h-3 sm:h-4 w-8 sm:w-10 bg-gray-200" />
-                  ) : activeOrders > 0 ? (
-                    "Busy"
-                  ) : (
-                    "Ready"
-                  )}
+                  ) : activeOrders}
                 </Badge>
               </div>
             </div>
@@ -2556,6 +2658,42 @@ const StoreOwnerDashboard = () => {
             </div>
           </Card>
         </div>
+
+        <Card className="border border-[#6c5ce7]/10 bg-white p-5 shadow-[0_18px_42px_rgba(30,22,51,0.06)]">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
+                Launch checklist
+              </p>
+              <h3 className="mt-2 text-xl font-semibold text-[#1e1633]">
+                Your store is {ownerOnboardingChecklist.percent}% ready
+              </h3>
+            </div>
+            <div className="h-2 w-full overflow-hidden rounded-full bg-[#ece8ff] lg:w-64">
+              <div
+                className="h-full rounded-full bg-[#6c5ce7]"
+                style={{ width: `${ownerOnboardingChecklist.percent}%` }}
+              />
+            </div>
+          </div>
+          <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {ownerOnboardingChecklist.items.map((item) => (
+              <div
+                key={item.label}
+                className="flex items-center gap-3 rounded-2xl border border-[#6c5ce7]/10 bg-[#faf9ff] px-4 py-3"
+              >
+                <span
+                  className={`flex h-8 w-8 items-center justify-center rounded-full ${
+                    item.done ? "bg-[#e9f8ef] text-[#1f8f4f]" : "bg-[#fff7e8] text-[#b66b07]"
+                  }`}
+                >
+                  {item.done ? <CheckCircle size={16} /> : <AlertTriangle size={16} />}
+                </span>
+                <span className="text-sm font-semibold text-[#1e1633]">{item.label}</span>
+              </div>
+            ))}
+          </div>
+        </Card>
 
         <Card className="border border-[#6c5ce7]/10 bg-white p-5">
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
@@ -4114,7 +4252,7 @@ const StoreOwnerDashboard = () => {
                               Last restocked {product.lastRestocked || "Recently"}
                             </p>
                           </div>
-                          <div className="mt-4 grid grid-cols-3 gap-2">
+                          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
                             <Button
                               size="sm"
                               variant="outline"
@@ -4173,6 +4311,14 @@ const StoreOwnerDashboard = () => {
                               }}
                             >
                               Restock
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-10 rounded-2xl border-[#dcd7ff] text-xs"
+                              onClick={() => handleQuickStockToggle(product)}
+                            >
+                              {product.status === "Out of Stock" ? "In stock" : "Out"}
                             </Button>
                             <Button
                               size="sm"
@@ -4363,6 +4509,14 @@ const StoreOwnerDashboard = () => {
                               }}
                             >
                               Restock
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-8 sm:h-9 px-2 sm:px-3 text-xs sm:text-sm border-gray-200 hover:bg-gray-100"
+                              onClick={() => handleQuickStockToggle(product)}
+                            >
+                              {product.status === "Out of Stock" ? "In stock" : "Out"}
                             </Button>
                             <Button
                               size="sm"

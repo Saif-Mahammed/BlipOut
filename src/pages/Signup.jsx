@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { Eye, EyeOff, ShoppingBag, ShoppingCart, Store } from "lucide-react";
+import { CheckCircle2, Eye, EyeOff, FileText, ShieldCheck, ShoppingBag, ShoppingCart, Store } from "lucide-react";
 import { useAuth, useHostedAuthActions } from "@/lib/auth";
+import { acceptTnc, sendPhoneOtp } from "@/lib/api";
 import { getFriendlyErrorMessage } from "@/lib/error-utils";
 import { AuthShell } from "@/components/brand/AuthShell";
 import { Badge } from "@/components/ui/badge";
@@ -22,11 +23,48 @@ export default function Signup() {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [authMode, setAuthMode] = useState("phone");
+  const [phone, setPhone] = useState("");
+  const [phoneOtp, setPhoneOtp] = useState("");
+  const [phoneOtpSent, setPhoneOtpSent] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [signupLoading, setSignupLoading] = useState(false);
   const [signupError, setSignupError] = useState("");
   const [selectedRole, setSelectedRole] = useState(USER_ROLES.CUSTOMER);
-  const [acceptedLegal, setAcceptedLegal] = useState(false);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
+  const [legalModal, setLegalModal] = useState(null);
+  const [legalScrolledToBottom, setLegalScrolledToBottom] = useState(false);
+  const acceptedLegal = acceptedTerms && acceptedPrivacy;
+
+  const legalCopy = {
+    terms: {
+      title: "Terms & Conditions",
+      Icon: FileText,
+      storageKey: STORAGE_KEYS.TNC_ACCEPTED,
+      body: [
+        "BlipOut connects customers, local stores, small vendors, and delivery partners for nearby commerce and handoff coordination.",
+        "Orders, wallet activity, reviews, disputes, and delivery proofs must reflect real activity. Misuse, fraud, impersonation, abusive conduct, or attempts to bypass platform safety checks may lead to account restriction.",
+        "Customers are responsible for accurate delivery details and payment authorization. Store owners and vendors are responsible for accurate product, price, tax, stock, GST, and availability information.",
+        "Payments, wallet credits, payouts, refunds, and onboarding fees are governed by BlipOut platform settings and verified payment-provider records. Launch-free offers apply only while enabled by BlipOut.",
+        "Delivery partners must follow pickup and delivery proof requirements. Proof photos must be real, relevant, and captured for the assigned order.",
+        "By accepting, you agree to use BlipOut lawfully, keep your account secure, and follow operational instructions shown in the app.",
+      ],
+    },
+    privacy: {
+      title: "Privacy Policy",
+      Icon: ShieldCheck,
+      storageKey: STORAGE_KEYS.PRIVACY_ACCEPTED,
+      body: [
+        "BlipOut collects account details, phone/email, role, addresses, approximate location, order records, wallet activity, support messages, proof images, and device/browser metadata needed to run the service.",
+        "Location is used to show nearby stores, route deliveries, support vendor broadcasts, and improve service availability. You can deny location access and search manually where supported.",
+        "Payment details are handled through payment providers such as Razorpay. BlipOut stores references required for reconciliation, receipts, refunds, support, and fraud prevention, not sensitive card or UPI credentials.",
+        "WhatsApp and push notifications may be used for OTP, order updates, wallet updates, invoices, support, and operational messages.",
+        "We retain records needed for legal, tax, fraud-prevention, dispute, support, and platform operations. Deletion requests may preserve records required by law or unresolved operational matters.",
+        "By accepting, you consent to this processing for operating BlipOut and keeping the local commerce workflow reliable.",
+      ],
+    },
+  };
 
   useEffect(() => {
     if (!isSignedIn) {
@@ -60,12 +98,16 @@ export default function Signup() {
       setSignupError("Please enter your full name.");
       return;
     }
-    if (!email.trim() || !email.includes("@")) {
+    if (authMode === "email" && (!email.trim() || !email.includes("@"))) {
       setSignupError("Please enter a valid email address.");
       return;
     }
-    if (password.length < 8) {
+    if (authMode === "email" && password.length < 8) {
       setSignupError("Password must be at least 8 characters.");
+      return;
+    }
+    if (authMode === "phone" && (!phone.trim() || phoneOtp.trim().length < 4)) {
+      setSignupError("Enter your WhatsApp phone number and OTP.");
       return;
     }
 
@@ -74,18 +116,65 @@ export default function Signup() {
     try {
       localStorage.setItem(STORAGE_KEYS.ROLE_LOCK, selectedRole);
       localStorage.setItem(STORAGE_KEYS.USER_ROLE, selectedRole);
-      await register({
+      const response = await register({
         fullName,
-        email,
-        password,
+        email: authMode === "email" ? email : undefined,
+        password: authMode === "email" ? password : undefined,
+        phone: authMode === "phone" ? phone : undefined,
+        otp: authMode === "phone" ? phoneOtp : undefined,
         role: selectedRole,
       });
+      const profileId = response?.data?.profile?.id;
+      if (profileId) {
+        await Promise.all([
+          acceptTnc({ userId: profileId, role: selectedRole, version: "terms-2026-05-03" }),
+          acceptTnc({ userId: profileId, role: selectedRole, version: "privacy-2026-05-03" }),
+        ]);
+      }
     } catch (err) {
       setSignupError(getFriendlyErrorMessage(err, "Sign up failed. Please try again."));
     } finally {
       setSignupLoading(false);
     }
   };
+
+  const handleSendSignupOtp = async () => {
+    if (!phone.trim()) {
+      setSignupError("Please enter your WhatsApp phone number.");
+      return;
+    }
+
+    setSignupLoading(true);
+    setSignupError("");
+    try {
+      await sendPhoneOtp({ phone, purpose: "signup" });
+      setPhoneOtpSent(true);
+    } catch (err) {
+      setSignupError(getFriendlyErrorMessage(err, "Could not send WhatsApp OTP."));
+    } finally {
+      setSignupLoading(false);
+    }
+  };
+
+  const openLegalModal = (type) => {
+    setLegalModal(type);
+    setLegalScrolledToBottom(false);
+  };
+
+  const acceptLegalModal = () => {
+    if (!legalModal || !legalScrolledToBottom) {
+      return;
+    }
+    if (legalModal === "terms") {
+      setAcceptedTerms(true);
+    } else {
+      setAcceptedPrivacy(true);
+    }
+    localStorage.setItem(legalCopy[legalModal].storageKey, "true");
+    setLegalModal(null);
+  };
+
+  const activeLegal = legalModal ? legalCopy[legalModal] : null;
 
   return (
     <AuthShell
@@ -157,21 +246,76 @@ export default function Signup() {
                   onChange={(e) => setFullName(e.target.value)}
                   className="w-full rounded-2xl border border-[#1e1633]/10 px-4 py-3 focus:border-[#6c5ce7] focus:outline-none"
                 />
-                <input
-                  type="email"
-                  placeholder="Email address"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="w-full rounded-2xl border border-[#1e1633]/10 px-4 py-3 focus:border-[#6c5ce7] focus:outline-none"
-                />
-                <div className="relative">
-                  <input
-                    type={showPassword ? "text" : "password"}
-                    placeholder="Password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="w-full rounded-2xl border border-[#1e1633]/10 px-4 py-3 pr-12 focus:border-[#6c5ce7] focus:outline-none"
-                  />
+                <div className="grid grid-cols-2 rounded-full bg-[#f4f2ff] p-1 text-sm font-semibold">
+                  {[
+                    ["phone", "WhatsApp OTP"],
+                    ["email", "Email"],
+                  ].map(([mode, label]) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => {
+                        setAuthMode(mode);
+                        setSignupError("");
+                      }}
+                      className={`min-h-10 rounded-full transition-colors ${
+                        authMode === mode
+                          ? "bg-white text-[#1e1633] shadow-[0_10px_24px_rgba(30,22,51,0.1)]"
+                          : "text-[#6f7291]"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                {authMode === "phone" ? (
+                  <>
+                    <input
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="tel"
+                      placeholder="+91 98765 43210"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      className="w-full rounded-2xl border border-[#1e1633]/10 px-4 py-3 font-mono focus:border-[#6c5ce7] focus:outline-none"
+                    />
+                    {phoneOtpSent ? (
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        placeholder="6-digit OTP"
+                        value={phoneOtp}
+                        onChange={(e) => setPhoneOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                        className="w-full rounded-2xl border border-[#1e1633]/10 px-4 py-3 font-mono focus:border-[#6c5ce7] focus:outline-none"
+                      />
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={handleSendSignupOtp}
+                      disabled={signupLoading || !phone.trim()}
+                      className="w-full rounded-2xl border border-[#1e1633]/10 bg-white py-3 text-sm font-semibold text-[#1e1633] disabled:opacity-55"
+                    >
+                      {phoneOtpSent ? "Resend WhatsApp OTP" : "Send WhatsApp OTP"}
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <input
+                      type="email"
+                      placeholder="Email address"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      className="w-full rounded-2xl border border-[#1e1633]/10 px-4 py-3 focus:border-[#6c5ce7] focus:outline-none"
+                    />
+                    <div className="relative">
+                      <input
+                        type={showPassword ? "text" : "password"}
+                        placeholder="Password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        className="w-full rounded-2xl border border-[#1e1633]/10 px-4 py-3 pr-12 focus:border-[#6c5ce7] focus:outline-none"
+                      />
                   <button
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
@@ -180,7 +324,9 @@ export default function Signup() {
                   >
                     {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                   </button>
-                </div>
+                    </div>
+                  </>
+                )}
 
                 <div className="mt-4 grid grid-cols-3 gap-2">
                   {[
@@ -211,47 +357,34 @@ export default function Signup() {
 
                 <button
                   type="submit"
-                  disabled={signupLoading || !acceptedLegal}
+                  disabled={signupLoading || !acceptedLegal || (authMode === "phone" && !phoneOtpSent)}
                   className="mt-4 w-full rounded-2xl bg-[#6c5ce7] py-3 font-semibold text-white transition-colors hover:bg-[#5b4bd6] disabled:cursor-not-allowed disabled:opacity-55"
                 >
                   {signupLoading ? "Creating account..." : "Create account"}
                 </button>
 
-                <label className="mt-4 flex min-h-11 items-start gap-3 rounded-2xl border border-[#1e1633]/8 bg-[#fbfbff] px-4 py-3 text-left text-xs leading-5 text-[#6f7291]">
-                  <input
-                    type="checkbox"
-                    checked={acceptedLegal}
-                    onChange={(event) => setAcceptedLegal(event.target.checked)}
-                    className="mt-1 h-4 w-4 rounded border-[#c9c5df] text-[#6c5ce7] focus:ring-[#6c5ce7]"
-                  />
-                  <span>
-                    I have read and accept the{" "}
-                    <Link
-                      className="font-semibold text-[#6c5ce7]"
-                      to={
-                        selectedRole === USER_ROLES.STORE_OWNER
-                          ? ROUTES.TERMS_STORE
-                          : selectedRole === USER_ROLES.THELA_VENDOR
-                            ? ROUTES.TERMS_THELA
-                            : ROUTES.TERMS_CUSTOMER
-                      }
-                      target="_blank"
-                      rel="noreferrer"
+                <div className="mt-4 grid gap-2 rounded-2xl border border-[#1e1633]/8 bg-[#fbfbff] p-3 text-xs leading-5 text-[#6f7291]">
+                  {[
+                    ["terms", acceptedTerms, "Terms & Conditions"],
+                    ["privacy", acceptedPrivacy, "Privacy Policy"],
+                  ].map(([type, accepted, label]) => (
+                    <button
+                      key={type}
+                      type="button"
+                      onClick={() => openLegalModal(type)}
+                      className="flex min-h-11 items-center justify-between gap-3 rounded-xl bg-white px-3 py-2 text-left transition-colors hover:bg-[#f7f5ff]"
                     >
-                      Terms
-                    </Link>{" "}
-                    and{" "}
-                    <Link
-                      className="font-semibold text-[#6c5ce7]"
-                      to={ROUTES.PRIVACY}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      Privacy Policy
-                    </Link>
-                    .
-                  </span>
-                </label>
+                      <span className="font-semibold text-[#1e1633]">{label}</span>
+                      {accepted ? (
+                        <span className="inline-flex items-center gap-1 font-semibold text-[#16a34a]">
+                          <CheckCircle2 size={15} /> Accepted
+                        </span>
+                      ) : (
+                        <span className="font-semibold text-[#6c5ce7]">Open and accept</span>
+                      )}
+                    </button>
+                  ))}
+                </div>
               </form>
 
               <div className="mt-5 text-center text-sm text-[#6f7291]">
@@ -263,6 +396,66 @@ export default function Signup() {
             </div>
           </motion.div>
         )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {activeLegal ? (
+          <motion.div
+            className="fixed inset-0 z-[100] grid place-items-center bg-[#1e1633]/45 px-4 backdrop-blur-sm"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+          >
+            <motion.div
+              className="flex max-h-[86vh] w-full max-w-xl flex-col rounded-[28px] bg-white shadow-[0_28px_70px_rgba(30,22,51,0.22)]"
+              initial={{ y: 18, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: 18, opacity: 0 }}
+            >
+              <div className="flex items-center gap-3 border-b border-[#1e1633]/8 p-5">
+                <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#f1eeff] text-[#6c5ce7]">
+                  <activeLegal.Icon size={20} />
+                </span>
+                <div>
+                  <h3 className="text-lg font-bold text-[#1e1633]">{activeLegal.title}</h3>
+                  <p className="text-xs text-[#6f7291]">Scroll to the bottom to accept.</p>
+                </div>
+              </div>
+              <div
+                className="max-h-[52vh] overflow-y-auto p-5 text-sm leading-7 text-[#4f536f]"
+                onScroll={(event) => {
+                  const target = event.currentTarget;
+                  setLegalScrolledToBottom(
+                    target.scrollTop + target.clientHeight >= target.scrollHeight - 20,
+                  );
+                }}
+              >
+                {activeLegal.body.map((paragraph) => (
+                  <p key={paragraph} className="mb-4">{paragraph}</p>
+                ))}
+                <p className="font-semibold text-[#1e1633]">
+                  End of {activeLegal.title}. Please accept only if you understand and agree.
+                </p>
+              </div>
+              <div className="flex flex-col gap-2 border-t border-[#1e1633]/8 p-5 sm:flex-row sm:justify-end">
+                <button
+                  type="button"
+                  onClick={() => setLegalModal(null)}
+                  className="min-h-11 rounded-2xl border border-[#1e1633]/10 px-5 text-sm font-semibold text-[#1e1633]"
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  onClick={acceptLegalModal}
+                  disabled={!legalScrolledToBottom}
+                  className="min-h-11 rounded-2xl bg-[#6c5ce7] px-5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  I Accept
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        ) : null}
       </AnimatePresence>
     </AuthShell>
   );

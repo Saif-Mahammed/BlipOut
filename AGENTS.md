@@ -72,7 +72,7 @@ Layered architecture: **Routes → Controllers → Services → DB**
 
 ### Database
 
-Migrations are in `supabase/migrations/` and run via `npm run server:migrate`. The schema is a single large migration (`20260407_01_business_foundation.sql`). Key table groups:
+Migrations are in `db/migrations/` and run via `npm run server:migrate`. The schema is a single large migration (`20260407_01_business_foundation.sql`). Key table groups:
 - **Identity**: `profiles`, `roles`, `user_roles`
 - **Commerce**: `stores`, `product sessions`, `orders`, `order_items`, `order_status_history`
 - **Payments**: `wallets`, `wallet_transactions`, `payments`
@@ -80,9 +80,9 @@ Migrations are in `supabase/migrations/` and run via `npm run server:migrate`. T
 
 ### Environment Variables
 
-Frontend (`.env`): `VITE_API_URL`, `VITE_ENABLE_DEV_AUTH_BYPASS`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`
+Frontend (`.env`): `VITE_API_URL`, `VITE_ENABLE_DEV_AUTH_BYPASS`
 
-Backend (`server/.env`): `DATABASE_URL`, `PORT`, `HOST`, `CORS_ORIGINS`, `AUTH_PROVIDER`, `LOCAL_AUTH_JWT_SECRET`, `LOCAL_AUTH_JWT_EXPIRES_IN`, `ENABLE_DEV_AUTH_BYPASS`, `REDIS_URL`, `REDIS_PREFIX`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`
+Backend (`server/.env`): `DATABASE_URL`, `PORT`, `HOST`, `CORS_ORIGINS`, `AUTH_PROVIDER`, `LOCAL_AUTH_JWT_SECRET`, `LOCAL_AUTH_JWT_EXPIRES_IN`, `ENABLE_DEV_AUTH_BYPASS`, `REDIS_URL`, `REDIS_PREFIX`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`
 
 ---
 

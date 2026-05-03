@@ -86,6 +86,23 @@ function formatTime(value) {
   });
 }
 
+async function compressProofImage(file) {
+  if (!file || typeof document === "undefined" || !file.type?.startsWith("image/")) {
+    return file;
+  }
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 800 / Math.max(bitmap.width, bitmap.height));
+  const width = Math.max(1, Math.round(bitmap.width * scale));
+  const height = Math.max(1, Math.round(bitmap.height * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  canvas.getContext("2d").drawImage(bitmap, 0, 0, width, height);
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.7));
+  bitmap.close?.();
+  return blob ? new File([blob], file.name.replace(/\.[^.]+$/, ".jpg"), { type: "image/jpeg" }) : file;
+}
+
 function normalizeStatus(value = "") {
   return String(value || "")
     .replaceAll("_", " ")
@@ -454,8 +471,9 @@ export default function DeliveryPartnerDashboard() {
     if (!photoModal?.order || !photoFile) return;
     setPhotoUploading(true);
     try {
+      const compressedPhoto = await compressProofImage(photoFile);
       const formData = new FormData();
-      formData.append("photo", photoFile);
+      formData.append("photo", compressedPhoto);
       if (photoModal.type === "dropoff") {
         await uploadDropoffPhoto(photoModal.order.id, formData, PARTNER_ROLE);
       } else {
@@ -490,6 +508,7 @@ export default function DeliveryPartnerDashboard() {
       setNotification("");
 
       try {
+        const compressedFile = await compressProofImage(file);
         const formData = new FormData();
         const needsPackageBackfill =
           proofType === "handover_photo" &&
@@ -500,7 +519,7 @@ export default function DeliveryPartnerDashboard() {
 
         if (needsPickupBackfill) {
           const pickupFormData = new FormData();
-          pickupFormData.append("file", file);
+          pickupFormData.append("file", compressedFile);
           pickupFormData.append("proofType", "pickup_photo");
           pickupFormData.append(
             "note",
@@ -511,7 +530,7 @@ export default function DeliveryPartnerDashboard() {
 
         if (needsPackageBackfill) {
           const packageFormData = new FormData();
-          packageFormData.append("file", file);
+          packageFormData.append("file", compressedFile);
           packageFormData.append("proofType", "package_photo");
           packageFormData.append(
             "note",
@@ -520,7 +539,7 @@ export default function DeliveryPartnerDashboard() {
           await uploadOrderProof(order.id, packageFormData, PARTNER_ROLE);
         }
 
-        formData.append("file", file);
+        formData.append("file", compressedFile);
         formData.append("proofType", proofType);
         formData.append(
           "note",

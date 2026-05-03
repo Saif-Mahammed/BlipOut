@@ -176,6 +176,15 @@ As of `2026-04-13 11:52 IST`:
 - Customer disputes automatically open support tickets so care agents own follow-up while customer and store-owner dashboards keep their dispute visibility.
 - Trusted developers now get a backend-only portal for daily updates, incident tracking, health/readiness, and recent backend error monitoring. It is intentionally not linked from the customer frontend.
 
+## Functionality Addendum `2026-05-03`
+
+- Customer chat initialization and timer cleanup were tightened to avoid assistant-panel reload or transition loops.
+- Phone-based WhatsApp OTP login/signup endpoints are now available alongside existing email/password auth.
+- Payment-sensitive wallet crediting now uses Razorpay as the amount source of truth.
+- Nearby store reads now enforce the 10km launch radius on the backend.
+- Customer onboarding now performs auto GPS lookup on entry while preserving manual locality search as the fallback.
+- Signup now records explicit Terms and Privacy acceptance after account creation.
+
 ## Documentation Addendum `2026-04-21`
 
 Latest live-surface behavior clarification:

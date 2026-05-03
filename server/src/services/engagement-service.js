@@ -103,9 +103,10 @@ export async function createReview(client, { actor, input }) {
         rating,
         comment,
         status,
-        is_visible
+        is_visible,
+        photo_url
       )
-      values ($1, $2, $3, $4, $5, $6, $7, $8, 'published', true)
+      values ($1, $2, $3, $4, $5, $6, $7, $8, 'published', true, $9)
       returning *
     `,
     [
@@ -117,6 +118,7 @@ export async function createReview(client, { actor, input }) {
       input.vendorUserId ?? null,
       input.rating,
       input.comment ?? null,
+      input.photoUrl ?? null,
     ]
   );
 
@@ -132,7 +134,15 @@ export async function createReview(client, { actor, input }) {
 export async function listReviews(client, filters = {}) {
   const result = await client.query(
     `
-      select r.*, p.full_name as user_name
+      select
+        r.*,
+        p.full_name as user_name,
+        case
+          when p.full_name is null or p.full_name = '' then 'BlipOut customer'
+          when position(' ' in p.full_name) = 0 then p.full_name
+          else split_part(p.full_name, ' ', 1) || ' ' || left(split_part(p.full_name, ' ', 2), 1) || '.'
+        end as display_name,
+        (r.order_id is not null) as verified_purchase
       from reviews r
       left join profiles p on p.id = r.user_id
       where r.deleted_at is null

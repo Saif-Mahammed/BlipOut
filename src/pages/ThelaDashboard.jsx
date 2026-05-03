@@ -25,6 +25,7 @@ import {
 } from "@/lib/api";
 import { USER_ROLES } from "@/lib/app-config";
 import { useClerk, useUser } from "@/lib/auth";
+import { Circle, MapContainer, Marker, Popup } from "@/components/MapPrimitives";
 
 const tabs = ["Go Live", "Stop Requests", "Inventory", "Earnings", "Access"];
 
@@ -89,6 +90,7 @@ export default function ThelaDashboard() {
   const [errorMsg, setErrorMsg] = useState("");
   const [items, setItems] = useState([]);
   const [newItem, setNewItem] = useState({ name: "", price: "", stock: "" });
+  const [broadcastLocation, setBroadcastLocation] = useState(null);
   const expiresAt = user?.subscription_expires_at || user?.publicMetadata?.subscriptionExpiresAt;
   const active = !expiresAt || new Date(expiresAt) > new Date();
 
@@ -135,6 +137,10 @@ export default function ThelaDashboard() {
             lat: position.coords.latitude,
             lon: position.coords.longitude,
           });
+          setBroadcastLocation({
+            lat: position.coords.latitude,
+            lon: position.coords.longitude,
+          });
           setIsLive(true);
           setErrorMsg("");
           setSuccessMsg("You are live. Nearby customers can now see your location.");
@@ -151,6 +157,7 @@ export default function ThelaDashboard() {
     try {
       await stopThelaBroadcast();
       setIsLive(false);
+      setBroadcastLocation(null);
       setErrorMsg("");
       setSuccessMsg("Live broadcast stopped.");
     } catch (err) {
@@ -289,7 +296,7 @@ export default function ThelaDashboard() {
 
         <section className="mt-5 rounded-[32px] border border-[#1e1633]/10 bg-white/94 p-5 shadow-[0_24px_70px_rgba(30,22,51,0.08)] sm:p-6">
           {activeTab === "Go Live" ? (
-            <div className="grid gap-6 lg:grid-cols-[1fr_0.75fr]">
+            <div className="grid gap-6 lg:grid-cols-[1fr_0.95fr]">
               <div>
                 <span className={`inline-flex rounded-full px-4 py-2 text-sm font-semibold ${active ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}>
                   {active ? `Active until ${formatDate(expiresAt)}` : "Access expired"}
@@ -319,6 +326,28 @@ export default function ThelaDashboard() {
                 <p className="mt-3 text-sm leading-6 text-[#6f7291]">
                   {isLive ? "Nearby customers can discover you and request a stop." : "Start a broadcast only when you are physically available."}
                 </p>
+                <div className="mt-5 overflow-hidden rounded-[24px] border border-[#6c5ce7]/10 bg-white">
+                  {broadcastLocation ? (
+                    <MapContainer
+                      center={[broadcastLocation.lat, broadcastLocation.lon]}
+                      zoom={13}
+                      style={{ height: 280, width: "100%" }}
+                    >
+                      <Marker position={[broadcastLocation.lat, broadcastLocation.lon]}>
+                        <Popup>Current broadcast location</Popup>
+                      </Marker>
+                      <Circle
+                        center={[broadcastLocation.lat, broadcastLocation.lon]}
+                        radius={3000}
+                        pathOptions={{ color: "#6c5ce7", fillColor: "#6c5ce7", fillOpacity: 0.12 }}
+                      />
+                    </MapContainer>
+                  ) : (
+                    <div className="grid h-[280px] place-items-center px-6 text-center text-sm font-semibold text-[#6f7291]">
+                      Start broadcasting to show your live 3km customer radius.
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           ) : null}
@@ -403,7 +432,19 @@ export default function ThelaDashboard() {
             <div className="max-w-2xl">
               <CheckCircle2 className="mb-4 text-[#6c5ce7]" />
               <h2 className="text-3xl font-semibold leading-tight">{active ? "Access active" : "Access expired"}</h2>
-              <p className="mt-3 text-sm leading-6 text-[#6f7291]">₹83.90 + ₹15.10 GST = ₹99.00 per month. Renewals keep location broadcasting enabled.</p>
+              <div className="mt-4 rounded-[24px] border border-[#22c55e]/20 bg-[#f7fdf8] p-5">
+                <span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-[#16a34a]">
+                  New vendor offer
+                </span>
+                <p className="mt-4 text-sm text-[#6f7291]">
+                  <span className="font-mono line-through text-[#9ca3af]">₹99/month</span>{" "}
+                  <span className="text-2xl font-bold text-[#22c55e]">FREE</span>
+                </p>
+                <p className="mt-2 text-sm font-semibold text-[#1e1633]">
+                  Free for your first working month. Broadcast your location to customers in a 3km radius.
+                </p>
+              </div>
+              <p className="mt-3 text-sm leading-6 text-[#6f7291]">Renewals after the launch offer keep location broadcasting enabled.</p>
               <button className="mt-6 min-h-12 rounded-full bg-[#6c5ce7] px-6 text-sm font-semibold text-white" onClick={renew}>
                 Renew - ₹99
               </button>

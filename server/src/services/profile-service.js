@@ -181,13 +181,13 @@ export async function ensureProfileFromClaims(claims) {
   const result = await query(
     `
       insert into profiles (
-        kinde_user_id,
+        auth_subject,
         email,
         full_name,
         default_role
       )
       values ($1, $2, $3, $4)
-      on conflict (kinde_user_id)
+      on conflict (auth_subject)
       do update set
         email = excluded.email,
         full_name = excluded.full_name,
@@ -297,6 +297,22 @@ export async function updateProfile(profileId, input) {
       if (typeof input.preferredPayment !== "undefined") {
         values.push(input.preferredPayment);
         fields.push(`preferred_payment = $${values.length}`);
+      }
+
+      if (typeof input.preferredLanguage !== "undefined") {
+        values.push(input.preferredLanguage);
+        fields.push(`preferred_language = $${values.length}`);
+      }
+
+      if (
+        typeof input.lastLatitude !== "undefined" &&
+        typeof input.lastLongitude !== "undefined"
+      ) {
+        values.push(input.lastLatitude);
+        fields.push(`last_latitude = $${values.length}`);
+        values.push(input.lastLongitude);
+        fields.push(`last_longitude = $${values.length}`);
+        fields.push("last_location_at = now()");
       }
 
       if (fields.length) {

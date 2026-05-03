@@ -10,11 +10,7 @@ export function getPool() {
       max: 10,
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 10000,
-      ssl: env.databaseUrl.includes("supabase.co")
-        ? { rejectUnauthorized: false }
-        : env.nodeEnv === "production"
-          ? { rejectUnauthorized: false }
-          : false,
+      ssl: env.nodeEnv === "production" ? { rejectUnauthorized: false } : false,
     });
 
     pool.on("error", (error) => {

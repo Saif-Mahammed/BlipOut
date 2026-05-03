@@ -11,7 +11,7 @@ create table if not exists roles (
 
 create table if not exists profiles (
   id uuid primary key default gen_random_uuid(),
-  kinde_user_id text not null unique,
+  auth_subject text not null unique,
   email citext not null unique,
   full_name text not null,
   phone text,

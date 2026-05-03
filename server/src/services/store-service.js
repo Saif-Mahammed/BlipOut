@@ -132,6 +132,8 @@ export async function listPublicStores(client, filters = {}) {
   const businessConfig = await loadBusinessConfig(client);
   const lat = filters.lat == null ? null : Number(filters.lat);
   const lon = filters.lon == null ? null : Number(filters.lon);
+  const radiusKm = Math.min(Number(filters.radiusKm || 10), 10);
+  const radiusMeters = radiusKm * 1000;
   const result = await client.query(
     `
       select
@@ -156,8 +158,6 @@ export async function listPublicStores(client, filters = {}) {
       and (
         $2::numeric is null
         or $3::numeric is null
-        or s.latitude is null
-        or s.longitude is null
         or (
           6371000 * 2 * asin(
             sqrt(
@@ -167,11 +167,16 @@ export async function listPublicStores(client, filters = {}) {
               power(sin(radians((s.longitude::numeric - $3::numeric) / 2)), 2)
             )
           )
-        ) <= 10000
+        ) <= $4::numeric
       )
       order by s.created_at desc
     `,
-    [filters.localityId ?? null, Number.isFinite(lat) ? lat : null, Number.isFinite(lon) ? lon : null]
+    [
+      filters.localityId ?? null,
+      Number.isFinite(lat) ? lat : null,
+      Number.isFinite(lon) ? lon : null,
+      radiusMeters,
+    ]
   );
 
   return result.rows.filter((store) =>

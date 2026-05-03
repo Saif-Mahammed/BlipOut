@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Building2, Compass, Eye, EyeOff, ShoppingCart, Truck } from "lucide-react";
 import { useAuth, useHostedAuthActions, useUser } from "@/lib/auth";
+import { sendPhoneOtp } from "@/lib/api";
 import { getFriendlyErrorMessage } from "@/lib/error-utils";
 import { AuthShell } from "@/components/brand/AuthShell";
 import { Badge } from "@/components/ui/badge";
@@ -87,6 +88,10 @@ export default function Login({ role: initialRole }) {
   const [showPassword, setShowPassword] = useState(false);
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginError, setLoginError] = useState("");
+  const [authMode, setAuthMode] = useState("phone");
+  const [phone, setPhone] = useState("");
+  const [phoneOtp, setPhoneOtp] = useState("");
+  const [phoneOtpSent, setPhoneOtpSent] = useState(false);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.USER_ROLE, role);
@@ -130,6 +135,41 @@ export default function Login({ role: initialRole }) {
       await login({ email, password });
     } catch (err) {
       setLoginError(getFriendlyErrorMessage(err, "Sign in failed. Please try again."));
+    } finally {
+      setLoginLoading(false);
+    }
+  };
+
+  const handleSendPhoneOtp = async () => {
+    if (!phone.trim()) {
+      setLoginError("Please enter your WhatsApp phone number.");
+      return;
+    }
+
+    setLoginLoading(true);
+    setLoginError("");
+    try {
+      await sendPhoneOtp({ phone, purpose: "login" });
+      setPhoneOtpSent(true);
+    } catch (err) {
+      setLoginError(getFriendlyErrorMessage(err, "Could not send WhatsApp OTP."));
+    } finally {
+      setLoginLoading(false);
+    }
+  };
+
+  const handlePhoneLogin = async () => {
+    if (!phone.trim() || phoneOtp.trim().length < 4) {
+      setLoginError("Enter your phone number and OTP.");
+      return;
+    }
+
+    setLoginLoading(true);
+    setLoginError("");
+    try {
+      await login({ phone, otp: phoneOtp });
+    } catch (err) {
+      setLoginError(getFriendlyErrorMessage(err, "Phone sign in failed. Please try again."));
     } finally {
       setLoginLoading(false);
     }
@@ -202,6 +242,92 @@ export default function Login({ role: initialRole }) {
               </div>
             ) : null}
 
+            <div className="mt-5 grid grid-cols-2 rounded-full bg-[#f4f2ff] p-1 text-sm font-semibold">
+              {[
+                ["phone", "WhatsApp OTP"],
+                ["email", "Email"],
+              ].map(([mode, label]) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => {
+                    setAuthMode(mode);
+                    setLoginError("");
+                  }}
+                  className={`min-h-10 rounded-full transition-colors ${
+                    authMode === mode
+                      ? "bg-white text-[#1e1633] shadow-[0_10px_24px_rgba(30,22,51,0.1)]"
+                      : "text-[#6f7291]"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {authMode === "phone" ? (
+              <form
+                className="mt-5 space-y-3"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (phoneOtpSent) {
+                    handlePhoneLogin();
+                  } else {
+                    handleSendPhoneOtp();
+                  }
+                }}
+              >
+                <label className="block">
+                  <span className="mb-2 block text-sm font-medium text-[#4f5270]">WhatsApp phone</span>
+                  <input
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    placeholder="+91 98765 43210"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    className="input-shell w-full px-4 py-3 font-mono"
+                    aria-label="WhatsApp phone"
+                  />
+                </label>
+                {phoneOtpSent ? (
+                  <label className="block">
+                    <span className="mb-2 block text-sm font-medium text-[#4f5270]">OTP</span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      placeholder="6-digit OTP"
+                      value={phoneOtp}
+                      onChange={(e) => setPhoneOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                      className="input-shell w-full px-4 py-3 font-mono"
+                      aria-label="WhatsApp OTP"
+                    />
+                  </label>
+                ) : null}
+                <button
+                  type="submit"
+                  disabled={loginLoading}
+                  className="mt-4 w-full rounded-2xl bg-[#6c5ce7] py-3 font-semibold text-white transition-colors hover:bg-[#5b4bd6] disabled:cursor-not-allowed disabled:opacity-55"
+                >
+                  {loginLoading
+                    ? "Please wait..."
+                    : phoneOtpSent
+                      ? "Verify & Sign In"
+                      : "Send WhatsApp OTP"}
+                </button>
+                {phoneOtpSent ? (
+                  <button
+                    type="button"
+                    onClick={handleSendPhoneOtp}
+                    disabled={loginLoading}
+                    className="w-full rounded-2xl border border-[#1e1633]/10 bg-white py-3 text-sm font-semibold text-[#1e1633]"
+                  >
+                    Resend OTP
+                  </button>
+                ) : null}
+              </form>
+            ) : (
             <form
               className="mt-5 space-y-3"
               onSubmit={(e) => {
@@ -256,6 +382,7 @@ export default function Login({ role: initialRole }) {
                 {loginLoading ? "Signing in…" : "Sign In"}
               </button>
             </form>
+            )}
 
             {role !== USER_ROLES.LOCAL_MOBILITY_PROVIDER && (
               <div className="mt-3 text-center text-sm text-[#6f7291]">

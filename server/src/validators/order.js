@@ -6,6 +6,7 @@ export const placeOrderSchema = z.object({
   paymentMethod: z.enum(["wallet", "gateway", "cash_on_delivery"]),
   walletAmount: z.number().nonnegative().optional(),
   discountTotal: z.number().nonnegative().optional(),
+  couponId: z.string().uuid().optional(),
   distanceKm: z.number().nonnegative().optional(),
   distanceMeters: z.number().nonnegative().optional(),
   items: z

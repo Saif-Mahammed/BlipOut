@@ -168,8 +168,8 @@ export async function notifyNearbyThela({ thelaUserId, thelaName, customerIds })
   for (const customerId of customerIds) {
     await sendPushToUser(customerId, {
       title: `${thelaName} is nearby!`,
-      body: "Tap to stop them before they pass.",
-      data: { event: "thela_nearby", thelaUserId },
+      body: "They're close by. Tap to see their menu.",
+      data: { event: "thela_nearby", type: "thela_nearby", thelaId: thelaUserId },
       actions: [
         { action: "stop", title: "Stop Him!" },
         { action: "dismiss", title: "No Thanks" },

@@ -22,6 +22,17 @@ function readAuthToken() {
   return localStorage.getItem(STORAGE_KEYS.AUTH_TOKEN);
 }
 
+function readLanguagePreference() {
+  if (typeof window === "undefined") return "en";
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.USER_PREFERENCES);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed.languageCode || parsed.language || localStorage.getItem("blipout_language") || "en";
+  } catch {
+    return localStorage.getItem("blipout_language") || "en";
+  }
+}
+
 function extractApiError(payload, status) {
   const error = payload?.error;
   const message =
@@ -95,6 +106,7 @@ export async function apiRequest(path, { method = "GET", headers = {}, body, rol
     cache: "no-store",
     headers: {
       Accept: "application/json",
+      "Accept-Language": readLanguagePreference(),
       ...(useDevBypass ? buildDevAuthHeaders(requestRole) : {}),
       ...(!useDevBypass && readAuthToken()
         ? { Authorization: `Bearer ${readAuthToken()}` }
@@ -158,6 +170,34 @@ export function registerWithPassword(payload) {
 
 export function loginWithPassword(payload) {
   return apiRequest("/api/v1/public/auth/login", {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export function sendPhoneOtp(payload) {
+  return apiRequest("/api/v1/public/auth/otp/phone/send", {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export function verifyPhoneOtp(payload) {
+  return apiRequest("/api/v1/public/auth/otp/phone/verify", {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export function loginWithPhoneOtp(payload) {
+  return apiRequest("/api/v1/public/auth/login/phone", {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export function registerWithPhoneOtp(payload) {
+  return apiRequest("/api/v1/public/auth/register/phone", {
     method: "POST",
     body: payload,
   });
@@ -277,9 +317,11 @@ export function getReviews(params = {}, role) {
 }
 
 export function createReview(payload, role) {
+  const isFormData = typeof FormData !== "undefined" && payload instanceof FormData;
   return apiRequest("/api/v1/engagement/reviews", {
     method: "POST",
     body: payload,
+    headers: isFormData ? {} : undefined,
     role,
   });
 }
@@ -306,6 +348,14 @@ export function getOrders(params = {}, role) {
 
 export function createOrder(payload, role) {
   return apiRequest("/api/v1/orders", {
+    method: "POST",
+    body: payload,
+    role,
+  });
+}
+
+export function applyCoupon(payload, role) {
+  return apiRequest("/api/v1/orders/apply-coupon", {
     method: "POST",
     body: payload,
     role,
@@ -552,6 +602,13 @@ export function verifyOtp(payload) {
   });
 }
 
+export function acceptTnc(payload) {
+  return apiRequest("/api/v1/public/auth/tnc/accept", {
+    method: "POST",
+    body: payload,
+  });
+}
+
 export function getDisputes(role) {
   return apiRequest("/api/v1/disputes", { role });
 }
@@ -586,6 +643,29 @@ export function resolveDispute(disputeId, payload, role) {
 
 export function getSupportTickets(role) {
   return apiRequest("/api/v1/support/tickets", { role });
+}
+
+export function getNotifications(role) {
+  return apiRequest("/api/v1/notifications", { role });
+}
+
+export function markNotificationsRead(role) {
+  return apiRequest("/api/v1/notifications/read-all", {
+    method: "PATCH",
+    role,
+  });
+}
+
+export function getCommunityPosts(params = {}) {
+  const search = new URLSearchParams();
+  if (params.page) search.set("page", params.page);
+  if (params.limit) search.set("limit", params.limit);
+  if (params.tag) search.set("tag", params.tag);
+  return apiRequest(`/api/v1/public/community/posts${search.toString() ? `?${search.toString()}` : ""}`);
+}
+
+export function getCommunityPost(postId) {
+  return apiRequest(`/api/v1/public/community/posts/${postId}`);
 }
 
 export function createSupportTicket(payload, role) {

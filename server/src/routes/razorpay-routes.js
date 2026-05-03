@@ -163,7 +163,7 @@ router.post(
     keyBy: "ip",
   }),
   asyncHandler(async (req, res) => {
-    const { razorpay_order_id, razorpay_payment_id, razorpay_signature, amount } = req.body;
+    const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body;
 
     if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
       throw new AppError("Missing payment fields.", 400, "PAYMENT_FIELDS_REQUIRED");
@@ -179,8 +179,28 @@ router.post(
       throw new AppError("Invalid payment signature.", 400, "PAYMENT_SIGNATURE_INVALID");
     }
 
+    const razorpay = getRazorpayInstance();
+    let razorpayOrder = null;
+    try {
+      razorpayOrder = await razorpay.orders.fetch(razorpay_order_id);
+    } catch {
+      throw new AppError("Razorpay order was not found.", 400, "PAYMENT_ORDER_NOT_FOUND");
+    }
+
+    if (!razorpayOrder || razorpayOrder.status !== "paid") {
+      throw new AppError(
+        "Payment has not been marked paid by Razorpay.",
+        400,
+        "PAYMENT_ORDER_NOT_PAID",
+      );
+    }
+
     const userId = req.auth.profile.id;
-    const creditAmount = Math.round(Number(amount));
+    const creditAmount = Math.round(Number(razorpayOrder.amount || 0)) / 100;
+
+    if (!Number.isFinite(creditAmount) || creditAmount <= 0) {
+      throw new AppError("Invalid Razorpay order amount.", 400, "PAYMENT_AMOUNT_INVALID");
+    }
 
     const result = await withTransaction(async (client) => {
       const existingPayment = await getPaymentByGatewayTxnId(
@@ -207,6 +227,8 @@ router.post(
         metadataJson: {
           razorpay_order_id,
           razorpay_signature,
+          razorpay_order_amount_paise: razorpayOrder.amount,
+          razorpay_order_status: razorpayOrder.status,
         },
       });
 

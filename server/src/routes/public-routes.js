@@ -9,6 +9,10 @@ import { withTransaction } from "../db/transaction.js";
 import { loadBusinessConfig } from "../services/config-service.js";
 import { getReviews } from "../controllers/engagement-controller.js";
 import { getPlatformConfigRows } from "../services/platform-config-service.js";
+import {
+  getCommunityPost,
+  listCommunityPosts,
+} from "../services/community-service.js";
 
 const router = Router();
 
@@ -16,6 +20,18 @@ router.use("/auth", authRoutes);
 router.get("/stores", asyncHandler(getPublicStores));
 router.get("/products", asyncHandler(getPublicProducts));
 router.get("/reviews", asyncHandler(getReviews));
+router.get("/community/posts", asyncHandler(async (req, res) => {
+  const data = await listCommunityPosts({
+    page: req.query.page,
+    limit: req.query.limit,
+    tag: req.query.tag,
+  });
+  res.json({ success: true, data });
+}));
+router.get("/community/posts/:id", asyncHandler(async (req, res) => {
+  const data = await getCommunityPost(req.params.id);
+  res.json({ success: true, data });
+}));
 router.get("/config", asyncHandler(async (req, res) => {
   const config = await withTransaction((client) => loadBusinessConfig(client));
   const platformRows = await getPlatformConfigRows();

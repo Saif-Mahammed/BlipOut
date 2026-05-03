@@ -137,8 +137,6 @@ If you already have Postgres installed locally, create a database named
 Frontend `.env` uses values such as:
 
 - `VITE_API_URL`
-- `VITE_SUPABASE_URL`
-- `VITE_SUPABASE_PUBLISHABLE_KEY`
 
 Backend `server/.env` uses values such as:
 
@@ -148,8 +146,6 @@ Backend `server/.env` uses values such as:
 - `LOCAL_AUTH_JWT_SECRET`
 - `LOCAL_AUTH_JWT_EXPIRES_IN`
 - `ENABLE_DEV_AUTH_BYPASS`
-- `SUPABASE_URL`
-- `SUPABASE_SERVICE_ROLE_KEY`
 - `GEMINI_API_KEY`
 - `GROQ_API_KEY`
 

@@ -10,6 +10,7 @@ import { dirname, join } from "path";
 import adminPanel from "./admin/index.js";
 import customerCarePanel from "./customer-care/index.js";
 import developerPanel from "./developer/index.js";
+import razorpayWebhook from "./routes/razorpay-webhook.js";
 import { getLivenessStatus, getReadinessStatus } from "./services/health-service.js";
 import apiRoutes from "./routes/index.js";
 import publicRoutes from "./routes/public-routes.js";
@@ -19,6 +20,7 @@ import { notFoundHandler } from "./middleware/not-found.js";
 import { attachRequestContext } from "./middleware/request-context.js";
 import { requestLogger } from "./middleware/request-logger.js";
 import { createRateLimiter } from "./middleware/rate-limit.js";
+import { attachLanguage } from "./middleware/language.js";
 import { env } from "./config/env.js";
 
 const app = express();
@@ -71,6 +73,7 @@ const corsOptions = {
     "Content-Type",
     "Authorization",
     "Accept",
+    "Accept-Language",
     "x-dev-role",
     "x-dev-user",
     "x-dev-user-id",
@@ -103,6 +106,7 @@ function sendPortalHtml(res, html) {
 app.disable("x-powered-by");
 app.set("trust proxy", env.trustProxy);
 app.use(attachRequestContext);
+app.use(attachLanguage);
 app.use(cors(corsOptions));
 app.options("*", cors(corsOptions));
 app.use(
@@ -150,6 +154,7 @@ app.use(
     skip: (req) => req.path === "/health" || req.path === "/readiness",
   }),
 );
+app.use("/webhooks", razorpayWebhook);
 
 app.get("/", (req, res) => {
   res.json({

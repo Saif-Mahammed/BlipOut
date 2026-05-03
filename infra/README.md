@@ -30,5 +30,5 @@ docker compose -f docker-compose.dev.yml up --build
 ## Notes
 
 - Keep `ENABLE_DEV_AUTH_BYPASS=false` in VPS production.
-- `AUTH_PROVIDER` defaults to `kinde`, but the backend now resolves auth through a provider abstraction so `AUTH_ISSUER_URL` / `AUTH_JWKS_URL` can later point at a self-hosted OIDC provider.
+- `AUTH_PROVIDER` defaults to `local`; production auth is backend-issued JWT from the VPS.
 - Redis is now part of the required runtime for cache, rate limiting, and queue primitives.

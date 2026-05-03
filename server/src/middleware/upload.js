@@ -8,9 +8,11 @@ import { AppError } from "../utils/app-error.js";
 const uploadDir = path.resolve("server/uploads/order-proofs");
 const vendorPhotoDir = path.resolve("server/uploads/vendor-photos");
 const provisionDir = path.resolve("server/uploads/proofs-of-provision");
+const reviewPhotoDir = path.resolve("server/uploads/review-photos");
 fs.mkdirSync(uploadDir, { recursive: true });
 fs.mkdirSync(vendorPhotoDir, { recursive: true });
 fs.mkdirSync(provisionDir, { recursive: true });
+fs.mkdirSync(reviewPhotoDir, { recursive: true });
 
 function createStorage(destination) {
   return multer.diskStorage({
@@ -24,6 +26,7 @@ function createStorage(destination) {
 
 const storage = createStorage(uploadDir);
 const vendorPhotoStorage = createStorage(vendorPhotoDir);
+const reviewPhotoStorage = createStorage(reviewPhotoDir);
 const provisionStorage = multer.diskStorage({
   destination: (req, file, cb) => {
     const orderDir = path.join(provisionDir, String(req.params.orderId || "unknown"));
@@ -56,6 +59,7 @@ function imageOnlyUpload(storageEngine) {
 
 export const proofUpload = imageOnlyUpload(storage);
 export const vendorPhotoUpload = imageOnlyUpload(vendorPhotoStorage);
+export const reviewPhotoUpload = imageOnlyUpload(reviewPhotoStorage);
 export const provisionUpload = multer({
   storage: provisionStorage,
   limits: {

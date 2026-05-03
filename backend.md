@@ -3,7 +3,7 @@
 ## Stack
 
 - Express API in `/Users/saifm/Developer/BlipOut/server`
-- Supabase Postgres schema and migrations in `/Users/saifm/Developer/BlipOut/supabase`
+- VPS PostgreSQL schema migrations in `/Users/saifm/Developer/BlipOut/db/migrations`
 - layered structure: routes -> controllers -> services -> database
 
 ## Active Backend Surface
@@ -69,7 +69,7 @@ The backend now supports a delivery-partner workflow:
   - `https://www.blipout.com`
 - frontend should not send `x-dev-*` headers or `devRole` to the live API
 - backend requires:
-  - `SUPABASE_SERVICE_ROLE_KEY`
+  - a VPS PostgreSQL `DATABASE_URL`
   - AI provider keys if chat is expected to work
 - production backend is currently reachable, but live wallet/order behavior still needs more debugging and verification
 
@@ -178,3 +178,14 @@ Latest backend-aligned clarification:
 - `/developer-portal` now serves a separate backend-only developer workspace, with `/developer-portal/api/*` protected by `DEVELOPER_PORTAL_USERNAME` and `DEVELOPER_PORTAL_PASSWORD_HASH`.
 - Developer portal data lives in `developer_updates`, `developer_incidents`, and `app_error_events`. The Express error handler records 500-level backend failures to `app_error_events` for lightweight production error monitoring.
 - The admin panel remains the control center and links to both the customer-care and developer portals through operational lanes while keeping their credentials separate.
+
+## Backend Addendum `2026-05-03`
+
+- Local auth JWTs now default to 14 days, and `/api/v1/auth/refresh` issues a fresh backend JWT for an authenticated local session.
+- Dev auth bypass now defaults off in example env files and logs a startup warning whenever intentionally enabled.
+- Razorpay wallet verification now ignores client-provided amounts and credits from the fetched paid Razorpay order amount.
+- Razorpay webhooks are mounted at `/webhooks/razorpay` for signed payment reconciliation.
+- WhatsApp OTP and order notification scaffolding now lives in `server/src/services/whatsapp-service.js`, backed by MSG91 template environment variables.
+- Phone OTP persistence now uses the `phone_otps` table and public auth endpoints under `/api/v1/public/auth/otp/phone/*`.
+- Public store discovery now rejects radius values over 10km and applies the server-side radius to distance-filtered store reads.
+- Proof and vendor photo uploads remain VPS-local under `server/uploads`; Supabase Storage is not part of the current deployment path.

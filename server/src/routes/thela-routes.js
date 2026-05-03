@@ -15,6 +15,19 @@ router.use(requireRole(ROLES.THELA_VENDOR));
 router.post("/broadcast/start", asyncHandler(async (req, res) => {
   const { lat, lon } = req.body;
   if (!lat || !lon) return res.status(400).json({ success: false, error: "lat and lon required" });
+  const current = await query(
+    "select broadcast_at from profiles where id=$1",
+    [req.auth.profile.id],
+  );
+  const lastBroadcastAt = current.rows[0]?.broadcast_at
+    ? new Date(current.rows[0].broadcast_at).getTime()
+    : 0;
+  if (lastBroadcastAt && Date.now() - lastBroadcastAt < 2 * 60 * 60 * 1000) {
+    return res.status(429).json({
+      success: false,
+      error: "You can broadcast once every 2 hours.",
+    });
+  }
   await assertNotBlocklisted("VENDOR", req.auth.profile.id);
   await assertLocationAllowed({
     entityType: "VENDOR",
@@ -23,19 +36,48 @@ router.post("/broadcast/start", asyncHandler(async (req, res) => {
     lng: lon,
   });
   await query(
-    "update profiles set is_broadcasting=true, broadcast_lat=$1, broadcast_lon=$2, broadcast_started_at=now() where id=$3",
+    "update profiles set is_broadcasting=true, broadcast_lat=$1, broadcast_lon=$2, broadcast_started_at=now(), broadcast_at=now(), last_latitude=$1, last_longitude=$2, last_location_at=now() where id=$3",
     [lat, lon, req.auth.profile.id],
   );
   const { rows } = await query(
-    "select tf.follower_user_id from thela_followers tf join push_subscriptions ps on ps.user_id=tf.follower_user_id and ps.is_active=true where tf.thela_user_id=$1",
-    [req.auth.profile.id],
+    `
+      select distinct p.id as customer_id,
+        (
+          6371000 * 2 * asin(
+            sqrt(
+              power(sin(radians((p.last_latitude::numeric - $1::numeric) / 2)), 2) +
+              cos(radians($1::numeric)) *
+              cos(radians(p.last_latitude::numeric)) *
+              power(sin(radians((p.last_longitude::numeric - $2::numeric) / 2)), 2)
+            )
+          )
+        ) as distance_meters
+      from profiles p
+      join push_subscriptions ps on ps.user_id=p.id and ps.is_active=true
+      where p.default_role='customer'
+        and p.last_latitude is not null
+        and p.last_longitude is not null
+        and (
+          6371000 * 2 * asin(
+            sqrt(
+              power(sin(radians((p.last_latitude::numeric - $1::numeric) / 2)), 2) +
+              cos(radians($1::numeric)) *
+              cos(radians(p.last_latitude::numeric)) *
+              power(sin(radians((p.last_longitude::numeric - $2::numeric) / 2)), 2)
+            )
+          )
+        ) <= 3000
+      order by distance_meters asc
+      limit 500
+    `,
+    [lat, lon],
   );
   await notifyNearbyThela({
     thelaUserId: req.auth.profile.id,
     thelaName: req.auth.profile.full_name || "Your Small Vendor profile",
-    customerIds: rows.map((row) => row.follower_user_id),
+    customerIds: rows.map((row) => row.customer_id),
   });
-  return res.json({ success: true });
+  return res.json({ success: true, data: { notified: rows.length } });
 }));
 
 router.post("/broadcast/stop", asyncHandler(async (req, res) => {

@@ -17,6 +17,7 @@ import { createPaymentRecord } from "./payment-service.js";
 import { validateDeliveryCompletion } from "./proof-service.js";
 import { calculateProductTax, calculateServiceTax } from "./tax-service.js";
 import { creditWallet, debitWallet } from "./wallet-service.js";
+import { recordCouponUse } from "./coupon-service.js";
 import {
   calculateConvenienceFee,
   calculateDeliveryFee,
@@ -35,6 +36,10 @@ import {
   notifyOrderStatus,
   notifyRiderAvailable,
 } from "./notification-service.js";
+import {
+  sendOrderConfirmation,
+  sendOrderStatusUpdate,
+} from "./whatsapp-service.js";
 
 function roundMoney(amount) {
   return Math.round((Number(amount) + Number.EPSILON) * 100) / 100;
@@ -93,8 +98,8 @@ async function assignNearestAvailablePartner(client, order) {
         dp.*,
         p.full_name,
         p.phone as profile_phone,
-        p.kinde_user_id,
-        case when p.kinde_user_id = 'local-delivery_partner' then true else false end as is_local_dev_partner
+        p.auth_subject,
+        case when p.auth_subject = 'local-delivery_partner' then true else false end as is_local_dev_partner
       from delivery_partners dp
       join profiles p on p.id = dp.user_id
       where dp.is_available = true
@@ -380,6 +385,7 @@ export async function placeOrder(client, { actor, input }) {
   );
 
   const order = orderResult.rows[0];
+  await recordCouponUse(client, input.couponId);
 
   for (const item of orderItems) {
     await client.query(
@@ -496,6 +502,20 @@ export async function placeOrder(client, { actor, input }) {
   });
 
   await notifyOrderPlaced({ order, storeOwnerId: store.owner_user_id || store.owner_id });
+  if (actor.profile.phone) {
+    void sendOrderConfirmation({
+      phone: actor.profile.phone,
+      order,
+      items: orderItems.map((item) => ({
+        name: item.product.name,
+        quantity: item.quantity,
+        price: item.product.price,
+      })),
+      storeName: store.business_name,
+    }).catch((error) => {
+      console.warn("[whatsapp] order confirmation failed", error?.message || error);
+    });
+  }
 
   return order;
 }
@@ -612,9 +632,16 @@ export async function updateOrderStatus(
   client,
   { actor, orderId, status, note },
 ) {
-  const existing = await client.query("select * from orders where id = $1", [
-    orderId,
-  ]);
+  const existing = await client.query(
+    `
+      select o.*, customer_profile.phone as customer_phone, s.business_name as store_name
+      from orders o
+      left join profiles customer_profile on customer_profile.id = o.user_id
+      left join stores s on s.id = o.store_id
+      where o.id = $1
+    `,
+    [orderId],
+  );
   if (!existing.rowCount) {
     throw new AppError("Order not found.", 404, "ORDER_NOT_FOUND");
   }
@@ -704,6 +731,17 @@ export async function updateOrderStatus(
     customerId: result.rows[0].user_id,
     status,
   });
+
+  if (currentOrder.customer_phone) {
+    void sendOrderStatusUpdate({
+      phone: currentOrder.customer_phone,
+      orderNumber: result.rows[0].order_number,
+      status,
+      storeName: currentOrder.store_name || "BlipOut Store",
+    }).catch((error) => {
+      console.warn("[whatsapp] order status update failed", error?.message || error);
+    });
+  }
 
   if (status === ORDER_STATUS.READY_FOR_PICKUP && deliveryPartnerId) {
     const riderResult = await client.query(

@@ -7,7 +7,9 @@ const memoryStore = new Map();
 function buildRateLimitKey({ prefix, req, keyBy }) {
   const userId = req.auth?.profile?.id;
   const ipAddress = req.ip || req.headers["x-forwarded-for"] || "unknown";
-  const suffix = keyBy === "ip" || !userId ? ipAddress : userId;
+  const customKey =
+    typeof keyBy === "function" ? keyBy(req) : null;
+  const suffix = customKey || (keyBy === "ip" || !userId ? ipAddress : userId);
   return `${env.redisPrefix}:ratelimit:${prefix}:${suffix}`;
 }
 

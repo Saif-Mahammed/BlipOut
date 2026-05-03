@@ -637,24 +637,55 @@ export default function StoreOwnerOnboarding() {
               </>
             ) : (
               <div className="w-full rounded-[28px] border border-[#1e1633]/10 bg-white p-5 shadow-[0_18px_42px_rgba(30,22,51,0.08)] sm:w-[420px]">
-                <h2 className="text-xl font-bold">Activate Your Store</h2>
-                <p className="mt-1 text-sm text-[#6f7291]">
-                  {launchFreeEnabled
-                    ? "Launch-free activation is enabled by BlipOut Admin."
-                    : "One-time, non-refundable platform access fee"}
-                </p>
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <h2 className="text-xl font-bold">Activate Your Store</h2>
+                    <p className="mt-1 text-sm text-[#6f7291]">
+                      {launchFreeEnabled
+                        ? "New vendor offer for your first working month."
+                        : "One-time, non-refundable platform access fee"}
+                    </p>
+                  </div>
+                  {launchFreeEnabled ? (
+                    <span className="rounded-full bg-[#ecfdf3] px-3 py-1 text-xs font-bold text-[#16a34a]">
+                      Limited time offer
+                    </span>
+                  ) : null}
+                </div>
                 <div className="mt-4 space-y-2 text-sm">
                   {launchFreeEnabled ? (
                     <>
-                      <div className="flex justify-between"><span>First working month</span><b>Free</b></div>
-                      <div className="flex justify-between"><span>Due today</span><b>₹0.00</b></div>
-                      <div className="border-t pt-2 flex justify-between text-base"><span>Total</span><b>₹0.00</b></div>
+                      <div className="flex items-baseline justify-between rounded-2xl bg-[#f7fdf8] px-4 py-3">
+                        <span className="text-[#6f7291]">
+                          <span className="font-mono line-through text-[#9ca3af]">₹499</span>{" "}
+                          for your first working month
+                        </span>
+                        <b className="text-2xl font-bold text-[#22c55e]">FREE</b>
+                      </div>
+                      <p className="text-sm font-semibold text-[#1e1633]">
+                        ₹499/month after your first working month.
+                      </p>
+                      <div className="grid gap-2 rounded-2xl bg-[#faf9ff] p-4 text-[#4b4484]">
+                        {[
+                          "Your store listed on BlipOut",
+                          "Unlimited orders",
+                          "Wallet payouts instantly",
+                          "Customer reviews & ratings",
+                          "WhatsApp order notifications",
+                        ].map((item) => (
+                          <div key={item} className="flex gap-2">
+                            <span className="font-bold text-[#22c55e]">✓</span>
+                            <span>{item}</span>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="border-t pt-2 flex justify-between text-base"><span>Due today</span><b className="font-mono">₹0.00</b></div>
                     </>
                   ) : (
                     <>
-                      <div className="flex justify-between"><span>Platform access fee</span><b>₹{activationBase.toFixed(2)}</b></div>
-                      <div className="flex justify-between"><span>GST @ 18%</span><b>₹{activationGst.toFixed(2)}</b></div>
-                      <div className="border-t pt-2 flex justify-between text-base"><span>Total</span><b>₹{activationAmount.toFixed(2)}</b></div>
+                      <div className="flex justify-between"><span>Platform access fee</span><b className="font-mono">₹{activationBase.toFixed(2)}</b></div>
+                      <div className="flex justify-between"><span>GST @ 18%</span><b className="font-mono">₹{activationGst.toFixed(2)}</b></div>
+                      <div className="border-t pt-2 flex justify-between text-base"><span>Total</span><b className="font-mono">₹{activationAmount.toFixed(2)}</b></div>
                     </>
                   )}
                 </div>

@@ -1,8 +1,11 @@
 import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { randomUUID } from "crypto";
+import { createRequire } from "module";
+import QRCode from "qrcode";
 import { env } from "../config/env.js";
 import { query } from "../db/pool.js";
+import { ensureRedisConnection } from "../lib/redis.js";
 import { withTransaction } from "../db/transaction.js";
 import {
   getPlatformConfigRows,
@@ -14,11 +17,45 @@ import {
   unblocklistEntity,
 } from "../services/blocklist-service.js";
 import { sendNotification } from "../services/notification-service.js";
+import { sendSupportReply } from "../services/whatsapp-service.js";
 import { AppError } from "../utils/app-error.js";
 
 const router = Router();
 const sessions = new Map();
 const loginAttempts = new Map();
+const ADMIN_SESSION_TTL_SECONDS = 8 * 3600;
+const { authenticator } = createRequire(import.meta.url)("otplib");
+
+function adminSessionKey(token) {
+  return `${env.redisPrefix}:admin_session:${token}`;
+}
+
+async function setAdminSession(token, data) {
+  const redis = await ensureRedisConnection().catch(() => null);
+  if (redis) {
+    await redis.set(adminSessionKey(token), JSON.stringify(data), "EX", ADMIN_SESSION_TTL_SECONDS);
+    return;
+  }
+  sessions.set(token, data);
+}
+
+async function getAdminSession(token) {
+  const redis = await ensureRedisConnection().catch(() => null);
+  if (redis) {
+    const raw = await redis.get(adminSessionKey(token));
+    return raw ? JSON.parse(raw) : null;
+  }
+  return sessions.get(token) || null;
+}
+
+async function deleteAdminSession(token) {
+  const redis = await ensureRedisConnection().catch(() => null);
+  if (redis) {
+    await redis.del(adminSessionKey(token));
+    return;
+  }
+  sessions.delete(token);
+}
 
 function wrapAdminHandler(handler) {
   if (typeof handler !== "function" || handler.length === 4) {
@@ -141,13 +178,91 @@ function requireConfigured(req, res, next) {
 
 function requireSession(req, res, next) {
   const token = req.cookies?.blipout_admin || req.headers["x-admin-token"];
-  if (!token || !sessions.has(token)) {
-    if (!req.originalUrl.startsWith("/blipout-admin/api") && req.accepts("html")) {
-      return res.redirect("/blipout-admin/panel");
-    }
-    return res.status(401).json({ success: false, error: "Unauthorized" });
+  Promise.resolve(token ? getAdminSession(token) : null)
+    .then((session) => {
+      if (!session) {
+        if (!req.originalUrl.startsWith("/blipout-admin/api") && req.accepts("html")) {
+          return res.redirect("/blipout-admin/panel");
+        }
+        return res.status(401).json({ success: false, error: "Unauthorized" });
+      }
+      req.adminSession = session;
+      return next();
+    })
+    .catch(next);
+}
+
+function verifyAdminTotp(req) {
+  if (!env.adminTotpSecret) {
+    return true;
   }
-  return next();
+  const token = String(req.body?.totp || req.body?.code || "").replace(/\s+/g, "");
+  return Boolean(token && authenticator.check(token, env.adminTotpSecret));
+}
+
+async function createAdminSession(res) {
+  const token = randomUUID();
+  await setAdminSession(token, { at: Date.now(), username: env.adminPanelUsername });
+  res.cookie("blipout_admin", token, {
+    httpOnly: true,
+    sameSite: "strict",
+    maxAge: ADMIN_SESSION_TTL_SECONDS * 1000,
+  });
+  return token;
+}
+
+async function sendLoginSuccess(req, res) {
+  const token = await createAdminSession(res);
+  if (wantsHtml(req)) {
+    return res.redirect(303, "/blipout-admin/panel?signedIn=1");
+  }
+  return res.json({ success: true, token });
+}
+
+async function requireTotpEnrollment(req, res) {
+  if (env.adminTotpSecret && !verifyAdminTotp(req)) {
+    return res.status(401).json({
+      success: false,
+      error: "Two-factor authentication code required.",
+      requiresTotp: true,
+    });
+  }
+  return null;
+}
+
+function normalizeTags(tags) {
+  if (Array.isArray(tags)) return tags.map(String).map((tag) => tag.trim()).filter(Boolean);
+  return String(tags || "")
+    .split(",")
+    .map((tag) => tag.trim())
+    .filter(Boolean);
+}
+
+function couponPayload(body = {}) {
+  return {
+    code: String(body.code || "").trim().toUpperCase(),
+    discountType: body.discountType || body.discount_type || "fixed",
+    discountValue: Number(body.discountValue ?? body.discount_value ?? 0),
+    minOrderAmount: Number(body.minOrderAmount ?? body.min_order_amount ?? 0),
+    maxUses: body.maxUses ?? body.max_uses ?? null,
+    validFrom: body.validFrom ?? body.valid_from ?? null,
+    validUntil: body.validUntil ?? body.valid_until ?? null,
+    applicableTo: body.applicableTo ?? body.applicable_to ?? "all",
+    storeId: body.storeId ?? body.store_id ?? null,
+    isActive: body.isActive ?? body.is_active ?? true,
+  };
+}
+
+function assertCouponPayload(payload, partial = false) {
+  if (!partial && !payload.code) {
+    throw new AppError("Coupon code is required.", 400, "COUPON_CODE_REQUIRED");
+  }
+  if (!partial && !["percentage", "fixed"].includes(payload.discountType)) {
+    throw new AppError("discountType must be percentage or fixed.", 400, "COUPON_TYPE_INVALID");
+  }
+  if (!partial && (!Number.isFinite(payload.discountValue) || payload.discountValue <= 0)) {
+    throw new AppError("discountValue must be greater than 0.", 400, "COUPON_VALUE_INVALID");
+  }
 }
 
 function wantsHtml(req) {
@@ -183,23 +298,18 @@ router.post("/login", async (req, res) => {
     recordFailedAttempt();
     return res.status(401).json({ success: false, error: "Invalid credentials" });
   }
-  loginAttempts.delete(ip);
-  const token = randomUUID();
-  sessions.set(token, { at: Date.now() });
-  res.cookie("blipout_admin", token, {
-    httpOnly: true,
-    sameSite: "strict",
-    maxAge: 8 * 3600 * 1000,
-  });
-  if (wantsHtml(req)) {
-    return res.redirect(303, "/blipout-admin/panel?signedIn=1");
+  const totpGate = await requireTotpEnrollment(req, res);
+  if (totpGate) {
+    recordFailedAttempt();
+    return totpGate;
   }
-  return res.json({ success: true, token });
+  loginAttempts.delete(ip);
+  return sendLoginSuccess(req, res);
 });
 
-router.post("/logout", (req, res) => {
+router.post("/logout", async (req, res) => {
   const token = req.cookies?.blipout_admin;
-  if (token) sessions.delete(token);
+  if (token) await deleteAdminSession(token);
   res.clearCookie("blipout_admin");
   res.json({ success: true });
 });
@@ -257,6 +367,295 @@ router.get("/stats", async (req, res) => {
       activeStaff: staff.rows[0].n,
     },
   });
+});
+
+router.get("/analytics/overview", async (req, res) => {
+  const days = Math.min(Math.max(Number(req.query.days || 30), 1), 90);
+  const [
+    dailyOrders,
+    dailyRevenue,
+    statusBreakdown,
+    topStores,
+    dailySignups,
+  ] = await Promise.all([
+    query(
+      `
+        select d::date as date, count(o.id)::int as orders
+        from generate_series(current_date - ($1::int - 1), current_date, interval '1 day') d
+        left join orders o on o.created_at::date=d::date
+        group by d
+        order by d
+      `,
+      [days],
+    ),
+    query(
+      `
+        select d::date as date, coalesce(sum(o.grand_total),0)::numeric as revenue
+        from generate_series(current_date - ($1::int - 1), current_date, interval '1 day') d
+        left join orders o on o.created_at::date=d::date and o.status!='cancelled'
+        group by d
+        order by d
+      `,
+      [days],
+    ),
+    query("select status, count(*)::int as count from orders where created_at::date=current_date group by status"),
+    query(
+      `
+        select s.business_name, count(o.id)::int as orders
+        from stores s
+        join orders o on o.store_id=s.id
+        where o.created_at >= now() - ($1::int || ' days')::interval
+        group by s.id, s.business_name
+        order by orders desc
+        limit 5
+      `,
+      [days],
+    ),
+    query(
+      `
+        select d::date as date, count(p.id)::int as signups
+        from generate_series(current_date - ($1::int - 1), current_date, interval '1 day') d
+        left join profiles p on p.created_at::date=d::date
+        group by d
+        order by d
+      `,
+      [days],
+    ),
+  ]);
+  res.json({
+    success: true,
+    data: {
+      dailyOrders: dailyOrders.rows,
+      dailyRevenue: dailyRevenue.rows,
+      statusBreakdown: statusBreakdown.rows,
+      topStores: topStores.rows,
+      dailySignups: dailySignups.rows,
+    },
+  });
+});
+
+router.get("/2fa/setup", async (req, res) => {
+  const secret = env.adminTotpSecret || authenticator.generateSecret();
+  const otpauth = authenticator.keyuri(env.adminPanelUsername, "BlipOut Admin", secret);
+  const qrDataUrl = await QRCode.toDataURL(otpauth);
+  res.json({
+    success: true,
+    data: {
+      enrolled: Boolean(env.adminTotpSecret),
+      secret: env.adminTotpSecret ? null : secret,
+      otpauth,
+      qrDataUrl,
+    },
+  });
+});
+
+router.post("/2fa/enroll", async (req, res) => {
+  if (!env.adminTotpSecret) {
+    return res.status(400).json({
+      success: false,
+      error: "Set ADMIN_TOTP_SECRET in server/.env, restart, then verify enrollment.",
+    });
+  }
+  if (!verifyAdminTotp(req)) {
+    return res.status(400).json({ success: false, error: "Invalid TOTP code." });
+  }
+  res.json({ success: true, data: { enrolled: true } });
+});
+
+router.get("/support/tickets", async (req, res) => {
+  const { rows } = await query(
+    `
+      select t.*, p.full_name as customer_name, p.phone as customer_phone
+      from support_tickets t
+      left join profiles p on p.id=t.user_id
+      where ($1::text is null or t.status=$1)
+      order by
+        case t.status when 'open' then 1 when 'in_progress' then 2 when 'waiting_customer' then 3 else 4 end,
+        t.created_at desc
+      limit 100
+    `,
+    [req.query.status || null],
+  );
+  res.json({ success: true, data: rows });
+});
+
+router.get("/support/:ticketId", async (req, res) => {
+  const [ticket, messages] = await Promise.all([
+    query(
+      "select t.*, p.full_name as customer_name, p.phone as customer_phone from support_tickets t left join profiles p on p.id=t.user_id where t.id=$1",
+      [req.params.ticketId],
+    ),
+    query("select * from support_ticket_messages where ticket_id=$1 order by created_at asc", [
+      req.params.ticketId,
+    ]),
+  ]);
+  res.json({ success: true, data: { ticket: ticket.rows[0] || null, messages: messages.rows } });
+});
+
+router.post("/support/:ticketId/reply", async (req, res) => {
+  const message = String(req.body?.message || "").trim();
+  if (!message) return res.status(400).json({ success: false, error: "message required" });
+  const ticketResult = await query(
+    "select t.*, p.phone as customer_phone from support_tickets t left join profiles p on p.id=t.user_id where t.id=$1",
+    [req.params.ticketId],
+  );
+  if (!ticketResult.rows.length) {
+    return res.status(404).json({ success: false, error: "Ticket not found" });
+  }
+  const { rows } = await query(
+    `
+      insert into support_ticket_messages (ticket_id, author_type, author_name, message, is_internal)
+      values ($1,'agent',$2,$3,false)
+      returning *
+    `,
+    [req.params.ticketId, env.adminPanelUsername, message],
+  );
+  await query(
+    "update support_tickets set status='waiting_customer', last_activity_at=now(), updated_at=now() where id=$1",
+    [req.params.ticketId],
+  );
+  await sendSupportReply({
+    phone: ticketResult.rows[0].customer_phone,
+    ticketId: req.params.ticketId,
+    message,
+  }).catch((error) => console.warn("[admin:support-whatsapp]", error.message));
+  res.status(201).json({ success: true, data: rows[0] });
+});
+
+router.patch("/support/:ticketId/status", async (req, res) => {
+  const allowed = new Set(["open", "in_progress", "waiting_customer", "resolved", "closed"]);
+  const status = String(req.body?.status || "").trim().toLowerCase();
+  if (!allowed.has(status)) return res.status(400).json({ success: false, error: "Invalid status" });
+  const { rows } = await query(
+    "update support_tickets set status=$2, updated_at=now() where id=$1 returning *",
+    [req.params.ticketId, status],
+  );
+  res.json({ success: true, data: rows[0] || null });
+});
+
+router.get("/coupons", async (req, res) => {
+  const { rows } = await query("select * from coupons order by created_at desc limit 100");
+  res.json({ success: true, data: rows });
+});
+
+router.post("/coupons", async (req, res) => {
+  const payload = couponPayload(req.body);
+  assertCouponPayload(payload);
+  const { rows } = await query(
+    `
+      insert into coupons (
+        code, discount_type, discount_value, min_order_amount, max_uses,
+        valid_from, valid_until, applicable_to, store_id, is_active
+      )
+      values ($1,$2,$3,$4,$5,coalesce($6::timestamptz, now()),coalesce($7::timestamptz, now() + interval '30 days'),$8,$9,$10)
+      returning *
+    `,
+    [
+      payload.code,
+      payload.discountType,
+      payload.discountValue,
+      payload.minOrderAmount,
+      payload.maxUses,
+      payload.validFrom,
+      payload.validUntil,
+      payload.applicableTo,
+      payload.storeId,
+      payload.isActive,
+    ],
+  );
+  res.status(201).json({ success: true, data: rows[0] });
+});
+
+router.patch("/coupons/:id", async (req, res) => {
+  const payload = couponPayload(req.body);
+  const { rows } = await query(
+    `
+      update coupons
+      set code=coalesce($2, code),
+          discount_type=coalesce($3, discount_type),
+          discount_value=coalesce($4, discount_value),
+          min_order_amount=coalesce($5, min_order_amount),
+          max_uses=$6,
+          valid_from=coalesce($7::timestamptz, valid_from),
+          valid_until=coalesce($8::timestamptz, valid_until),
+          applicable_to=coalesce($9, applicable_to),
+          store_id=$10,
+          is_active=coalesce($11, is_active),
+          updated_at=now()
+      where id=$1
+      returning *
+    `,
+    [
+      req.params.id,
+      payload.code || null,
+      payload.discountType || null,
+      Number.isFinite(payload.discountValue) && payload.discountValue > 0 ? payload.discountValue : null,
+      Number.isFinite(payload.minOrderAmount) ? payload.minOrderAmount : null,
+      payload.maxUses,
+      payload.validFrom,
+      payload.validUntil,
+      payload.applicableTo || null,
+      payload.storeId,
+      payload.isActive,
+    ],
+  );
+  res.json({ success: true, data: rows[0] || null });
+});
+
+router.delete("/coupons/:id", async (req, res) => {
+  await query("delete from coupons where id=$1", [req.params.id]);
+  res.json({ success: true });
+});
+
+router.get("/community/posts", async (req, res) => {
+  const { rows } = await query("select * from community_posts order by created_at desc limit 100");
+  res.json({ success: true, data: rows });
+});
+
+router.post("/community/posts", async (req, res) => {
+  const { rows } = await query(
+    `
+      insert into community_posts (title, body, author_name, tags, image_url, is_published)
+      values ($1,$2,$3,$4::text[],$5,$6)
+      returning *
+    `,
+    [
+      req.body?.title,
+      req.body?.body,
+      req.body?.authorName || "BlipOut Team",
+      normalizeTags(req.body?.tags),
+      req.body?.imageUrl || null,
+      req.body?.isPublished === true,
+    ],
+  );
+  res.status(201).json({ success: true, data: rows[0] });
+});
+
+router.patch("/community/posts/:id", async (req, res) => {
+  const { rows } = await query(
+    `
+      update community_posts
+      set title=coalesce($2,title),
+          body=coalesce($3,body),
+          author_name=coalesce($4,author_name),
+          tags=coalesce($5::text[],tags),
+          image_url=coalesce($6,image_url),
+          is_published=coalesce($7,is_published),
+          updated_at=now()
+      where id=$1
+      returning *
+    `,
+    [
+      req.params.id,
+      req.body?.title || null,
+      req.body?.body || null,
+      req.body?.authorName || null,
+      typeof req.body?.tags === "undefined" ? null : normalizeTags(req.body.tags),
+      req.body?.imageUrl || null,
+      typeof req.body?.isPublished === "undefined" ? null : req.body.isPublished === true,
+    ],
+  );
+  res.json({ success: true, data: rows[0] || null });
 });
 
 router.get("/config", async (req, res) => {

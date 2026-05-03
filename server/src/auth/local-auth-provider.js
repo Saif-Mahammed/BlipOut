@@ -13,7 +13,7 @@ export function signLocalAccessToken(profile) {
 
   return jwt.sign(
     {
-      sub: profile.kinde_user_id,
+      sub: profile.auth_subject,
       email: profile.email,
       name: profile.full_name,
       role: profile.default_role,

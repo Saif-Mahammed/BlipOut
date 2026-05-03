@@ -16,6 +16,10 @@ function normalizeRole(role) {
     return ROLES.LOCAL_MOBILITY_PROVIDER;
   }
 
+  if (role === ROLES.THELA_VENDOR) {
+    return ROLES.THELA_VENDOR;
+  }
+
   return ROLES.CUSTOMER;
 }
 
@@ -71,11 +75,11 @@ export async function registerWithLocalAuth(input) {
       );
     }
 
-    const kindeUserId = `local:${crypto.randomUUID()}`;
+    const authSubject = `local:${crypto.randomUUID()}`;
     const inserted = await client.query(
       `
         insert into profiles (
-          kinde_user_id,
+          auth_subject,
           auth_provider,
           email,
           full_name,
@@ -85,7 +89,7 @@ export async function registerWithLocalAuth(input) {
         values ($1, 'local', $2, $3, $4, $5)
         returning *
       `,
-      [kindeUserId, email, input.fullName, role, passwordHash],
+      [authSubject, email, input.fullName, role, passwordHash],
     );
 
     const profile = inserted.rows[0];
@@ -136,4 +140,103 @@ export async function loginWithLocalAuth(input) {
   }
 
   return buildAuthPayload(profile);
+}
+
+export async function loginWithPhoneOtp({ phone }) {
+  const result = await query(
+    `
+      select *
+      from profiles
+      where phone = $1
+        and deleted_at is null
+        and coalesce(is_active, true) = true
+      order by created_at asc
+      limit 1
+    `,
+    [phone],
+  );
+
+  if (result.rowCount) {
+    return buildAuthPayload(result.rows[0]);
+  }
+
+  return withTransaction(async (client) => {
+    const syntheticEmail = `${phone.replace(/[^\d]/g, "")}@phone.blipout.local`;
+    const authSubject = `phone:${crypto.randomUUID()}`;
+    const inserted = await client.query(
+      `
+        insert into profiles (
+          auth_subject,
+          auth_provider,
+          email,
+          full_name,
+          phone,
+          default_role,
+          email_verified
+        )
+        values ($1, 'local', $2, $3, $4, $5, true)
+        returning *
+      `,
+      [authSubject, syntheticEmail, "BlipOut Customer", phone, ROLES.CUSTOMER],
+    );
+
+    const profile = inserted.rows[0];
+    await enforceSingleRoleUser(client, profile.id, ROLES.CUSTOMER);
+    return buildAuthPayload(profile);
+  });
+}
+
+export async function registerWithPhoneOtp(input) {
+  const role = normalizeRole(input.role);
+  const phone = input.phone;
+
+  return withTransaction(async (client) => {
+    const existing = await client.query(
+      `
+        select id, default_role
+        from profiles
+        where phone = $1
+        limit 1
+      `,
+      [phone],
+    );
+
+    if (existing.rowCount) {
+      throw new AppError(
+        "An account with this phone number already exists.",
+        409,
+        "AUTH_PHONE_IN_USE",
+      );
+    }
+
+    const syntheticEmail = `${phone.replace(/[^\d]/g, "")}@phone.blipout.local`;
+    const authSubject = `phone:${crypto.randomUUID()}`;
+    const inserted = await client.query(
+      `
+        insert into profiles (
+          auth_subject,
+          auth_provider,
+          email,
+          full_name,
+          phone,
+          default_role,
+          email_verified
+        )
+        values ($1, 'local', $2, $3, $4, $5, true)
+        returning *
+      `,
+      [authSubject, syntheticEmail, input.fullName, phone, role],
+    );
+
+    const profile = inserted.rows[0];
+    await enforceSingleRoleUser(client, profile.id, role);
+
+    if (role === ROLES.LOCAL_MOBILITY_PROVIDER) {
+      await ensureDeliveryPartnerProfile(profile.id, {
+        phone,
+      });
+    }
+
+    return buildAuthPayload(profile);
+  });
 }

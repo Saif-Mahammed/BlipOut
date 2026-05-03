@@ -7,6 +7,7 @@ import {
   listPublicStores,
   updateStoreDetails,
 } from "../services/store-service.js";
+import { translateArray } from "../services/translation-service.js";
 
 export async function registerStore(req, res) {
   const data = await withTransaction((client) =>
@@ -17,7 +18,16 @@ export async function registerStore(req, res) {
 }
 
 export async function getPublicStores(req, res) {
-  const cacheKey = `public-stores:${req.query.localityId || "all"}:${req.query.lat || "no-lat"}:${req.query.lon || "no-lon"}`;
+  const radiusKm = req.query.radius == null ? 10 : Number(req.query.radius);
+  if (!Number.isFinite(radiusKm) || radiusKm <= 0 || radiusKm > 10) {
+    res.status(400).json({
+      success: false,
+      error: "Store radius must be between 0 and 10km.",
+    });
+    return;
+  }
+
+  const cacheKey = `public-stores:${req.query.localityId || "all"}:${req.query.lat || "no-lat"}:${req.query.lon || "no-lon"}:${radiusKm}:${req.lang || "en"}`;
   const cached = await getCachedJson(cacheKey);
 
   if (cached) {
@@ -30,12 +40,14 @@ export async function getPublicStores(req, res) {
       localityId: req.query.localityId,
       lat: req.query.lat,
       lon: req.query.lon,
+      radiusKm,
     })
   );
+  const localizedData = await translateArray(data, req.lang, ["description"]);
 
-  await setCachedJson(cacheKey, data);
+  await setCachedJson(cacheKey, localizedData);
 
-  res.json({ success: true, data, meta: { cache: "miss" } });
+  res.json({ success: true, data: localizedData, meta: { cache: "miss" } });
 }
 
 export async function payStoreVisibility(req, res) {

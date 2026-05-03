@@ -17,6 +17,7 @@ import notificationRoutes from "./notification-routes.js";
 import vendorRoutes from "./vendor-routes.js";
 import walletRoutes from "./wallet-routes.js";
 import { query } from "../db/pool.js";
+import { refreshLocalSession } from "../controllers/auth-controller.js";
 import { asyncHandler } from "../utils/async-handler.js";
 
 const router = Router();
@@ -28,6 +29,7 @@ router.use("/products", productRoutes);
 router.use("/orders", orderRoutes);
 router.use("/pricing", pricingRoutes);
 router.use("/wallet", walletRoutes);
+router.post("/auth/refresh", asyncHandler(refreshLocalSession));
 router.use("/payments/razorpay", razorpayRoutes);
 router.use("/disputes", disputeRoutes);
 router.use("/engagement", engagementRoutes);

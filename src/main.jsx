@@ -28,6 +28,7 @@ const AdminDashboard = React.lazy(() => import("./pages/AdminDashboard"));
 const TermsAndConditions = React.lazy(() => import("./pages/TermsAndConditions"));
 const PrivacyPolicy = React.lazy(() => import("./pages/PrivacyPolicy"));
 const DeleteAccount = React.lazy(() => import("./pages/DeleteAccount"));
+const Community = React.lazy(() => import("./pages/Community"));
 
 installGlobalErrorReporting();
 
@@ -276,6 +277,7 @@ ReactDOM.createRoot(document.getElementById("root")).render(
           <Route path={ROUTES.PRIVACY} element={<PrivacyPolicy />} />
           <Route path={ROUTES.PRIVACY_POLICY} element={<PrivacyPolicy />} />
           <Route path={ROUTES.DELETE_ACCOUNT} element={<DeleteAccount />} />
+          <Route path={ROUTES.COMMUNITY} element={<Community />} />
           <Route
             path={ROUTES.ADMIN}
             element={

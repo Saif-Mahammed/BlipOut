@@ -95,7 +95,7 @@ export async function getOrderDetails(req, res) {
     data: {
       order,
       items: itemResult.rows,
-      proofs: req.auth.profile.default_role === "customer" ? [] : proofResult.rows,
+      proofs: proofResult.rows,
       comments: commentResult.rows,
     },
   });

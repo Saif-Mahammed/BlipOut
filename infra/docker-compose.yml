@@ -25,11 +25,9 @@ services:
       HOST: 0.0.0.0
       PORT: 4000
       REDIS_URL: redis://redis:6379/0
-      AUTH_PROVIDER: ${AUTH_PROVIDER:-kinde}
+      AUTH_PROVIDER: ${AUTH_PROVIDER:-local}
     depends_on:
       redis:
-        condition: service_started
-      auth-placeholder:
         condition: service_started
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4000/api/readiness >/dev/null 2>&1 || exit 1"]
@@ -44,12 +42,6 @@ services:
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
       - redis_data:/data
-
-  auth-placeholder:
-    image: nginx:1.27-alpine
-    restart: unless-stopped
-    volumes:
-      - ./auth-placeholder.conf:/etc/nginx/conf.d/default.conf:ro
 
 volumes:
   caddy_data:

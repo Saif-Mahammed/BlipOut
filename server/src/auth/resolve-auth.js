@@ -4,11 +4,6 @@ import {
   getLocalAuthReadiness,
   verifyLocalAccessToken,
 } from "./local-auth-provider.js";
-import {
-  getConfiguredAuthProviderName,
-  getJwtAuthReadiness,
-  verifyJwtAccessToken,
-} from "./jwt-auth-provider.js";
 import { AppError } from "../utils/app-error.js";
 
 function getBearerToken(req) {
@@ -29,7 +24,12 @@ export async function resolveAuthClaims(req) {
     if (env.authProvider === "local") {
       return verifyLocalAccessToken(token);
     }
-    return verifyJwtAccessToken(token);
+    throw new AppError(
+      "The configured auth provider is not supported on this VPS deployment.",
+      503,
+      "AUTH_PROVIDER_UNAVAILABLE",
+      { provider: env.authProvider },
+    );
   }
 
   if (env.enableDevAuthBypass) {
@@ -41,9 +41,8 @@ export async function resolveAuthClaims(req) {
 
 export function getAuthReadiness() {
   return {
-    provider: getConfiguredAuthProviderName(),
+    provider: env.authProvider,
     devBypassEnabled: env.enableDevAuthBypass,
     local: getLocalAuthReadiness(),
-    jwt: getJwtAuthReadiness(),
   };
 }
