@@ -111,7 +111,7 @@ import {
   Loader2,
   Mic,
 } from "lucide-react";
-import { LANGUAGE_OPTIONS, getSpeechLanguage, t } from "@/lib/strings";
+import { LANGUAGE_OPTIONS, getSpeechLanguage, t, tf } from "@/lib/strings";
 
 const BLIPOUT_CATEGORIES = [
   {
@@ -204,7 +204,7 @@ function OrderSkeleton() {
   );
 }
 
-function RatingWidget({ orderId, storeId, onSubmit, onToast }) {
+function RatingWidget({ orderId, storeId, onSubmit, onToast, languageCode = "en" }) {
   const [hovered, setHovered] = React.useState(0);
   const [selected, setSelected] = React.useState(0);
   const [comment, setComment] = React.useState("");
@@ -215,7 +215,7 @@ function RatingWidget({ orderId, storeId, onSubmit, onToast }) {
     return (
       <p className="flex items-center gap-1 text-xs text-[#6f7291]">
         <CheckCircle size={14} className="text-[#1f8f4f]" />
-        Thank you for your feedback!
+        {t("THANK_FEEDBACK", languageCode)}
       </p>
     );
   }
@@ -223,7 +223,7 @@ function RatingWidget({ orderId, storeId, onSubmit, onToast }) {
   return (
     <div>
       <p className="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-[#6f7291]">
-        Rate this order
+        {t("RATE_THIS_ORDER", languageCode)}
       </p>
       <div className="mb-3 flex gap-1">
         {[1, 2, 3, 4, 5].map((star) => (
@@ -247,13 +247,13 @@ function RatingWidget({ orderId, storeId, onSubmit, onToast }) {
       <textarea
         value={comment}
         onChange={(e) => setComment(e.target.value.slice(0, 250))}
-        placeholder="Leave a comment (optional)"
+        placeholder={t("LEAVE_COMMENT", languageCode)}
         rows={2}
         maxLength={250}
         className="w-full resize-none rounded-xl border border-[#1e1633]/10 px-3 py-2 text-[16px] focus:border-[#6c5ce7] focus:outline-none"
       />
       <label className="mt-2 flex cursor-pointer items-center justify-between rounded-xl border border-dashed border-[#6c5ce7]/20 px-3 py-2 text-xs text-[#6f7291]">
-        <span>{photo ? photo.name : "Add 1 photo (optional, max 2MB)"}</span>
+        <span>{photo ? photo.name : t("ADD_PHOTO", languageCode)}</span>
         <input
           type="file"
           accept="image/*"
@@ -263,7 +263,7 @@ function RatingWidget({ orderId, storeId, onSubmit, onToast }) {
             if (file && file.size <= 2 * 1024 * 1024) {
               setPhoto(file);
             } else if (file) {
-              onToast?.("Review photo must be under 2MB.", "error");
+              onToast?.(t("PHOTO_TOO_LARGE", languageCode), "error");
             }
           }}
         />
@@ -285,14 +285,14 @@ function RatingWidget({ orderId, storeId, onSubmit, onToast }) {
               await onSubmit({ storeId, orderId, rating: selected, comment });
             }
             setSubmitted(true);
-            onToast?.("Thanks for your feedback!", "success");
+            onToast?.(t("THANK_FEEDBACK", languageCode), "success");
           } catch {
-            onToast?.("Could not submit rating. Try again.", "error");
+            onToast?.(t("FEEDBACK_ERROR", languageCode), "error");
           }
         }}
         className="mt-2 w-full rounded-xl bg-[#6c5ce7] py-2 text-sm font-semibold text-white transition-colors hover:bg-[#5b4bd6] disabled:opacity-40"
       >
-        Submit feedback
+        {t("SUBMIT_FEEDBACK", languageCode)}
       </button>
     </div>
   );
@@ -3851,11 +3851,14 @@ const UserDashboard = () => {
           className="w-full max-w-md border-l border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_100%)] p-0"
         >
           <SheetHeader className="border-b border-[#6c5ce7]/10">
-            <SheetTitle className="text-xl text-[#221814]">Your Cart</SheetTitle>
+            <SheetTitle className="text-xl text-[#221814]">{t("YOUR_CART", currentLanguageCode)}</SheetTitle>
             <SheetDescription className="text-[#6f7291]">
               {cartGroups.length
-                ? `${cartGroups.length} ${cartGroups.length === 1 ? "store" : "stores"} ready for checkout`
-                : "Add products to start a wallet order."}
+                ? tf("CART_READY", {
+                    count: cartGroups.length,
+                    stores: t(cartGroups.length === 1 ? "STORE_SINGULAR" : "STORE_PLURAL", currentLanguageCode),
+                  }, currentLanguageCode)
+                : t("CART_ADD_PRODUCTS", currentLanguageCode)}
             </SheetDescription>
           </SheetHeader>
 
@@ -3871,12 +3874,12 @@ const UserDashboard = () => {
                       <div>
                         <p className="font-semibold text-[#221814]">{group.storeName}</p>
                         <p className="text-xs text-[#806d63]">
-                          {group.itemCount} item{group.itemCount > 1 ? "s" : ""} • ₹
+                          {group.itemCount} {t("ITEM_LABEL", currentLanguageCode)}{currentLanguageCode === "en" && group.itemCount > 1 ? "s" : ""} • ₹
                           {Number(group.subtotal).toLocaleString("en-IN")}
                         </p>
                       </div>
                       <span className="rounded-full bg-[#f5eadc] px-3 py-1 text-xs font-medium text-[#7b6558]">
-                        {group.storeDistance ? `${group.storeDistance} km` : "Nearby"}
+                        {group.storeDistance ? `${group.storeDistance} km` : t("NEARBY", currentLanguageCode)}
                       </span>
                     </div>
 
@@ -3952,10 +3955,10 @@ const UserDashboard = () => {
                     <ShoppingCart size={28} />
                   </div>
                   <h3 className="mt-4 text-lg font-semibold text-[#221814]">
-                    Your cart is empty
+                    {t("CART_EMPTY_TITLE", currentLanguageCode)}
                   </h3>
                   <p className="mt-2 text-sm text-[#6f7291]">
-                    Add items from one or more nearby stores and we’ll split checkout cleanly by store.
+                    {t("CART_EMPTY_BODY", currentLanguageCode)}
                   </p>
                   <Button
                     variant="secondary"
@@ -3965,7 +3968,7 @@ const UserDashboard = () => {
                       setActiveTab("stores");
                     }}
                   >
-                    Browse Stores
+                    {t("BROWSE_STORES", currentLanguageCode)}
                   </Button>
                 </div>
               )}
@@ -3976,22 +3979,22 @@ const UserDashboard = () => {
             <div className="w-full space-y-3">
               <div className="rounded-2xl border border-[#6c5ce7]/10 bg-[#f7f5ff] p-4">
                 <div className="flex items-center justify-between text-sm text-[#6f7291]">
-                  <span>Items</span>
+                  <span>{t("ITEMS_LABEL", currentLanguageCode)}</span>
                   <span>{cartItemCount}</span>
                 </div>
                 <div className="mt-2 flex items-center justify-between text-sm text-[#6f7291]">
-                  <span>Stores</span>
+                  <span>{t("STORES_LABEL", currentLanguageCode)}</span>
                   <span>{cartGroups.length}</span>
                 </div>
                 <div className="mt-3 flex items-center justify-between text-base font-semibold text-[#221814]">
-                  <span>Subtotal</span>
+                  <span>{t("SUBTOTAL", currentLanguageCode)}</span>
                   <span>₹{cartSubtotal.toLocaleString("en-IN")}</span>
                 </div>
                 <div className="mt-3 flex gap-2">
                   <input
                     value={cartCouponCode}
                     onChange={(event) => setCartCouponCode(event.target.value.toUpperCase())}
-                    placeholder="Apply coupon code"
+                    placeholder={t("APPLY_COUPON", currentLanguageCode)}
                     className="h-11 min-w-0 flex-1 rounded-xl border border-[#6c5ce7]/10 bg-white px-3 text-[16px] outline-none focus:border-[#6c5ce7]"
                   />
                   <Button
@@ -4000,7 +4003,7 @@ const UserDashboard = () => {
                     onClick={handleApplyCartCoupon}
                     disabled={isApplyingCoupon}
                   >
-                    {isApplyingCoupon ? "..." : "Apply"}
+                    {isApplyingCoupon ? "..." : t("APPLY", currentLanguageCode)}
                   </Button>
                 </div>
                 {cartCouponResult ? (
@@ -4012,16 +4015,16 @@ const UserDashboard = () => {
                 ) : null}
                 {cartDiscount > 0 ? (
                   <div className="mt-2 flex justify-between text-sm font-semibold text-[#00a36c]">
-                    <span>Coupon discount</span>
+                    <span>{t("COUPON_DISCOUNT", currentLanguageCode)}</span>
                     <span>-₹{cartDiscount.toLocaleString("en-IN")}</span>
                   </div>
                 ) : null}
                 <div className="mt-2 flex justify-between text-sm text-[#6f7291]">
-                  <span>Platform convenience fee</span>
+                  <span>{t("PLATFORM_FEE", currentLanguageCode)}</span>
                   <span>₹8</span>
                 </div>
                 <div className="mt-3 flex items-center justify-between border-t border-[#6c5ce7]/10 pt-3 text-base font-bold text-[#221814]">
-                  <span>Payable</span>
+                  <span>{t("PAYABLE", currentLanguageCode)}</span>
                   <span>₹{cartPayableTotal.toLocaleString("en-IN")}</span>
                 </div>
               </div>
@@ -4037,7 +4040,7 @@ const UserDashboard = () => {
               {walletEnabled && walletBalance < 100 && cartItems.length > 0 ? (
                 <div className="flex items-start gap-2 rounded-2xl border border-[#fdcb6e]/60 bg-[#fff9e8] px-4 py-3 text-sm text-[#8a6d20]">
                   <Wallet size={15} className="mt-0.5 flex-shrink-0" />
-                  <span>Low wallet balance. Add money before checkout to avoid payment friction.</span>
+                  <span>{t("LOW_WALLET", currentLanguageCode)}</span>
                 </div>
               ) : null}
 
@@ -4049,7 +4052,7 @@ const UserDashboard = () => {
                     onClick={placeCartOrderWithRazorpay}
                   >
                     <Zap size={16} />
-                    Pay ₹{cartPayableTotal.toLocaleString("en-IN")} with Razorpay
+                    {tf("PAY_WITH_RAZORPAY", { amount: cartPayableTotal.toLocaleString("en-IN") }, currentLanguageCode)}
                   </button>
                   {walletEnabled ? (
                     <button
@@ -4063,7 +4066,7 @@ const UserDashboard = () => {
                       disabled={cartShortfall > 0}
                     >
                       <Wallet size={16} />
-                      Pay from Wallet {cartShortfall > 0 ? `(₹${cartShortfall.toLocaleString("en-IN")} short)` : ""}
+                      {t("PAY_FROM_WALLET", currentLanguageCode)} {cartShortfall > 0 ? `(${tf("SHORT", { amount: cartShortfall.toLocaleString("en-IN") }, currentLanguageCode)})` : ""}
                     </button>
                   ) : null}
                   <button
@@ -4072,7 +4075,7 @@ const UserDashboard = () => {
                     onClick={() => setCartItems([])}
                   >
                     <Trash2 size={14} />
-                    Clear cart
+                    {t("CLEAR_CART", currentLanguageCode)}
                   </button>
                 </div>
               )}
@@ -4090,6 +4093,7 @@ const UserDashboard = () => {
     cartDiscount,
     cartPayableTotal,
     cartSubtotal,
+    currentLanguageCode,
     handleApplyCartCoupon,
     isApplyingCoupon,
     walletBalance,
@@ -5230,7 +5234,7 @@ const UserDashboard = () => {
           onClick={(e) => e.stopPropagation()}
         >
           <div className="flex justify-between items-center mb-6">
-            <h2 className="text-xl font-semibold text-[#2b3939]">Profile</h2>
+            <h2 className="text-xl font-semibold text-[#2b3939]">{t("PROFILE", currentLanguageCode)}</h2>
             <button
               onClick={() => setShowUserProfile(false)}
               className="p-2 rounded-full transition-colors hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500"
@@ -5253,12 +5257,12 @@ const UserDashboard = () => {
               <div className="min-w-0 flex-1">
                 <div className="mb-2 flex flex-wrap items-center gap-2">
                   <Badge
-                    text="Active profile"
+                    text={t("ACTIVE_PROFILE", currentLanguageCode)}
                     variant="accent1"
                     icon={<CheckCircle size={12} />}
                   />
                   <span className="rounded-full bg-[#f1eeff] px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#6c5ce7]">
-                    Local account
+                    {t("LOCAL_ACCOUNT", currentLanguageCode)}
                   </span>
                 </div>
                 <h3 className="truncate text-xl font-semibold text-[#221814]">
@@ -5268,15 +5272,15 @@ const UserDashboard = () => {
                   {currentUserProfile.email}
                 </p>
                 <p className="mt-3 text-sm leading-6 text-[#564840]">
-                  Orders, addresses, and alerts are all kept here so checkout stays quick and local.
+                  {t("PROFILE_SUMMARY", currentLanguageCode)}
                 </p>
               </div>
             </div>
             <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
               {[
-                { label: "Orders", value: currentUserProfile.statistics.totalOrders },
-                { label: "Spent", value: currentUserProfile.statistics.totalSpent },
-                { label: "Status", value: currentUserProfile.statistics.lastActive },
+                { label: t("ORDERS", currentLanguageCode), value: currentUserProfile.statistics.totalOrders },
+                { label: t("SPENT", currentLanguageCode), value: currentUserProfile.statistics.totalSpent },
+                { label: t("STATUS", currentLanguageCode), value: currentUserProfile.statistics.lastActive },
               ].map((item) => (
                 <div
                   key={item.label}
@@ -5296,15 +5300,15 @@ const UserDashboard = () => {
           <Card className="mb-4 rounded-[24px] border border-[#6c5ce7]/10 bg-white/85 p-4 shadow-[0_14px_35px_rgba(27,20,15,0.05)]">
             <h4 className="mb-3 flex items-center text-sm font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
               <FileText size={16} className="mr-2 text-[#ba6a4c]" />
-              Account Information
+              {t("ACCOUNT_INFO", currentLanguageCode)}
             </h4>
             <div className="space-y-3 text-sm">
               {[
-                ["Phone", currentUserProfile.phone],
-                ["Joined", currentUserProfile.joinedDate],
-                ["Total orders", currentUserProfile.statistics.totalOrders],
-                ["Total spent", currentUserProfile.statistics.totalSpent],
-                ["Preferred store", currentUserProfile.statistics.favoriteStore],
+                [t("PHONE", currentLanguageCode), currentUserProfile.phone],
+                [t("JOINED", currentLanguageCode), currentUserProfile.joinedDate],
+                [t("TOTAL_ORDERS", currentLanguageCode), currentUserProfile.statistics.totalOrders],
+                [t("TOTAL_SPENT", currentLanguageCode), currentUserProfile.statistics.totalSpent],
+                [t("PREFERRED_STORE", currentLanguageCode), currentUserProfile.statistics.favoriteStore],
               ].map(([label, value]) => (
                 <div
                   key={label}
@@ -5322,7 +5326,7 @@ const UserDashboard = () => {
           <Card className="mb-4 rounded-[24px] border border-[#6c5ce7]/10 bg-white/85 p-4 shadow-[0_14px_35px_rgba(27,20,15,0.05)]">
             <h4 className="mb-3 flex items-center text-sm font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
               <Heart size={16} className="mr-2 text-[#ba6a4c]" />
-              Saved Locations
+              {t("SAVED_LOCATIONS", currentLanguageCode)}
             </h4>
             <div className="space-y-3 text-gray-700">
               {currentUserProfile.savedLocations.map((location, index) => (
@@ -5347,7 +5351,7 @@ const UserDashboard = () => {
                 onClick={handleAddSavedLocation}
               >
                 <PlusCircle size={14} className="mr-2" />
-                Add New Location
+                {t("ADD_NEW_LOCATION", currentLanguageCode)}
               </button>
             </div>
           </Card>
@@ -5355,11 +5359,11 @@ const UserDashboard = () => {
           <Card className="mb-4 rounded-[24px] border border-[#6c5ce7]/10 bg-white/85 p-4 shadow-[0_14px_35px_rgba(27,20,15,0.05)]">
             <h4 className="mb-3 flex items-center text-sm font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
               <Bell size={16} className="mr-2 text-[#ba6a4c]" />
-              Preferences
+              {t("PREFERENCES", currentLanguageCode)}
             </h4>
             <div className="space-y-2">
               <label className="flex flex-col gap-2 rounded-2xl border border-[#6c5ce7]/10 bg-[#f7f5ff] px-3 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
-                <span className="font-medium text-gray-700">Language</span>
+                <span className="font-medium text-gray-700">{t("LANGUAGE", currentLanguageCode)}</span>
                 <select
                   value={currentLanguageCode}
                   onChange={(event) => {
@@ -5379,21 +5383,21 @@ const UserDashboard = () => {
                 </select>
               </label>
               <div className="flex items-center justify-between text-sm">
-                <span className="text-gray-700">Order Updates</span>
+                <span className="text-gray-700">{t("ORDER_UPDATES", currentLanguageCode)}</span>
                 <label className="relative inline-flex items-center cursor-pointer">
                   <input type="checkbox" className="sr-only peer" defaultChecked />
                   <div className="w-9 h-5 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#2b3939]"></div>
                 </label>
               </div>
               <div className="flex items-center justify-between text-sm">
-                <span className="text-gray-700">Promotions & Deals</span>
+                <span className="text-gray-700">{t("PROMOTIONS_DEALS", currentLanguageCode)}</span>
                 <label className="relative inline-flex items-center cursor-pointer">
                   <input type="checkbox" className="sr-only peer" defaultChecked />
                   <div className="w-9 h-5 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#2b3939]"></div>
                 </label>
               </div>
               <div className="flex items-center justify-between text-sm">
-                <span className="text-gray-700">Store Recommendations</span>
+                <span className="text-gray-700">{t("STORE_RECOMMENDATIONS", currentLanguageCode)}</span>
                 <label className="relative inline-flex items-center cursor-pointer">
                   <input type="checkbox" className="sr-only peer" />
                   <div className="w-9 h-5 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#2b3939]"></div>
@@ -5427,6 +5431,7 @@ const UserDashboard = () => {
     );
   }, [
     showUserProfile,
+    currentLanguageCode,
     currentUserProfile,
     userProfileInitial,
     handleLogout,
@@ -6832,6 +6837,7 @@ const UserDashboard = () => {
                   storeId={order.backendStoreId || order.storeId}
                   onSubmit={createReview}
                   onToast={showToast}
+                  languageCode={currentLanguageCode}
                 />
               </div>
             )}
@@ -6912,16 +6918,16 @@ const UserDashboard = () => {
               ) : (
                 <Card className="rounded-[28px] border border-dashed border-[#1d1714]/15 bg-white/80 p-8 text-center">
                   <Package size={34} className="mx-auto mb-3 text-[#ba6a4c]" />
-                  <h3 className="text-lg font-semibold text-[#1e1633]">No orders yet</h3>
+                  <h3 className="text-lg font-semibold text-[#1e1633]">{t("NO_ORDERS_TITLE", currentLanguageCode)}</h3>
                   <p className="mt-2 text-sm text-[#6f7291]">
-                    Start shopping and your completed orders will appear here.
+                    {t("NO_ORDERS_BODY", currentLanguageCode)}
                   </p>
                   <Button
                     variant="secondary"
                     className="mt-4"
                     onClick={() => setActiveTab("stores")}
                   >
-                    Shop Now
+                    {t("SHOP_NOW", currentLanguageCode)}
                   </Button>
                 </Card>
               )}
@@ -7305,16 +7311,16 @@ const UserDashboard = () => {
       case "wallet":
         return (
           <div>
-            <h2 className="text-2xl font-semibold text-[#1e1633] mb-2">Your Wallet</h2>
-            <p className="text-sm text-[#6f7291] mb-6">Manage your BlipOut balance and transactions</p>
+            <h2 className="text-2xl font-semibold text-[#1e1633] mb-2">{t("YOUR_WALLET", currentLanguageCode)}</h2>
+            <p className="text-sm text-[#6f7291] mb-6">{t("WALLET_BODY", currentLanguageCode)}</p>
 
             {/* Balance Card */}
             <div className="mb-6 rounded-[28px] bg-[linear-gradient(135deg,#6c5ce7_0%,#4936c4_100%)] p-6 shadow-[0_20px_55px_rgba(108,92,231,0.32)] text-white">
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/70 mb-1">Available Balance</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/70 mb-1">{t("AVAILABLE_BALANCE", currentLanguageCode)}</p>
               <p className="text-5xl font-bold tracking-tight mb-1">
                 ₹{walletBalance.toLocaleString("en-IN")}
               </p>
-              <p className="text-sm text-white/70">BlipOut Wallet</p>
+              <p className="text-sm text-white/70">{t("BLIPOUT_WALLET", currentLanguageCode)}</p>
               <div className="mt-5 flex flex-wrap gap-2">
                 {[100, 250, 500, 1000].map((amt) => (
                   <button
@@ -7331,11 +7337,11 @@ const UserDashboard = () => {
 
             {/* Custom top-up */}
             <div className="mb-6 rounded-[24px] border border-[#6c5ce7]/10 bg-white p-5 shadow-sm">
-              <h3 className="mb-3 text-sm font-semibold text-[#1e1633]">Add custom amount</h3>
+              <h3 className="mb-3 text-sm font-semibold text-[#1e1633]">{t("ADD_CUSTOM_AMOUNT", currentLanguageCode)}</h3>
               <div className="flex gap-2">
                 <input
                   type="number"
-                  placeholder="Enter amount (₹)"
+                  placeholder={t("ENTER_AMOUNT", currentLanguageCode)}
                   value={walletCustomAmount}
                   onChange={(e) => setWalletCustomAmount(e.target.value)}
                   className="flex-1 rounded-2xl border border-[#1e1633]/10 px-4 py-2.5 text-sm focus:border-[#6c5ce7] focus:outline-none"
@@ -7349,7 +7355,7 @@ const UserDashboard = () => {
                   }}
                   className="rounded-2xl bg-[#6c5ce7] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#5b4bd6] transition-colors"
                 >
-                  Add
+                  {t("ADD", currentLanguageCode)}
                 </button>
               </div>
             </div>
@@ -7358,12 +7364,12 @@ const UserDashboard = () => {
             <div className="rounded-[28px] border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_100%)] p-5 shadow-[0_18px_45px_rgba(30,22,51,0.08)]">
               <div className="mb-4 flex items-center justify-between gap-3">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#8a8fab]">Transaction History</p>
-                  <h3 className="mt-1 text-lg font-semibold text-[#1e1633]">All activity</h3>
+                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#8a8fab]">{t("TRANSACTION_HISTORY", currentLanguageCode)}</p>
+                  <h3 className="mt-1 text-lg font-semibold text-[#1e1633]">{t("ALL_ACTIVITY", currentLanguageCode)}</h3>
                 </div>
                 <div className="flex items-center gap-1 rounded-full bg-[#f1eeff] px-3 py-1 text-xs font-medium text-[#6c5ce7]">
                   <Wallet size={12} />
-                  {walletTransactions.length} transactions
+                  {walletTransactions.length} {t("TRANSACTIONS", currentLanguageCode)}
                 </div>
               </div>
               <div className="flex flex-col gap-3">
@@ -7454,6 +7460,7 @@ const UserDashboard = () => {
     sortOption,
     showFilters,
     orderViewFilter,
+    currentLanguageCode,
     currentUserProfile,
     walletBalance,
     walletTransactions,
@@ -7602,7 +7609,7 @@ const UserDashboard = () => {
                   }}
                   aria-current={activeTab === tab ? "page" : undefined}
                 >
-                  {tab === "stores" ? t("SHOP", currentLanguageCode) : tab === "saved" ? "Favourites" : tab === "orders" ? t("ORDERS", currentLanguageCode) : tab === "profile" ? t("ACCOUNT", currentLanguageCode) : tab.charAt(0).toUpperCase() + tab.slice(1)}
+                  {tab === "stores" ? t("SHOP", currentLanguageCode) : tab === "saved" ? t("FAVOURITES", currentLanguageCode) : tab === "orders" ? t("ORDERS", currentLanguageCode) : tab === "profile" ? t("ACCOUNT", currentLanguageCode) : tab.charAt(0).toUpperCase() + tab.slice(1)}
                   {activeTab === tab && (
                     <motion.div
                       layoutId="tab-indicator"
@@ -7651,8 +7658,8 @@ const UserDashboard = () => {
                         : "text-[#8a8fab] hover:bg-[#f3f0ff] hover:text-[#1e1633]"
                     }`}
                     onClick={handleVoiceSearch}
-                    title={voiceSearchState === "listening" ? "Listening..." : "Voice search"}
-                    aria-label="Voice search"
+                    title={voiceSearchState === "listening" ? t("LISTENING", currentLanguageCode) : t("VOICE_SEARCH", currentLanguageCode)}
+                    aria-label={t("VOICE_SEARCH", currentLanguageCode)}
                   >
                     {voiceSearchState === "processing" ? (
                       <Loader2 size={16} className="animate-spin" />
@@ -7761,7 +7768,7 @@ const UserDashboard = () => {
       {showPushPrompt ? (
         <div className="border-b border-[#6c5ce7]/10 bg-white/90 px-4 py-3 text-sm text-[#1e1633]">
         <div className="mx-auto flex max-w-[1600px] flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <p>Get live updates on your orders.</p>
+          <p>{t("PUSH_UPDATES", currentLanguageCode)}</p>
           <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
@@ -7776,7 +7783,7 @@ const UserDashboard = () => {
                 }}
                 className="rounded-full bg-[#6c5ce7] px-3 py-1.5 text-xs font-semibold text-white"
               >
-                Turn on notifications
+                {t("TURN_ON_NOTIFICATIONS", currentLanguageCode)}
               </button>
               <button
                 type="button"
@@ -7786,7 +7793,7 @@ const UserDashboard = () => {
                 }}
                 className="rounded-full border border-[#1e1633]/10 px-3 py-1.5 text-xs font-semibold text-[#6f7291]"
               >
-                Dismiss
+                {t("DISMISS", currentLanguageCode)}
               </button>
             </div>
           </div>
@@ -7810,7 +7817,7 @@ const UserDashboard = () => {
             className="inline-flex min-h-10 items-center gap-1 rounded-full border border-transparent bg-[#ece8ff] px-3 py-2 text-xs font-semibold text-[#5b4bd6]"
           >
             <RefreshCw size={13} />
-            Refresh
+            {t("REFRESH", currentLanguageCode)}
           </button>
         </div>
         <div className="relative">
@@ -7832,8 +7839,8 @@ const UserDashboard = () => {
                 voiceSearchState === "listening" ? "bg-red-50 text-red-500 ring-4 ring-red-100" : "text-gray-400 hover:bg-[#f3f0ff] hover:text-[#1e1633]"
               }`}
               onClick={handleVoiceSearch}
-              title={voiceSearchState === "listening" ? "Listening..." : "Voice search"}
-              aria-label="Voice search"
+              title={voiceSearchState === "listening" ? t("LISTENING", currentLanguageCode) : t("VOICE_SEARCH", currentLanguageCode)}
+              aria-label={t("VOICE_SEARCH", currentLanguageCode)}
             >
               {voiceSearchState === "processing" ? (
                 <Loader2 size={16} className="animate-spin" />
