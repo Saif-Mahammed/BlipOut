@@ -84,11 +84,13 @@ router.post(
 );
 router.patch(
   "/:orderId/status",
+  requireRole(ROLES.STORE_OWNER, ROLES.THELA_VENDOR, ROLES.LOCAL_MOBILITY_PROVIDER, ROLES.ADMIN),
   validate({ body: updateOrderStatusSchema }),
   asyncHandler(patchOrderStatus)
 );
 router.post(
   "/:orderId/proofs",
+  requireRole(ROLES.STORE_OWNER, ROLES.THELA_VENDOR, ROLES.LOCAL_MOBILITY_PROVIDER, ROLES.ADMIN),
   proofUpload.single("file"),
   validate({ body: addOrderProofSchema }),
   asyncHandler(uploadOrderProof)

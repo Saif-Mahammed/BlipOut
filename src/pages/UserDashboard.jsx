@@ -8399,30 +8399,6 @@ const UserDashboard = () => {
                   </div>
 
                   <div className="rounded-[24px] border border-[#6c5ce7]/10 bg-white/85 p-4">
-                    <h3 className="text-base font-semibold text-[#221814]">Delivery proofs</h3>
-                    <div className="mt-3 grid grid-cols-1 gap-2">
-                      {customerOrderDetailState.proofs.length ? (
-                        customerOrderDetailState.proofs.map((proof) => (
-                          <a
-                            key={proof.id}
-                            href={proof.file_url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="flex items-center justify-between rounded-2xl bg-[#f7f5ff] px-3 py-3 text-sm text-[#221814] transition-colors hover:bg-white"
-                          >
-                            <span>{String(proof.proof_type || "Proof").replaceAll("_", " ")}</span>
-                            <span className="text-[#806d63]">{formatWalletTransactionTime(proof.created_at)}</span>
-                          </a>
-                        ))
-                      ) : (
-                        <p className="text-sm text-[#6f7291]">
-                          Proof photos will appear here when the store uploads pickup, package, or handover images.
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="rounded-[24px] border border-[#6c5ce7]/10 bg-white/85 p-4">
                     <h3 className="text-base font-semibold text-[#221814]">Disputes</h3>
                     {customerOrderDetailState.dispute ? (
                       <div className="mt-3 rounded-2xl bg-[#f7f5ff] px-4 py-3">

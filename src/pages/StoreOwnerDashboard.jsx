@@ -6123,7 +6123,7 @@ const StoreOwnerDashboard = () => {
                 <Card className="min-w-0 p-4 lg:col-span-1">
                   <h3 className="font-medium text-sm text-[#2b3939]">Delivery proofs</h3>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    Upload pickup, package, and handover proof so the customer can see them immediately.
+                    Upload pickup, package, and handover proof for internal delivery verification. Customers never see these photos.
                   </p>
                   <div className="mt-3 grid gap-2">
                     {[
