@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { DirectionsRenderer } from "@react-google-maps/api";
 import { getDistance } from "geolib";
-import { Circle, MapContainer, Marker, Polyline, Popup, SetViewOnChange, TileLayer } from "@/components/MapPrimitives";
+import { Circle, MapContainer, Marker, Polyline, Popup, SetViewOnChange } from "@/components/MapPrimitives";
 import { updateLocalAuthSnapshot, useClerk, useUser } from "@/lib/auth";
 import { useNavigate } from "react-router-dom";
 import { APP_NAME, ROUTES, STORAGE_KEYS } from "@/lib/app-config";
@@ -464,6 +465,9 @@ const normalizeOrderRecord = (order) => ({
   address: normalizeOrderAddress(order?.address),
 });
 
+const isOutForDeliveryStatus = (status) =>
+  String(status || "").trim().toLowerCase().replaceAll(" ", "_") === "out_for_delivery";
+
 // Sample store listings with more details and types
 const baseStoreListings = [];
 
@@ -811,6 +815,10 @@ const UserDashboard = () => {
                     : order.status.replaceAll("_", " "),
           address: orderAddress,
           storeId: storesById[order.store_id]?.id || order.store_id,
+          store_lat: order.store_lat || order.storeLat || storesById[order.store_id]?.latitude,
+          store_lon: order.store_lon || order.storeLon || storesById[order.store_id]?.longitude,
+          delivery_lat: order.delivery_lat || order.deliveryLat || order.address_lat || order.addressLat,
+          delivery_lon: order.delivery_lon || order.deliveryLon || order.address_lon || order.addressLon,
           items: [],
           totalAmount: formatDisplayRupees(order.grand_total || 0),
           paymentMethod:
@@ -1091,6 +1099,7 @@ const UserDashboard = () => {
   const [showCustomerOrderDetails, setShowCustomerOrderDetails] = useState(false);
   const [selectedCustomerOrder, setSelectedCustomerOrder] = useState(null);
   const [liveRiderProgress, setLiveRiderProgress] = useState(0);
+  const [routeResult, setRouteResult] = useState(null);
   const [customerOrderDetailState, setCustomerOrderDetailState] = useState({
     items: [],
     comments: [],
@@ -1106,6 +1115,51 @@ const UserDashboard = () => {
   const [cartItems, setCartItems] = useState(() =>
     readStoredJson(STORAGE_KEYS.CART, [])
   );
+  const selectedOrderRouteCoords = useMemo(() => {
+    if (!selectedCustomerOrder || !isOutForDeliveryStatus(selectedCustomerOrder.status)) {
+      return null;
+    }
+
+    const store = storeListings.find(
+      (entry) => String(entry.id) === String(selectedCustomerOrder.storeId)
+    );
+    const storeLat =
+      selectedCustomerOrder.store_lat ??
+      selectedCustomerOrder.storeLat ??
+      selectedCustomerOrder.storeLatitude ??
+      store?.location?.latitude;
+    const storeLon =
+      selectedCustomerOrder.store_lon ??
+      selectedCustomerOrder.storeLon ??
+      selectedCustomerOrder.storeLongitude ??
+      store?.location?.longitude;
+    const customerLat =
+      selectedCustomerOrder.delivery_lat ??
+      selectedCustomerOrder.deliveryLat ??
+      selectedCustomerOrder.addressLat ??
+      selectedCustomerOrder.customerLat ??
+      userLocation?.latitude;
+    const customerLon =
+      selectedCustomerOrder.delivery_lon ??
+      selectedCustomerOrder.deliveryLon ??
+      selectedCustomerOrder.addressLon ??
+      selectedCustomerOrder.customerLon ??
+      userLocation?.longitude;
+
+    if (
+      !Number.isFinite(Number(storeLat)) ||
+      !Number.isFinite(Number(storeLon)) ||
+      !Number.isFinite(Number(customerLat)) ||
+      !Number.isFinite(Number(customerLon))
+    ) {
+      return null;
+    }
+
+    return {
+      origin: { lat: Number(storeLat), lng: Number(storeLon) },
+      destination: { lat: Number(customerLat), lng: Number(customerLon) },
+    };
+  }, [selectedCustomerOrder, storeListings, userLocation]);
 
   // Chat states
   const [chatOpen, setChatOpen] = useState(false);
@@ -1242,7 +1296,7 @@ const UserDashboard = () => {
   useEffect(() => {
     if (
       !showCustomerOrderDetails ||
-      selectedCustomerOrder?.status !== "Out for Delivery"
+      !isOutForDeliveryStatus(selectedCustomerOrder?.status)
     ) {
       setLiveRiderProgress(0);
       return undefined;
@@ -1258,6 +1312,59 @@ const UserDashboard = () => {
 
     return () => window.clearInterval(intervalId);
   }, [selectedCustomerOrder?.id, selectedCustomerOrder?.status, showCustomerOrderDetails]);
+
+  useEffect(() => {
+    if (
+      !showCustomerOrderDetails ||
+      !selectedCustomerOrder ||
+      !isOutForDeliveryStatus(selectedCustomerOrder.status) ||
+      !selectedOrderRouteCoords
+    ) {
+      setRouteResult(null);
+      return;
+    }
+
+    let retryTimer = null;
+    let attempts = 0;
+    let cancelled = false;
+
+    const loadRoute = () => {
+      if (cancelled) return;
+      if (!window.google?.maps) {
+        attempts += 1;
+        if (attempts <= 20) {
+          retryTimer = window.setTimeout(loadRoute, 250);
+        }
+        return;
+      }
+
+      const directionsService = new window.google.maps.DirectionsService();
+      directionsService.route(
+        {
+          origin: selectedOrderRouteCoords.origin,
+          destination: selectedOrderRouteCoords.destination,
+          travelMode: window.google.maps.TravelMode.DRIVING,
+        },
+        (result, status) => {
+          if (!cancelled && status === "OK") {
+            setRouteResult(result);
+          }
+        }
+      );
+    };
+
+    loadRoute();
+
+    return () => {
+      cancelled = true;
+      if (retryTimer) window.clearTimeout(retryTimer);
+    };
+  }, [
+    selectedCustomerOrder?.id,
+    selectedCustomerOrder?.status,
+    selectedOrderRouteCoords,
+    showCustomerOrderDetails,
+  ]);
 
   useEffect(() => {
     if (showProductModal || showStoreDetails) {
@@ -4678,7 +4785,6 @@ const UserDashboard = () => {
                     markerZoomAnimation={false}
                     fadeAnimation={false}
                   >
-                    <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
                     <Marker
                       position={[store.location.latitude, store.location.longitude]}
                       icon={createStoreIcon(store.storeType)}
@@ -6092,10 +6198,6 @@ const UserDashboard = () => {
                 markerZoomAnimation={false}
                 fadeAnimation={false}
               >
-                <TileLayer
-                  url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                  attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-                />
                 <Marker
                   position={[userLocation.latitude, userLocation.longitude]}
                 >
@@ -8126,7 +8228,6 @@ const UserDashboard = () => {
                       fadeAnimation={false}
                       scrollWheelZoom={false}
                     >
-                      <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
                       <Marker position={[userLocation.latitude, userLocation.longitude]}>
                         <Popup>Your location</Popup>
                       </Marker>
@@ -8610,7 +8711,7 @@ const UserDashboard = () => {
                     </div>
                   </div>
 
-                  {selectedCustomerOrder.status === "Out for Delivery" ? (
+                  {isOutForDeliveryStatus(selectedCustomerOrder.status) ? (
                     <div className="rounded-[24px] border border-[#6c5ce7]/10 bg-white/80 p-4">
                       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                         <div>
@@ -8630,63 +8731,47 @@ const UserDashboard = () => {
                           Navigate to Store
                         </Button>
                       </div>
-                      <div className="mt-4 h-56 overflow-hidden rounded-2xl border border-[#6c5ce7]/10">
-                        <MapContainer
-                          center={
-                            userLocation
-                              ? [userLocation.latitude, userLocation.longitude]
-                              : [
-                                  storeListings.find((store) => store.id === selectedCustomerOrder.storeId)?.location
-                                    ?.latitude || 0,
-                                  storeListings.find((store) => store.id === selectedCustomerOrder.storeId)?.location
-                                    ?.longitude || 0,
-                                ]
-                          }
-                          zoom={13}
-                          className="h-full w-full"
-                          zoomAnimation={false}
-                          markerZoomAnimation={false}
-                          fadeAnimation={false}
-                          scrollWheelZoom={false}
-                          doubleClickZoom={false}
-                          touchZoom={false}
-                          dragging={false}
-                        >
-                          <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
-                          {(() => {
-                            const store = storeListings.find(
-                              (entry) => entry.id === selectedCustomerOrder.storeId
-                            );
-                            const start = [
-                              store?.location?.latitude || 0,
-                              store?.location?.longitude || 0,
-                            ];
-                            const end = userLocation
-                              ? [userLocation.latitude, userLocation.longitude]
-                              : start;
-                            const riderPosition = [
-                              start[0] + (end[0] - start[0]) * liveRiderProgress,
-                              start[1] + (end[1] - start[1]) * liveRiderProgress,
-                            ];
-                            return (
-                              <>
-                                <Marker position={start}>
-                                  <Popup>{store?.name || "Store"}</Popup>
-                                </Marker>
-                                <Marker position={riderPosition} icon={riderLiveIcon}>
-                                  <Popup>
-                                    {selectedCustomerOrder.deliveryPerson || "Your rider"} is on the way
-                                  </Popup>
-                                </Marker>
-                                <Marker position={end}>
-                                  <Popup>Your location</Popup>
-                                </Marker>
-                                <Polyline positions={[start, end]} pathOptions={{ color: "#a8573f", weight: 4 }} />
-                              </>
-                            );
-                          })()}
-                        </MapContainer>
-                      </div>
+                      {selectedOrderRouteCoords ? (
+                        <div className="mt-4">
+                          <h4 className="text-sm font-semibold text-[#221814]">View Route</h4>
+                          <div className="mt-3 h-48 overflow-hidden rounded-xl border border-[#6c5ce7]/10">
+                            <MapContainer
+                              center={selectedOrderRouteCoords.origin}
+                              zoom={14}
+                              className="h-full w-full"
+                            >
+                              {routeResult ? (
+                                <DirectionsRenderer
+                                  directions={routeResult}
+                                  options={{
+                                    suppressMarkers: false,
+                                    polylineOptions: {
+                                      strokeColor: "#6c5ce7",
+                                      strokeWeight: 4,
+                                    },
+                                  }}
+                                />
+                              ) : (
+                                <>
+                                  <Marker position={selectedOrderRouteCoords.origin}>
+                                    <Popup>Store</Popup>
+                                  </Marker>
+                                  <Marker position={selectedOrderRouteCoords.destination}>
+                                    <Popup>Your location</Popup>
+                                  </Marker>
+                                  <Polyline
+                                    positions={[
+                                      selectedOrderRouteCoords.origin,
+                                      selectedOrderRouteCoords.destination,
+                                    ]}
+                                    color="#6c5ce7"
+                                  />
+                                </>
+                              )}
+                            </MapContainer>
+                          </div>
+                        </div>
+                      ) : null}
                       <div className="mt-3 rounded-2xl bg-[#f7f5ff] px-4 py-3 text-sm text-[#6f7291]">
                         Live rider progress: {Math.round(liveRiderProgress * 100)}% of the route completed.
                       </div>

@@ -13,7 +13,7 @@ This project is `BlipOut`.
 ## Current Reality
 
 - Frontend: React + Vite + Tailwind + shadcn/ui + Framer Motion + Google Maps
-- Backend: Express + Supabase Postgres service layer
+- Backend: Express + VPS-hosted PostgreSQL service layer
 - Auth: local email/password auth in the shipped runtime, plus dev auth bypass for local backendlocal-devs when intentionally enabled
 - Deployment:
   - frontend on GoDaddy

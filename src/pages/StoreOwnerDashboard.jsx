@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useUser, useClerk } from "@/lib/auth";
 import { normalizeStatusMedia } from "@/lib/status-media";
 import { formatAddress } from "@/lib/utils";
-import { Circle, MapContainer, Marker, Polyline, Popup, TileLayer } from "@/components/MapPrimitives";
+import { Circle, MapContainer, Marker, Polyline, Popup } from "@/components/MapPrimitives";
 
 // Import shadcn/ui components
 import { Button } from "@/components/ui/button";
@@ -3734,11 +3734,6 @@ const StoreOwnerDashboard = () => {
                         keyboard={false}
                         key="main-map"
                       >
-                        <TileLayer
-                          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-                          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                        />
-
                         {/* Current Store Position */}
                         <Marker position={centerPosition}>
                           <Popup>Your Store</Popup>
@@ -6187,10 +6182,6 @@ const StoreOwnerDashboard = () => {
                       keyboard={false}
                       key={`order-map-${selectedOrder.id}`}
                     >
-                      <TileLayer
-                        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-                        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                      />
                       <Marker position={centerPosition}>
                         <Popup>Your Store</Popup>
                       </Marker>
@@ -6739,10 +6730,6 @@ const StoreOwnerDashboard = () => {
                       keyboard={false}
                       key={`location-map-${selectedLocation.id}`}
                     >
-                      <TileLayer
-                        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-                        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                      />
                       <Marker position={centerPosition}>
                         <Popup>Your Store</Popup>
                       </Marker>

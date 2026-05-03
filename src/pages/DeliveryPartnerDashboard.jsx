@@ -18,7 +18,7 @@ import {
   Truck,
   Wallet,
 } from "lucide-react";
-import { MapContainer, Marker, Polyline, Popup, TileLayer } from "@/components/MapPrimitives";
+import { MapContainer, Marker, Polyline, Popup } from "@/components/MapPrimitives";
 import {
   addOrderComment,
   getOrderDetails,
@@ -158,16 +158,17 @@ function buildDropAddress(order) {
   );
 }
 
-function buildNavigationUrl(origin, destination, destinationLabel) {
+function buildNavigationUrl(origin, destination, destinationLabel, waypoint = null) {
   if (!origin || !destination) {
     return "";
   }
 
   const originValue = `${origin.lat},${origin.lng}`;
   const destinationValue = `${destination.lat},${destination.lng}`;
+  const waypointValue = waypoint ? `&waypoints=${encodeURIComponent(`${waypoint.lat},${waypoint.lng}`)}` : "";
   void destinationLabel;
 
-  return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(originValue)}&destination=${encodeURIComponent(destinationValue)}&travelmode=driving`;
+  return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(originValue)}${waypointValue}&destination=${encodeURIComponent(destinationValue)}&travelmode=driving`;
 }
 
 function buildAddressNavigationUrl(pickupAddress, dropAddress) {
@@ -707,9 +708,10 @@ export default function DeliveryPartnerDashboard() {
   const detailNavigationUrl =
     detailStoreLocation && detailDeliveryLocation
       ? buildNavigationUrl(
-          detailStoreLocation,
+          partnerLocation || detailStoreLocation,
           detailDeliveryLocation,
-          detailDropAddress
+          detailDropAddress,
+          partnerLocation ? detailStoreLocation : null,
         )
       : "";
   const detailAddressNavigationUrl =
@@ -1217,10 +1219,6 @@ export default function DeliveryPartnerDashboard() {
                         zoomAnimation={false}
                         markerZoomAnimation={false}
                       >
-                        <TileLayer
-                          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                          attribution=""
-                        />
                         <Marker position={[detailStoreLocation.lat, detailStoreLocation.lng]}>
                           <Popup>Pickup: {detailStore?.business_name || detailStore?.name || "Store"}</Popup>
                         </Marker>

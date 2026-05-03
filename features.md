@@ -7,7 +7,7 @@
 - homepage and auth shell
 - GoDaddy-friendly SPA build output with `.htaccess`
 - backend API on Express
-- Supabase-backed schema and services
+- VPS PostgreSQL-backed schema and services
 - local email/password auth plus local dev bypass for backend-backedlocal-devs when intentionally enabled
 - provider-abstracted backend auth boundary for future OIDC/auth-provider swaps
 - Redis-backed cache / rate-limit / queue primitives

@@ -152,7 +152,7 @@ Latest backend-aligned clarification:
 - thela_vendor was previously documented as a frontend/legacy local-dev role with localStorage-backed state
 ## Backend Addendum `2026-04-28`
 
-- Local auth now sends signup OTPs and supports `/api/v1/public/auth/otp/send`, `/api/v1/public/auth/otp/verify`, and `/api/v1/public/auth/tnc/accept`.
+- Local auth supports WhatsApp phone OTP through `/api/v1/public/auth/otp/phone/send`, phone login/signup, and `/api/v1/public/auth/tnc/accept`. Email/password remains only as a secondary fallback; email OTP is not an active channel.
 - `/blipout-admin` serves the self-contained production admin panel; `/blipout-admin/api/*` is cookie-session protected and returns 503 when `ADMIN_PANEL_PASSWORD_HASH` is not configured.
 - Small vendor APIs live under `/api/v1/thela`: broadcast start/stop, followers, stop requests, and subscription renewal.
 - Razorpay onboarding APIs now support `POST /api/v1/payments/razorpay/create-order` with `{ type: "store" | "thela" }` and `POST /api/v1/payments/razorpay/verify-onboarding`.
@@ -188,4 +188,4 @@ Latest backend-aligned clarification:
 - WhatsApp OTP and order notification scaffolding now lives in `server/src/services/whatsapp-service.js`, backed by MSG91 template environment variables.
 - Phone OTP persistence now uses the `phone_otps` table and public auth endpoints under `/api/v1/public/auth/otp/phone/*`.
 - Public store discovery now rejects radius values over 10km and applies the server-side radius to distance-filtered store reads.
-- Proof and vendor photo uploads remain VPS-local under `server/uploads`; Supabase Storage is not part of the current deployment path.
+- Proof and vendor photo uploads remain VPS-local under `server/uploads`; external database storage buckets are not part of the current deployment path.

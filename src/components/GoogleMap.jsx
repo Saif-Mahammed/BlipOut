@@ -21,6 +21,7 @@ const DEFAULT_MAP_OPTIONS = {
 
 export default function GoogleMap({
   center,
+  children,
   circles = [],
   markers = [],
   polylines = [],
@@ -113,6 +114,7 @@ export default function GoogleMap({
           }}
         />
       ))}
+      {children}
     </GMap>
   );
 }

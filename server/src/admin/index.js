@@ -36,7 +36,7 @@ async function setAdminSession(token, data) {
     await redis.set(adminSessionKey(token), JSON.stringify(data), "EX", ADMIN_SESSION_TTL_SECONDS);
     return;
   }
-  sessions.set(token, data);
+  sessions.set(token, { ...data, _exp: Date.now() + ADMIN_SESSION_TTL_SECONDS * 1000 });
 }
 
 async function getAdminSession(token) {
@@ -45,7 +45,13 @@ async function getAdminSession(token) {
     const raw = await redis.get(adminSessionKey(token));
     return raw ? JSON.parse(raw) : null;
   }
-  return sessions.get(token) || null;
+  const session = sessions.get(token);
+  if (!session) return null;
+  if (session._exp <= Date.now()) {
+    sessions.delete(token);
+    return null;
+  }
+  return session;
 }
 
 async function deleteAdminSession(token) {
@@ -244,6 +250,10 @@ function couponPayload(body = {}) {
     discountType: body.discountType || body.discount_type || "fixed",
     discountValue: Number(body.discountValue ?? body.discount_value ?? 0),
     minOrderAmount: Number(body.minOrderAmount ?? body.min_order_amount ?? 0),
+    maxDiscountAmount:
+      body.maxDiscountAmount || body.max_discount_amount
+        ? Number(body.maxDiscountAmount ?? body.max_discount_amount)
+        : null,
     maxUses: body.maxUses ?? body.max_uses ?? null,
     validFrom: body.validFrom ?? body.valid_from ?? null,
     validUntil: body.validUntil ?? body.valid_until ?? null,
@@ -544,10 +554,10 @@ router.post("/coupons", async (req, res) => {
   const { rows } = await query(
     `
       insert into coupons (
-        code, discount_type, discount_value, min_order_amount, max_uses,
+        code, discount_type, discount_value, min_order_amount, max_discount_amount, max_uses,
         valid_from, valid_until, applicable_to, store_id, is_active
       )
-      values ($1,$2,$3,$4,$5,coalesce($6::timestamptz, now()),coalesce($7::timestamptz, now() + interval '30 days'),$8,$9,$10)
+      values ($1,$2,$3,$4,$5,$6,coalesce($7::timestamptz, now()),coalesce($8::timestamptz, now() + interval '30 days'),$9,$10,$11)
       returning *
     `,
     [
@@ -555,6 +565,7 @@ router.post("/coupons", async (req, res) => {
       payload.discountType,
       payload.discountValue,
       payload.minOrderAmount,
+      payload.maxDiscountAmount,
       payload.maxUses,
       payload.validFrom,
       payload.validUntil,
@@ -575,12 +586,13 @@ router.patch("/coupons/:id", async (req, res) => {
           discount_type=coalesce($3, discount_type),
           discount_value=coalesce($4, discount_value),
           min_order_amount=coalesce($5, min_order_amount),
-          max_uses=$6,
-          valid_from=coalesce($7::timestamptz, valid_from),
-          valid_until=coalesce($8::timestamptz, valid_until),
-          applicable_to=coalesce($9, applicable_to),
-          store_id=$10,
-          is_active=coalesce($11, is_active),
+          max_discount_amount=$6,
+          max_uses=$7,
+          valid_from=coalesce($8::timestamptz, valid_from),
+          valid_until=coalesce($9::timestamptz, valid_until),
+          applicable_to=coalesce($10, applicable_to),
+          store_id=$11,
+          is_active=coalesce($12, is_active),
           updated_at=now()
       where id=$1
       returning *
@@ -591,6 +603,7 @@ router.patch("/coupons/:id", async (req, res) => {
       payload.discountType || null,
       Number.isFinite(payload.discountValue) && payload.discountValue > 0 ? payload.discountValue : null,
       Number.isFinite(payload.minOrderAmount) ? payload.minOrderAmount : null,
+      Number.isFinite(payload.maxDiscountAmount) ? payload.maxDiscountAmount : null,
       payload.maxUses,
       payload.validFrom,
       payload.validUntil,
@@ -603,7 +616,17 @@ router.patch("/coupons/:id", async (req, res) => {
 });
 
 router.delete("/coupons/:id", async (req, res) => {
-  await query("delete from coupons where id=$1", [req.params.id]);
+  const { rows } = await query(
+    "delete from coupons where id=$1 and coalesce(uses_count,0)=0 returning id",
+    [req.params.id],
+  );
+  if (!rows.length) {
+    throw new AppError(
+      "Coupons that have already been used can only be paused, not deleted.",
+      409,
+      "COUPON_ALREADY_USED",
+    );
+  }
   res.json({ success: true });
 });
 

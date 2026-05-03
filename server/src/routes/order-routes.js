@@ -36,6 +36,15 @@ router.post("/apply-coupon", asyncHandler(async (req, res) => {
   });
   res.json({ success: true, data });
 }));
+router.post("/validate-coupon", asyncHandler(async (req, res) => {
+  const data = await validateCoupon({
+    code: req.body?.code,
+    cartTotal: req.body?.cartTotal,
+    storeId: req.body?.storeId,
+    userId: req.auth.profile.id,
+  });
+  res.json({ success: true, data });
+}));
 router.get("/:orderId", asyncHandler(getOrderDetails));
 router.get("/:orderId/tracking", asyncHandler(async (req, res) => {
   const { rows } = await query(

@@ -1,11 +1,8 @@
-import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowRight,
   Bell,
   MapPin,
-  Navigation,
-  RadioTower,
   Search,
   ShieldCheck,
   ShoppingBag,
@@ -15,6 +12,7 @@ import {
 } from "lucide-react";
 import { BlipOutWordmark } from "@/components/brand/BlipOutWordmark";
 import { ROUTES } from "@/lib/app-config";
+import { useAuth } from "@/lib/auth";
 
 const categories = [
   { label: "Grocery", Icon: ShoppingBag },
@@ -50,112 +48,6 @@ const quickActions = [
   { Icon: ShieldCheck, title: "Safe and reliable", body: "Proof, support, and secure payments." },
   { Icon: Store, title: "Support local", body: "Buy from neighbourhood businesses." },
 ];
-
-const primaryActions = [
-  {
-    Icon: Search,
-    title: "Shop nearby",
-    body: "Search stores and products",
-    cta: "Start",
-    route: ROUTES.LOGIN_CUSTOMER,
-  },
-  {
-    Icon: Store,
-    title: "Manage store",
-    body: "Products, orders, payouts",
-    cta: "Open",
-    route: ROUTES.LOGIN_STORE,
-  },
-  {
-    Icon: RadioTower,
-    title: "Go live",
-    body: "Broadcast as Vendor",
-    cta: "Live",
-    route: ROUTES.LOGIN_THELA,
-  },
-  {
-    Icon: Truck,
-    title: "Deliver",
-    body: "Pickups and proofs",
-    cta: "Ride",
-    route: ROUTES.LOGIN_PARTNER,
-  },
-];
-
-const roleCards = [
-  {
-    Icon: ShoppingBag,
-    title: "Shop as customer",
-    body: "Search products, browse nearby stores, manage cart, and track orders.",
-    cta: "Start shopping",
-    route: ROUTES.LOGIN_CUSTOMER,
-  },
-  {
-    Icon: Store,
-    title: "Run your store",
-    body: "List products, receive orders, and stay visible to local customers.",
-    cta: "Store access",
-    route: ROUTES.LOGIN_STORE,
-  },
-  {
-    Icon: RadioTower,
-    title: "Go live as Vendor",
-    body: "Broadcast location, handle stop requests, and reach nearby regulars.",
-    cta: "Vendor access",
-    route: ROUTES.LOGIN_THELA,
-  },
-  {
-    Icon: Truck,
-    title: "Deliver locally",
-    body: "Claim pickups, upload proofs, and complete delivery handoffs.",
-    cta: "Rider access",
-    route: ROUTES.LOGIN_PARTNER,
-  },
-];
-
-function SignInMenu() {
-  const [open, setOpen] = useState(false);
-  const menuRef = useRef(null);
-
-  useEffect(() => {
-    const handlePointerDown = (event) => {
-      if (!menuRef.current?.contains(event.target)) {
-        setOpen(false);
-      }
-    };
-
-    document.addEventListener("pointerdown", handlePointerDown);
-    return () => document.removeEventListener("pointerdown", handlePointerDown);
-  }, []);
-
-  return (
-    <div className="relative" ref={menuRef}>
-      <button
-        className="inline-flex min-h-11 items-center gap-2 rounded-full border border-[#1e1633]/10 bg-white px-4 text-sm font-bold text-[#1e1633] shadow-[0_14px_32px_rgba(30,22,51,0.08)] transition hover:border-[#6c5ce7]/30 hover:text-[#6c5ce7] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#6c5ce7]/15 sm:px-5"
-        onClick={() => setOpen((previous) => !previous)}
-        type="button"
-      >
-        Sign in
-        <ArrowRight size={16} />
-      </button>
-      <div className={`absolute right-0 z-20 w-64 pt-3 ${open ? "block" : "hidden"}`}>
-        <div className="rounded-2xl border border-[#1e1633]/10 bg-white p-2 shadow-[0_24px_70px_rgba(30,22,51,0.18)]">
-          {roleCards.map(({ Icon, title, route }) => (
-            <Link
-              key={title}
-              className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold text-[#2a2147] transition hover:bg-[#f5f6fa]"
-              to={route}
-              onClick={() => setOpen(false)}
-            >
-              <Icon className="text-[#6c5ce7]" size={18} />
-              {title}
-            </Link>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
 
 function PhonePreview() {
   return (
@@ -255,6 +147,9 @@ function PhonePreview() {
 }
 
 export default function App() {
+  const { isSignedIn } = useAuth();
+  const shoppingRoute = isSignedIn ? ROUTES.USER_DASHBOARD : ROUTES.LOGIN_CUSTOMER;
+
   return (
     <div className="min-h-screen overflow-hidden bg-[#fbfaff] font-sans text-[#1e1633]">
       <header className="sticky top-0 z-30 border-b border-[#1e1633]/8 bg-white/88 backdrop-blur-xl">
@@ -269,14 +164,17 @@ export default function App() {
             <a className="transition hover:text-[#6c5ce7]" href="#how-it-works">
               How it works
             </a>
-            <a className="transition hover:text-[#6c5ce7]" href="#access">
-              Access
-            </a>
             <Link className="transition hover:text-[#6c5ce7]" to={ROUTES.PRIVACY}>
               Privacy
             </Link>
           </nav>
-          <SignInMenu />
+          <Link
+            className="inline-flex min-h-11 items-center gap-2 rounded-full border border-[#1e1633]/10 bg-white px-4 text-sm font-bold text-[#1e1633] shadow-[0_14px_32px_rgba(30,22,51,0.08)] transition hover:border-[#6c5ce7]/30 hover:text-[#6c5ce7] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#6c5ce7]/15 sm:px-5"
+            to={shoppingRoute}
+          >
+            Start Shopping
+            <ArrowRight size={16} />
+          </Link>
         </div>
       </header>
 
@@ -285,55 +183,26 @@ export default function App() {
           <div className="absolute inset-0 -z-10 bg-[radial-gradient(circle_at_78%_16%,rgba(108,92,231,0.2),transparent_30%),linear-gradient(180deg,#fff_0%,#f7f4ff_68%,#fbfaff_100%)]" />
           <div className="mx-auto grid w-full max-w-7xl items-center gap-9 lg:grid-cols-[0.92fr_1.08fr]">
             <div className="w-full min-w-0 max-w-[calc(100vw-2rem)] sm:max-w-3xl">
-              <p className="mb-4 inline-flex text-xl font-bold italic text-[#1e1633] sm:text-2xl">
-                Shop Local, <span className="ml-1 text-[#5b21d6]">Live better.</span>
-              </p>
               <h1 className="max-w-[calc(100vw-2rem)] text-balance text-[2.35rem] font-bold leading-[1.04] text-[#1e1633] sm:max-w-none sm:text-6xl lg:text-7xl">
-                Your local stores,
-                <span className="block text-[#5b21d6]">delivered fast.</span>
+                Order from your neighbourhood
               </h1>
               <p className="mt-5 max-w-[21rem] text-base font-semibold leading-7 text-[#4f5270] sm:max-w-[36rem] sm:text-xl sm:leading-8">
-                Shop, sell, go live, or deliver from one clear app. Start
-                exactly where you need to go.
+                Fresh groceries, street food & more – delivered fast
               </p>
-
-              <div className="mt-7 flex w-full max-w-full gap-3 overflow-x-auto pb-2 sm:grid sm:max-w-2xl sm:grid-cols-4 sm:overflow-visible sm:pb-0">
-                {primaryActions.map(({ Icon, title, body, cta, route }) => (
-                  <Link
-                    key={title}
-                    className="group min-w-[154px] rounded-[1.35rem] border border-[#1e1633]/8 bg-white p-3 shadow-[0_16px_38px_rgba(30,22,51,0.08)] transition hover:-translate-y-0.5 hover:border-[#6c5ce7]/30 hover:shadow-[0_24px_54px_rgba(30,22,51,0.12)] sm:min-w-0"
-                    to={route}
-                  >
-                    <span className="flex size-11 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,#8b5cf6,#4c1d95)] text-white">
-                      <Icon size={20} />
-                    </span>
-                    <strong className="mt-3 block text-sm leading-5 text-[#1e1633]">
-                      {title}
-                    </strong>
-                    <span className="mt-1 block text-xs font-semibold leading-4 text-[#6f7291] sm:min-h-8">
-                      {body}
-                    </span>
-                    <span className="mt-3 inline-flex items-center gap-1 text-xs font-black text-[#6c5ce7]">
-                      {cta}
-                      <ArrowRight className="transition group-hover:translate-x-0.5" size={13} />
-                    </span>
-                  </Link>
-                ))}
-              </div>
 
               <div className="mt-5 flex flex-col gap-3 sm:flex-row">
                 <Link
-                  className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#6c5ce7] px-6 text-sm font-black text-white shadow-[0_20px_44px_rgba(108,92,231,0.28)] transition hover:bg-[#5b4bd6] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#6c5ce7]/25"
-                  to={ROUTES.LOGIN_CUSTOMER}
+                  className="inline-flex min-h-14 items-center justify-center gap-2 rounded-full bg-[#6c5ce7] px-8 text-base font-black text-white shadow-[0_20px_44px_rgba(108,92,231,0.28)] transition hover:bg-[#5b4bd6] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#6c5ce7]/25"
+                  to={shoppingRoute}
                 >
-                  Start shopping
+                  Start Shopping
                   <ArrowRight size={18} />
                 </Link>
                 <Link
-                  className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full border border-[#1e1633]/12 bg-white px-6 text-sm font-black text-[#1e1633] shadow-[0_16px_36px_rgba(30,22,51,0.08)] transition hover:border-[#6c5ce7]/30 hover:text-[#6c5ce7]"
-                  to={ROUTES.LOGIN_STORE}
+                  className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-2 text-sm font-black text-[#5e627d] transition hover:text-[#6c5ce7]"
+                  to={ROUTES.SIGNUP}
                 >
-                  I own a store
+                  Are you a store owner? List for free →
                 </Link>
               </div>
 
@@ -382,19 +251,18 @@ export default function App() {
           <div className="mx-auto grid max-w-7xl gap-8 lg:grid-cols-[0.82fr_1.18fr] lg:items-center">
             <div>
               <h2 className="text-3xl font-bold text-[#1e1633] sm:text-4xl">
-                Open BlipOut and move straight into the right workflow.
+                How it works
               </h2>
               <p className="mt-3 text-base font-medium leading-7 text-[#5e627d]">
-                Customers shop, store owners manage, vendors go live, and
-                riders handle deliveries without digging through the wrong UI.
+                Set your location, pick what you need from nearby sellers, and
+                track your delivery from store to doorstep.
               </p>
             </div>
-            <div className="grid gap-3 sm:grid-cols-4">
+            <div className="grid gap-3 sm:grid-cols-3">
               {[
-                { Icon: Search, title: "Customer", body: "Search, cart, checkout, track." },
-                { Icon: Store, title: "Store owner", body: "Products, orders, visibility." },
-                { Icon: RadioTower, title: "Vendor", body: "Go live, stop requests, local reach." },
-                { Icon: Navigation, title: "Rider", body: "Pickups, proofs, completion." },
+                { Icon: MapPin, title: "Set location", body: "Use GPS or choose your area manually." },
+                { Icon: ShoppingBag, title: "Pick items", body: "Shop groceries, snacks, dairy, produce, and local favourites." },
+                { Icon: Truck, title: "Get delivery", body: "Follow every order update until it reaches you." },
               ].map(({ Icon, title, body }) => (
                 <article key={title} className="rounded-2xl border border-[#1e1633]/8 bg-[#f9f9fd] p-5 shadow-[0_16px_42px_rgba(30,22,51,0.06)]">
                   <div className="flex size-12 items-center justify-center rounded-2xl bg-white text-[#6c5ce7] shadow-[0_12px_30px_rgba(30,22,51,0.08)]">
@@ -408,44 +276,24 @@ export default function App() {
           </div>
         </section>
 
-        <section id="access" className="px-4 py-14 sm:px-6 lg:px-8">
-          <div className="mx-auto max-w-7xl">
-            <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-              <div>
-                <h2 className="text-3xl font-bold text-[#1e1633] sm:text-4xl">
-                  One simple entry for every role.
-                </h2>
-                <p className="mt-3 max-w-2xl text-base font-medium leading-7 text-[#5e627d]">
-                  Customers get shopping first. Stores, vendors, and riders get
-                  their own focused dashboards after sign in.
-                </p>
-              </div>
+        <section className="px-4 py-14 sm:px-6 lg:px-8">
+          <div className="mx-auto flex max-w-7xl flex-col gap-5 rounded-[2rem] bg-[#f5f6fa] p-6 sm:flex-row sm:items-center sm:justify-between sm:p-8">
+            <div>
+              <h2 className="text-2xl font-bold text-[#1e1633]">
+                Running a local store?
+              </h2>
+              <p className="mt-2 max-w-2xl text-sm font-semibold leading-6 text-[#5e627d]">
+                List your store for free during launch and start receiving
+                neighbourhood orders.
+              </p>
             </div>
-
-            <div className="mt-8 grid gap-4 lg:grid-cols-4">
-              {roleCards.map(({ Icon, title, body, cta, route }) => (
-                <article
-                  key={title}
-                  className="group flex min-h-[250px] flex-col rounded-2xl border border-[#1e1633]/8 bg-white p-5 shadow-[0_18px_48px_rgba(30,22,51,0.07)] transition hover:-translate-y-1 hover:shadow-[0_28px_68px_rgba(30,22,51,0.12)]"
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex size-12 items-center justify-center rounded-2xl bg-[#f3f0ff] text-[#6c5ce7]">
-                      <Icon size={23} />
-                    </div>
-                    <ArrowRight className="text-[#a0a4b8] transition group-hover:translate-x-1 group-hover:text-[#6c5ce7]" size={19} />
-                  </div>
-                  <h3 className="mt-6 text-xl font-bold text-[#1e1633]">{title}</h3>
-                  <p className="mt-3 flex-1 text-sm font-medium leading-7 text-[#5e627d]">{body}</p>
-                  <Link
-                    className="mt-5 inline-flex min-h-11 items-center justify-center rounded-full bg-[#1e1633] px-4 text-sm font-black shadow-[0_14px_34px_rgba(30,22,51,0.16)] transition hover:bg-[#6c5ce7] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#6c5ce7]/20"
-                    style={{ color: "#ffffff" }}
-                    to={route}
-                  >
-                    <span className="text-white">{cta}</span>
-                  </Link>
-                </article>
-              ))}
-            </div>
+            <Link
+              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-white px-5 text-sm font-black text-[#1e1633] shadow-[0_14px_34px_rgba(30,22,51,0.08)] transition hover:text-[#6c5ce7]"
+              to={ROUTES.SIGNUP}
+            >
+              List for free
+              <ArrowRight size={16} />
+            </Link>
           </div>
         </section>
 

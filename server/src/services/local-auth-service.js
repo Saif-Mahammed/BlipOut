@@ -160,30 +160,11 @@ export async function loginWithPhoneOtp({ phone }) {
     return buildAuthPayload(result.rows[0]);
   }
 
-  return withTransaction(async (client) => {
-    const syntheticEmail = `${phone.replace(/[^\d]/g, "")}@phone.blipout.local`;
-    const authSubject = `phone:${crypto.randomUUID()}`;
-    const inserted = await client.query(
-      `
-        insert into profiles (
-          auth_subject,
-          auth_provider,
-          email,
-          full_name,
-          phone,
-          default_role,
-          email_verified
-        )
-        values ($1, 'local', $2, $3, $4, $5, true)
-        returning *
-      `,
-      [authSubject, syntheticEmail, "BlipOut Customer", phone, ROLES.CUSTOMER],
-    );
-
-    const profile = inserted.rows[0];
-    await enforceSingleRoleUser(client, profile.id, ROLES.CUSTOMER);
-    return buildAuthPayload(profile);
-  });
+  throw new AppError(
+    "No account with this number. Please sign up.",
+    404,
+    "PHONE_NOT_REGISTERED",
+  );
 }
 
 export async function registerWithPhoneOtp(input) {
@@ -209,23 +190,22 @@ export async function registerWithPhoneOtp(input) {
       );
     }
 
-    const syntheticEmail = `${phone.replace(/[^\d]/g, "")}@phone.blipout.local`;
     const authSubject = `phone:${crypto.randomUUID()}`;
     const inserted = await client.query(
       `
         insert into profiles (
           auth_subject,
           auth_provider,
-          email,
           full_name,
           phone,
           default_role,
-          email_verified
+          email_verified,
+          phone_verified
         )
-        values ($1, 'local', $2, $3, $4, $5, true)
+        values ($1, 'local', $2, $3, $4, true, true)
         returning *
       `,
-      [authSubject, syntheticEmail, input.fullName, phone, role],
+      [authSubject, input.fullName, phone, role],
     );
 
     const profile = inserted.rows[0];

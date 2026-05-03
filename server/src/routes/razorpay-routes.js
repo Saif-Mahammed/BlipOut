@@ -3,6 +3,7 @@ import { Router } from "express";
 import Razorpay from "razorpay";
 import { env } from "../config/env.js";
 import { ROLES } from "../config/constants.js";
+import { query } from "../db/pool.js";
 import { withTransaction } from "../db/transaction.js";
 import { requireRole } from "../middleware/require-role.js";
 import { createRateLimiter } from "../middleware/rate-limit.js";
@@ -11,6 +12,7 @@ import {
   recordWalletGatewayPayment,
 } from "../services/gateway-payment-service.js";
 import { getWalletSummary, creditWallet } from "../services/wallet-service.js";
+import { notifyWalletTopup } from "../services/whatsapp-service.js";
 import { asyncHandler } from "../utils/async-handler.js";
 import { AppError } from "../utils/app-error.js";
 
@@ -247,6 +249,23 @@ router.post(
         duplicate: false,
       };
     });
+
+    if (!result.duplicate) {
+      const profileResult = await query(
+        "select phone, full_name from profiles where id=$1",
+        [userId],
+      );
+      const profile = profileResult.rows[0];
+      if (profile?.phone) {
+        void notifyWalletTopup({
+          phone: profile.phone,
+          customerName: profile.full_name?.split(" ")[0] || "there",
+          amount: creditAmount,
+        }).catch((error) => {
+          console.warn("[whatsapp] wallet top-up notification failed", error?.message || error);
+        });
+      }
+    }
 
     res.json({ success: true, data: result });
   })

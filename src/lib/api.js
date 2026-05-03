@@ -588,20 +588,6 @@ export function verifyStoreOnboarding(payload, role = USER_ROLES.STORE_OWNER) {
   });
 }
 
-export function sendOtp(payload) {
-  return apiRequest("/api/v1/public/auth/otp/send", {
-    method: "POST",
-    body: payload,
-  });
-}
-
-export function verifyOtp(payload) {
-  return apiRequest("/api/v1/public/auth/otp/verify", {
-    method: "POST",
-    body: payload,
-  });
-}
-
 export function acceptTnc(payload) {
   return apiRequest("/api/v1/public/auth/tnc/accept", {
     method: "POST",

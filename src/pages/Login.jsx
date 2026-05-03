@@ -5,6 +5,8 @@ import { useAuth, useHostedAuthActions, useUser } from "@/lib/auth";
 import { sendPhoneOtp } from "@/lib/api";
 import { getFriendlyErrorMessage } from "@/lib/error-utils";
 import { AuthShell } from "@/components/brand/AuthShell";
+import { OtpInput, PhoneInput } from "@/components/auth/PhoneOtpFields";
+import { toE164IndiaPhone } from "@/components/auth/phone-utils";
 import { Badge } from "@/components/ui/badge";
 import {
   ROUTES,
@@ -90,8 +92,9 @@ export default function Login({ role: initialRole }) {
   const [loginError, setLoginError] = useState("");
   const [authMode, setAuthMode] = useState("phone");
   const [phone, setPhone] = useState("");
-  const [phoneOtp, setPhoneOtp] = useState("");
+  const [phoneOtp, setPhoneOtp] = useState(["", "", "", "", "", ""]);
   const [phoneOtpSent, setPhoneOtpSent] = useState(false);
+  const [resendTimer, setResendTimer] = useState(0);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.USER_ROLE, role);
@@ -119,6 +122,18 @@ export default function Login({ role: initialRole }) {
   }, [isSignedIn, navigate, user]);
 
   const currentMeta = useMemo(() => roleMeta[role], [role]);
+  const phoneOtpValue = phoneOtp.join("");
+  const loginErrorText = String(loginError || "");
+  const phoneNotRegistered =
+    loginErrorText.includes("PHONE_NOT_REGISTERED") ||
+    loginErrorText.toLowerCase().includes("no account");
+
+  useEffect(() => {
+    if (resendTimer <= 0) return undefined;
+    const timer = window.setTimeout(() => setResendTimer((current) => Math.max(0, current - 1)), 1000);
+    return () => window.clearTimeout(timer);
+  }, [resendTimer]);
+
   const handleEmailLogin = async () => {
     if (!email.trim()) {
       setLoginError("Please enter your email address.");
@@ -141,7 +156,8 @@ export default function Login({ role: initialRole }) {
   };
 
   const handleSendPhoneOtp = async () => {
-    if (!phone.trim()) {
+    const normalizedPhone = toE164IndiaPhone(phone);
+    if (!normalizedPhone) {
       setLoginError("Please enter your WhatsApp phone number.");
       return;
     }
@@ -149,8 +165,10 @@ export default function Login({ role: initialRole }) {
     setLoginLoading(true);
     setLoginError("");
     try {
-      await sendPhoneOtp({ phone, purpose: "login" });
+      await sendPhoneOtp({ phone: normalizedPhone, purpose: "login" });
       setPhoneOtpSent(true);
+      setPhoneOtp(["", "", "", "", "", ""]);
+      setResendTimer(30);
     } catch (err) {
       setLoginError(getFriendlyErrorMessage(err, "Could not send WhatsApp OTP."));
     } finally {
@@ -159,15 +177,16 @@ export default function Login({ role: initialRole }) {
   };
 
   const handlePhoneLogin = async () => {
-    if (!phone.trim() || phoneOtp.trim().length < 4) {
-      setLoginError("Enter your phone number and OTP.");
+    const normalizedPhone = toE164IndiaPhone(phone);
+    if (!normalizedPhone || phoneOtpValue.length !== 6) {
+      setLoginError("Enter your mobile number and 6-digit OTP.");
       return;
     }
 
     setLoginLoading(true);
     setLoginError("");
     try {
-      await login({ phone, otp: phoneOtp });
+      await login({ phone: normalizedPhone, otp: phoneOtpValue });
     } catch (err) {
       setLoginError(getFriendlyErrorMessage(err, "Phone sign in failed. Please try again."));
     } finally {
@@ -239,31 +258,16 @@ export default function Login({ role: initialRole }) {
                 aria-live="polite"
               >
                 {loginError}
+                {phoneNotRegistered ? (
+                  <span>
+                    {" "}
+                    <Link className="font-semibold underline" to="/signup">
+                      Create account
+                    </Link>
+                  </span>
+                ) : null}
               </div>
             ) : null}
-
-            <div className="mt-5 grid grid-cols-2 rounded-full bg-[#f4f2ff] p-1 text-sm font-semibold">
-              {[
-                ["phone", "WhatsApp OTP"],
-                ["email", "Email"],
-              ].map(([mode, label]) => (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => {
-                    setAuthMode(mode);
-                    setLoginError("");
-                  }}
-                  className={`min-h-10 rounded-full transition-colors ${
-                    authMode === mode
-                      ? "bg-white text-[#1e1633] shadow-[0_10px_24px_rgba(30,22,51,0.1)]"
-                      : "text-[#6f7291]"
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
 
             {authMode === "phone" ? (
               <form
@@ -277,55 +281,70 @@ export default function Login({ role: initialRole }) {
                   }
                 }}
               >
-                <label className="block">
-                  <span className="mb-2 block text-sm font-medium text-[#4f5270]">WhatsApp phone</span>
-                  <input
-                    type="tel"
-                    inputMode="tel"
-                    autoComplete="tel"
-                    placeholder="+91 98765 43210"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    className="input-shell w-full px-4 py-3 font-mono"
-                    aria-label="WhatsApp phone"
-                  />
-                </label>
+                {!phoneOtpSent ? <PhoneInput value={phone} onChange={setPhone} autoFocus /> : null}
                 {phoneOtpSent ? (
-                  <label className="block">
-                    <span className="mb-2 block text-sm font-medium text-[#4f5270]">OTP</span>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      autoComplete="one-time-code"
-                      placeholder="6-digit OTP"
-                      value={phoneOtp}
-                      onChange={(e) => setPhoneOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                      className="input-shell w-full px-4 py-3 font-mono"
-                      aria-label="WhatsApp OTP"
-                    />
-                  </label>
+                  <div className="space-y-4">
+                    <div>
+                      <p className="text-sm font-semibold text-[#1e1633]">
+                        Enter the 6-digit code sent to +91 {phone}
+                      </p>
+                      <p className="mt-1 text-xs text-[#6f7291]">
+                        Keep this screen open while you check WhatsApp.
+                      </p>
+                    </div>
+                    <OtpInput value={phoneOtp} onChange={setPhoneOtp} disabled={loginLoading} />
+                  </div>
                 ) : null}
                 <button
                   type="submit"
-                  disabled={loginLoading}
-                  className="mt-4 w-full rounded-2xl bg-[#6c5ce7] py-3 font-semibold text-white transition-colors hover:bg-[#5b4bd6] disabled:cursor-not-allowed disabled:opacity-55"
+                  disabled={loginLoading || (phoneOtpSent ? phoneOtpValue.length !== 6 : phone.length !== 10)}
+                  className="mt-4 w-full rounded-2xl bg-[#25D366] py-3 font-semibold text-white transition-colors hover:bg-[#1fb857] disabled:cursor-not-allowed disabled:opacity-55"
                 >
                   {loginLoading
                     ? "Please wait..."
                     : phoneOtpSent
                       ? "Verify & Sign In"
-                      : "Send WhatsApp OTP"}
+                      : "Send OTP on WhatsApp"}
                 </button>
-                {phoneOtpSent ? (
-                  <button
-                    type="button"
-                    onClick={handleSendPhoneOtp}
-                    disabled={loginLoading}
-                    className="w-full rounded-2xl border border-[#1e1633]/10 bg-white py-3 text-sm font-semibold text-[#1e1633]"
-                  >
-                    Resend OTP
-                  </button>
+                {!phoneOtpSent ? (
+                  <p className="text-center text-xs font-medium text-[#6f7291]">
+                    A 6-digit code will be sent to your WhatsApp.
+                  </p>
                 ) : null}
+                {phoneOtpSent ? (
+                  <div className="flex items-center justify-between gap-3 text-sm">
+                    <button
+                      type="button"
+                      onClick={handleSendPhoneOtp}
+                      disabled={loginLoading || resendTimer > 0}
+                      className="font-semibold text-[#6c5ce7] disabled:text-[#a0a4b8]"
+                    >
+                      {resendTimer > 0 ? `Resend in ${resendTimer}s` : "Resend OTP"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPhoneOtpSent(false);
+                        setPhoneOtp(["", "", "", "", "", ""]);
+                        setResendTimer(0);
+                        setLoginError("");
+                      }}
+                      className="font-semibold text-[#6f7291] hover:text-[#1e1633]"
+                    >
+                      Change number
+                    </button>
+                  </div>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode("email");
+                    setLoginError("");
+                  }}
+                  className="w-full py-2 text-sm font-semibold text-[#6f7291] transition hover:text-[#6c5ce7]"
+                >
+                  Sign in with email
+                </button>
               </form>
             ) : (
             <form
@@ -380,6 +399,16 @@ export default function Login({ role: initialRole }) {
                 className="mt-4 w-full rounded-2xl bg-[#6c5ce7] py-3 font-semibold text-white transition-colors hover:bg-[#5b4bd6] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#6c5ce7]/20 disabled:cursor-not-allowed disabled:opacity-55"
               >
                 {loginLoading ? "Signing in…" : "Sign In"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode("phone");
+                  setLoginError("");
+                }}
+                className="w-full py-2 text-sm font-semibold text-[#6f7291] transition hover:text-[#6c5ce7]"
+              >
+                Use WhatsApp OTP instead
               </button>
             </form>
             )}

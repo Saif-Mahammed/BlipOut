@@ -122,11 +122,23 @@ function collectPolylines(children, polylines = []) {
   return polylines;
 }
 
+function collectGoogleChildren(children, googleChildren = []) {
+  React.Children.forEach(children, (child) => {
+    if (!React.isValidElement(child)) return;
+    if ([Marker, Popup, TileLayer, Circle, Polyline, SetViewOnChange].includes(child.type)) {
+      return;
+    }
+    googleChildren.push(child);
+  });
+  return googleChildren;
+}
+
 export function MapContainer({ center, children, className = "", style, zoom = 15 }) {
   const mapCenter = toLatLng(center);
   const markers = collectMarkers(children);
   const circles = collectCircles(children);
   const polylines = collectPolylines(children);
+  const googleChildren = collectGoogleChildren(children);
   const height = style?.height || "100%";
   const width = style?.width || "100%";
 
@@ -140,7 +152,9 @@ export function MapContainer({ center, children, className = "", style, zoom = 1
           polylines={polylines}
           zoom={zoom}
           className="h-full w-full"
-        />
+        >
+          {googleChildren}
+        </GoogleMap>
       </React.Suspense>
     </div>
   );

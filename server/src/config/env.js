@@ -97,6 +97,7 @@ export const env = {
   ),
   msg91AuthKey: process.env.MSG91_AUTH_KEY || "",
   msg91WhatsAppSender: process.env.MSG91_WHATSAPP_SENDER || "",
+  msg91OtpTemplateName: process.env.MSG91_OTP_TEMPLATE_NAME || "blipout_otp",
   msg91WhatsAppOtpTemplateId: process.env.MSG91_WHATSAPP_OTP_TEMPLATE_ID || "",
   msg91WhatsAppOrderConfirmedTemplateId:
     process.env.MSG91_WHATSAPP_ORDER_CONFIRMED_TEMPLATE_ID || "",

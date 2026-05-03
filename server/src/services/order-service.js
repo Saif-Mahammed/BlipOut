@@ -17,7 +17,7 @@ import { createPaymentRecord } from "./payment-service.js";
 import { validateDeliveryCompletion } from "./proof-service.js";
 import { calculateProductTax, calculateServiceTax } from "./tax-service.js";
 import { creditWallet, debitWallet } from "./wallet-service.js";
-import { recordCouponUse } from "./coupon-service.js";
+import { recordCouponUse, validateCouponById } from "./coupon-service.js";
 import {
   calculateConvenienceFee,
   calculateDeliveryFee,
@@ -29,6 +29,7 @@ import {
   normalizeVendorTypeForSnapshot,
 } from "./vendor-service.js";
 import { ROLES } from "../config/constants.js";
+import { ensureRedisConnection } from "../lib/redis.js";
 import { writeAuditLog } from "../utils/audit-log.js";
 import { AppError, assertCondition } from "../utils/app-error.js";
 import {
@@ -39,6 +40,11 @@ import {
 import {
   sendOrderConfirmation,
   sendOrderStatusUpdate,
+  notifyOrderConfirmed as notifyWhatsAppOrderConfirmed,
+  notifyOutForDelivery as notifyWhatsAppOutForDelivery,
+  notifyOrderDelivered as notifyWhatsAppOrderDelivered,
+  notifyOrderCancelled as notifyWhatsAppOrderCancelled,
+  sendReviewRequest,
 } from "./whatsapp-service.js";
 
 function roundMoney(amount) {
@@ -47,6 +53,31 @@ function roundMoney(amount) {
 
 function buildOrderNumber() {
   return `BO-${Date.now()}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+}
+
+async function enqueueReviewRequest({ phone, customerName, orderId, orderNumber }) {
+  if (!phone) return;
+  const payload = {
+    type: "review_request",
+    phone,
+    customerName: customerName || "there",
+    orderId,
+    orderNumber,
+    deliveryDate: new Date().toLocaleDateString("en-IN"),
+    runAt: Date.now() + 30 * 60 * 1000,
+  };
+
+  const redis = await ensureRedisConnection().catch(() => null);
+  if (redis) {
+    await redis.zadd("blipout:jobs:whatsapp_review_requests", payload.runAt, JSON.stringify(payload));
+    return;
+  }
+
+  setTimeout(() => {
+    void sendReviewRequest(payload).catch((error) => {
+      console.warn("[whatsapp] delayed review request failed", error?.message || error);
+    });
+  }, 30 * 60 * 1000).unref?.();
 }
 
 function hashToUnit(value = "") {
@@ -276,7 +307,23 @@ export async function placeOrder(client, { actor, input }) {
     rate: businessConfig.taxConfigurations.platform_fee_gst?.rate ?? 0,
   }).taxAmount;
 
-  const discountTotal = roundMoney(input.discountTotal ?? 0);
+  let discountTotal = 0;
+  if (input.couponId) {
+    const couponValidation = await validateCouponById(client, {
+      couponId: input.couponId,
+      cartTotal: subtotal,
+      storeId: input.storeId,
+      userId: actor.profile.id,
+    });
+    if (!couponValidation.valid) {
+      throw new AppError(
+        couponValidation.reason || "Coupon is no longer valid.",
+        409,
+        "COUPON_INVALID",
+      );
+    }
+    discountTotal = roundMoney(couponValidation.discountAmount || 0);
+  }
   const vendorTypeSnapshot = normalizeVendorTypeForSnapshot(store);
   const commissionRateSnapshot = await getCommissionRateForVendor(store);
   const vendorEarnings = calculateVendorEarnings({
@@ -634,7 +681,11 @@ export async function updateOrderStatus(
 ) {
   const existing = await client.query(
     `
-      select o.*, customer_profile.phone as customer_phone, s.business_name as store_name
+      select
+        o.*,
+        customer_profile.phone as customer_phone,
+        customer_profile.full_name as customer_name,
+        s.business_name as store_name
       from orders o
       left join profiles customer_profile on customer_profile.id = o.user_id
       left join stores s on s.id = o.store_id
@@ -733,14 +784,54 @@ export async function updateOrderStatus(
   });
 
   if (currentOrder.customer_phone) {
-    void sendOrderStatusUpdate({
-      phone: currentOrder.customer_phone,
-      orderNumber: result.rows[0].order_number,
-      status,
-      storeName: currentOrder.store_name || "BlipOut Store",
-    }).catch((error) => {
+    const customerName = currentOrder.customer_name?.split(" ")[0] || "there";
+    const orderNumber = result.rows[0].order_number;
+    const statusNotification =
+      status === ORDER_STATUS.CONFIRMED
+        ? notifyWhatsAppOrderConfirmed({
+            phone: currentOrder.customer_phone,
+            customerName,
+            orderNumber,
+          })
+        : status === ORDER_STATUS.OUT_FOR_DELIVERY
+          ? notifyWhatsAppOutForDelivery({
+              phone: currentOrder.customer_phone,
+              orderNumber,
+              eta: "soon",
+            })
+          : status === ORDER_STATUS.DELIVERED
+            ? notifyWhatsAppOrderDelivered({
+                phone: currentOrder.customer_phone,
+                customerName,
+                orderNumber,
+              })
+            : status === ORDER_STATUS.CANCELLED
+              ? notifyWhatsAppOrderCancelled({
+                  phone: currentOrder.customer_phone,
+                  customerName,
+                  orderNumber,
+                })
+              : sendOrderStatusUpdate({
+                  phone: currentOrder.customer_phone,
+                  orderNumber,
+                  status,
+                  storeName: currentOrder.store_name || "BlipOut Store",
+                });
+
+    void statusNotification.catch((error) => {
       console.warn("[whatsapp] order status update failed", error?.message || error);
     });
+
+    if (status === ORDER_STATUS.DELIVERED) {
+      void enqueueReviewRequest({
+        phone: currentOrder.customer_phone,
+        customerName,
+        orderId,
+        orderNumber,
+      }).catch((error) => {
+        console.warn("[whatsapp] review request enqueue failed", error?.message || error);
+      });
+    }
   }
 
   if (status === ORDER_STATUS.READY_FOR_PICKUP && deliveryPartnerId) {

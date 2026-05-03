@@ -107,9 +107,83 @@ async function sendTemplateMessage({ phone, templateId, language = "en", variabl
 export async function sendWhatsAppOtp({ phone, otp, purpose, language = "en" }) {
   return sendTemplateMessage({
     phone,
-    templateId: env.msg91WhatsAppOtpTemplateId,
+    templateId: env.msg91WhatsAppOtpTemplateId || env.msg91OtpTemplateName,
     language,
     variables: [otp, purpose || "login"],
+  });
+}
+
+export async function notifyOrderPlaced({ phone, customerName = "there", orderNumber, appUrl }) {
+  return sendTemplateMessage({
+    phone,
+    templateId: "order_management_4",
+    variables: [customerName, orderNumber],
+    buttonUrl: `${appUrl || env.appUrl}/orders`,
+  });
+}
+
+export async function notifyOrderConfirmed({ phone, customerName = "there", orderNumber }) {
+  return sendTemplateMessage({
+    phone,
+    templateId: "order_confirmed",
+    variables: [customerName, orderNumber],
+  });
+}
+
+export async function notifyOutForDelivery({ phone, orderNumber, eta = "soon" }) {
+  return sendTemplateMessage({
+    phone,
+    templateId: "delivery_update_3",
+    variables: [orderNumber, eta],
+  });
+}
+
+export async function notifyOrderDelivered({ phone, customerName = "there", orderNumber, appUrl }) {
+  return sendTemplateMessage({
+    phone,
+    templateId: "delivery_confirmation_1",
+    variables: [customerName, orderNumber],
+    buttonUrl: `${appUrl || env.appUrl}/orders`,
+  });
+}
+
+export async function notifyOrderCancelled({ phone, customerName = "there", orderNumber }) {
+  return sendTemplateMessage({
+    phone,
+    templateId: "order_canceled_4",
+    variables: [customerName, orderNumber],
+  });
+}
+
+export async function notifyWalletTopup({ phone, customerName = "there", amount }) {
+  return sendTemplateMessage({
+    phone,
+    templateId: env.msg91WhatsAppWalletTopupTemplateId || "payment_confirmation_1",
+    variables: [customerName, `Rs ${Number(amount || 0).toFixed(2)}`, "BlipOut Wallet"],
+  });
+}
+
+export async function sendReviewRequest({ phone, customerName = "there", deliveryDate }) {
+  return sendTemplateMessage({
+    phone,
+    templateId: "feedback_collection",
+    variables: [customerName, deliveryDate || new Date().toLocaleDateString("en-IN")],
+  });
+}
+
+export async function notifyLowWalletBalance({ phone, customerName = "there" }) {
+  return sendTemplateMessage({
+    phone,
+    templateId: "low_balance_warning_3",
+    variables: [customerName],
+  });
+}
+
+export async function notifyOrderDelay({ phone, customerName = "there", orderNumber }) {
+  return sendTemplateMessage({
+    phone,
+    templateId: "order_delay_1",
+    variables: [customerName, orderNumber],
   });
 }
 

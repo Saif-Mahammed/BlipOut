@@ -29,7 +29,7 @@ Latest active upgrade:
 
 - Frontend: React, Vite, Tailwind CSS, shadcn/ui, Framer Motion, Google Maps
 - Backend: Express
-- Database: Supabase Postgres
+- Database: VPS-hosted PostgreSQL
 - Auth: local email/password auth on the frontend + backend, with dev auth bypass still available locally when intentionally enabled
 - Deployment:
   - frontend on GoDaddy shared hosting
