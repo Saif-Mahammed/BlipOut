@@ -183,19 +183,19 @@ const BLIPOUT_CATEGORIES = [
 
 function StoreSkeleton() {
   return (
-    <div className="animate-pulse rounded-2xl bg-white/5 h-48 w-full" />
+    <div className="rounded-2xl bg-white/5 h-48 w-full" />
   );
 }
 
 function ProductSkeleton() {
   return (
-    <div className="animate-pulse rounded-xl bg-white/5 h-32 w-full" />
+    <div className="rounded-xl bg-white/5 h-32 w-full" />
   );
 }
 
 function OrderSkeleton() {
   return (
-    <div className="animate-pulse rounded-xl bg-white/5 h-16 w-full" />
+    <div className="rounded-xl bg-white/5 h-16 w-full" />
   );
 }
 
@@ -2929,24 +2929,12 @@ const UserDashboard = () => {
     );
   }, []);
 
-  // Chat typing indicator component with enhanced animation
+  // Chat typing indicator component. Keep it steady so the assistant never feels like it is flickering.
   const TypingIndicator = useCallback(() => (
     <div className="flex items-center space-x-1 py-2 px-3 rounded-2xl bg-[#f2efff] w-fit">
-      <motion.div
-        className="w-2 h-2 bg-[#6c5ce7] rounded-full"
-        animate={{ y: [0, -4, 0] }}
-        transition={{ duration: 0.6, repeat: Infinity, repeatType: "loop", delay: 0 }}
-      />
-      <motion.div
-        className="w-2 h-2 bg-[#9b59b6] rounded-full"
-        animate={{ y: [0, -4, 0] }}
-        transition={{ duration: 0.6, repeat: Infinity, repeatType: "loop", delay: 0.15 }}
-      />
-      <motion.div
-        className="w-2 h-2 bg-[#3498db] rounded-full"
-        animate={{ y: [0, -4, 0] }}
-        transition={{ duration: 0.6, repeat: Infinity, repeatType: "loop", delay: 0.3 }}
-      />
+      <span className="h-2 w-2 rounded-full bg-[#6c5ce7]" />
+      <span className="h-2 w-2 rounded-full bg-[#9b59b6]" />
+      <span className="h-2 w-2 rounded-full bg-[#3498db]" />
     </div>
   ), []);
 
@@ -3045,7 +3033,7 @@ const UserDashboard = () => {
   const StoreCard = useCallback(({ store, onViewDetails, isLoading }) => {
     if (isLoading) {
       return (
-        <Card className="h-full animate-pulse">
+        <Card className="h-full">
           <div className="p-4">
             <div className="flex justify-between items-start">
               <div className="flex items-center">
@@ -4614,26 +4602,19 @@ const UserDashboard = () => {
     };
 
     return (
-      <motion.div
-        className={`fixed ${wrapperPosition} transition-all duration-300`}
-        initial={chatOpen ? { opacity: 0, y: 20 } : { opacity: 0, scale: 0.9 }}
-        animate={chatOpen ? { opacity: 1, y: 0 } : { opacity: 1, scale: 1 }}
-        transition={{ type: "spring", damping: 25 }}
-      >
+      <div className={`fixed ${wrapperPosition} transition-[bottom,right,left] duration-200`}>
         {!chatOpen ? (
-          <motion.button
+          <button
             onClick={() => openAssistantChat("")}
             className="mb-4 flex items-center gap-2.5 rounded-full bg-[#6c5ce7] px-4 py-3 text-white shadow-[0_14px_34px_rgba(108,92,231,0.3)] transition-all hover:bg-[#5b4bd6] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#6c5ce7]"
             aria-label="Open BlipOut AI chat"
-            whileHover={{ scale: 1.05, y: -2 }}
-            whileTap={{ scale: 0.97 }}
           >
             <div className="relative flex h-7 w-7 items-center justify-center rounded-full bg-white/15">
               <Sparkles size={15} className="text-white" />
               <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-emerald-400 ring-1 ring-[#6c5ce7]/50" />
             </div>
             <span className="text-sm font-semibold tracking-wide pr-0.5">Ask AI</span>
-          </motion.button>
+          </button>
         ) : (
           <motion.div
             className="flex h-[min(620px,78vh)] w-full max-w-[440px] flex-col overflow-hidden rounded-[1.5rem] border border-[#1e1633]/8 bg-white shadow-[0_26px_64px_rgba(30,22,51,0.18)] sm:h-[540px] sm:w-[420px] sm:rounded-[1.75rem]"
@@ -4667,7 +4648,7 @@ const UserDashboard = () => {
                     msg.type === "user" ? "ml-auto max-w-[80%] sm:max-w-[85%]" :
                     msg.type === "product-suggestions" || msg.type === "store-suggestions" ? "w-full" :
                     "mr-auto max-w-[80%] sm:max-w-[85%]"
-                  } ${msg.isProactive ? "animate-pulse" : ""}`}
+                  }`}
                   initial={{ opacity: 0, y: 10, scale: 0.95 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   transition={{ duration: 0.2 }}
@@ -4852,7 +4833,7 @@ const UserDashboard = () => {
             </div>
           </motion.div>
         )}
-      </motion.div>
+      </div>
     );
   }, [
     chatOpen,
@@ -5424,7 +5405,7 @@ const UserDashboard = () => {
             <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
             <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
           </svg>
-          <p className="mt-4 text-gray-600 animate-pulse">Finding nearby stores...</p>
+          <p className="mt-4 text-gray-600">Finding nearby stores...</p>
         </div>
       );
     }
@@ -7704,7 +7685,7 @@ const UserDashboard = () => {
                   </p>
                   <h1 className="mt-2 text-[2rem] font-bold tracking-[-0.04em] text-[#1e1633] sm:text-[2.5rem] lg:text-[2.9rem]">
                     {isLoadingProfile ? (
-                      <span className="inline-block h-8 w-40 animate-pulse rounded-full bg-white/50 align-middle" />
+                      <span className="inline-block h-8 w-40 rounded-full bg-white/50 align-middle" />
                     ) : (
                       <>Hi {username}, what do you need nearby?</>
                     )}
