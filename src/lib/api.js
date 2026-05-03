@@ -2,6 +2,7 @@ import { env } from "@/lib/env";
 import { STORAGE_KEYS, USER_ROLES, normalizeRole } from "@/lib/app-config";
 import { readAuthSnapshot } from "@/lib/auth";
 import { getFriendlyErrorMessage } from "@/lib/error-utils";
+import { reportFrontendError } from "@/lib/error-reporting";
 
 export function isLocalApiUrl() {
   const localHost = ["local", "host"].join("");
@@ -115,7 +116,15 @@ export async function apiRequest(path, { method = "GET", headers = {}, body, rol
     }
 
     if (parsed) {
-      throw extractApiError(parsed, response.status);
+      const apiError = extractApiError(parsed, response.status);
+      reportFrontendError(apiError, {
+        source: "api_error",
+        route: path,
+        status: response.status,
+        requestId: apiError.requestId,
+        severity: response.status >= 500 ? "high" : "low",
+      });
+      throw apiError;
     }
 
     {
@@ -123,6 +132,12 @@ export async function apiRequest(path, { method = "GET", headers = {}, body, rol
         getFriendlyErrorMessage(raw || `Request failed with status ${response.status}`),
       );
       apiError.status = response.status;
+      reportFrontendError(apiError, {
+        source: "api_error",
+        route: path,
+        status: response.status,
+        severity: response.status >= 500 ? "high" : "low",
+      });
       throw apiError;
     }
   }

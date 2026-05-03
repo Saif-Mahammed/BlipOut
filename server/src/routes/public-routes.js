@@ -36,6 +36,44 @@ router.get("/config", asyncHandler(async (req, res) => {
 router.get("/push/vapid-key", asyncHandler(async (req, res) => {
   res.json({ success: true, data: { key: env.vapidPublicKey || "" } });
 }));
+
+router.post("/error-report", asyncHandler(async (req, res) => {
+  const body = req.body || {};
+  const message = String(body.message || "Frontend error").slice(0, 800);
+  const stack = body.stack ? String(body.stack).slice(0, 4000) : null;
+  const source = String(body.source || "frontend").slice(0, 80);
+  const route = String(body.route || "").slice(0, 500);
+  const severity = String(body.severity || "medium").slice(0, 40);
+  const metadata = {
+    ...(body.metadata && typeof body.metadata === "object" ? body.metadata : {}),
+    componentStack: body.componentStack ? String(body.componentStack).slice(0, 4000) : null,
+    userRole: body.userRole || null,
+    userId: body.userId || null,
+    userAgent: req.headers["user-agent"] || null,
+  };
+
+  await query(
+    `
+      insert into app_error_events (
+        request_id, method, path, status_code, code, message, stack, metadata_json
+      )
+      values ($1,$2,$3,$4,$5,$6,$7,$8::jsonb)
+    `,
+    [
+      req.context?.requestId || null,
+      "FRONTEND",
+      route || "/frontend",
+      0,
+      `FRONTEND_${severity.toUpperCase()}`,
+      `[${source}] ${message}`,
+      stack,
+      JSON.stringify(metadata),
+    ],
+  );
+
+  res.status(202).json({ success: true });
+}));
+
 router.get("/geocoding/search", asyncHandler(async (req, res) => {
   const queryText = String(req.query.q || "").trim();
   const limit = Math.min(Math.max(Number(req.query.limit || 5), 1), 10);

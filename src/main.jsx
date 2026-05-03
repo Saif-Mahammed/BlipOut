@@ -4,6 +4,7 @@ import ReactDOM from "react-dom/client";
 import { BrowserRouter as Router, Navigate, Route, Routes } from "react-router-dom";
 import "./index.css";
 import { AuthProvider, useAuth, useUser } from "@/lib/auth";
+import { installGlobalErrorReporting, reportFrontendError } from "@/lib/error-reporting";
 import { ToastProvider } from "@/components/Toast";
 import {
   ROUTES,
@@ -27,6 +28,49 @@ const AdminDashboard = React.lazy(() => import("./pages/AdminDashboard"));
 const TermsAndConditions = React.lazy(() => import("./pages/TermsAndConditions"));
 const PrivacyPolicy = React.lazy(() => import("./pages/PrivacyPolicy"));
 const DeleteAccount = React.lazy(() => import("./pages/DeleteAccount"));
+
+installGlobalErrorReporting();
+
+class RuntimeErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error, info) {
+    reportFrontendError(error, {
+      source: "react_error_boundary",
+      componentStack: info?.componentStack || "",
+      severity: "high",
+    });
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="flex min-h-screen items-center justify-center bg-[#f5f6fa] px-6">
+          <div className="max-w-md rounded-[2rem] border border-[#1e1633]/8 bg-white p-8 text-center shadow-[0_24px_60px_rgba(30,22,51,0.08)]">
+            <p className="text-sm font-semibold uppercase tracking-[0.3em] text-[#6c5ce7]">
+              BlipOut
+            </p>
+            <h1 className="mt-3 text-2xl font-bold text-[#1e1633]">
+              We hit a display issue
+            </h1>
+            <p className="mt-3 text-sm leading-7 text-[#6f7291]">
+              The team has been notified automatically. Please refresh once.
+            </p>
+          </div>
+        </div>
+      );
+    }
+
+    return this.props.children;
+  }
+}
 
 const RouteLoader = () => (
   <div className="flex min-h-screen items-center justify-center bg-[#f5f6fa] px-6">
@@ -122,11 +166,12 @@ const LegacyDashboardRedirect = () => {
 };
 
 ReactDOM.createRoot(document.getElementById("root")).render(
-  <ToastProvider>
-    <AuthProvider>
-      <Router>
-        <React.Suspense fallback={<RouteLoader />}>
-          <Routes>
+  <RuntimeErrorBoundary>
+    <ToastProvider>
+      <AuthProvider>
+        <Router>
+          <React.Suspense fallback={<RouteLoader />}>
+            <Routes>
           <Route path={ROUTES.HOME} element={<App />} />
           <Route path={ROUTES.CALLBACK} element={<AuthCallback />} />
 
@@ -266,11 +311,12 @@ ReactDOM.createRoot(document.getElementById("root")).render(
           />
 
           <Route path="*" element={<Navigate to={ROUTES.HOME} replace />} />
-          </Routes>
-        </React.Suspense>
-      </Router>
-    </AuthProvider>
-  </ToastProvider>
+            </Routes>
+          </React.Suspense>
+        </Router>
+      </AuthProvider>
+    </ToastProvider>
+  </RuntimeErrorBoundary>
 );
 
 if (typeof window !== "undefined" && "serviceWorker" in navigator) {
