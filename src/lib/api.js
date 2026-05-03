@@ -452,6 +452,22 @@ export function uploadDropoffPhoto(orderId, formData, role) {
   });
 }
 
+export function sendPartnerLocationPing(payload, role = USER_ROLES.LOCAL_MOBILITY_PROVIDER) {
+  return apiRequest("/api/v1/partner/location-ping", {
+    method: "POST",
+    body: payload,
+    role,
+  });
+}
+
+export function updatePartnerAvailability(payload, role = USER_ROLES.LOCAL_MOBILITY_PROVIDER) {
+  return apiRequest("/api/v1/partner/availability", {
+    method: "POST",
+    body: payload,
+    role,
+  });
+}
+
 export function startThelaBroadcast(payload, role = USER_ROLES.THELA_VENDOR) {
   return apiRequest("/api/v1/thela/broadcast/start", {
     method: "POST",

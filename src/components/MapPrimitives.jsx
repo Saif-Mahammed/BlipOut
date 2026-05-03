@@ -55,10 +55,35 @@ function collectCircles(children, circles = []) {
   return circles;
 }
 
+function collectPolylines(children, polylines = []) {
+  React.Children.forEach(children, (child) => {
+    if (!React.isValidElement(child)) return;
+    if (child.type === Polyline) {
+      const path = (child.props.positions || [])
+        .map(toLatLng)
+        .filter(Boolean);
+      if (path.length >= 2) {
+        polylines.push({
+          path,
+          pathOptions: {
+            color: child.props.color,
+            weight: child.props.weight,
+            dashArray: child.props.dashArray,
+          },
+        });
+      }
+      return;
+    }
+    if (child.props?.children) collectPolylines(child.props.children, polylines);
+  });
+  return polylines;
+}
+
 export function MapContainer({ center, children, className = "", style, zoom = 15 }) {
   const mapCenter = toLatLng(center);
   const markers = collectMarkers(children);
   const circles = collectCircles(children);
+  const polylines = collectPolylines(children);
   const height = style?.height || "100%";
   const width = style?.width || "100%";
 
@@ -69,6 +94,7 @@ export function MapContainer({ center, children, className = "", style, zoom = 1
           center={mapCenter}
           circles={circles}
           markers={markers.length ? markers : mapCenter ? [{ position: mapCenter }] : []}
+          polylines={polylines}
           zoom={zoom}
           className="h-full w-full"
         />

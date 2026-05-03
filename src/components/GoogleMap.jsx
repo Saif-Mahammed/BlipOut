@@ -1,4 +1,4 @@
-import { Circle, GoogleMap as GMap, Marker, useJsApiLoader } from "@react-google-maps/api";
+import { Circle, GoogleMap as GMap, Marker, Polyline, useJsApiLoader } from "@react-google-maps/api";
 
 const LIBRARIES = ["places"];
 
@@ -6,6 +6,7 @@ export default function GoogleMap({
   center,
   circles = [],
   markers = [],
+  polylines = [],
   draggableMarker = false,
   onMarkerDrag,
   zoom = 15,
@@ -21,7 +22,7 @@ export default function GoogleMap({
   }
 
   if (!isLoaded) {
-    return <div className={`bg-gray-100 animate-pulse ${className}`} />;
+    return <div className={`bg-gray-100 ${className}`} />;
   }
 
   return (
@@ -66,6 +67,19 @@ export default function GoogleMap({
             strokeColor: circle.pathOptions?.color || "#6c5ce7",
             strokeOpacity: 0.65,
             strokeWeight: circle.pathOptions?.weight || 1,
+          }}
+        />
+      ))}
+      {polylines.map((polyline, index) => (
+        <Polyline
+          key={`${polyline.path.map((point) => `${point.lat},${point.lng}`).join("|")}-${index}`}
+          path={polyline.path}
+          options={{
+            strokeColor: polyline.pathOptions?.color || "#6c5ce7",
+            strokeOpacity: polyline.pathOptions?.opacity ?? 0.9,
+            strokeWeight: polyline.pathOptions?.weight || 3,
+            clickable: false,
+            geodesic: true,
           }}
         />
       ))}

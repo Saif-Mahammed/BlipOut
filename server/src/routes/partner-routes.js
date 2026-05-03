@@ -17,21 +17,27 @@ router.post(
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
       return res.status(400).json({ success: false, error: "lat and lng required" });
     }
+    if (lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+      return res.status(400).json({ success: false, error: "Valid lat and lng required" });
+    }
+    const partnerResult = await query(
+      "select id from delivery_partners where user_id=$1",
+      [req.auth.profile.id],
+    );
+    if (!partnerResult.rows.length) return res.status(404).json({ success: false, error: "Delivery partner not found" });
+    await assertNotBlocklisted("DELIVERY_PARTNER", partnerResult.rows[0].id);
     const { rows } = await query(
       `
         update delivery_partners
         set last_latitude=$2,
             last_longitude=$3,
             last_location_at=now(),
-            is_available=true,
             updated_at=now()
         where user_id=$1
         returning id
       `,
       [req.auth.profile.id, lat, lng],
     );
-    if (!rows.length) return res.status(404).json({ success: false, error: "Delivery partner not found" });
-    await assertNotBlocklisted("DELIVERY_PARTNER", rows[0].id);
     const redis = await ensureRedisConnection();
     if (redis) {
       await redis.set(

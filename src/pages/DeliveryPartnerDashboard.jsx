@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ArrowRight,
@@ -25,7 +25,9 @@ import {
   getOrders,
   getPublicStores,
   sendAssistantChat,
+  sendPartnerLocationPing,
   updateOrderStatus,
+  updatePartnerAvailability,
   uploadDropoffPhoto,
   uploadOrderProof,
   uploadPickupPhoto,
@@ -64,7 +66,7 @@ const PROOF_TYPES = {
 };
 
 function DeliveryCardSkeleton() {
-  return <div className="animate-pulse rounded-2xl bg-white/5 h-40 w-full" />;
+  return <div className="rounded-2xl bg-white/5 h-40 w-full" />;
 }
 
 function formatCurrency(value) {
@@ -223,6 +225,9 @@ export default function DeliveryPartnerDashboard() {
   const [partnerChatOpen, setPartnerChatOpen] = useState(false);
   const [partnerChatInput, setPartnerChatInput] = useState("");
   const [partnerChatLoading, setPartnerChatLoading] = useState(false);
+  const [partnerLocation, setPartnerLocation] = useState(null);
+  const [partnerLocationStatus, setPartnerLocationStatus] = useState("Location not shared yet.");
+  const partnerLocationRef = useRef(null);
   const [photoModal, setPhotoModal] = useState(null);
   const [photoFile, setPhotoFile] = useState(null);
   const [photoUploading, setPhotoUploading] = useState(false);
@@ -319,6 +324,68 @@ export default function DeliveryPartnerDashboard() {
 
     return () => window.clearInterval(intervalId);
   }, [loadDashboardData]);
+
+  useEffect(() => {
+    const hasActiveDelivery = assignedOrders.some((order) =>
+      ["ready_for_pickup", "out_for_delivery"].includes(order.status)
+    );
+
+    if (!hasActiveDelivery) {
+      setPartnerLocationStatus("Ready for assignments. Location shares while a delivery is active.");
+      updatePartnerAvailability({ isAvailable: true }, PARTNER_ROLE).catch(() => {});
+      return undefined;
+    }
+
+    updatePartnerAvailability({ isAvailable: false }, PARTNER_ROLE).catch(() => {});
+
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setPartnerLocationStatus("Location sharing is unavailable on this device.");
+      return undefined;
+    }
+
+    let cancelled = false;
+    const publishLocation = (position) => {
+      if (cancelled) return;
+      const lat = Number(position.coords.latitude);
+      const lng = Number(position.coords.longitude);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+      const accuracy = Number.isFinite(Number(position.coords.accuracy))
+        ? Number(position.coords.accuracy)
+        : null;
+      const nextLocation = { lat, lng, accuracy, capturedAt: Date.now() };
+      partnerLocationRef.current = nextLocation;
+      setPartnerLocation(nextLocation);
+      setPartnerLocationStatus(
+        accuracy
+          ? `Live location sharing. Accuracy about ${Math.round(accuracy)}m.`
+          : "Live location sharing."
+      );
+      sendPartnerLocationPing({ lat, lng }, PARTNER_ROLE).catch(() => {
+        if (!cancelled) {
+          setPartnerLocationStatus("Location captured, but the server ping failed. Retrying automatically.");
+        }
+      });
+    };
+    const handleLocationError = () => {
+      if (!cancelled) {
+        setPartnerLocationStatus("Allow location access so customers can see live delivery tracking.");
+      }
+    };
+    const options = { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 };
+    navigator.geolocation.getCurrentPosition(publishLocation, handleLocationError, options);
+    const watchId = navigator.geolocation.watchPosition(publishLocation, handleLocationError, options);
+    const intervalId = window.setInterval(() => {
+      const current = partnerLocationRef.current;
+      if (!current) return;
+      sendPartnerLocationPing({ lat: current.lat, lng: current.lng }, PARTNER_ROLE).catch(() => {});
+    }, 15000);
+
+    return () => {
+      cancelled = true;
+      navigator.geolocation.clearWatch(watchId);
+      window.clearInterval(intervalId);
+    };
+  }, [assignedOrders]);
 
   useEffect(() => {
     const onKey = (event) => {
@@ -728,6 +795,28 @@ export default function DeliveryPartnerDashboard() {
           ))}
         </section>
 
+        <section className="mt-4 rounded-[24px] border border-[#6c5ce7]/10 bg-white p-4 shadow-sm">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#edf9f1] text-[#1f8f4f]">
+                <MapPin size={18} />
+              </div>
+              <div>
+                <p className="text-sm font-semibold text-[#1E1633]">Live rider location</p>
+                <p className="mt-1 text-sm text-[#6f7291]">{partnerLocationStatus}</p>
+              </div>
+            </div>
+            {partnerLocation ? (
+              <Badge className="w-fit rounded-full border border-[#cfe9d9] bg-[#edf9f1] px-3 py-1 text-[#1f8f4f]">
+                Updated {new Date(partnerLocation.capturedAt).toLocaleTimeString("en-IN", {
+                  hour: "numeric",
+                  minute: "2-digit",
+                })}
+              </Badge>
+            ) : null}
+          </div>
+        </section>
+
         <section className="mt-6 rounded-[28px] border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#f8f7ff_100%)] p-4 shadow-[0_18px_42px_rgba(30,22,51,0.08)]">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div>
@@ -1019,9 +1108,9 @@ export default function DeliveryPartnerDashboard() {
 
           {detailsLoading || !detailOrder ? (
             <div className="space-y-3 py-6">
-              <div className="h-20 animate-pulse rounded-2xl bg-[#f5f6fa]" />
-              <div className="h-36 animate-pulse rounded-2xl bg-[#f5f6fa]" />
-              <div className="h-24 animate-pulse rounded-2xl bg-[#f5f6fa]" />
+              <div className="h-20 rounded-2xl bg-[#f5f6fa]" />
+              <div className="h-36 rounded-2xl bg-[#f5f6fa]" />
+              <div className="h-24 rounded-2xl bg-[#f5f6fa]" />
             </div>
           ) : (
             <div className="grid gap-5 px-4 py-4 sm:px-6 sm:py-5 lg:grid-cols-[1.05fr_0.95fr]">
