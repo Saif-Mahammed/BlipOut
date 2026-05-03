@@ -5,33 +5,30 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>BlipOut Admin</title>
   <style>
-    @import url("https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800;900&family=Instrument+Sans:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700;14..32,800&display=swap");
+    @import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Manrope:wght@500;600;700;800&display=swap");
     :root{
-      --bg:#07080d;
-      --bg-2:#0b0d14;
-      --panel:#10131c;
-      --panel-2:#151927;
-      --panel-3:#1b2130;
-      --ink:#f6f8ff;
-      --muted:#98a3ba;
-      --soft:#d2d9ea;
-      --line:rgba(190,208,255,.12);
-      --line-strong:rgba(190,208,255,.22);
-      --accent:#22c55e;
-      --accent-2:#f97316;
-      --danger:#fb7185;
-      --warn:#f59e0b;
-      --good:#14b8a6;
+      --bg:#080b12;
+      --bg-2:#0d111b;
+      --panel:#121826;
+      --panel-2:#182033;
+      --panel-3:#202a3f;
+      --ink:#f8fbff;
+      --muted:#aab6cc;
+      --soft:#e1e8f5;
+      --line:rgba(204,219,255,.16);
+      --line-strong:rgba(204,219,255,.28);
+      --accent:#38d9a9;
+      --accent-2:#60a5fa;
+      --danger:#ff6b7f;
+      --warn:#facc15;
+      --good:#2dd4bf;
       --shadow:0 28px 90px rgba(0,0,0,.36);
-      font-family:"Claude Sans","Geist","Instrument Sans",Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+      font-family:"Inter",ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
     }
     *{box-sizing:border-box}
     [hidden]{display:none!important}
     html{background:var(--bg)}
-    body{margin:0;background:
-      radial-gradient(circle at 18% 0%,rgba(56,189,248,.16),transparent 34%),
-      radial-gradient(circle at 88% 12%,rgba(96,165,250,.11),transparent 28%),
-      linear-gradient(180deg,var(--bg),var(--bg-2) 62%,#05060a);color:var(--ink);letter-spacing:0}
+    body{margin:0;background:linear-gradient(180deg,var(--bg),var(--bg-2) 58%,#070a10);color:var(--ink);letter-spacing:0}
     button,input,select,textarea{font:inherit}
     button{cursor:pointer}
     button:disabled{cursor:not-allowed;opacity:.46;filter:saturate(.4)}
@@ -40,32 +37,32 @@
     .brand{display:flex;align-items:center;gap:12px;font-weight:850}
     .brand-mark{width:40px;height:40px;border-radius:8px;display:grid;place-items:center;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#06111a;font-weight:900;box-shadow:0 0 28px rgba(56,189,248,.18)}
     .eyebrow{margin:0 0 8px;color:var(--accent);font-size:11px;font-weight:800;letter-spacing:.16em;text-transform:uppercase}
-    h1{margin:0;font-size:clamp(30px,4vw,48px);line-height:1;letter-spacing:-.04em}
-    h2{margin:0;font-size:22px;letter-spacing:-.025em}
+    h1{margin:0;font-family:"Manrope","Inter",ui-sans-serif,system-ui,sans-serif;font-size:clamp(30px,4vw,48px);line-height:1;letter-spacing:-.03em}
+    h2{margin:0;font-family:"Manrope","Inter",ui-sans-serif,system-ui,sans-serif;font-size:22px;letter-spacing:-.02em}
     p{line-height:1.55}
     .muted{color:var(--muted)}
-    .field{width:100%;min-height:48px;border:1px solid var(--line);border-radius:8px;background:#0b0d14;padding:0 14px;color:var(--ink);outline:none}
-    .field::placeholder{color:#6f7890}
-    .field:focus{border-color:rgba(56,189,248,.72);box-shadow:0 0 0 4px rgba(56,189,248,.1)}
+    .field{width:100%;min-height:48px;border:1px solid var(--line);border-radius:8px;background:#0a0f19;padding:0 14px;color:var(--ink);outline:none}
+    .field::placeholder{color:#8290a8}
+    .field:focus{border-color:color-mix(in srgb,var(--accent) 78%,white 8%);box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 14%,transparent)}
     textarea.field{min-height:220px;padding:14px 16px;font-family:"SFMono-Regular",ui-monospace,Menlo,Monaco,Consolas,monospace;font-size:13px;line-height:1.5}
     .stack{display:grid;gap:14px}
     .btn{min-height:42px;border:0;border-radius:8px;padding:0 16px;font-weight:800;transition:.18s ease;display:inline-flex;align-items:center;justify-content:center;gap:8px}
-    .btn-primary{background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#06111a;box-shadow:0 14px 34px rgba(56,189,248,.18)}
+    .btn-primary{background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#05111d;box-shadow:0 14px 34px rgba(56,217,169,.16)}
     .btn-primary:hover{filter:brightness(1.08);transform:translateY(-1px)}
-    .btn-ghost{background:#0b0d14;border:1px solid var(--line);color:var(--soft)}
+    .btn-ghost{background:#0a0f19;border:1px solid var(--line);color:var(--soft)}
     .btn-ghost:hover{border-color:var(--accent);color:var(--ink)}
     .btn-danger{background:rgba(255,93,108,.1);border:1px solid rgba(255,93,108,.28);color:var(--danger)}
-    .btn-success{background:rgba(103,232,249,.16);border:1px solid rgba(103,232,249,.3);color:var(--good)}
-    .layout{min-height:100vh;display:grid;grid-template-columns:260px minmax(0,1fr);background:linear-gradient(135deg,#06070c,#10131c)}
-    .sidebar{position:sticky;top:0;height:100vh;padding:20px;border-right:1px solid var(--line);background:rgba(8,10,17,.86);backdrop-filter:blur(18px)}
+    .btn-success{background:color-mix(in srgb,var(--good) 14%,transparent);border:1px solid color-mix(in srgb,var(--good) 34%,transparent);color:var(--good)}
+    .layout{min-height:100vh;display:grid;grid-template-columns:260px minmax(0,1fr);background:linear-gradient(135deg,#070a10,#101827)}
+    .sidebar{position:sticky;top:0;height:100vh;padding:20px;border-right:1px solid var(--line);background:rgba(9,13,22,.94);backdrop-filter:blur(18px)}
     .sidebar-footer{position:absolute;left:20px;right:20px;bottom:18px;border-top:1px solid var(--line);padding-top:14px;color:var(--muted);font-size:11px;font-weight:800;line-height:1.45;text-transform:uppercase;letter-spacing:.1em}
     .sidebar-footer strong{display:block;color:var(--soft);font-size:12px;letter-spacing:0;text-transform:none}
     .nav{display:grid;gap:6px;margin-top:28px}
     .nav button{width:100%;border:1px solid transparent;border-radius:8px;background:transparent;padding:12px 12px;text-align:left;color:var(--muted);font-weight:800}
-    .nav button.active,.nav button:hover{background:rgba(56,189,248,.1);border-color:rgba(56,189,248,.22);color:var(--ink)}
+    .nav button.active,.nav button:hover{background:color-mix(in srgb,var(--accent) 12%,transparent);border-color:color-mix(in srgb,var(--accent) 34%,transparent);color:var(--ink)}
     .content{padding:28px;max-width:1560px;width:100%;min-width:0;margin:0 auto}
     .topbar{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;margin-bottom:22px;padding-bottom:18px;border-bottom:1px solid var(--line)}
-    .card{border:1px solid var(--line);border-radius:8px;background:linear-gradient(180deg,rgba(18,22,34,.96),rgba(13,16,25,.96));box-shadow:0 18px 50px rgba(0,0,0,.22)}
+    .card{border:1px solid var(--line);border-radius:8px;background:linear-gradient(180deg,rgba(18,24,38,.98),rgba(11,16,26,.98));box-shadow:0 18px 50px rgba(0,0,0,.22)}
     .card-pad{padding:20px}
     .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
     .stat{padding:16px;min-height:104px}
@@ -78,12 +75,12 @@
     .quick-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:16px}
     .quick{padding:18px;min-height:136px;text-align:left;color:var(--ink)}
     .quick strong{display:block;margin-top:8px;font-size:16px;letter-spacing:-.02em}
-    .quick span{display:inline-flex;min-height:28px;align-items:center;border-radius:999px;background:rgba(56,189,248,.12);color:var(--accent);padding:0 10px;font-size:12px;font-weight:850}
-    .quick:hover{border-color:rgba(56,189,248,.4);transform:translateY(-1px)}
+    .quick span{display:inline-flex;min-height:28px;align-items:center;border-radius:999px;background:color-mix(in srgb,var(--accent) 13%,transparent);color:var(--accent);padding:0 10px;font-size:12px;font-weight:850}
+    .quick:hover{border-color:color-mix(in srgb,var(--accent) 44%,transparent);transform:translateY(-1px)}
     .command-grid{display:grid;grid-template-columns:1.3fr .7fr;gap:12px;margin:0 0 14px}
     .command-panel{padding:18px;display:grid;gap:12px}
     .command-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-    .command-tile{border:1px solid var(--line);border-radius:8px;background:#0b0d14;padding:14px;color:var(--soft)}
+    .command-tile{border:1px solid var(--line);border-radius:8px;background:#0a0f19;padding:14px;color:var(--soft)}
     .command-tile strong{display:block;color:var(--ink);font-size:15px;margin-bottom:5px}
     .command-tile span{color:var(--muted);font-size:13px;line-height:1.4}
     .control-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:14px}
@@ -95,20 +92,20 @@
     .db-main{min-width:0}
     .db-list{display:grid;gap:8px;max-height:72vh;overflow:auto;padding:8px}
     .db-list button{border:1px solid transparent;border-radius:8px;background:transparent;padding:11px 12px;text-align:left;color:var(--muted);font-weight:800}
-    .db-list button.active,.db-list button:hover{background:rgba(56,189,248,.1);border-color:rgba(56,189,248,.22);color:var(--ink)}
+    .db-list button.active,.db-list button:hover{background:color-mix(in srgb,var(--accent) 12%,transparent);border-color:color-mix(in srgb,var(--accent) 34%,transparent);color:var(--ink)}
     .db-cell{max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .editor{margin-top:16px}
     .table-card{overflow:hidden;max-width:100%}
     .table-wrap{max-width:100%;overflow:auto;overscroll-behavior-x:contain}
     table{width:100%;border-collapse:collapse;min-width:860px}
     th,td{padding:14px 15px;text-align:left;border-bottom:1px solid rgba(190,208,255,.08);vertical-align:middle}
-    th{font-size:11px;text-transform:uppercase;letter-spacing:.12em;color:var(--muted);background:#10131c}
+    th{font-size:11px;text-transform:uppercase;letter-spacing:.12em;color:#c1cae0;background:#111827}
     td{font-size:14px;color:var(--soft)}
-    tr:hover td{background:rgba(56,189,248,.04)}
-    .pill{display:inline-flex;align-items:center;border-radius:999px;padding:6px 10px;font-size:12px;font-weight:850;background:rgba(56,189,248,.12);color:var(--accent)}
-    .pill.good{background:rgba(103,232,249,.13);color:var(--good)}
-    .pill.warn{background:rgba(255,191,76,.13);color:var(--warn)}
-    .pill.danger{background:rgba(255,93,108,.13);color:var(--danger)}
+    tr:hover td{background:color-mix(in srgb,var(--accent) 5%,transparent)}
+    .pill{display:inline-flex;align-items:center;border-radius:999px;padding:6px 10px;font-size:12px;font-weight:850;background:color-mix(in srgb,var(--accent) 13%,transparent);color:var(--accent)}
+    .pill.good{background:color-mix(in srgb,var(--good) 14%,transparent);color:var(--good)}
+    .pill.warn{background:color-mix(in srgb,var(--warn) 14%,transparent);color:var(--warn)}
+    .pill.danger{background:color-mix(in srgb,var(--danger) 14%,transparent);color:var(--danger)}
     .empty{padding:48px 24px;text-align:center;color:var(--muted)}
     .error{margin-top:12px;color:var(--danger);font-size:13px;font-weight:700}
     .form-panel{max-width:620px}
@@ -118,22 +115,24 @@
     .config-group-head{display:flex;align-items:end;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding-bottom:10px}
     .config-group-head h2{font-size:24px}
     .config-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
-    .config-card{padding:16px;display:grid;gap:14px;min-height:190px}
-    .config-card.critical{border-color:rgba(245,158,11,.34);background:linear-gradient(180deg,rgba(245,158,11,.08),rgba(18,22,34,.96))}
+    .config-card{padding:16px;display:grid;gap:14px;min-height:230px}
+    .config-card.critical{border-color:color-mix(in srgb,var(--warn) 45%,transparent);background:linear-gradient(180deg,color-mix(in srgb,var(--warn) 7%,rgba(18,24,38,.98)),rgba(11,16,26,.98))}
     .config-card.changed{border-color:rgba(34,197,94,.35)}
     .config-title{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
     .config-title strong{font-size:16px;letter-spacing:-.02em}
     .config-title span{font-size:12px;color:var(--muted);font-weight:800;text-transform:uppercase;letter-spacing:.08em}
     .config-help{margin:0;color:var(--muted);font-size:13px;line-height:1.45}
+    .config-guidance{border:1px solid rgba(204,219,255,.13);border-radius:8px;background:rgba(10,15,25,.74);padding:10px 11px;color:var(--soft);font-size:12px;line-height:1.45}
+    .config-guidance strong{display:block;margin-bottom:3px;color:var(--ink);font-size:11px;text-transform:uppercase;letter-spacing:.09em}
     .config-meta{font-size:12px;color:var(--muted);display:grid;gap:3px}
     .config-actions{display:flex;gap:8px;align-items:center;margin-top:auto}
-    .toggle{width:100%;min-height:46px;border:1px solid var(--line);border-radius:8px;background:#0b0d14;color:var(--soft);font-weight:850}
-    .toggle.on{background:linear-gradient(135deg,rgba(34,197,94,.2),rgba(20,184,166,.14));border-color:rgba(34,197,94,.46);color:var(--ink)}
+    .toggle{width:100%;min-height:46px;border:1px solid var(--line);border-radius:8px;background:#0a0f19;color:var(--soft);font-weight:850}
+    .toggle.on{background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 23%,transparent),color-mix(in srgb,var(--good) 16%,transparent));border-color:color-mix(in srgb,var(--accent) 52%,transparent);color:var(--ink)}
     .swatch-row{display:flex;align-items:center;gap:10px}
-    .color-field{width:58px;min-width:58px;height:46px;padding:4px;border:1px solid var(--line);border-radius:8px;background:#0b0d14}
-    .plain-value{min-height:46px;display:flex;align-items:center;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:#0b0d14;color:var(--soft);font-weight:800;overflow-wrap:anywhere}
+    .color-field{width:58px;min-width:58px;height:46px;padding:4px;border:1px solid var(--line);border-radius:8px;background:#0a0f19}
+    .plain-value{min-height:46px;display:flex;align-items:center;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:#0a0f19;color:var(--soft);font-weight:800;overflow-wrap:anywhere}
     .pricing-panel{display:grid;grid-template-columns:minmax(280px,.75fr) minmax(0,1.25fr);gap:14px;align-items:start}
-    .preview-result{border:1px solid var(--line);border-radius:8px;background:#0b0d14;padding:14px;color:var(--soft)}
+    .preview-result{border:1px solid var(--line);border-radius:8px;background:#0a0f19;padding:14px;color:var(--soft)}
     @media(max-width:1100px){.layout{grid-template-columns:1fr}.sidebar{height:auto;position:relative}.sidebar-footer{position:relative;left:auto;right:auto;bottom:auto;margin-top:18px}.nav{grid-template-columns:repeat(2,minmax(0,1fr))}.db-grid,.command-grid,.pricing-panel{grid-template-columns:1fr}.db-list{grid-template-columns:repeat(2,minmax(0,1fr));max-height:none}}
     @media(max-width:680px){.content{padding:16px}.topbar{align-items:flex-start;flex-direction:column}.topbar>div:last-child,.toolbar>div,.actions{width:100%}.stats,.quick-grid,.command-row{grid-template-columns:1fr}.nav{grid-template-columns:1fr}.sidebar{padding:16px}.actions{justify-content:flex-start}.actions .btn{flex:1 1 130px}.db-list{grid-template-columns:1fr}h1{font-size:34px}table{min-width:760px}th,td{padding:12px 13px}.db-cell{max-width:220px}}
   </style>
@@ -249,10 +248,82 @@
       require_location_approval:["Require approved location","Block transactions outside approved locations."],
       push_notifications_enabled:["Push notifications","Send web push notifications where supported."],
       in_app_notifications_enabled:["In-app notifications","Show notifications inside dashboards."],
+      vendor_status_notifications_enabled:["Vendor status notifications","Notify vendors when approvals, rejections, visibility, or blocklist status changes."],
+      order_status_notifications_enabled:["Order status notifications","Notify customers, vendors, and partners when order status changes."],
+      blocklist_notification_enabled:["Blocklist notifications","Notify affected accounts when blocklist rules restrict them."],
+      photo_review_notification_enabled:["Photo review notifications","Notify vendors when required photos are approved or rejected."],
+      default_platform_language:["Default language","Language dashboards open with before a person chooses another language."],
+      enabled_languages:["Enabled languages","Languages shown in dashboard language selectors."],
       admin_theme_accent_color:["Admin main color","Primary buttons, highlights, and active navigation."],
       admin_theme_success_color:["Admin success color","Good/approved state color."],
       admin_theme_warning_color:["Admin warning color","Pending or caution state color."],
       admin_theme_danger_color:["Admin danger color","Block, reject, and delete state color."],
+    };
+    const CONFIG_GUIDANCE={
+      platform_enabled:"Keep ON for normal operations. Turn OFF only for emergency maintenance because it affects the whole marketplace.",
+      customer_app_enabled:"Keep ON when customers are allowed to browse and order. Turn OFF to pause only customer activity.",
+      vendor_app_enabled:"Keep ON when stores and small vendors can manage products, orders, photos, and earnings.",
+      thela_module_enabled:"Keep ON for small street vendors. Turning this off hides their module and blocks thela workflows.",
+      kirana_module_enabled:"Keep ON for kirana stores. Turning this off pauses kirana workflows without affecting other vendor types.",
+      big_store_module_enabled:"Keep ON for large stores. Turning this off pauses big-store workflows without affecting small vendors.",
+      android_pwa_mode_enabled:"Use only when the Android wrapper needs PWA-specific behavior. Leave OFF for normal web operations.",
+      admin_approval_required:"Recommended ON. New vendors should not go live until Saif/admin approval is completed.",
+      vendor_photo_required:"Recommended ON. Vendors must submit required verification photos before approval.",
+      convenience_fee_enabled:"Recommended ON during normal launch. If OFF, customer convenience fee becomes ₹0.",
+      convenience_fee_amount:"Recommended ₹8. This is the flat platform convenience fee charged when enabled.",
+      delivery_fee_enabled:"Recommended ON. If OFF, delivery fee becomes ₹0 and delivery economics are affected.",
+      delivery_unit_meters:"Locked business rule: 150 meters per delivery unit. Changing this affects live delivery quotes.",
+      delivery_unit_price:"Locked business rule: ₹0.50 per delivery unit. Changing this affects live delivery quotes.",
+      delivery_fee_cap_enabled:"Recommended ON. Keeps customer delivery charges capped and predictable.",
+      delivery_fee_cap_amount:"Locked launch cap: ₹15. Orders inside 10 km should never charge above this cap.",
+      coverage_radius_km:"Visible control value is 10 km. Backend still hard-rejects anything above 10 km.",
+      self_delivery_enabled:"Must stay OFF. BlipOut assigns delivery partners; vendors should not self-deliver.",
+      thela_commission_rate:"Locked launch rule: 0%. Small vendors keep the full item total.",
+      thela_subscription_price:"Launch subscription: ₹99 per month after the free working month when enabled.",
+      thela_subscription_enabled:"Keep ON when subscriptions are active. First working month free can still override the first charge.",
+      thela_first_working_month_free_enabled:"Recommended ON for launch. This prevents first-month small vendor payment friction.",
+      thela_separate_dashboard_enabled:"Keep ON so small vendors use the dedicated Thela dashboard instead of store-owner screens.",
+      kirana_commission_rate:"Locked launch rule: 2%. Vendor net is item total minus this commission.",
+      kirana_subscription_enabled:"Recommended OFF during launch-free mode unless you are ready to bill kirana stores.",
+      kirana_launch_free_enabled:"Recommended ON during launch. Lets kirana stores operate without subscription billing.",
+      big_store_commission_rate:"Locked launch rule: 3%. Vendor net is item total minus this commission.",
+      big_store_subscription_price:"Launch subscription: ₹499 per month after launch-free/free working-month rules.",
+      big_store_subscription_enabled:"Keep ON when big-store subscriptions are active. Launch-free mode can waive the current payment.",
+      big_store_launch_free_enabled:"Recommended ON during launch. Prevents big stores from being asked for ₹499 too early.",
+      store_first_working_month_free_enabled:"Recommended ON for launch. First working month is free for stores before subscription billing starts.",
+      blocklisted_user_access_disabled:"Recommended ON. Blocklisted customers cannot checkout or use protected account actions.",
+      blocklisted_vendor_visibility_disabled:"Recommended ON. Blocklisted vendors disappear from customer discovery.",
+      blocklisted_vendor_ordering_disabled:"Recommended ON. Blocklisted vendors cannot accept or receive orders.",
+      blocklisted_delivery_assignment_disabled:"Recommended ON. Blocklisted delivery partners cannot receive assignments.",
+      vendor_photos_mandatory:"Recommended ON. Vendor photos are required for trust and admin verification.",
+      photo_admin_approval_required:"Recommended ON. Photos must be reviewed before vendor go-live.",
+      prevent_go_live_without_photos:"Recommended ON. Vendors cannot go live until the required approved photos exist.",
+      commission_tracking_enabled:"Recommended ON. Keeps platform/vendor earnings auditable.",
+      vendor_earnings_dashboard_enabled:"Recommended ON. Vendors can see real earnings from backend snapshots.",
+      settlement_tracking_enabled:"Recommended ON. Enables pending/paid settlement tracking in finance.",
+      delivery_subsidy_tracking_enabled:"Keep ON if delivery subsidies or adjustments need separate finance visibility.",
+      ai_scan_enabled:"Turn ON to show AI product scan. Turn OFF to immediately hide/block vendor AI scanning.",
+      ai_scan_free_scans_per_vendor_per_month:"Default 10. Vendors get this many free scans each month before paid logic applies.",
+      ai_scan_paid_enabled:"If OFF, vendors cannot scan after free credits are used.",
+      ai_scan_price_per_scan:"Default ₹1.00. Charged or logged for each paid scan after free credits.",
+      ai_scan_provider:"Use gemini as the primary product-scan provider unless operations changes it.",
+      ai_scan_fallback_provider:"Use openai as fallback so scanning can recover if the primary provider fails.",
+      ai_scan_max_scans_per_vendor_per_month:"Default 500. Caps abuse even when paid scanning is enabled.",
+      location_access_control_enabled:"Recommended ON. Only approved launch locations can transact.",
+      default_approved_city:"Launch default is Guntakal. This label is shown in location-gated experiences.",
+      require_location_approval:"Recommended ON. Transactions outside approved areas are blocked unless overridden.",
+      push_notifications_enabled:"Recommended ON. Enables device/browser push when the user allowed notifications.",
+      in_app_notifications_enabled:"Recommended ON. Stores notifications in DB for dashboard bells and history.",
+      vendor_status_notifications_enabled:"Recommended ON. Vendors are notified when approved, rejected, blocked, or changed.",
+      order_status_notifications_enabled:"Recommended ON. Customers, vendors, and partners get order status updates.",
+      blocklist_notification_enabled:"Recommended ON. Affected accounts receive clear blocklist notices.",
+      photo_review_notification_enabled:"Recommended ON. Vendors know whether photos were approved or rejected.",
+      default_platform_language:"Launch default is Telugu (te). Change only if the primary launch language changes.",
+      enabled_languages:"Controls which languages appear in dashboard language selectors. Keep en and te enabled for launch.",
+      admin_theme_accent_color:"Choose the main admin action color. This updates buttons, active nav, and highlights.",
+      admin_theme_success_color:"Choose approved/success color. Use a clear green or teal for nontechnical readability.",
+      admin_theme_warning_color:"Choose pending/caution color. Use amber/yellow so operators notice review states.",
+      admin_theme_danger_color:"Choose destructive/block/reject color. Use red/pink so risky actions are obvious.",
     };
     const CONFIG_GROUPS=[
       ["Launch and subscriptions",["store_first_working_month_free_enabled","big_store_launch_free_enabled","big_store_subscription_price","big_store_subscription_enabled","kirana_launch_free_enabled","kirana_subscription_enabled","thela_first_working_month_free_enabled","thela_subscription_price","thela_subscription_enabled"]],
@@ -264,8 +335,12 @@
       ["Platform access",["platform_enabled","customer_app_enabled","vendor_app_enabled","thela_module_enabled","kirana_module_enabled","big_store_module_enabled","admin_approval_required","vendor_photo_required"]],
     ];
     function configCopy(row){
-      const custom=CONFIG_COPY[row.key]||[titleize(row.key),row.description||"Editable platform setting."];
-      return {label:custom[0],help:custom[1]};
+      const custom=CONFIG_COPY[row.key]||[titleize(row.key),"Editable platform setting."];
+      return {
+        label:custom[0],
+        help:row.description||custom[1],
+        guidance:CONFIG_GUIDANCE[row.key]||"Change this only when you understand the operational effect. Every save is written to the database and audit log.",
+      };
     }
     function configCurrent(row){return row.value_type==="json"?row.value_json:row.value}
     function applyThemeConfig(rows){
@@ -295,7 +370,7 @@
     function renderConfigCard(row){
       const copy=configCopy(row);
       const previous=row.value_type==="json"?shortValue(row.previous_value_json):row.previous_value;
-      return `<article class="card config-card ${row.is_critical?"critical":""}"><div class="config-title"><div><strong>${esc(copy.label)}</strong><p class="config-help">${esc(copy.help)}</p></div><span>${esc(row.category)}</span></div>${configInput(row)}<div class="config-meta"><span>Key: ${esc(row.key)}</span><span>Previous: ${esc(previous||"No previous value")}</span><span>Last changed: ${date(row.updated_at)}</span></div></article>`;
+      return `<article class="card config-card ${row.is_critical?"critical":""}"><div class="config-title"><div><strong>${esc(copy.label)}</strong><p class="config-help">${esc(copy.help)}</p></div><span>${esc(row.category)}</span></div><div class="config-guidance"><strong>What this changes</strong>${esc(copy.guidance)}</div>${configInput(row)}<div class="config-meta"><span>Key: ${esc(row.key)}</span><span>Previous: ${esc(previous||"No previous value")}</span><span>Last changed: ${date(row.updated_at)}</span></div></article>`;
     }
     function renderConfigGroups(rows,allowedGroups=CONFIG_GROUPS){
       const byKey=Object.fromEntries(rows.map((row)=>[row.key,row]));
@@ -411,9 +486,29 @@
     }
     async function storeStatus(id,status){await api(`/stores/${encodeURIComponent(id)}/status`,{method:"PATCH",body:JSON.stringify({status})});render();}
     function editConfig(key,type,value){const copy=CONFIG_COPY[key]||[titleize(key),"Advanced setting."];document.getElementById("configEditor").innerHTML=`<div class="card card-pad stack form-panel"><p class="eyebrow">Advanced edit</p><h2>${esc(copy[0])}</h2><p class="muted">${esc(copy[1])}</p><textarea id="configValue" class="field" spellcheck="false">${esc(value||"")}</textarea><input id="configComment" class="field" placeholder="Change note, for example: Launch-free offer enabled"><button class="btn btn-primary" onclick="saveConfig('${esc(key)}','${esc(type)}')">Save setting</button><p class="muted">Critical changes ask for confirmation and are logged as Saif.</p></div>`}
-    async function saveConfig(key,type){if(!confirm("You are about to change a critical business setting. This may affect live orders and vendors. Confirm?"))return;const raw=document.getElementById("configValue").value;const payload=type==="json"?{valueJson:JSON.parse(raw),comment:document.getElementById("configComment")?.value||"Admin panel advanced edit"}:{value:raw,comment:document.getElementById("configComment")?.value||"Admin panel edit"};await api(`/config/${encodeURIComponent(key)}`,{method:"PATCH",body:JSON.stringify(payload)});render();}
+    async function saveConfig(key,type){
+      if(!confirm("You are about to change a critical business setting. This may affect live orders and vendors. Confirm?"))return;
+      const raw=document.getElementById("configValue").value;
+      let payload;
+      try{
+        payload=type==="json"
+          ?{valueJson:JSON.parse(raw),comment:document.getElementById("configComment")?.value||"Admin panel advanced edit"}
+          :{value:raw,comment:document.getElementById("configComment")?.value||"Admin panel edit"};
+      }catch(_){
+        const editor=document.getElementById("configEditor");
+        editor.insertAdjacentHTML("beforeend",`<p class="error">That list is not valid JSON yet. Please fix the brackets, quotes, or commas and try again.</p>`);
+        return;
+      }
+      try{
+        await api(`/config/${encodeURIComponent(key)}`,{method:"PATCH",body:JSON.stringify(payload)});
+        render();
+      }catch(err){
+        const editor=document.getElementById("configEditor");
+        editor.insertAdjacentHTML("beforeend",`<p class="error">${esc(err.message)}</p>`);
+      }
+    }
     async function saveFieldConfig(key,type){const field=document.getElementById(`cfg-${key}`);if(!field)return;await saveQuickConfig(key,type,field.value)}
-    async function saveQuickConfig(key,type,value){if(!confirm("Confirm this admin setting change? It can affect live vendors, orders, or customers."))return;await api(`/config/${encodeURIComponent(key)}`,{method:"PATCH",body:JSON.stringify({value,comment:"Admin panel guided edit"})});render();}
+    async function saveQuickConfig(key,type,value){if(!confirm("Confirm this admin setting change? It can affect live vendors, orders, or customers."))return;try{await api(`/config/${encodeURIComponent(key)}`,{method:"PATCH",body:JSON.stringify({value,comment:"Admin panel guided edit"})});render();}catch(err){alert(err.message);}}
     async function previewPricing(e){e.preventDefault();const data=await api("/pricing/preview",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});document.getElementById("pricingMsg").innerHTML=`<strong>Delivery ${money(data.finalDeliveryFee)}</strong><br><span class="muted">Convenience ${money(data.convenienceFee)} · Total fees ${money(data.totalFees)}</span>`;}
     async function approveVendor(id,approved){await api(`/vendors/${encodeURIComponent(id)}/approval`,{method:"PATCH",body:JSON.stringify({approved})});render();}
     async function blockVendor(id){const reason=prompt("Reason for blocklist?");if(!reason)return;await api(`/vendors/${encodeURIComponent(id)}/blocklist`,{method:"PATCH",body:JSON.stringify({reason,blocklisted:true})});render();}
