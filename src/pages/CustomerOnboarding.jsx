@@ -220,7 +220,7 @@ export default function CustomerOnboarding() {
               {loadingStores ? (
                 <div className="grid gap-4 md:grid-cols-2">
                   {Array.from({ length: 4 }).map((_, index) => (
-                    <div key={index} className="h-40 animate-pulse rounded-[26px] bg-[#f5f6fa]" />
+                    <div key={index} className="h-40 rounded-[26px] bg-[#f5f6fa]" />
                   ))}
                 </div>
               ) : previewStores.length ? (

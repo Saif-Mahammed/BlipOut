@@ -59,7 +59,7 @@ export const env = {
       ? `${process.env.KINDE_ISSUER_URL}/.well-known/jwks.json`
       : ""),
   localAuthJwtSecret: process.env.LOCAL_AUTH_JWT_SECRET || "",
-  localAuthJwtExpiresIn: process.env.LOCAL_AUTH_JWT_EXPIRES_IN || "7d",
+  localAuthJwtExpiresIn: process.env.LOCAL_AUTH_JWT_EXPIRES_IN || "365d",
   enableDevAuthBypass: process.env.ENABLE_DEV_AUTH_BYPASS === "true",
   redisUrl: process.env.REDIS_URL || "",
   redisPrefix: process.env.REDIS_PREFIX || "blipout",

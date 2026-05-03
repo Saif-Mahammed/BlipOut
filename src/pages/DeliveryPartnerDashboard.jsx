@@ -34,6 +34,7 @@ import {
 } from "@/lib/api";
 import { useClerk, useUser } from "@/lib/auth";
 import { ROUTES } from "@/lib/app-config";
+import { getFriendlyErrorMessage } from "@/lib/error-utils";
 import { formatAddress } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
@@ -470,7 +471,7 @@ export default function DeliveryPartnerDashboard() {
       await loadDashboardData({ silent: true });
     } catch (error) {
       console.error("Could not upload delivery photo.", error);
-      setNotification("We couldn't upload that photo right now.");
+      setNotification(getFriendlyErrorMessage(error, "We couldn't upload that photo right now."));
     } finally {
       setPhotoUploading(false);
     }

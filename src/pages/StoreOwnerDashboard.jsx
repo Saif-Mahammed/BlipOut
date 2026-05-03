@@ -120,11 +120,11 @@ import { BlipOutWordmark } from "@/components/brand/BlipOutWordmark";
 const SalesBarChart = lazy(() => import("@/components/SalesBarChart"));
 
 function OrderRowSkeleton() {
-  return <div className="animate-pulse rounded-lg bg-white/5 h-14 w-full" />;
+  return <div className="h-14 w-full rounded-lg bg-white/5" />;
 }
 
 function InventoryRowSkeleton() {
-  return <div className="animate-pulse rounded-lg bg-white/5 h-12 w-full" />;
+  return <div className="h-12 w-full rounded-lg bg-white/5" />;
 }
 
 const activeStoreIcon = "active-store";

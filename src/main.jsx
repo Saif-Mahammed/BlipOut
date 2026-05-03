@@ -3,7 +3,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter as Router, Navigate, Route, Routes } from "react-router-dom";
 import "./index.css";
-import { AuthProvider, useAuth } from "@/lib/auth";
+import { AuthProvider, useAuth, useUser } from "@/lib/auth";
 import { ToastProvider } from "@/components/Toast";
 import {
   ROUTES,
@@ -46,7 +46,12 @@ const RouteLoader = () => (
 
 const ProtectedRoute = ({ children, requiredRole, allowedRoles }) => {
   const { isLoaded, isSignedIn } = useAuth();
-  const userRole = normalizeRole(localStorage.getItem(STORAGE_KEYS.USER_ROLE));
+  const { user } = useUser();
+  const snapshotRole = user?.role || user?.publicMetadata?.role;
+  const userRole =
+    snapshotRole
+      ? normalizeRole(snapshotRole)
+      : normalizeRole(localStorage.getItem(STORAGE_KEYS.USER_ROLE));
 
   if (!isLoaded) {
     return <RouteLoader />;
@@ -87,13 +92,18 @@ const ProtectedRoute = ({ children, requiredRole, allowedRoles }) => {
 
 const AuthRoute = ({ element }) => {
   const { isLoaded, isSignedIn } = useAuth();
+  const { user } = useUser();
 
   if (!isLoaded) {
     return <RouteLoader />;
   }
 
   if (isSignedIn) {
-    const userRole = normalizeRole(localStorage.getItem(STORAGE_KEYS.USER_ROLE));
+    const snapshotRole = user?.role || user?.publicMetadata?.role;
+    const userRole =
+      snapshotRole
+        ? normalizeRole(snapshotRole)
+        : normalizeRole(localStorage.getItem(STORAGE_KEYS.USER_ROLE));
     if (
       userRole === USER_ROLES.CUSTOMER &&
       localStorage.getItem(STORAGE_KEYS.ONBOARDING_DONE) !== "true"

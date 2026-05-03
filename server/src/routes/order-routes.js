@@ -13,6 +13,7 @@ import { requireAuth } from "../middleware/auth.js";
 import { query } from "../db/pool.js";
 import { ensureRedisConnection } from "../lib/redis.js";
 import { requireRole } from "../middleware/require-role.js";
+import { AppError } from "../utils/app-error.js";
 import { validate } from "../middleware/validate.js";
 import {
   addOrderCommentSchema,
@@ -100,11 +101,63 @@ router.post(
   asyncHandler(async (req, res) => {
     if (!req.file) return res.status(400).json({ success: false, error: "Photo required" });
     const url = `/uploads/order-proofs/${req.file.filename}`;
+    const orderResult = await query(
+      `
+        select o.id, o.status, dp.id as partner_id
+        from orders o
+        join delivery_partners dp on dp.id=o.delivery_partner_id
+        where o.id=$1
+          and dp.user_id=$2
+      `,
+      [req.params.orderId, req.auth.profile.id],
+    );
+
+    if (!orderResult.rowCount) {
+      throw new AppError("Order not found for this delivery partner.", 404, "ORDER_NOT_ASSIGNED");
+    }
+
+    if (orderResult.rows[0].status === "delivered") {
+      throw new AppError("This delivery is already completed.", 409, "ORDER_ALREADY_DELIVERED");
+    }
+
     await query(
       `update orders
-       set pickup_photo_url=$1, pickup_photo_at=now(), status='out_for_delivery'
+       set pickup_photo_url=$1,
+           pickup_photo_at=now(),
+           pickup_proof_url=coalesce(pickup_proof_url,$1),
+           pickup_proof_uploaded_at=coalesce(pickup_proof_uploaded_at,now()),
+           status='out_for_delivery',
+           updated_at=now()
        where id=$2 and delivery_partner_id in (select id from delivery_partners where user_id=$3)`,
       [url, req.params.orderId, req.auth.profile.id],
+    );
+    await query(
+      `
+        insert into order_proofs (
+          order_id,
+          proof_type,
+          uploaded_by_user_id,
+          delivery_partner_id,
+          file_url,
+          mime_type,
+          captured_at,
+          note,
+          metadata_json
+        )
+        select $1, 'pickup_photo', $2, $3, $4, $5, now(), $6, $7::jsonb
+        where not exists (
+          select 1 from order_proofs where order_id=$1 and proof_type='pickup_photo'
+        )
+      `,
+      [
+        req.params.orderId,
+        req.auth.profile.id,
+        orderResult.rows[0].partner_id,
+        url,
+        req.file.mimetype,
+        "Pickup Proof of Provision captured by delivery partner.",
+        JSON.stringify({ source: "pickup-photo-endpoint", size: req.file.size }),
+      ],
     );
     return res.json({ success: true, data: { photoUrl: url } });
   }),
@@ -117,11 +170,77 @@ router.post(
   asyncHandler(async (req, res) => {
     if (!req.file) return res.status(400).json({ success: false, error: "Photo required" });
     const url = `/uploads/order-proofs/${req.file.filename}`;
+    const orderResult = await query(
+      `
+        select
+          o.id,
+          o.status,
+          o.pickup_proof_url,
+          o.pickup_photo_url,
+          dp.id as partner_id
+        from orders o
+        join delivery_partners dp on dp.id=o.delivery_partner_id
+        where o.id=$1
+          and dp.user_id=$2
+      `,
+      [req.params.orderId, req.auth.profile.id],
+    );
+
+    if (!orderResult.rowCount) {
+      throw new AppError("Order not found for this delivery partner.", 404, "ORDER_NOT_ASSIGNED");
+    }
+
+    if (orderResult.rows[0].status === "delivered") {
+      throw new AppError("This delivery is already completed.", 409, "ORDER_ALREADY_DELIVERED");
+    }
+
+    if (!orderResult.rows[0].pickup_proof_url && !orderResult.rows[0].pickup_photo_url) {
+      throw new AppError(
+        "Pickup proof is required before delivery completion.",
+        409,
+        "PICKUP_PROOF_REQUIRED",
+      );
+    }
+
     await query(
       `update orders
-       set dropoff_photo_url=$1, dropoff_photo_at=now(), status='delivered', delivered_at=now()
+       set dropoff_photo_url=$1,
+           dropoff_photo_at=now(),
+           delivery_proof_url=coalesce(delivery_proof_url,$1),
+           delivery_proof_uploaded_at=coalesce(delivery_proof_uploaded_at,now()),
+           status='delivered',
+           delivered_at=now(),
+           updated_at=now()
        where id=$2 and delivery_partner_id in (select id from delivery_partners where user_id=$3)`,
       [url, req.params.orderId, req.auth.profile.id],
+    );
+    await query(
+      `
+        insert into order_proofs (
+          order_id,
+          proof_type,
+          uploaded_by_user_id,
+          delivery_partner_id,
+          file_url,
+          mime_type,
+          captured_at,
+          note,
+          metadata_json
+        )
+        select $1, 'handover_photo', $2, $3, $4, $5, now(), $6, $7::jsonb
+        where not exists (
+          select 1 from order_proofs where order_id=$1 and proof_type='handover_photo'
+        )
+      `,
+      [
+        req.params.orderId,
+        req.auth.profile.id,
+        orderResult.rows[0].partner_id,
+        url,
+        req.file.mimetype,
+        "Delivery Proof of Provision captured by delivery partner.",
+        JSON.stringify({ source: "dropoff-photo-endpoint", size: req.file.size }),
+      ],
     );
     return res.json({ success: true, data: { photoUrl: url } });
   }),
