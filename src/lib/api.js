@@ -1,6 +1,7 @@
 import { env } from "@/lib/env";
 import { STORAGE_KEYS, USER_ROLES, normalizeRole } from "@/lib/app-config";
 import { readAuthSnapshot } from "@/lib/auth";
+import { getFriendlyErrorMessage } from "@/lib/error-utils";
 
 export function isLocalApiUrl() {
   const localHost = ["local", "host"].join("");
@@ -18,6 +19,21 @@ function readAuthToken() {
   }
 
   return localStorage.getItem(STORAGE_KEYS.AUTH_TOKEN);
+}
+
+function extractApiError(payload, status) {
+  const error = payload?.error;
+  const message =
+    (typeof error === "object" && error?.message) ||
+    (typeof error === "string" && error) ||
+    payload?.message ||
+    `Request failed with status ${status}`;
+  const apiError = new Error(getFriendlyErrorMessage({ ...payload, message, status }));
+  apiError.status = status;
+  apiError.code = typeof error === "object" ? error?.code : payload?.code;
+  apiError.requestId = typeof error === "object" ? error?.requestId : payload?.requestId;
+  apiError.details = typeof error === "object" ? error?.details : payload?.details;
+  return apiError;
 }
 
 function buildDevAuthHeaders(roleOverride) {
@@ -90,14 +106,24 @@ export async function apiRequest(path, { method = "GET", headers = {}, body, rol
 
   if (!response.ok) {
     const raw = await response.text();
+    let parsed = null;
 
     try {
-      const parsed = JSON.parse(raw);
-      throw new Error(
-        parsed?.error?.message || `Request failed with status ${response.status}`,
-      );
+      parsed = JSON.parse(raw);
     } catch {
-      throw new Error(raw || `Request failed with status ${response.status}`);
+      parsed = null;
+    }
+
+    if (parsed) {
+      throw extractApiError(parsed, response.status);
+    }
+
+    {
+      const apiError = new Error(
+        getFriendlyErrorMessage(raw || `Request failed with status ${response.status}`),
+      );
+      apiError.status = response.status;
+      throw apiError;
     }
   }
 

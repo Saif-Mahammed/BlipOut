@@ -177,7 +177,13 @@
     const titleize=(s)=>String(s||"").replaceAll("_"," ").replace(/\b\w/g,(m)=>m.toUpperCase());
     const money=(v)=>"₹"+Number(v||0).toLocaleString("en-IN");
     const date=(v)=>v?new Date(v).toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"}):"";
-    function errorMessage(data){return typeof data?.error==="string"?data.error:data?.error?.message||data?.message||"Request failed";}
+    function errorMessage(data){
+      const raw=typeof data?.error==="string"?data.error:data?.error?.message||data?.message||"Request failed";
+      const text=String(raw||"");
+      if(text.includes("RATE_LIMITED")||text.toLowerCase().includes("too many requests"))return "Too many attempts. Please wait a moment and try again.";
+      if(text.startsWith("{")||text.includes('"success"')||text.includes('"requestId"'))return "Something went wrong. Please try again.";
+      return text.length>180?"Something went wrong. Please try again.":text;
+    }
     async function api(path,opts={}){
       const res=await fetch("/blipout-admin/api"+path,{headers:{"Content-Type":"application/json"},...opts});
       const data=await res.json().catch(()=>({success:false,error:"Request failed"}));

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Building2, Compass, Eye, EyeOff, ShoppingCart, Truck } from "lucide-react";
 import { useAuth, useHostedAuthActions, useUser } from "@/lib/auth";
+import { getFriendlyErrorMessage } from "@/lib/error-utils";
 import { AuthShell } from "@/components/brand/AuthShell";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -128,7 +129,7 @@ export default function Login({ role: initialRole }) {
     try {
       await login({ email, password });
     } catch (err) {
-      setLoginError(err.message || "Sign in failed. Please try again.");
+      setLoginError(getFriendlyErrorMessage(err, "Sign in failed. Please try again."));
     } finally {
       setLoginLoading(false);
     }

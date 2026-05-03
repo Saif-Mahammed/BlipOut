@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo, useState } from "react";
 import { AlertCircle, CheckCircle2, Info } from "lucide-react";
 import { ToastContext } from "@/components/toast-context";
+import { getFriendlyErrorMessage } from "@/lib/error-utils";
 
 function iconForType(type) {
   if (type === "success") return CheckCircle2;
@@ -29,7 +30,10 @@ export function ToastProvider({ children }) {
 
   const showToast = useCallback(({ message, type = "info" }) => {
     const id = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-    setToasts((current) => [...current, { id, message, type }]);
+    setToasts((current) => [
+      ...current,
+      { id, message: getFriendlyErrorMessage(message, "Please try again."), type },
+    ]);
     window.setTimeout(() => dismissToast(id), 3000);
   }, [dismissToast]);
 

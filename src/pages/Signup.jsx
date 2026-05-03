@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { Eye, EyeOff, ShoppingBag, ShoppingCart, Store } from "lucide-react";
 import { useAuth, useHostedAuthActions } from "@/lib/auth";
+import { getFriendlyErrorMessage } from "@/lib/error-utils";
 import { AuthShell } from "@/components/brand/AuthShell";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -80,7 +81,7 @@ export default function Signup() {
         role: selectedRole,
       });
     } catch (err) {
-      setSignupError(err.message || "Sign up failed. Please try again.");
+      setSignupError(getFriendlyErrorMessage(err, "Sign up failed. Please try again."));
     } finally {
       setSignupLoading(false);
     }
