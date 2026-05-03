@@ -20,6 +20,21 @@ const router = Router();
 const sessions = new Map();
 const loginAttempts = new Map();
 
+function wrapAdminHandler(handler) {
+  if (typeof handler !== "function" || handler.length === 4) {
+    return handler;
+  }
+
+  return function adminHandler(req, res, next) {
+    return Promise.resolve(handler(req, res, next)).catch(next);
+  };
+}
+
+for (const method of ["get", "post", "patch", "delete"]) {
+  const original = router[method].bind(router);
+  router[method] = (path, ...handlers) => original(path, ...handlers.map(wrapAdminHandler));
+}
+
 const DATABASE_TABLES = {
   profiles: "Profiles",
   user_roles: "User roles",
