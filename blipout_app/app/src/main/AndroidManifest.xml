@@ -34,6 +34,7 @@
         android:theme="@style/Theme.BlipOut.Splash"
         android:networkSecurityConfig="@xml/network_security_config"
         android:usesCleartextTraffic="false"
+        android:extractNativeLibs="false"
         android:hardwareAccelerated="true">
 
         <activity
