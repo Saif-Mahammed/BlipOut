@@ -15,13 +15,15 @@ import {
   loginSchema,
   registerSchema,
 } from "../validators/auth.js";
+import passwordResetRoutes from "./password-reset.js";
 
 const router = Router();
 const authLimiter = createRateLimiter({
   prefix: "auth",
-  windowMs: 60 * 1000,
+  windowMs: 15 * 60 * 1000,
   max: 10,
   keyBy: "ip",
+  message: "Too many login attempts. Please try again in 15 minutes.",
 });
 const phoneOtpLimiter = createRateLimiter({
   prefix: "phone-otp-send",
@@ -29,13 +31,21 @@ const phoneOtpLimiter = createRateLimiter({
   max: 3,
   keyBy: (req) => String(req.body?.phone || req.ip || "unknown").replace(/[^\d]/g, "") || req.ip,
 });
+const phoneAuthLimiter = createRateLimiter({
+  prefix: "phone-auth",
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  keyBy: (req) => String(req.body?.phone || req.ip || "unknown").replace(/[^\d]/g, "") || req.ip,
+  message: "Too many phone verification attempts. Please try again in 15 minutes.",
+});
 
 router.post("/register", authLimiter, validate({ body: registerSchema }), asyncHandler(registerLocalAccount));
 router.post("/login", authLimiter, validate({ body: loginSchema }), asyncHandler(loginLocalAccount));
 router.post("/otp/phone/send", phoneOtpLimiter, asyncHandler(sendPhoneOtp));
-router.post("/otp/phone/verify", asyncHandler(confirmPhoneOtp));
-router.post("/login/phone", authLimiter, asyncHandler(loginPhoneAccount));
-router.post("/register/phone", authLimiter, asyncHandler(registerPhoneAccount));
+router.post("/otp/phone/verify", phoneAuthLimiter, asyncHandler(confirmPhoneOtp));
+router.post("/login/phone", phoneAuthLimiter, asyncHandler(loginPhoneAccount));
+router.post("/register/phone", phoneAuthLimiter, asyncHandler(registerPhoneAccount));
 router.post("/tnc/accept", asyncHandler(acceptTnc));
+router.use("/", passwordResetRoutes);
 
 export default router;

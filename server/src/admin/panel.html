@@ -498,8 +498,8 @@
           const d=await api("/finance/overview");
           shell("Finance / ledger","Commission, settlement, and refund accounting.",`<div class="stats"><div class="card stat"><p>Credits</p><strong>${money(d.credits)}</strong></div><div class="card stat"><p>Debits</p><strong>${money(d.debits)}</strong></div><div class="card stat"><p>Pending settlements</p><strong>${money(d.pendingSettlements)}</strong></div></div>`);
         } else if(active==="Delivery Controls"){
-          const rows=(await api("/delivery-partners")).map((p)=>`<tr><td>${esc(p.full_name)}</td><td>${esc(p.phone||"")}</td><td>${esc(p.vehicle_type||"")}</td><td>${statusPill(p.status)}</td><td>${p.is_blocklisted?statusPill("blocked"):statusPill("clear")}</td></tr>`);
-          shell("Delivery controls","Partner management and assignment controls.",table(["Partner","Phone","Vehicle","Status","Blocklist"],rows));
+          const rows=(await api("/delivery-partners")).map((p)=>`<tr><td><strong>${esc(p.full_name)}</strong><br><span class="muted">${esc(p.email||"")}</span></td><td>${esc(p.phone||"")}</td><td>${esc(p.vehicle_type||"")}</td><td>${statusPill(p.status)}</td><td>${p.is_blocklisted?statusPill("blocked"):statusPill("clear")}</td><td><button class="btn btn-ghost" onclick="resetDeliveryPassword('${esc(p.id)}','${esc(p.full_name||p.email||"partner")}')">Reset password</button></td></tr>`);
+          shell("Delivery controls","Create partners from the Create Delivery Partner tab, monitor access here, and rotate credentials when needed.",table(["Partner","Phone","Vehicle","Status","Blocklist","Controls"],rows));
         } else if(active==="Location Access Control"){
           const rows=(await api("/locations")).map((l)=>`<tr><td>${esc(l.city)}, ${esc(l.state)}</td><td>${esc(l.center_lat)}, ${esc(l.center_lng)}</td><td>${esc(l.radius_km)} km</td><td>${l.active?statusPill("active"):statusPill("inactive")}</td></tr>`);
           shell("Location access control","Launch city controls and approved regions.",table(["Location","Center","Radius","Status"],rows));
@@ -537,7 +537,7 @@
           const rows=(await api("/subscriptions")).map((s)=>`<tr><td><strong>${esc(s.full_name||"Small Vendor")}</strong><br><span class="muted">${esc(s.email||"")}</span></td><td>${money(Number(s.amount_paise||0)/100)}</td><td>${statusPill(s.status)}</td><td>${s.period_end?new Date(s.period_end).toLocaleDateString("en-IN"):""}</td><td>${date(s.created_at)}</td></tr>`);
           shell("Small Vendor access","Payment-backed access records for mobile Small Vendors.",table(["Vendor","Amount","Status","Expires","Date"],rows));
         } else {
-          shell("Create delivery partner","Create an operational partner account. This writes to the real backend.",`<form id="partnerForm" class="card card-pad form-panel stack"><input class="field" name="fullName" placeholder="Full name"><input class="field" name="email" type="email" placeholder="Email"><input class="field" name="phone" placeholder="Phone"><input class="field" name="password" type="password" placeholder="Password"><button class="btn btn-primary" type="submit">Create partner</button><p id="partnerMsg" class="error"></p></form>`);
+          shell("Create delivery partner","Create a login and delivery partner record together. Delivery partners do not self-sign up.",`<form id="partnerForm" class="card card-pad form-panel stack"><input class="field" name="fullName" placeholder="Full name"><input class="field" name="email" type="email" placeholder="Email"><input class="field" name="phone" placeholder="Phone"><input class="field" name="password" type="password" placeholder="Temporary password"><button class="btn btn-primary" type="submit">Create partner</button><p id="partnerMsg" class="error"></p></form>`);
           document.getElementById("partnerForm").onsubmit=createPartner;
         }
       }catch(e){
@@ -580,6 +580,7 @@
     async function suspendUser(id){try{await api(`/users/${encodeURIComponent(id)}/suspend`,{method:"PATCH"});render()}catch(err){alert(err.message)}}
     async function deleteUser(id,email){const ok=confirm(`Obliterate this user account?\\n\\n${email}\\n\\nThis permanently removes the profile and owned backend records. Active orders must be closed or cancelled first.`);if(!ok)return;try{const data=await api(`/users/${encodeURIComponent(id)}`,{method:"DELETE"});alert(`User removed. Orders removed: ${data.deletedOrders}. Stores removed: ${data.deletedStores}.`);render()}catch(err){alert(err.message)}}
     async function createPartner(e){e.preventDefault();const body=Object.fromEntries(new FormData(e.target));try{await api("/delivery-partners",{method:"POST",body:JSON.stringify(body)});document.getElementById("partnerMsg").style.color="#38bdf8";document.getElementById("partnerMsg").textContent="Partner created.";e.target.reset();}catch(err){document.getElementById("partnerMsg").style.color="var(--danger)";document.getElementById("partnerMsg").textContent=err.message;}}
+    async function resetDeliveryPassword(id,name){const password=prompt(`New temporary password for ${name}`);if(!password)return;try{await api(`/delivery-partners/${encodeURIComponent(id)}/reset-credentials`,{method:"PATCH",body:JSON.stringify({password})});alert("Delivery partner password reset.");render()}catch(err){alert(err.message)}}
     async function renderStaff(){
       const staff=await api("/staff");
       const careCount=staff.filter((s)=>s.panel==="customer_care"&&s.is_active).length;

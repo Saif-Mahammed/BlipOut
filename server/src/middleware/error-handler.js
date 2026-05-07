@@ -37,16 +37,16 @@ export function errorHandler(error, req, res, next) {
     ).catch(() => {});
   }
 
+  const message =
+    statusCode >= 500
+      ? "Something went wrong while processing the request."
+      : error.message;
+
   return res.status(statusCode).json({
     success: false,
-    error: {
-      code,
-      requestId,
-      message:
-        statusCode >= 500
-          ? "Something went wrong while processing the request."
-          : error.message,
-      details,
-    },
+    error: message,
+    code,
+    requestId,
+    ...(details ? { details } : {}),
   });
 }

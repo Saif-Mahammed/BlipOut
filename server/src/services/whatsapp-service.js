@@ -29,7 +29,85 @@ function normalizeMsg91Recipient(phone) {
   return String(phone || "").replace(/[^\d]/g, "");
 }
 
-async function sendTemplateMessage({ phone, templateId, language = "en", variables = [] }) {
+function buildTemplateComponents({ variables = [], button, buttonUrl }) {
+  const components = {};
+  variables.forEach((variable, index) => {
+    if (variable == null || variable === "") return;
+    components[`body_${index + 1}`] = {
+      type: "text",
+      value: String(variable),
+    };
+  });
+
+  if (button) {
+    components.button_1 = button;
+  } else if (buttonUrl) {
+    components.button_1 = { subtype: "url", type: "text", value: buttonUrl };
+  }
+
+  return components;
+}
+
+function createTimeoutSignal(timeoutMs) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  return { signal: controller.signal, clear: () => clearTimeout(timeout) };
+}
+
+async function postToMsg91(payload) {
+  const attempts = Math.max(1, env.msg91WhatsAppRetries + 1);
+  let lastError = null;
+
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    const timeout = createTimeoutSignal(env.msg91WhatsAppTimeoutMs);
+    try {
+      const response = await fetch(MSG91_WHATSAPP_BULK_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          authkey: env.msg91AuthKey,
+        },
+        body: JSON.stringify(payload),
+        signal: timeout.signal,
+      });
+
+      const data = await response.json().catch(() => ({}));
+
+      if (response.ok) {
+        return data;
+      }
+
+      lastError = new AppError(
+        "Could not send WhatsApp message.",
+        response.status >= 500 ? 502 : 400,
+        "WHATSAPP_SEND_FAILED",
+        data,
+      );
+    } catch (error) {
+      lastError = error;
+    } finally {
+      timeout.clear();
+    }
+
+    if (attempt < attempts) {
+      await new Promise((resolve) => setTimeout(resolve, 180 * attempt));
+    }
+  }
+
+  if (lastError?.name === "AbortError") {
+    throw new AppError(
+      "WhatsApp provider timed out.",
+      504,
+      "WHATSAPP_SEND_TIMEOUT",
+    );
+  }
+
+  throw lastError instanceof AppError
+    ? lastError
+    : new AppError("Could not send WhatsApp message.", 502, "WHATSAPP_SEND_FAILED");
+}
+
+async function sendTemplateMessage({ phone, templateId, language = "en", variables = [], buttonUrl, button }) {
   if (!assertWhatsAppConfig(templateId)) {
     return { sent: false, messageId: null, skipped: true };
   }
@@ -46,57 +124,18 @@ async function sendTemplateMessage({ phone, templateId, language = "en", variabl
           code: language === "hi" ? "hi" : "en",
           policy: "deterministic",
         },
-        namespace: null,
+        namespace: env.msg91WhatsAppNamespace || null,
         to_and_components: [
           {
             to: [normalizeMsg91Recipient(phone)],
-            components: {
-              body_1: {
-                type: "text",
-                value: String(variables[0] ?? ""),
-              },
-              body_2: {
-                type: "text",
-                value: String(variables[1] ?? ""),
-              },
-              body_3: {
-                type: "text",
-                value: String(variables[2] ?? ""),
-              },
-              body_4: {
-                type: "text",
-                value: String(variables[3] ?? ""),
-              },
-              body_5: {
-                type: "text",
-                value: String(variables[4] ?? ""),
-              },
-            },
+            components: buildTemplateComponents({ variables, button, buttonUrl }),
           },
         ],
       },
     },
   };
 
-  const response = await fetch(MSG91_WHATSAPP_BULK_URL, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      authkey: env.msg91AuthKey,
-    },
-    body: JSON.stringify(payload),
-  });
-
-  const data = await response.json().catch(() => ({}));
-
-  if (!response.ok) {
-    throw new AppError(
-      "Could not send WhatsApp message.",
-      502,
-      "WHATSAPP_SEND_FAILED",
-      data,
-    );
-  }
+  const data = await postToMsg91(payload);
 
   return {
     sent: true,
@@ -104,12 +143,13 @@ async function sendTemplateMessage({ phone, templateId, language = "en", variabl
   };
 }
 
-export async function sendWhatsAppOtp({ phone, otp, purpose, language = "en" }) {
+export async function sendWhatsAppOtp({ phone, otp, language = "en" }) {
   return sendTemplateMessage({
     phone,
     templateId: env.msg91WhatsAppOtpTemplateId || env.msg91OtpTemplateName,
     language,
-    variables: [otp, purpose || "login"],
+    variables: [otp],
+    button: { subtype: "url", type: "text", value: otp },
   });
 }
 

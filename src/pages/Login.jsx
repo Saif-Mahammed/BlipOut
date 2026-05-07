@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Building2, Compass, Eye, EyeOff, ShoppingCart, Truck } from "lucide-react";
+import { Building2, Compass, Eye, EyeOff, Loader2, ShoppingCart, Truck } from "lucide-react";
 import { useAuth, useHostedAuthActions, useUser } from "@/lib/auth";
 import { sendPhoneOtp } from "@/lib/api";
 import { getFriendlyErrorMessage } from "@/lib/error-utils";
@@ -221,7 +221,7 @@ export default function Login({ role: initialRole }) {
           <div className="mx-auto w-full max-w-md rounded-[2rem] border border-[#1e1633]/8 bg-[linear-gradient(180deg,rgba(255,255,255,0.98),rgba(247,245,255,0.95))] p-5 shadow-[0_24px_60px_rgba(30,22,51,0.08)] sm:p-6">
             <img
               src="/blipout-logo-mark.jpg"
-              alt="BlipOut"
+              alt="BlipOut logo"
               className="mx-auto h-14 w-14 rounded-2xl object-cover"
             />
             <h2 className="mt-5 text-center text-2xl font-bold text-[#1e1633]">
@@ -258,13 +258,15 @@ export default function Login({ role: initialRole }) {
                 aria-live="polite"
               >
                 {loginError}
-                {phoneNotRegistered ? (
+                {phoneNotRegistered && role !== USER_ROLES.LOCAL_MOBILITY_PROVIDER ? (
                   <span>
                     {" "}
                     <Link className="font-semibold underline" to="/signup">
                       Create account
                     </Link>
                   </span>
+                ) : phoneNotRegistered ? (
+                  <span> Delivery partner access is created by BlipOut operations.</span>
                 ) : null}
               </div>
             ) : null}
@@ -300,6 +302,7 @@ export default function Login({ role: initialRole }) {
                   disabled={loginLoading || (phoneOtpSent ? phoneOtpValue.length !== 6 : phone.length !== 10)}
                   className="mt-4 w-full rounded-2xl bg-[#25D366] py-3 font-semibold text-white transition-colors hover:bg-[#1fb857] disabled:cursor-not-allowed disabled:opacity-55"
                 >
+                  {loginLoading ? <Loader2 className="mr-2 inline size-4 animate-spin" /> : null}
                   {loginLoading
                     ? "Please wait..."
                     : phoneOtpSent
@@ -398,6 +401,7 @@ export default function Login({ role: initialRole }) {
                 disabled={loginLoading}
                 className="mt-4 w-full rounded-2xl bg-[#6c5ce7] py-3 font-semibold text-white transition-colors hover:bg-[#5b4bd6] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#6c5ce7]/20 disabled:cursor-not-allowed disabled:opacity-55"
               >
+                {loginLoading ? <Loader2 className="mr-2 inline size-4 animate-spin" /> : null}
                 {loginLoading ? "Signing in…" : "Sign In"}
               </button>
               <button

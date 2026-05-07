@@ -53,7 +53,7 @@ export default function CustomerOnboarding() {
           radius: 5,
         });
         if (!ignore) {
-          setStores(response?.data || []);
+          setStores(Array.isArray(response?.data) ? response.data : response?.data?.data || []);
         }
       } catch (error) {
         if (!ignore) {
@@ -181,6 +181,7 @@ export default function CustomerOnboarding() {
       <div className="mx-auto flex min-h-[calc(100vh-4rem)] max-w-5xl items-center justify-center">
         {step === 1 ? (
           <div className="w-full rounded-[36px] border border-[#1e1633]/8 bg-white/92 p-6 shadow-[0_28px_70px_rgba(30,22,51,0.08)] sm:p-8 lg:p-10">
+            <OnboardingProgress current={step} total={2} />
             <div className="mx-auto max-w-2xl text-center">
               <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-[24px] bg-[#f1eeff] text-[#6c5ce7]">
                 <Compass size={28} />
@@ -265,6 +266,7 @@ export default function CustomerOnboarding() {
           </div>
         ) : (
           <div className="w-full rounded-[36px] border border-[#1e1633]/8 bg-white/92 p-6 shadow-[0_28px_70px_rgba(30,22,51,0.08)] sm:p-8 lg:p-10">
+            <OnboardingProgress current={step} total={2} />
             <div className="flex flex-col gap-6">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#8a8fab]">
@@ -320,6 +322,23 @@ export default function CustomerOnboarding() {
             </div>
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+function OnboardingProgress({ current, total }) {
+  return (
+    <div className="mb-8">
+      <div className="mb-2 flex items-center justify-between text-xs font-semibold text-[#6f7291]">
+        <span>Step {current} of {total}</span>
+        <span>{Math.round((current / total) * 100)}% complete</span>
+      </div>
+      <div className="h-1.5 w-full rounded-full bg-[#e8e5f7]">
+        <div
+          className="h-full rounded-full bg-[#6c5ce7] transition-all duration-500"
+          style={{ width: `${(current / total) * 100}%` }}
+        />
       </div>
     </div>
   );

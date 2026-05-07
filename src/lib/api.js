@@ -175,6 +175,26 @@ export function loginWithPassword(payload) {
   });
 }
 
+export function forgotPassword(email) {
+  return apiRequest("/api/v1/public/auth/forgot-password", {
+    method: "POST",
+    body: { email },
+  });
+}
+
+export function resetPassword(token, newPassword) {
+  return apiRequest("/api/v1/public/auth/reset-password", {
+    method: "POST",
+    body: { token, newPassword },
+  });
+}
+
+export function logoutSession() {
+  return apiRequest("/api/v1/auth/logout", {
+    method: "POST",
+  });
+}
+
 export function sendPhoneOtp(payload) {
   return apiRequest("/api/v1/public/auth/otp/phone/send", {
     method: "POST",
@@ -219,12 +239,37 @@ export function getSessionBootstrap(role) {
   return apiRequest("/api/v1/profile/bootstrap", { role });
 }
 
+export async function downloadProfileExport(role) {
+  const response = await fetch(`${env.apiUrl}/api/v1/profile/export`, {
+    method: "GET",
+    cache: "no-store",
+    headers: {
+      Accept: "application/json",
+      "Accept-Language": readLanguagePreference(),
+      ...(env.enableDevAuthBypass && isLocalApiUrl() ? buildDevAuthHeaders(role) : {}),
+      ...(!(env.enableDevAuthBypass && isLocalApiUrl()) && readAuthToken()
+        ? { Authorization: `Bearer ${readAuthToken()}` }
+        : {}),
+    },
+  });
+
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null);
+    throw extractApiError(payload || {}, response.status);
+  }
+
+  return response.blob();
+}
+
 export function getPublicStores(params = {}) {
   const search = new URLSearchParams();
   if (params.lat != null) search.set("lat", params.lat);
   if (params.lon != null) search.set("lon", params.lon);
   if (params.radius != null) search.set("radius", params.radius);
   if (params.localityId) search.set("localityId", params.localityId);
+  if (params.page) search.set("page", params.page);
+  if (params.limit) search.set("limit", params.limit);
+  if (params.search) search.set("search", params.search);
 
   return apiRequest(
     `/api/v1/public/stores${search.toString() ? `?${search.toString()}` : ""}`
@@ -239,6 +284,9 @@ export function getPublicProducts(params = {}) {
   if (params.categoryId) {
     search.set("categoryId", params.categoryId);
   }
+  if (params.page) search.set("page", params.page);
+  if (params.limit) search.set("limit", params.limit);
+  if (params.search) search.set("search", params.search);
 
   return apiRequest(
     `/api/v1/public/products${search.toString() ? `?${search.toString()}` : ""}`
@@ -339,6 +387,12 @@ export function getOrders(params = {}, role) {
   }
   if (params.userId) {
     search.set("userId", params.userId);
+  }
+  if (params.page) {
+    search.set("page", params.page);
+  }
+  if (params.limit) {
+    search.set("limit", params.limit);
   }
 
   return apiRequest(`/api/v1/orders${search.toString() ? `?${search.toString()}` : ""}`, {

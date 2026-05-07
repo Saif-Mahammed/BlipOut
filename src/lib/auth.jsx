@@ -4,6 +4,7 @@ import { STORAGE_KEYS, normalizeRole } from "@/lib/app-config";
 import {
   loginWithPassword,
   loginWithPhoneOtp,
+  logoutSession,
   registerWithPassword,
   registerWithPhoneOtp,
 } from "@/lib/api";
@@ -175,6 +176,7 @@ export function AuthProvider({ children }) {
         return response;
       },
       async logout() {
+        await logoutSession().catch(() => {});
         clearSession();
         setToken(null);
         setSnapshot(null);

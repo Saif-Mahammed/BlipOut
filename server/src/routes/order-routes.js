@@ -11,6 +11,7 @@ import {
 import { proofUpload, provisionUpload } from "../middleware/upload.js";
 import { requireAuth } from "../middleware/auth.js";
 import { query } from "../db/pool.js";
+import { withTransaction } from "../db/transaction.js";
 import { ensureRedisConnection } from "../lib/redis.js";
 import { requireRole } from "../middleware/require-role.js";
 import { AppError } from "../utils/app-error.js";
@@ -23,6 +24,7 @@ import {
 } from "../validators/order.js";
 import { ROLES } from "../config/constants.js";
 import { validateCoupon } from "../services/coupon-service.js";
+import { assertNotBlocklisted } from "../services/blocklist-service.js";
 
 const router = Router();
 
@@ -122,65 +124,99 @@ router.post(
   asyncHandler(async (req, res) => {
     if (!req.file) return res.status(400).json({ success: false, error: "Photo required" });
     const url = `/uploads/order-proofs/${req.file.filename}`;
-    const orderResult = await query(
-      `
-        select o.id, o.status, dp.id as partner_id
-        from orders o
-        join delivery_partners dp on dp.id=o.delivery_partner_id
-        where o.id=$1
-          and dp.user_id=$2
-      `,
-      [req.params.orderId, req.auth.profile.id],
-    );
+    const data = await withTransaction(async (client) => {
+      const partnerResult = await client.query(
+        `
+          insert into delivery_partners (user_id, phone, vehicle_type, status, payout_mode, payout_rate, is_available)
+          values ($1, $2, 'Scooter', 'approved', 'fixed', 35, true)
+          on conflict (user_id)
+          do update set
+            phone = excluded.phone,
+            updated_at = now()
+          returning id
+        `,
+        [req.auth.profile.id, req.auth.profile.phone || "+91 9876500003"],
+      );
+      const partnerId = partnerResult.rows[0].id;
+      await assertNotBlocklisted("DELIVERY_PARTNER", partnerId);
+      const orderResult = await client.query(
+        `
+          select o.id, o.status, o.delivery_partner_id, $2::uuid as partner_id
+          from orders o
+          where o.id=$1
+            and (
+              o.delivery_partner_id=$2
+              or (o.delivery_partner_id is null and o.status='ready_for_pickup')
+            )
+          for update
+        `,
+        [req.params.orderId, partnerId],
+      );
 
-    if (!orderResult.rowCount) {
-      throw new AppError("Order not found for this delivery partner.", 404, "ORDER_NOT_ASSIGNED");
-    }
+      if (!orderResult.rowCount) {
+        throw new AppError("Order not found for this delivery partner.", 404, "ORDER_NOT_ASSIGNED");
+      }
 
-    if (orderResult.rows[0].status === "delivered") {
-      throw new AppError("This delivery is already completed.", 409, "ORDER_ALREADY_DELIVERED");
-    }
+      if (orderResult.rows[0].status === "delivered") {
+        throw new AppError("This delivery is already completed.", 409, "ORDER_ALREADY_DELIVERED");
+      }
 
-    await query(
-      `update orders
-       set pickup_photo_url=$1,
-           pickup_photo_at=now(),
-           pickup_proof_url=coalesce(pickup_proof_url,$1),
-           pickup_proof_uploaded_at=coalesce(pickup_proof_uploaded_at,now()),
-           status='out_for_delivery',
-           updated_at=now()
-       where id=$2 and delivery_partner_id in (select id from delivery_partners where user_id=$3)`,
-      [url, req.params.orderId, req.auth.profile.id],
-    );
-    await query(
-      `
-        insert into order_proofs (
-          order_id,
-          proof_type,
-          uploaded_by_user_id,
-          delivery_partner_id,
-          file_url,
-          mime_type,
-          captured_at,
-          note,
-          metadata_json
-        )
-        select $1, 'pickup_photo', $2, $3, $4, $5, now(), $6, $7::jsonb
-        where not exists (
-          select 1 from order_proofs where order_id=$1 and proof_type='pickup_photo'
-        )
-      `,
-      [
-        req.params.orderId,
-        req.auth.profile.id,
-        orderResult.rows[0].partner_id,
-        url,
-        req.file.mimetype,
-        "Pickup Proof of Provision captured by delivery partner.",
-        JSON.stringify({ source: "pickup-photo-endpoint", size: req.file.size }),
-      ],
-    );
-    return res.json({ success: true, data: { photoUrl: url } });
+      await client.query(
+        `update orders
+         set delivery_partner_id=coalesce(delivery_partner_id,$3),
+             pickup_photo_url=$1,
+             pickup_photo_at=now(),
+             pickup_proof_url=coalesce(pickup_proof_url,$1),
+             pickup_proof_uploaded_at=coalesce(pickup_proof_uploaded_at,now()),
+             status='out_for_delivery',
+             updated_at=now()
+         where id=$2 and (delivery_partner_id=$3 or delivery_partner_id is null)`,
+        [url, req.params.orderId, partnerId],
+      );
+      await client.query(
+        `
+          insert into order_status_history (order_id, status, note, changed_by)
+          values ($1, 'out_for_delivery', $2, $3)
+        `,
+        [
+          req.params.orderId,
+          orderResult.rows[0].delivery_partner_id
+            ? "Delivery partner uploaded pickup proof."
+            : "Delivery partner claimed pickup and uploaded pickup proof.",
+          req.auth.profile.id,
+        ],
+      );
+      await client.query(
+        `
+          insert into order_proofs (
+            order_id,
+            proof_type,
+            uploaded_by_user_id,
+            delivery_partner_id,
+            file_url,
+            mime_type,
+            captured_at,
+            note,
+            metadata_json
+          )
+          select $1, 'pickup_photo', $2, $3, $4, $5, now(), $6, $7::jsonb
+          where not exists (
+            select 1 from order_proofs where order_id=$1 and proof_type='pickup_photo'
+          )
+        `,
+        [
+          req.params.orderId,
+          req.auth.profile.id,
+          partnerId,
+          url,
+          req.file.mimetype,
+          "Pickup Proof of Provision captured by delivery partner.",
+          JSON.stringify({ source: "pickup-photo-endpoint", size: req.file.size }),
+        ],
+      );
+      return { photoUrl: url };
+    });
+    return res.json({ success: true, data });
   }),
 );
 

@@ -107,7 +107,12 @@ export const env = {
     process.env.MSG91_WHATSAPP_INVOICE_TEMPLATE_ID || "",
   msg91WhatsAppWalletTopupTemplateId:
     process.env.MSG91_WHATSAPP_WALLET_TOPUP_TEMPLATE_ID || "",
+  msg91WhatsAppNamespace: process.env.MSG91_WHATSAPP_NAMESPACE || "",
+  msg91WhatsAppTimeoutMs: Number(process.env.MSG91_WHATSAPP_TIMEOUT_MS || 3500),
+  msg91WhatsAppRetries: Number(process.env.MSG91_WHATSAPP_RETRIES || 1),
   razorpayWebhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || "",
+  razorpayKeyId: process.env.RAZORPAY_KEY_ID || "",
+  razorpayKeySecret: process.env.RAZORPAY_KEY_SECRET || "",
 };
 
 if (env.enableDevAuthBypass) {
@@ -142,5 +147,25 @@ export function assertServerEnv() {
     throw new Error(
       "AUTH_PROVIDER must be local in production. BlipOut production auth is issued by the VPS backend only.",
     );
+  }
+}
+
+const REQUIRED_IN_PRODUCTION = [
+  "DATABASE_URL",
+  "REDIS_URL",
+  "LOCAL_AUTH_JWT_SECRET",
+  "MSG91_AUTH_KEY",
+  "MSG91_WHATSAPP_SENDER",
+  "RAZORPAY_KEY_ID",
+  "RAZORPAY_KEY_SECRET",
+  "VAPID_PUBLIC_KEY",
+  "VAPID_PRIVATE_KEY",
+];
+
+if (env.nodeEnv === "production") {
+  const missing = REQUIRED_IN_PRODUCTION.filter((key) => !process.env[key]);
+  if (missing.length > 0) {
+    console.error(`[STARTUP] Missing required environment variables: ${missing.join(", ")}`);
+    process.exit(1);
   }
 }

@@ -23,6 +23,16 @@ function normalizeRole(role) {
   return ROLES.CUSTOMER;
 }
 
+function assertPublicRegistrationRole(role) {
+  if (role === ROLES.LOCAL_MOBILITY_PROVIDER) {
+    throw new AppError(
+      "Delivery partner accounts are issued by BlipOut operations. Please sign in with the credentials provided to you.",
+      403,
+      "DELIVERY_PARTNER_SELF_SIGNUP_DISABLED",
+    );
+  }
+}
+
 function buildAuthPayload(profile) {
   return {
     token: signLocalAccessToken(profile),
@@ -53,6 +63,7 @@ async function enforceSingleRoleUser(client, profileId, role) {
 
 export async function registerWithLocalAuth(input) {
   const role = normalizeRole(input.role);
+  assertPublicRegistrationRole(role);
   const email = String(input.email).trim().toLowerCase();
   const passwordHash = await bcrypt.hash(input.password, 12);
 
@@ -169,6 +180,7 @@ export async function loginWithPhoneOtp({ phone }) {
 
 export async function registerWithPhoneOtp(input) {
   const role = normalizeRole(input.role);
+  assertPublicRegistrationRole(role);
   const phone = input.phone;
 
   return withTransaction(async (client) => {

@@ -1,4 +1,5 @@
 import jwt from "jsonwebtoken";
+import crypto from "crypto";
 import { env } from "../config/env.js";
 import { AppError } from "../utils/app-error.js";
 
@@ -23,7 +24,8 @@ export function signLocalAccessToken(profile) {
     {
       issuer: "blipout-local-auth",
       audience: "blipout-app",
-      expiresIn: env.localAuthJwtExpiresIn,
+      expiresIn: "2h",
+      jwtid: crypto.randomUUID(),
     },
   );
 }

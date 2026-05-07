@@ -19,6 +19,7 @@ import {
 import { sendNotification } from "../services/notification-service.js";
 import { sendSupportReply } from "../services/whatsapp-service.js";
 import { AppError } from "../utils/app-error.js";
+import { auditLog } from "../middleware/audit-log.js";
 
 const router = Router();
 const sessions = new Map();
@@ -211,6 +212,7 @@ async function createAdminSession(res) {
   await setAdminSession(token, { at: Date.now(), username: env.adminPanelUsername });
   res.cookie("blipout_admin", token, {
     httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
     sameSite: "strict",
     maxAge: ADMIN_SESSION_TTL_SECONDS * 1000,
   });
@@ -459,7 +461,7 @@ router.get("/2fa/setup", async (req, res) => {
   });
 });
 
-router.post("/2fa/enroll", async (req, res) => {
+router.post("/2fa/enroll", auditLog("create_2fa_enroll"), async (req, res) => {
   if (!env.adminTotpSecret) {
     return res.status(400).json({
       success: false,
@@ -502,7 +504,7 @@ router.get("/support/:ticketId", async (req, res) => {
   res.json({ success: true, data: { ticket: ticket.rows[0] || null, messages: messages.rows } });
 });
 
-router.post("/support/:ticketId/reply", async (req, res) => {
+router.post("/support/:ticketId/reply", auditLog("create_support_ticketid_reply"), async (req, res) => {
   const message = String(req.body?.message || "").trim();
   if (!message) return res.status(400).json({ success: false, error: "message required" });
   const ticketResult = await query(
@@ -532,7 +534,7 @@ router.post("/support/:ticketId/reply", async (req, res) => {
   res.status(201).json({ success: true, data: rows[0] });
 });
 
-router.patch("/support/:ticketId/status", async (req, res) => {
+router.patch("/support/:ticketId/status", auditLog("update_support_ticketid_status"), async (req, res) => {
   const allowed = new Set(["open", "in_progress", "waiting_customer", "resolved", "closed"]);
   const status = String(req.body?.status || "").trim().toLowerCase();
   if (!allowed.has(status)) return res.status(400).json({ success: false, error: "Invalid status" });
@@ -548,7 +550,7 @@ router.get("/coupons", async (req, res) => {
   res.json({ success: true, data: rows });
 });
 
-router.post("/coupons", async (req, res) => {
+router.post("/coupons", auditLog("create_coupons"), async (req, res) => {
   const payload = couponPayload(req.body);
   assertCouponPayload(payload);
   const { rows } = await query(
@@ -577,7 +579,7 @@ router.post("/coupons", async (req, res) => {
   res.status(201).json({ success: true, data: rows[0] });
 });
 
-router.patch("/coupons/:id", async (req, res) => {
+router.patch("/coupons/:id", auditLog("update_coupons_id"), async (req, res) => {
   const payload = couponPayload(req.body);
   const { rows } = await query(
     `
@@ -615,7 +617,7 @@ router.patch("/coupons/:id", async (req, res) => {
   res.json({ success: true, data: rows[0] || null });
 });
 
-router.delete("/coupons/:id", async (req, res) => {
+router.delete("/coupons/:id", auditLog("delete_coupons_id"), async (req, res) => {
   const { rows } = await query(
     "delete from coupons where id=$1 and coalesce(uses_count,0)=0 returning id",
     [req.params.id],
@@ -635,7 +637,7 @@ router.get("/community/posts", async (req, res) => {
   res.json({ success: true, data: rows });
 });
 
-router.post("/community/posts", async (req, res) => {
+router.post("/community/posts", auditLog("create_community_posts"), async (req, res) => {
   const { rows } = await query(
     `
       insert into community_posts (title, body, author_name, tags, image_url, is_published)
@@ -654,7 +656,7 @@ router.post("/community/posts", async (req, res) => {
   res.status(201).json({ success: true, data: rows[0] });
 });
 
-router.patch("/community/posts/:id", async (req, res) => {
+router.patch("/community/posts/:id", auditLog("update_community_posts_id"), async (req, res) => {
   const { rows } = await query(
     `
       update community_posts
@@ -691,7 +693,7 @@ router.get("/config/:category", async (req, res) => {
   res.json({ success: true, data });
 });
 
-router.patch("/config/:key", async (req, res) => {
+router.patch("/config/:key", auditLog("update_config_key"), async (req, res) => {
   const data = await updatePlatformConfig({
     key: req.params.key,
     value: req.body?.value,
@@ -706,7 +708,7 @@ router.get("/pricing", async (req, res) => {
   res.json({ success: true, data: rows });
 });
 
-router.patch("/pricing", async (req, res) => {
+router.patch("/pricing", auditLog("update_pricing"), async (req, res) => {
   const updates = Object.entries(req.body || {});
   const data = [];
   for (const [key, value] of updates) {
@@ -742,7 +744,7 @@ router.get("/vendors/:id", async (req, res) => {
   res.json({ success: true, data: rows[0] || null });
 });
 
-router.patch("/vendors/:id", async (req, res) => {
+router.patch("/vendors/:id", auditLog("update_vendors_id"), async (req, res) => {
   const body = req.body || {};
   const { rows } = await query(
     `
@@ -759,7 +761,7 @@ router.patch("/vendors/:id", async (req, res) => {
   res.json({ success: true, data: rows[0] || null });
 });
 
-router.patch("/vendors/:id/approval", async (req, res) => {
+router.patch("/vendors/:id/approval", auditLog("update_vendors_id_approval"), async (req, res) => {
   const approved = req.body?.approved === true || req.body?.status === "approved";
   const { rows } = await query(
     `
@@ -784,7 +786,7 @@ router.patch("/vendors/:id/approval", async (req, res) => {
   res.json({ success: true, data: rows[0] || null });
 });
 
-router.patch("/vendors/:id/visibility", async (req, res) => {
+router.patch("/vendors/:id/visibility", auditLog("update_vendors_id_visibility"), async (req, res) => {
   const { rows } = await query(
     "update stores set visibility_active=$2, updated_at=now() where id=$1 returning *",
     [req.params.id, req.body?.visible === true],
@@ -792,7 +794,7 @@ router.patch("/vendors/:id/visibility", async (req, res) => {
   res.json({ success: true, data: rows[0] || null });
 });
 
-router.patch("/vendors/:id/blocklist", async (req, res) => {
+router.patch("/vendors/:id/blocklist", auditLog("update_vendors_id_blocklist"), async (req, res) => {
   const blocklisted = req.body?.blocklisted !== false;
   let entry = null;
   if (blocklisted) {
@@ -817,7 +819,7 @@ router.get("/thela", async (req, res) => {
   res.json({ success: true, data: rows });
 });
 
-router.patch("/thela/:id/first-working-month", async (req, res) => {
+router.patch("/thela/:id/first-working-month", auditLog("update_thela_id_first_working_month"), async (req, res) => {
   const { rows } = await query(
     "update profiles set subscription_status='active', subscription_expires_at=now() + interval '30 days' where id=$1 returning *",
     [req.params.id],
@@ -825,7 +827,7 @@ router.patch("/thela/:id/first-working-month", async (req, res) => {
   res.json({ success: true, data: rows[0] || null });
 });
 
-router.patch("/thela/:id/visibility", async (req, res) => {
+router.patch("/thela/:id/visibility", auditLog("update_thela_id_visibility"), async (req, res) => {
   const { rows } = await query(
     "update profiles set is_broadcasting=$2 where id=$1 returning *",
     [req.params.id, req.body?.visible === true],
@@ -840,7 +842,7 @@ router.get("/vendor-photos/pending", async (req, res) => {
   res.json({ success: true, data: rows });
 });
 
-router.patch("/vendor-photos/:photoId/approve", async (req, res) => {
+router.patch("/vendor-photos/:photoId/approve", auditLog("update_vendor_photos_photoid_approve"), async (req, res) => {
   const { rows } = await query(
     "update vendor_photos set status='APPROVED', reviewed_by='Saif', reviewed_at=now() where id=$1 returning *",
     [req.params.photoId],
@@ -851,7 +853,7 @@ router.patch("/vendor-photos/:photoId/approve", async (req, res) => {
   res.json({ success: true, data: rows[0] || null });
 });
 
-router.patch("/vendor-photos/:photoId/reject", async (req, res) => {
+router.patch("/vendor-photos/:photoId/reject", auditLog("update_vendor_photos_photoid_reject"), async (req, res) => {
   const { rows } = await query(
     "update vendor_photos set status='REJECTED', rejection_reason=$2, reviewed_by='Saif', reviewed_at=now() where id=$1 returning *",
     [req.params.photoId, req.body?.reason || "Photo rejected by admin"],
@@ -867,7 +869,7 @@ router.get("/blocklist", async (req, res) => {
   res.json({ success: true, data: rows });
 });
 
-router.post("/blocklist", async (req, res) => {
+router.post("/blocklist", auditLog("create_blocklist"), async (req, res) => {
   const data = await blocklistEntity({
     entityType: req.body?.entityType,
     entityId: req.body?.entityId,
@@ -877,7 +879,7 @@ router.post("/blocklist", async (req, res) => {
   res.status(201).json({ success: true, data });
 });
 
-router.patch("/blocklist/:id/unblock", async (req, res) => {
+router.patch("/blocklist/:id/unblock", auditLog("update_blocklist_id_unblock"), async (req, res) => {
   const data = await unblocklistEntity(req.params.id);
   res.json({ success: true, data });
 });
@@ -912,7 +914,7 @@ router.get("/finance/settlements", async (req, res) => {
   res.json({ success: true, data: rows });
 });
 
-router.patch("/finance/settlements/:id/paid", async (req, res) => {
+router.patch("/finance/settlements/:id/paid", auditLog("update_finance_settlements_id_paid"), async (req, res) => {
   const { rows } = await query(
     "update settlements set status='PAID', paid_at=now(), notes=coalesce($2, notes) where id=$1 returning *",
     [req.params.id, req.body?.notes || null],
@@ -920,7 +922,7 @@ router.patch("/finance/settlements/:id/paid", async (req, res) => {
   res.json({ success: true, data: rows[0] || null });
 });
 
-router.patch("/disputes/:id/resolve", async (req, res) => {
+router.patch("/disputes/:id/resolve", auditLog("update_disputes_id_resolve"), async (req, res) => {
   if (!req.body?.reason) {
     return res.status(400).json({ success: false, error: "Resolution reason required" });
   }
@@ -960,7 +962,7 @@ router.get("/delivery-partners", async (req, res) => {
   res.json({ success: true, data: rows });
 });
 
-router.patch("/delivery-partners/:id/reset-credentials", async (req, res) => {
+router.patch("/delivery-partners/:id/reset-credentials", auditLog("update_delivery_partners_id_reset_credentials"), async (req, res) => {
   const password = req.body?.password;
   if (!password || String(password).length < 8) {
     return res.status(400).json({ success: false, error: "Temporary password must be at least 8 characters" });
@@ -976,6 +978,9 @@ router.patch("/delivery-partners/:id/reset-credentials", async (req, res) => {
     `,
     [req.params.id, hash],
   );
+  if (!rows.length) {
+    return res.status(404).json({ success: false, error: "Delivery partner not found" });
+  }
   await query("update delivery_partners set must_change_password=true where id=$1", [req.params.id]);
   res.json({ success: true, data: rows[0] || null });
 });
@@ -985,7 +990,7 @@ router.get("/locations", async (req, res) => {
   res.json({ success: true, data: rows });
 });
 
-router.post("/locations", async (req, res) => {
+router.post("/locations", auditLog("create_locations"), async (req, res) => {
   const body = req.body || {};
   const id = body.id || `${String(body.city || "").toLowerCase().replace(/[^a-z0-9]+/g, "_")}_01`;
   const { rows } = await query(
@@ -1008,7 +1013,7 @@ router.post("/locations", async (req, res) => {
   res.status(201).json({ success: true, data: rows[0] });
 });
 
-router.patch("/locations/:id", async (req, res) => {
+router.patch("/locations/:id", auditLog("update_locations_id"), async (req, res) => {
   const { rows } = await query(
     "update approved_locations set active=coalesce($2, active), radius_km=coalesce($3, radius_km), updated_at=now() where id=$1 returning *",
     [req.params.id, req.body?.active, req.body?.radiusKm || null],
@@ -1016,7 +1021,7 @@ router.patch("/locations/:id", async (req, res) => {
   res.json({ success: true, data: rows[0] || null });
 });
 
-router.post("/locations/override", async (req, res) => {
+router.post("/locations/override", auditLog("create_locations_override"), async (req, res) => {
   const { rows } = await query(
     `
       insert into location_overrides (entity_type, entity_id, reason)
@@ -1038,7 +1043,7 @@ router.get("/ai-scan/usage", async (req, res) => {
   res.json({ success: true, data: rows });
 });
 
-router.patch("/ai-scan/vendor-override/:vendorId", async (req, res) => {
+router.patch("/ai-scan/vendor-override/:vendorId", auditLog("update_ai_scan_vendor_override_vendorid"), async (req, res) => {
   const { rows } = await query(
     "update stores set ai_scan_override_json=$2::jsonb, updated_at=now() where id=$1 returning *",
     [req.params.vendorId, JSON.stringify(req.body || {})],
@@ -1049,7 +1054,7 @@ router.patch("/ai-scan/vendor-override/:vendorId", async (req, res) => {
 router.get("/audit-log", async (req, res) => {
   const { rows } = await query(
     `
-      select action, entity_type, entity_id, actor as actor_name, created_at from admin_audit_log
+      select action, 'admin_action' as entity_type, target_id as entity_id, admin_profile_id::text as actor_name, created_at from admin_audit_log
       union all
       select action, entity_type, entity_id, 'Saif' as actor_name, created_at from audit_logs
       order by created_at desc
@@ -1059,7 +1064,7 @@ router.get("/audit-log", async (req, res) => {
   res.json({ success: true, data: rows });
 });
 
-router.post("/notifications/broadcast", async (req, res) => {
+router.post("/notifications/broadcast", auditLog("create_notifications_broadcast"), async (req, res) => {
   const entityType = req.body?.entityType || "USER";
   const title = req.body?.title;
   if (!title) return res.status(400).json({ success: false, error: "title required" });
@@ -1092,7 +1097,7 @@ router.get("/staff", async (req, res) => {
   res.json({ success: true, data: rows });
 });
 
-router.post("/staff", async (req, res) => {
+router.post("/staff", auditLog("create_staff"), async (req, res) => {
   const { panel, username, displayName, password } = req.body || {};
   const normalizedPanel = String(panel || "").trim();
   const normalizedUsername = String(username || "").trim().toLowerCase();
@@ -1122,7 +1127,7 @@ router.post("/staff", async (req, res) => {
   }
 });
 
-router.patch("/staff/:staffId", async (req, res) => {
+router.patch("/staff/:staffId", auditLog("update_staff_staffid"), async (req, res) => {
   const body = req.body || {};
   const fields = [];
   const values = [];
@@ -1154,7 +1159,7 @@ router.patch("/staff/:staffId", async (req, res) => {
   res.json({ success: true, data: rows[0] });
 });
 
-router.delete("/staff/:staffId", async (req, res) => {
+router.delete("/staff/:staffId", auditLog("delete_staff_staffid"), async (req, res) => {
   const { rows } = await query(
     `update portal_staff
      set is_active=false,
@@ -1183,7 +1188,7 @@ router.get("/developer-updates", async (req, res) => {
   res.json({ success: true, data: rows });
 });
 
-router.post("/developer-updates", async (req, res) => {
+router.post("/developer-updates", auditLog("create_developer_updates"), async (req, res) => {
   const body = req.body || {};
   if (!body.title || !body.body) {
     return res.status(400).json({ success: false, error: "title and body required" });
@@ -1274,7 +1279,7 @@ router.get("/stores", async (req, res) => {
   res.json({ success: true, data: rows });
 });
 
-router.patch("/stores/:storeId/status", async (req, res) => {
+router.patch("/stores/:storeId/status", auditLog("update_stores_storeid_status"), async (req, res) => {
   const { status } = req.body;
   await query("update stores set onboarding_status=$1, is_active=$2 where id=$3", [
     status,
@@ -1376,7 +1381,7 @@ router.get("/database/:table", async (req, res) => {
   });
 });
 
-router.patch("/database/:table/:id", async (req, res) => {
+router.patch("/database/:table/:id", auditLog("update_database_table_id"), async (req, res) => {
   const table = getDatabaseTable(req.params.table);
   if (!table) {
     return res.status(404).json({ success: false, error: "Table is not available" });
@@ -1410,10 +1415,10 @@ router.patch("/database/:table/:id", async (req, res) => {
   return res.json({ success: true, data: rows[0] });
 });
 
-router.post("/delivery-partners", async (req, res) => {
+router.post("/delivery-partners", auditLog("create_delivery_partners"), async (req, res) => {
   const { fullName, email, password, phone } = req.body || {};
-  if (!fullName || !email || !password) {
-    return res.status(400).json({ success: false, error: "fullName, email, password required" });
+  if (!fullName || !email || !password || !phone) {
+    return res.status(400).json({ success: false, error: "fullName, email, phone, password required" });
   }
   const exists = await query("select id from profiles where email=$1", [
     email.toLowerCase(),
@@ -1422,14 +1427,35 @@ router.post("/delivery-partners", async (req, res) => {
     return res.status(409).json({ success: false, error: "Email already registered" });
   }
   const hash = await bcrypt.hash(password, 12);
-  const { rows } = await query(
-    "insert into profiles (full_name,email,password_hash,default_role,auth_provider,email_verified,phone) values ($1,$2,$3,'local_mobility_provider','local',true,$4) returning id,full_name,email,default_role",
-    [fullName, email.toLowerCase(), hash, phone || null],
-  );
-  return res.status(201).json({ success: true, data: rows[0] });
+  const data = await withTransaction(async (client) => {
+    const profile = await client.query(
+      "insert into profiles (full_name,email,password_hash,default_role,auth_provider,email_verified,phone,phone_verified) values ($1,$2,$3,'local_mobility_provider','local',true,$4,true) returning id,full_name,email,default_role,phone",
+      [fullName, email.toLowerCase(), hash, phone],
+    );
+    await client.query(
+      `
+        insert into user_roles (user_id, role_id)
+        select $1, roles.id
+        from roles
+        where roles.key='local_mobility_provider'
+        on conflict (user_id, role_id) do nothing
+      `,
+      [profile.rows[0].id],
+    );
+    const partner = await client.query(
+      `
+        insert into delivery_partners (user_id, phone, vehicle_type, status, payout_mode, payout_rate, is_available)
+        values ($1, $2, 'Scooter', 'approved', 'fixed', 35, true)
+        returning id, status, is_available
+      `,
+      [profile.rows[0].id, phone],
+    );
+    return { ...profile.rows[0], partnerId: partner.rows[0].id, partnerStatus: partner.rows[0].status };
+  });
+  return res.status(201).json({ success: true, data });
 });
 
-router.patch("/users/:userId/suspend", async (req, res) => {
+router.patch("/users/:userId/suspend", auditLog("update_users_userid_suspend"), async (req, res) => {
   const { rows } = await query(
     `update profiles
      set is_active=false, updated_at=now()
@@ -1443,7 +1469,7 @@ router.patch("/users/:userId/suspend", async (req, res) => {
   res.json({ success: true, data: rows[0] });
 });
 
-router.delete("/users/:userId", async (req, res) => {
+router.delete("/users/:userId", auditLog("delete_users_userid"), async (req, res) => {
   const data = await withTransaction(async (client) => {
     const profile = await client.query(
       "select id, email, full_name, default_role from profiles where id=$1 for update",

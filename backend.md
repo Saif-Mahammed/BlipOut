@@ -189,3 +189,12 @@ Latest backend-aligned clarification:
 - Phone OTP persistence now uses the `phone_otps` table and public auth endpoints under `/api/v1/public/auth/otp/phone/*`.
 - Public store discovery now rejects radius values over 10km and applies the server-side radius to distance-filtered store reads.
 - Proof and vendor photo uploads remain VPS-local under `server/uploads`; external database storage buckets are not part of the current deployment path.
+
+## Backend Addendum `2026-05-07`
+
+- WhatsApp OTP creation now stores new OTPs with a fast keyed HMAC hash instead of bcrypt while still accepting older bcrypt OTP rows during rollout.
+- MSG91 WhatsApp sends now use a bounded timeout and one retry by default so auth requests fail quickly instead of hanging.
+- Phone OTP send/verify rate limiting is keyed by phone number instead of sharing the stricter email-login IP limiter, reducing false lockouts for users on the same network.
+- Public delivery-partner self-registration is disabled in backend email and phone registration paths. Delivery partner accounts are created by BlipOut operations/admin and riders only sign in with issued credentials.
+- Production startup now requires MSG91 provider credentials for the active WhatsApp OTP flow but does not block the whole backend on empty SMTP credentials, since email password reset is secondary.
+- The admin audit-log migration is compatible with the deployed UUID-profile schema by storing actor ids as text.

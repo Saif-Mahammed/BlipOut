@@ -8,10 +8,27 @@ import {
   updateStoreDetails,
 } from "../services/store-service.js";
 import { translateArray } from "../services/translation-service.js";
+import { sanitizeText } from "../lib/sanitize.js";
+
+function sanitizeStoreInput(input) {
+  return {
+    ...input,
+    businessName: sanitizeText(input.businessName),
+    legalName: sanitizeText(input.legalName),
+    description: sanitizeText(input.description),
+    addressLine1: sanitizeText(input.addressLine1),
+    addressLine2: sanitizeText(input.addressLine2),
+    locality: sanitizeText(input.locality),
+    city: sanitizeText(input.city),
+    state: sanitizeText(input.state),
+    pincode: sanitizeText(input.pincode),
+    billingAddress: sanitizeText(input.billingAddress),
+  };
+}
 
 export async function registerStore(req, res) {
   const data = await withTransaction((client) =>
-    createStore(client, { actor: req.auth, input: req.body })
+    createStore(client, { actor: req.auth, input: sanitizeStoreInput(req.body) })
   );
 
   res.status(201).json({ success: true, data });
@@ -27,7 +44,7 @@ export async function getPublicStores(req, res) {
     return;
   }
 
-  const cacheKey = `public-stores:${req.query.localityId || "all"}:${req.query.lat || "no-lat"}:${req.query.lon || "no-lon"}:${radiusKm}:${req.lang || "en"}`;
+  const cacheKey = `public-stores:${req.query.localityId || "all"}:${req.query.lat || "no-lat"}:${req.query.lon || "no-lon"}:${radiusKm}:${req.query.page || 1}:${req.query.limit || 20}:${req.query.search || ""}:${req.lang || "en"}`;
   const cached = await getCachedJson(cacheKey);
 
   if (cached) {
@@ -41,9 +58,15 @@ export async function getPublicStores(req, res) {
       lat: req.query.lat,
       lon: req.query.lon,
       radiusKm,
+      page: req.query.page,
+      limit: req.query.limit,
+      search: req.query.search,
     })
   );
-  const localizedData = await translateArray(data, req.lang, ["description"]);
+  const localizedData = {
+    ...data,
+    data: await translateArray(data.data, req.lang, ["description"]),
+  };
 
   await setCachedJson(cacheKey, localizedData);
 
@@ -82,7 +105,7 @@ export async function updateMyStore(req, res) {
     updateStoreDetails(client, {
       actor: req.auth,
       storeId: req.params.storeId,
-      input: req.body,
+      input: sanitizeStoreInput(req.body),
     })
   );
 

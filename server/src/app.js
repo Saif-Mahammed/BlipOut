@@ -1,4 +1,5 @@
 import express from "express";
+import compression from "compression";
 import helmet from "helmet";
 import path from "path";
 import cors from "cors";
@@ -105,12 +106,22 @@ function sendPortalHtml(res, html) {
 
 app.disable("x-powered-by");
 app.set("trust proxy", env.trustProxy);
+app.use(compression());
 app.use(attachRequestContext);
 app.use(attachLanguage);
 app.use(cors(corsOptions));
 app.options("*", cors(corsOptions));
 app.use(
   helmet({
+    hsts: {
+      maxAge: 31536000,
+      includeSubDomains: true,
+      preload: true,
+    },
+    referrerPolicy: { policy: "strict-origin-when-cross-origin" },
+    permittedCrossDomainPolicies: { permittedPolicies: "none" },
+    crossOriginEmbedderPolicy: false,
+    crossOriginOpenerPolicy: { policy: "same-origin-allow-popups" },
     contentSecurityPolicy: {
       directives: {
         "connect-src": [
@@ -137,9 +148,16 @@ app.use(
     },
   }),
 );
-app.use(express.json({ limit: "2mb" }));
+app.use((req, res, next) => {
+  res.setHeader(
+    "Permissions-Policy",
+    "camera=(), microphone=(), geolocation=(self), payment=(self), usb=()",
+  );
+  next();
+});
+app.use(express.json({ limit: "512kb" }));
 app.use(cookieParser());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.urlencoded({ extended: true, limit: "512kb" }));
 app.use(requestLogger);
 app.use(
   "/uploads",

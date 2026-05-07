@@ -1,23 +1,45 @@
 <!doctype html>
 <html lang="en">
   <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#6c5ce7" />
+
+    <!-- Primary SEO -->
+    <title>BlipOut — Hyperlocal Commerce, Delivered Fast</title>
+    <meta name="description" content="BlipOut connects you to nearby stores, street vendors, and delivery partners. Order local products, track deliveries in real time, and support your community." />
+    <meta name="keywords" content="hyperlocal delivery, local stores, street vendors, fast delivery, community commerce, BlipOut" />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://blipout.com/" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://blipout.com/" />
+    <meta property="og:title" content="BlipOut — Hyperlocal Commerce, Delivered Fast" />
+    <meta property="og:description" content="BlipOut connects you to nearby stores, street vendors, and delivery partners. Order local products, track deliveries in real time, and support your community." />
+    <meta property="og:image" content="https://blipout.com/blipout-logo-mark.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:site_name" content="BlipOut" />
+    <meta property="og:locale" content="en_IN" />
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="BlipOut — Hyperlocal Commerce, Delivered Fast" />
+    <meta name="twitter:description" content="BlipOut connects you to nearby stores, street vendors, and delivery partners." />
+    <meta name="twitter:image" content="https://blipout.com/blipout-logo-mark.jpg" />
+
+    <!-- Favicon -->
+    <link rel="icon" type="image/jpeg" href="/favicon.jpg" />
+    <link rel="apple-touch-icon" href="/blipout-logo-mark.jpg" />
+    <link rel="manifest" href="/manifest.json" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <link rel="manifest" href="/manifest.json">
-    <meta name="theme-color" content="#6c5ce7">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="BlipOut">
-    <meta charset="UTF-8" />
-    <link rel="icon" type="image/jpeg" href="/favicon.jpg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta
-      name="description"
-      content="BlipOut helps nearby stores and customers discover each other, coordinate local orders, manage payments, and track delivery handoffs with more clarity."
-    />
-    <title>BlipOut</title>
     <script>
       window.reportError = window.reportError || function (error) {
         window.dispatchEvent(new ErrorEvent("error", {
@@ -28,7 +50,13 @@
     </script>
   </head>
   <body>
-    <div id="root"></div>
+    <a href="#main-content"
+       style="position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden;"
+       onfocus="this.style.cssText='position:fixed;top:1rem;left:1rem;width:auto;height:auto;padding:0.5rem 1rem;background:#6c5ce7;color:white;border-radius:9999px;z-index:9999;font-weight:700;'"
+       onblur="this.style.cssText='position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden;'">
+      Skip to main content
+    </a>
+    <div id="main-content"><div id="root"></div></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

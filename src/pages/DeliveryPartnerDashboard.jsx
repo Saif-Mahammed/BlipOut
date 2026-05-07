@@ -19,6 +19,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { MapContainer, Marker, Polyline, Popup } from "@/components/MapPrimitives";
+import BackToTop from "@/components/BackToTop";
 import {
   addOrderComment,
   getOrderDetails,
@@ -276,14 +277,16 @@ export default function DeliveryPartnerDashboard() {
           getPublicStores(),
         ]);
 
+      const unwrapList = (response) =>
+        Array.isArray(response?.data) ? response.data : response?.data?.data || [];
       const backendAvailable =
-        availableResult.status === "fulfilled" ? availableResult.value?.data || [] : [];
+        availableResult.status === "fulfilled" ? unwrapList(availableResult.value) : [];
       const backendAssigned =
-        assignedResult.status === "fulfilled" ? assignedResult.value?.data || [] : [];
+        assignedResult.status === "fulfilled" ? unwrapList(assignedResult.value) : [];
       const backendCompleted =
-        completedResult.status === "fulfilled" ? completedResult.value?.data || [] : [];
+        completedResult.status === "fulfilled" ? unwrapList(completedResult.value) : [];
       const storesResponse =
-        storesResult.status === "fulfilled" ? storesResult.value?.data || [] : [];
+        storesResult.status === "fulfilled" ? unwrapList(storesResult.value) : [];
 
       setAvailableOrders(backendAvailable);
       setAssignedOrders(backendAssigned);
@@ -1672,6 +1675,7 @@ export default function DeliveryPartnerDashboard() {
           </form>
         </DialogContent>
       </Dialog>
+      <BackToTop />
     </div>
   );
 }

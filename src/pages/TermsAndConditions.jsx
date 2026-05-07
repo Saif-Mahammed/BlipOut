@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { apiRequest } from "@/lib/api";
 import { ROUTES, STORAGE_KEYS, USER_ROLES, getDashboardRoute } from "@/lib/app-config";
 import { useUser } from "@/lib/auth";
@@ -136,6 +136,11 @@ export default function TermsAndConditions({ role }) {
   return (
     <main className="min-h-screen bg-[#f5f6fa] px-4 py-6">
       <section className="mx-auto max-w-3xl rounded-lg bg-white p-5 shadow-sm">
+        <nav aria-label="Breadcrumb" className="mb-6 flex items-center gap-2 text-sm text-[#6f7291]">
+          <Link to="/" className="hover:text-[#6c5ce7]">Home</Link>
+          <span>/</span>
+          <span className="font-semibold text-[#1e1633]">{titleForRole(role)}</span>
+        </nav>
         <p className="text-sm font-semibold uppercase tracking-[0.2em] text-[#6c5ce7]">
           Terms version 1.0 - Privacy version 1.1
         </p>

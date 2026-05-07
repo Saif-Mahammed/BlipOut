@@ -8,6 +8,7 @@ import {
 } from "../services/order-service.js";
 import { addOrderProof } from "../services/proof-service.js";
 import { AppError } from "../utils/app-error.js";
+import { sanitizeText } from "../lib/sanitize.js";
 
 async function getAccessibleOrder(orderId, profileId, role) {
   const { rows } = await query(
@@ -70,6 +71,8 @@ export async function getOrders(req, res) {
         status: req.query.status,
         scope: req.query.scope,
         deliveryPartnerUserId: isDeliveryPartner ? req.auth.profile.id : null,
+        page: req.query.page,
+        limit: req.query.limit,
       },
     })
   );
@@ -111,7 +114,7 @@ export async function postOrderComment(req, res) {
     addOrderComment(client, {
       actor: req.auth,
       orderId: req.params.orderId,
-      message: req.body.message,
+      message: sanitizeText(req.body.message),
     })
   );
 
@@ -129,7 +132,7 @@ export async function patchOrderStatus(req, res) {
       actor: req.auth,
       orderId: req.params.orderId,
       status: req.body.status,
-      note: req.body.note,
+      note: sanitizeText(req.body.note),
     })
   );
 
@@ -148,7 +151,7 @@ export async function uploadOrderProof(req, res) {
       orderId: req.params.orderId,
       proofType: req.body.proofType,
       file: req.file,
-      note: req.body.note,
+      note: sanitizeText(req.body.note),
     })
   );
 
