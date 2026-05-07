@@ -36,6 +36,14 @@ const NotFound = React.lazy(() => import("./pages/NotFound"));
 
 installGlobalErrorReporting();
 
+if (typeof window !== "undefined") {
+  const pendingStaticRoute = sessionStorage.getItem("blipout_static_route");
+  if (pendingStaticRoute && window.location.pathname === "/") {
+    sessionStorage.removeItem("blipout_static_route");
+    window.history.replaceState(null, "", pendingStaticRoute);
+  }
+}
+
 class RuntimeErrorBoundary extends React.Component {
   constructor(props) {
     super(props);

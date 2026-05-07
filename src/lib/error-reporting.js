@@ -53,6 +53,11 @@ function buildPayload(error, context = {}) {
 export function reportFrontendError(error, context = {}) {
   if (typeof window === "undefined") return;
 
+  const status = Number(error?.status || context.status || 0);
+  if (context.source === "api_error" && status && status < 500) {
+    return;
+  }
+
   const payload = buildPayload(error, context);
   const key = `${payload.source}:${payload.message}:${payload.route}`;
   const now = Date.now();

@@ -40,6 +40,7 @@ import NotInArea from "@/components/NotInArea";
 import { useToast } from "@/components/toast-context";
 import BackToTop from "@/components/BackToTop";
 import { requestPushPermission } from "@/lib/push";
+import { getFriendlyErrorMessage } from "@/lib/error-utils";
 import { formatAddress } from "@/lib/utils";
 import {
   Sheet,
@@ -1095,6 +1096,7 @@ const UserDashboard = () => {
   const [showFilters, setShowFilters] = useState(false);
   const [orderViewFilter, setOrderViewFilter] = useState("all");
   const [walletCustomAmount, setWalletCustomAmount] = useState("");
+  const [walletTopupLoadingAmount, setWalletTopupLoadingAmount] = useState(null);
   const [isDataExportLoading, setIsDataExportLoading] = useState(false);
   const [cartCouponCode, setCartCouponCode] = useState("");
   const [cartCouponResult, setCartCouponResult] = useState(null);
@@ -2943,7 +2945,7 @@ const UserDashboard = () => {
               showToast("Payment received! Your wallet has been credited. Please retry order placement.", "success");
             }
           } catch {
-            showToast("Payment received but order placement failed. Your wallet has been credited.", "error");
+            showToast("Payment received. Your wallet was credited, but order placement needs one retry.", "error");
             await syncBackendData();
           }
         },
@@ -2964,8 +2966,8 @@ const UserDashboard = () => {
 
       const rzp = new window.Razorpay(options);
       rzp.open();
-    } catch {
-      showToast("Could not open payment gateway. Please try wallet checkout.", "error");
+    } catch (error) {
+      showToast(getFriendlyErrorMessage(error, "Could not open payment gateway. Please try wallet checkout."), "error");
     }
   }, [
     cartGroups,
@@ -3038,7 +3040,7 @@ const UserDashboard = () => {
               walletBalance + Number(verifyData?.data?.credited || paymentAmount);
             await placeWalletOrder(product, quantity, fundedWalletBalance);
           } catch {
-            showToast("Payment received. Wallet credited — please retry order.", "error");
+            showToast("Payment received. Wallet credited. Please retry the order.", "error");
             await syncBackendData();
           }
         },
@@ -3055,9 +3057,9 @@ const UserDashboard = () => {
 
       const rzp = new window.Razorpay(options);
       rzp.open();
-    } catch {
+    } catch (error) {
       showToast(
-        "Payment gateway unavailable. Please try again or use wallet checkout.",
+        getFriendlyErrorMessage(error, "Payment gateway unavailable. Please try again or use wallet checkout."),
         "error"
       );
     }
@@ -3489,6 +3491,7 @@ const UserDashboard = () => {
 
     return (
       <motion.div
+        layout={false}
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.3 }}
@@ -3667,8 +3670,7 @@ const UserDashboard = () => {
         onClick={() => onClick(product)}
         whileHover={{ y: -4, boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.1)' }}
         whileTap={{ scale: 0.98 }}
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
+        initial={false}
         transition={{ duration: 0.2 }}
         >
         <div className="group h-48 overflow-hidden relative">
@@ -4300,7 +4302,14 @@ const UserDashboard = () => {
   ]);
 
   const handleRazorpayTopup = useCallback(async (amount) => {
-    if (!amount || amount < 1) return;
+    const normalizedAmount = Math.round(Number(amount));
+    if (!Number.isFinite(normalizedAmount) || normalizedAmount < 1) {
+      showToast("Enter a valid wallet top-up amount.", "error");
+      return;
+    }
+    if (walletTopupLoadingAmount) return;
+
+    setWalletTopupLoadingAmount(normalizedAmount);
     try {
       const razorpayKey = import.meta.env.VITE_RAZORPAY_KEY_ID;
       if (!razorpayKey || razorpayKey === "undefined") {
@@ -4310,10 +4319,11 @@ const UserDashboard = () => {
 
       const orderData = await apiRequest("/api/v1/payments/razorpay/create-order", {
         method: "POST",
-        body: { amount },
+        body: { amount: normalizedAmount },
         role: "customer",
       });
       if (!orderData.success) throw new Error("Order creation failed");
+      setWalletTopupLoadingAmount(null);
 
       const options = {
         key: razorpayKey,
@@ -4326,19 +4336,19 @@ const UserDashboard = () => {
           try {
             const verifyData = await apiRequest("/api/v1/payments/razorpay/verify", {
               method: "POST",
-              body: { ...response, amount },
+              body: { ...response, amount: normalizedAmount },
               role: "customer",
             });
             if (verifyData.success) {
               setShowWalletSheet(false);
-              showToast(`₹${amount} added to your wallet!`, "success");
+              showToast(`₹${normalizedAmount} added to your wallet!`, "success");
               setWalletCustomAmount("");
               await syncBackendData();
             } else {
               showToast("Payment verification failed. Contact support.", "error");
             }
-          } catch {
-            showToast("Could not verify payment.", "error");
+          } catch (error) {
+            showToast(getFriendlyErrorMessage(error, "Could not verify payment."), "error");
           }
         },
         prefill: {
@@ -4358,10 +4368,12 @@ const UserDashboard = () => {
       } else {
         showToast("Secure checkout is still loading. Please try again.", "info");
       }
-    } catch {
-      showToast("Could not initiate payment. Please try again.", "error");
+    } catch (error) {
+      showToast(getFriendlyErrorMessage(error, "Could not initiate payment. Please try again."), "error");
+    } finally {
+      setWalletTopupLoadingAmount(null);
     }
-  }, [currentUserProfile, handleWalletTopup, loadRazorpayCheckout, showToast, syncBackendData]);
+  }, [currentUserProfile, loadRazorpayCheckout, showToast, syncBackendData, walletTopupLoadingAmount]);
 
   async function loadRazorpayCheckout() {
     const razorpayKey = import.meta.env.VITE_RAZORPAY_KEY_ID;
@@ -7553,9 +7565,10 @@ const UserDashboard = () => {
                     key={amt}
                     type="button"
                     onClick={() => handleRazorpayTopup(amt)}
-                    className="rounded-full bg-white/18 border border-white/30 px-4 py-1.5 text-sm font-semibold text-white hover:bg-white/28 transition-colors"
+                    disabled={Boolean(walletTopupLoadingAmount)}
+                    className="rounded-full bg-white/18 border border-white/30 px-4 py-1.5 text-sm font-semibold text-white hover:bg-white/28 transition-colors disabled:cursor-not-allowed disabled:opacity-70"
                   >
-                    +₹{amt}
+                    {walletTopupLoadingAmount === amt ? "Opening..." : `+₹${amt}`}
                   </button>
                 ))}
               </div>
@@ -7579,9 +7592,10 @@ const UserDashboard = () => {
                     const v = Number(walletCustomAmount);
                     if (v > 0) handleRazorpayTopup(v);
                   }}
-                  className="rounded-2xl bg-[#6c5ce7] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#5b4bd6] transition-colors"
+                  disabled={Boolean(walletTopupLoadingAmount)}
+                  className="rounded-2xl bg-[#6c5ce7] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#5b4bd6] transition-colors disabled:cursor-not-allowed disabled:opacity-70"
                 >
-                  {t("ADD", currentLanguageCode)}
+                  {walletTopupLoadingAmount ? "Opening..." : t("ADD", currentLanguageCode)}
                 </button>
               </div>
             </div>
@@ -7699,6 +7713,7 @@ const UserDashboard = () => {
     handleOpenOrderDetails,
     handleRazorpayTopup,
     walletCustomAmount,
+    walletTopupLoadingAmount,
     setCategoryFilter,
     setSortOption,
     setShowFilters,
@@ -8652,11 +8667,11 @@ const UserDashboard = () => {
                       key={amt}
                       onClick={() => {
                         handleRazorpayTopup(amt);
-                        setShowWalletSheet(false);
                       }}
-                      className="rounded-full border border-[#6c5ce7]/20 bg-[#f1eeff] px-5 py-2 text-sm font-semibold text-[#5b4bd6] hover:bg-[#6c5ce7] hover:text-white transition-colors"
+                      disabled={Boolean(walletTopupLoadingAmount)}
+                    className="rounded-full border border-[#6c5ce7]/20 bg-[#f1eeff] px-5 py-2 text-sm font-semibold text-[#5b4bd6] hover:bg-[#6c5ce7] hover:text-white transition-colors disabled:cursor-not-allowed disabled:opacity-70"
                     >
-                      +₹{amt}
+                      {walletTopupLoadingAmount === amt ? "Opening..." : `+₹${amt}`}
                     </button>
                   ))}
                 </div>
@@ -8673,12 +8688,12 @@ const UserDashboard = () => {
                       const v = Number(walletCustomAmount);
                       if (v > 0) {
                         handleRazorpayTopup(v);
-                        setShowWalletSheet(false);
                       }
                     }}
-                    className="rounded-2xl bg-[#6c5ce7] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#5b4bd6] transition-colors"
+                    disabled={Boolean(walletTopupLoadingAmount)}
+                    className="rounded-2xl bg-[#6c5ce7] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#5b4bd6] transition-colors disabled:cursor-not-allowed disabled:opacity-70"
                   >
-                    Add
+                    {walletTopupLoadingAmount ? "Opening..." : "Add"}
                   </button>
                 </div>
               </SheetContent>
@@ -9036,7 +9051,7 @@ const UserDashboard = () => {
       </Dialog>
 
       <CartSheet />
-      <ChatWidget />
+      {ChatWidget()}
       <button
         type="button"
         onClick={openCartSheet}

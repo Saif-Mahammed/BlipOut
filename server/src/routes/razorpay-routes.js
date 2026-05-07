@@ -30,9 +30,9 @@ router.post(
   requireRole(ROLES.CUSTOMER, ROLES.STORE_OWNER, ROLES.ADMIN),
   createRateLimiter({
     prefix: "payments-create-order",
-    max: 5,
+    max: env.rateLimitPaymentMax,
     windowMs: 60 * 1000,
-    keyBy: "ip",
+    keyBy: "user",
   }),
   asyncHandler(async (req, res) => {
     const { amount, type } = req.body;
@@ -97,9 +97,9 @@ router.post(
   requireRole(ROLES.STORE_OWNER, ROLES.ADMIN),
   createRateLimiter({
     prefix: "payments-verify-onboarding",
-    max: 5,
+    max: env.rateLimitPaymentMax,
     windowMs: 60 * 1000,
-    keyBy: "ip",
+    keyBy: "user",
   }),
   asyncHandler(async (req, res) => {
     const {
@@ -160,9 +160,9 @@ router.post(
   requireRole(ROLES.CUSTOMER, ROLES.STORE_OWNER, ROLES.ADMIN),
   createRateLimiter({
     prefix: "payments-verify",
-    max: 5,
+    max: env.rateLimitPaymentMax,
     windowMs: 60 * 1000,
-    keyBy: "ip",
+    keyBy: "user",
   }),
   asyncHandler(async (req, res) => {
     const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body;

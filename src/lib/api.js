@@ -1,5 +1,5 @@
 import { env } from "@/lib/env";
-import { STORAGE_KEYS, USER_ROLES, normalizeRole } from "@/lib/app-config";
+import { ROUTES, STORAGE_KEYS, USER_ROLES, normalizeRole } from "@/lib/app-config";
 import { readAuthSnapshot } from "@/lib/auth";
 import { getFriendlyErrorMessage } from "@/lib/error-utils";
 import { reportFrontendError } from "@/lib/error-reporting";
@@ -20,6 +20,33 @@ function readAuthToken() {
   }
 
   return localStorage.getItem(STORAGE_KEYS.AUTH_TOKEN);
+}
+
+function clearStoredAuthSession() {
+  if (typeof window === "undefined") return;
+  localStorage.removeItem(STORAGE_KEYS.AUTH_TOKEN);
+  localStorage.removeItem(STORAGE_KEYS.AUTH_SNAPSHOT);
+}
+
+function isProtectedApiPath(path) {
+  return path.startsWith("/api/v1/") && !path.startsWith("/api/v1/public/");
+}
+
+function getLoginRouteForStoredRole() {
+  const role = normalizeRole(localStorage.getItem(STORAGE_KEYS.USER_ROLE));
+  if (role === USER_ROLES.STORE_OWNER) return ROUTES.LOGIN_STORE;
+  if (role === USER_ROLES.LOCAL_MOBILITY_PROVIDER) return ROUTES.LOGIN_PARTNER;
+  if (role === USER_ROLES.THELA_VENDOR) return ROUTES.LOGIN_THELA;
+  return ROUTES.LOGIN_CUSTOMER;
+}
+
+function recoverFromUnauthorizedApi(path) {
+  if (typeof window === "undefined" || !isProtectedApiPath(path)) return;
+  clearStoredAuthSession();
+  const loginRoute = getLoginRouteForStoredRole();
+  if (window.location.pathname !== loginRoute) {
+    window.location.assign(loginRoute);
+  }
 }
 
 function readLanguagePreference() {
@@ -129,13 +156,18 @@ export async function apiRequest(path, { method = "GET", headers = {}, body, rol
 
     if (parsed) {
       const apiError = extractApiError(parsed, response.status);
-      reportFrontendError(apiError, {
-        source: "api_error",
-        route: path,
-        status: response.status,
-        requestId: apiError.requestId,
-        severity: response.status >= 500 ? "high" : "low",
-      });
+      if (response.status === 401) {
+        recoverFromUnauthorizedApi(path);
+      }
+      if (response.status >= 500) {
+        reportFrontendError(apiError, {
+          source: "api_error",
+          route: path,
+          status: response.status,
+          requestId: apiError.requestId,
+          severity: "high",
+        });
+      }
       throw apiError;
     }
 
@@ -144,12 +176,17 @@ export async function apiRequest(path, { method = "GET", headers = {}, body, rol
         getFriendlyErrorMessage(raw || `Request failed with status ${response.status}`),
       );
       apiError.status = response.status;
-      reportFrontendError(apiError, {
-        source: "api_error",
-        route: path,
-        status: response.status,
-        severity: response.status >= 500 ? "high" : "low",
-      });
+      if (response.status === 401) {
+        recoverFromUnauthorizedApi(path);
+      }
+      if (response.status >= 500) {
+        reportFrontendError(apiError, {
+          source: "api_error",
+          route: path,
+          status: response.status,
+          severity: "high",
+        });
+      }
       throw apiError;
     }
   }
