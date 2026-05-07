@@ -1,9 +1,6 @@
 import { env } from "../config/env.js";
 import { AppError } from "../utils/app-error.js";
 
-const MSG91_WHATSAPP_BULK_URL =
-  "https://api.msg91.com/api/v5/whatsapp/whatsapp-outbound-message/bulk/";
-
 function hasWhatsAppConfig(templateId) {
   return Boolean(env.msg91AuthKey && env.msg91WhatsAppSender && templateId);
 }
@@ -27,6 +24,56 @@ function assertWhatsAppConfig(templateId) {
 
 function normalizeMsg91Recipient(phone) {
   return String(phone || "").replace(/[^\d]/g, "");
+}
+
+function getProviderMessage(data) {
+  if (!data || typeof data !== "object") return null;
+  const raw = data.errors || data.error || data.message || data.apiError || data.description;
+  if (Array.isArray(raw)) return raw.map((item) => String(item)).join(", ");
+  if (raw && typeof raw === "object") return JSON.stringify(raw).slice(0, 500);
+  return raw ? String(raw).slice(0, 500) : null;
+}
+
+function sanitizeProviderResponse(data) {
+  if (!data || typeof data !== "object") return null;
+  return {
+    status: data.status || null,
+    hasError: data.hasError ?? null,
+    code: data.code || null,
+    apiError: data.apiError || null,
+    message: getProviderMessage(data),
+  };
+}
+
+function buildWhatsAppError({ response, data }) {
+  const statusCode = Number(response?.status || 502);
+  const details = sanitizeProviderResponse(data);
+  const providerMessage = details?.message;
+
+  if (statusCode === 401 || statusCode === 403) {
+    return new AppError(
+      "WhatsApp OTP provider is not authorized. Please check MSG91 credentials.",
+      503,
+      "WHATSAPP_PROVIDER_UNAUTHORIZED",
+      details,
+    );
+  }
+
+  if (statusCode === 429) {
+    return new AppError(
+      "WhatsApp OTP provider is rate limited. Please try again shortly.",
+      503,
+      "WHATSAPP_PROVIDER_RATE_LIMITED",
+      details,
+    );
+  }
+
+  return new AppError(
+    providerMessage || "Could not send WhatsApp message.",
+    statusCode >= 500 ? 502 : 400,
+    "WHATSAPP_SEND_FAILED",
+    details,
+  );
 }
 
 function buildTemplateComponents({ variables = [], button, buttonUrl }) {
@@ -61,7 +108,7 @@ async function postToMsg91(payload) {
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     const timeout = createTimeoutSignal(env.msg91WhatsAppTimeoutMs);
     try {
-      const response = await fetch(MSG91_WHATSAPP_BULK_URL, {
+      const response = await fetch(env.msg91WhatsAppBaseUrl, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -77,12 +124,10 @@ async function postToMsg91(payload) {
         return data;
       }
 
-      lastError = new AppError(
-        "Could not send WhatsApp message.",
-        response.status >= 500 ? 502 : 400,
-        "WHATSAPP_SEND_FAILED",
-        data,
-      );
+      lastError = buildWhatsAppError({ response, data });
+      if (response.status >= 400 && response.status < 500 && response.status !== 429) {
+        break;
+      }
     } catch (error) {
       lastError = error;
     } finally {
@@ -112,26 +157,36 @@ async function sendTemplateMessage({ phone, templateId, language = "en", variabl
     return { sent: false, messageId: null, skipped: true };
   }
 
+  const recipient = normalizeMsg91Recipient(phone);
+  if (!recipient) {
+    throw new AppError("WhatsApp recipient phone number is required.", 400, "WHATSAPP_PHONE_REQUIRED");
+  }
+
+  const template = {
+    name: templateId,
+    language: {
+      code: language === "hi" ? "hi" : "en",
+      policy: "deterministic",
+    },
+    to_and_components: [
+      {
+        to: [recipient],
+        components: buildTemplateComponents({ variables, button, buttonUrl }),
+      },
+    ],
+  };
+
+  if (env.msg91WhatsAppNamespace) {
+    template.namespace = env.msg91WhatsAppNamespace;
+  }
+
   const payload = {
     integrated_number: env.msg91WhatsAppSender,
     content_type: "template",
     payload: {
       messaging_product: "whatsapp",
       type: "template",
-      template: {
-        name: templateId,
-        language: {
-          code: language === "hi" ? "hi" : "en",
-          policy: "deterministic",
-        },
-        namespace: env.msg91WhatsAppNamespace || null,
-        to_and_components: [
-          {
-            to: [normalizeMsg91Recipient(phone)],
-            components: buildTemplateComponents({ variables, button, buttonUrl }),
-          },
-        ],
-      },
+      template,
     },
   };
 

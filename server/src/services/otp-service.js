@@ -56,7 +56,16 @@ export async function createAndSendPhoneOtp({ phone, purpose = "login", language
     [normalizedPhone, otpHash, purpose, expiresAt],
   );
 
-  await sendWhatsAppOtp({ phone: normalizedPhone, otp, purpose, language });
+  try {
+    await sendWhatsAppOtp({ phone: normalizedPhone, otp, purpose, language });
+  } catch (error) {
+    await query(
+      "delete from phone_otps where phone = $1 and otp_hash = $2 and purpose = $3 and used_at is null",
+      [normalizedPhone, otpHash, purpose],
+    ).catch(() => {});
+    throw error;
+  }
+
   return { sent: true };
 }
 

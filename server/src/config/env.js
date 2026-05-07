@@ -108,6 +108,9 @@ export const env = {
   msg91WhatsAppWalletTopupTemplateId:
     process.env.MSG91_WHATSAPP_WALLET_TOPUP_TEMPLATE_ID || "",
   msg91WhatsAppNamespace: process.env.MSG91_WHATSAPP_NAMESPACE || "",
+  msg91WhatsAppBaseUrl:
+    process.env.MSG91_WHATSAPP_BASE_URL ||
+    "https://api.msg91.com/api/v5/whatsapp/whatsapp-outbound-message/bulk/",
   msg91WhatsAppTimeoutMs: Number(process.env.MSG91_WHATSAPP_TIMEOUT_MS || 3500),
   msg91WhatsAppRetries: Number(process.env.MSG91_WHATSAPP_RETRIES || 1),
   razorpayWebhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || "",

@@ -27,6 +27,7 @@ export function errorHandler(error, req, res, next) {
         statusCode,
         code,
         message: error.message,
+        details: error instanceof AppError ? error.details : null,
         stack: error.stack,
       }),
     );
