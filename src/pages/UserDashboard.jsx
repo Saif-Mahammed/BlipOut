@@ -589,6 +589,8 @@ const UserDashboard = () => {
   const [backendStoreReviewsMap, setBackendStoreReviewsMap] = useState({});
   const isSyncingBackendRef = useRef(false);
   const isSyncingEngagementRef = useRef(false);
+  const didRunInitialBackendSyncRef = useRef(false);
+  const backendPublicStoresRef = useRef([]);
   const lastBackendSyncAtRef = useRef(0);
   const previousOrderStatusMapRef = useRef(new Map());
   const orderStatusAudioRef = useRef(null);
@@ -995,6 +997,10 @@ const UserDashboard = () => {
     }
   }, [mapBackendOrdersToDashboard, toCatalogKey]);
 
+  useEffect(() => {
+    backendPublicStoresRef.current = backendCatalog.publicStores;
+  }, [backendCatalog.publicStores]);
+
   const syncEngagementData = useCallback(async () => {
     if (isSyncingEngagementRef.current) {
       return;
@@ -1016,7 +1022,7 @@ const UserDashboard = () => {
           return null;
         }
 
-        const backendStore = backendCatalog.publicStores.find(
+        const backendStore = backendPublicStoresRef.current.find(
           (store) => String(store.id) === String(backendStoreId)
         );
         if (!backendStore) {
@@ -1059,7 +1065,7 @@ const UserDashboard = () => {
     } finally {
       isSyncingEngagementRef.current = false;
     }
-  }, [backendCatalog.publicStores]);
+  }, []);
 
   // Location and map states
   const [userLocation, setUserLocation] = useState(null);
@@ -1243,13 +1249,23 @@ const UserDashboard = () => {
       }
     }
 
-    syncBackendSession();
-    syncEngagementData().catch(() => {});
+    if (!didRunInitialBackendSyncRef.current) {
+      didRunInitialBackendSyncRef.current = true;
+      syncBackendSession();
+    }
 
     return () => {
       isMounted = false;
     };
-  }, [syncBackendData, syncEngagementData]);
+  }, [syncBackendData]);
+
+  useEffect(() => {
+    if (!backendCatalog.publicStores.length) {
+      return;
+    }
+
+    syncEngagementData().catch(() => {});
+  }, [backendCatalog.publicStores.length, syncEngagementData]);
 
   useEffect(() => {
     if (showCustomerOrderDetails || showProductView) {
@@ -7772,7 +7788,7 @@ const UserDashboard = () => {
     <div className="min-h-screen overflow-x-hidden bg-[linear-gradient(180deg,#f7f5ff_0%,#eef1ff_100%)] font-['Instrument_Sans',sans-serif] text-[#171b1a]">
       {/* Header with enhanced accessibility and mobile responsiveness */}
       <header className="sticky top-0 z-30 border-b border-[#1e1633]/8 bg-[rgba(245,246,250,0.94)] px-4 py-3 backdrop-blur-xl sm:px-6">
-        <div className="container mx-auto flex max-w-[1680px] flex-wrap items-center gap-3 xl:grid xl:grid-cols-[auto_minmax(0,1fr)_auto] xl:gap-6">
+        <div className="container mx-auto flex max-w-[1680px] flex-wrap items-center gap-3 xl:grid xl:grid-cols-[auto_minmax(0,1fr)_minmax(0,auto)] xl:gap-4">
           <div className="flex flex-shrink-0 items-center">
             <button
               className="mr-3 rounded-2xl p-2 transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2 md:hidden"
@@ -7808,11 +7824,11 @@ const UserDashboard = () => {
           </div>
 
           <div className="hidden min-w-0 flex-1 justify-center md:flex xl:justify-start">
-            <div className="flex items-center gap-3 rounded-[30px] border border-white/60 bg-white/68 px-4 py-2 shadow-[0_12px_28px_rgba(30,22,51,0.05)] backdrop-blur-sm xl:gap-4 xl:px-5">
+            <div className="flex min-w-0 items-center gap-1 rounded-[30px] border border-white/60 bg-white/68 px-3 py-2 shadow-[0_12px_28px_rgba(30,22,51,0.05)] backdrop-blur-sm xl:gap-2 xl:px-4">
             {["home", "stores", "saved", "orders", "wallet", "profile"].map((tab) => (
               <div key={tab} className="relative">
                 <button
-                  className={`px-4 py-2.5 rounded-2xl text-[15px] transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2 xl:px-5 ${
+                  className={`px-3 py-2.5 rounded-2xl text-[15px] transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2 xl:px-4 ${
                     activeTab === tab
                       ? "text-[#1e1633] font-medium"
                       : "text-[#6f7291] hover:text-[#1e1633]"
@@ -7849,7 +7865,7 @@ const UserDashboard = () => {
 
           <div className="flex min-w-0 items-center gap-2 md:flex-shrink-0 xl:justify-self-end">
             <div className="hidden md:flex md:items-center md:gap-2">
-              <div className="relative md:w-[360px] lg:w-[460px] xl:w-[560px] 2xl:w-[620px]">
+              <div className="relative md:w-[300px] lg:w-[360px] xl:w-[440px] 2xl:w-[520px]">
                 <input
                   type="text"
                   placeholder={t("SEARCH_PLACEHOLDER", currentLanguageCode)}

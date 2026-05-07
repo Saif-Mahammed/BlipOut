@@ -169,7 +169,11 @@ app.use(
   "/api",
   createRateLimiter({
     prefix: "api",
-    skip: (req) => req.path === "/health" || req.path === "/readiness",
+    max: env.rateLimitApiMax,
+    skip: (req) =>
+      req.path === "/health" ||
+      req.path === "/readiness" ||
+      ["GET", "HEAD", "OPTIONS"].includes(req.method),
   }),
 );
 app.use("/webhooks", razorpayWebhook);

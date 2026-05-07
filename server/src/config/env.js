@@ -56,6 +56,7 @@ export const env = {
   cacheTtlSeconds: Number(process.env.CACHE_TTL_SECONDS || 30),
   rateLimitWindowMs: Number(process.env.RATE_LIMIT_WINDOW_MS || 60000),
   rateLimitMax: Number(process.env.RATE_LIMIT_MAX || 120),
+  rateLimitApiMax: Number(process.env.RATE_LIMIT_API_MAX || 600),
   rateLimitAuthMax: Number(process.env.RATE_LIMIT_AUTH_MAX || 10),
   rateLimitAiMax: Number(process.env.RATE_LIMIT_AI_MAX || 20),
   rateLimitPaymentMax: Number(process.env.RATE_LIMIT_PAYMENT_MAX || 5),
