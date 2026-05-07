@@ -1,5 +1,8 @@
+import dns from "node:dns";
 import { env } from "../config/env.js";
 import { AppError } from "../utils/app-error.js";
+
+dns.setDefaultResultOrder("ipv4first");
 
 function hasWhatsAppConfig(templateId) {
   return Boolean(env.msg91AuthKey && env.msg91WhatsAppSender && templateId);
