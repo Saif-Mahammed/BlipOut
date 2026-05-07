@@ -9,6 +9,7 @@ import {
 import { query } from "../db/pool.js";
 import { signLocalAccessToken } from "../auth/local-auth-provider.js";
 import {
+  consumePhoneOtp,
   createAndSendPhoneOtp,
   verifyPhoneOtp,
 } from "../services/otp-service.js";
@@ -138,7 +139,7 @@ export async function loginPhoneAccount(req, res) {
   if (await isLocked(lockKey)) {
     return res.status(429).json({ success: false, error: LOGIN_LOCKOUT_MESSAGE });
   }
-  const verified = await verifyPhoneOtp({ phone, otp: String(otp), purpose: "login" });
+  const verified = await verifyPhoneOtp({ phone, otp: String(otp), purpose: "login", consume: false });
   if (!verified.valid) {
     const fails = await recordFailedAttempt(lockKey);
     if (fails > 10) {
@@ -146,8 +147,9 @@ export async function loginPhoneAccount(req, res) {
     }
     return res.status(400).json({ success: false, error: verified.reason });
   }
-  await clearFailedAttempts(lockKey);
   const data = await loginWithPhoneOtp({ phone: verified.phone });
+  await consumePhoneOtp(verified.otpId);
+  await clearFailedAttempts(lockKey);
   res.json({ success: true, data });
 }
 
@@ -163,7 +165,7 @@ export async function registerPhoneAccount(req, res) {
   if (await isLocked(lockKey)) {
     return res.status(429).json({ success: false, error: LOGIN_LOCKOUT_MESSAGE });
   }
-  const verified = await verifyPhoneOtp({ phone, otp: String(otp), purpose: "signup" });
+  const verified = await verifyPhoneOtp({ phone, otp: String(otp), purpose: "signup", consume: false });
   if (!verified.valid) {
     const fails = await recordFailedAttempt(lockKey);
     if (fails > 10) {
@@ -171,12 +173,13 @@ export async function registerPhoneAccount(req, res) {
     }
     return res.status(400).json({ success: false, error: verified.reason });
   }
-  await clearFailedAttempts(lockKey);
   const data = await registerWithPhoneOtp({
     phone: verified.phone,
     fullName,
     role,
   });
+  await consumePhoneOtp(verified.otpId);
+  await clearFailedAttempts(lockKey);
   res.status(201).json({ success: true, data });
 }
 

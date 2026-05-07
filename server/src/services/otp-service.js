@@ -69,7 +69,7 @@ export async function createAndSendPhoneOtp({ phone, purpose = "login", language
   return { sent: true };
 }
 
-export async function verifyPhoneOtp({ phone, otp, purpose = "login" }) {
+export async function verifyPhoneOtp({ phone, otp, purpose = "login", consume = true }) {
   const normalizedPhone = normalizeIndianPhone(phone);
   if (!normalizedPhone) {
     return { valid: false, reason: "Invalid Indian phone number" };
@@ -90,7 +90,14 @@ export async function verifyPhoneOtp({ phone, otp, purpose = "login" }) {
     : isSameHash(expectedHash, storedHash);
   if (!match) return { valid: false, reason: "Invalid OTP" };
 
-  await query("update phone_otps set used_at = now() where id = $1", [rows[0].id]);
+  if (consume) {
+    await query("update phone_otps set used_at = now() where id = $1", [rows[0].id]);
+  }
 
-  return { valid: true, phone: normalizedPhone };
+  return { valid: true, phone: normalizedPhone, otpId: rows[0].id };
+}
+
+export async function consumePhoneOtp(otpId) {
+  if (!otpId) return;
+  await query("update phone_otps set used_at = now() where id = $1 and used_at is null", [otpId]);
 }
