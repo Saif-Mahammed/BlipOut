@@ -39,9 +39,11 @@ export function errorHandler(error, req, res, next) {
   }
 
   const message =
-    statusCode >= 500
-      ? "Something went wrong while processing the request."
-      : error.message;
+    error instanceof AppError && String(code || "").startsWith("WHATSAPP_")
+      ? error.message
+      : statusCode >= 500
+        ? "Something went wrong while processing the request."
+        : error.message;
 
   return res.status(statusCode).json({
     success: false,

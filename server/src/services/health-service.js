@@ -30,6 +30,15 @@ export async function getLivenessStatus() {
 export async function getReadinessStatus() {
   const [database, redis] = await Promise.all([checkDatabase(), pingRedis()]);
   const auth = getAuthReadiness();
+  const whatsapp = {
+    configured: Boolean(
+      env.msg91AuthKey &&
+        env.msg91WhatsAppSender &&
+        (env.msg91WhatsAppOtpTemplateId || env.msg91OtpTemplateName),
+    ),
+    senderConfigured: Boolean(env.msg91WhatsAppSender),
+    otpTemplateConfigured: Boolean(env.msg91WhatsAppOtpTemplateId || env.msg91OtpTemplateName),
+  };
   const authReady =
     env.enableDevAuthBypass || auth.provider === "placeholder"
       ? true
@@ -48,6 +57,7 @@ export async function getReadinessStatus() {
         ready: authReady,
         ...auth,
       },
+      whatsapp,
     },
     timestamp: new Date().toISOString(),
   };

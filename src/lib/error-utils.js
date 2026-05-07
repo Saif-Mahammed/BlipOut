@@ -19,6 +19,20 @@ export function getFriendlyErrorMessage(error, fallback = FALLBACK_ERROR_MESSAGE
   }
 
   if (
+    error?.code === "WHATSAPP_PROVIDER_UNAUTHORIZED" ||
+    message.toLowerCase().includes("whatsapp otp provider is not authorized")
+  ) {
+    return "WhatsApp OTP is temporarily unavailable. BlipOut support needs to refresh the MSG91 auth key.";
+  }
+
+  if (
+    error?.code === "WHATSAPP_PROVIDER_RATE_LIMITED" ||
+    message.toLowerCase().includes("whatsapp otp provider is rate limited")
+  ) {
+    return "WhatsApp OTP is busy right now. Please wait a minute and try again.";
+  }
+
+  if (
     message.startsWith("{") ||
     message.startsWith("[") ||
     message.includes('"success"') ||

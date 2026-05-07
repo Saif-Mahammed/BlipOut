@@ -28,7 +28,7 @@ const authLimiter = createRateLimiter({
 const phoneOtpLimiter = createRateLimiter({
   prefix: "phone-otp-send",
   windowMs: 10 * 60 * 1000,
-  max: 3,
+  max: 6,
   keyBy: (req) => String(req.body?.phone || req.ip || "unknown").replace(/[^\d]/g, "") || req.ip,
 });
 const phoneAuthLimiter = createRateLimiter({
