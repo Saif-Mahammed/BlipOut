@@ -8,6 +8,23 @@ function generateOtp() {
   return String(crypto.randomInt(100000, 999999));
 }
 
+function getOtpSecret() {
+  return env.localAuthJwtSecret || env.databaseUrl || "blipout-local-otp-secret";
+}
+
+function hashOtp({ phone, purpose, otp }) {
+  return crypto
+    .createHmac("sha256", getOtpSecret())
+    .update(`${phone}:${purpose}:${otp}`)
+    .digest("hex");
+}
+
+function isSameHash(left, right) {
+  const leftBuffer = Buffer.from(String(left || ""), "utf8");
+  const rightBuffer = Buffer.from(String(right || ""), "utf8");
+  return leftBuffer.length === rightBuffer.length && crypto.timingSafeEqual(leftBuffer, rightBuffer);
+}
+
 export function normalizeIndianPhone(phone) {
   const digits = String(phone || "").replace(/[^\d]/g, "");
   const withoutPrefix =
@@ -31,7 +48,7 @@ export async function createAndSendPhoneOtp({ phone, purpose = "login", language
   }
 
   const otp = generateOtp();
-  const otpHash = await bcrypt.hash(otp, 10);
+  const otpHash = hashOtp({ phone: normalizedPhone, purpose, otp });
   const expiresAt = new Date(Date.now() + env.otpExpiryMinutes * 60 * 1000);
 
   await query(
@@ -57,7 +74,11 @@ export async function verifyPhoneOtp({ phone, otp, purpose = "login" }) {
   );
 
   if (!rows.length) return { valid: false, reason: "OTP expired or not found" };
-  const match = await bcrypt.compare(String(otp), rows[0].otp_hash);
+  const expectedHash = hashOtp({ phone: normalizedPhone, purpose, otp: String(otp) });
+  const storedHash = rows[0].otp_hash;
+  const match = String(storedHash || "").startsWith("$2")
+    ? await bcrypt.compare(String(otp), storedHash)
+    : isSameHash(expectedHash, storedHash);
   if (!match) return { valid: false, reason: "Invalid OTP" };
 
   await query("update phone_otps set used_at = now() where id = $1", [rows[0].id]);

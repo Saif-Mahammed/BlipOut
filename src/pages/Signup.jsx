@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { CheckCircle2, Eye, EyeOff, FileText, ShieldCheck, ShoppingBag, ShoppingCart, Store, Truck } from "lucide-react";
+import { CheckCircle2, Eye, EyeOff, FileText, ShieldCheck, ShoppingBag, ShoppingCart, Store } from "lucide-react";
 import { useAuth, useHostedAuthActions } from "@/lib/auth";
 import { acceptTnc, sendPhoneOtp } from "@/lib/api";
 import { getFriendlyErrorMessage } from "@/lib/error-utils";
@@ -112,8 +112,8 @@ export default function Signup() {
       setSignupError("Please enter a valid email address.");
       return;
     }
-    if (authMode === "email" && password.length < 8) {
-      setSignupError("Password must be at least 8 characters.");
+    if (authMode === "email" && !isStrongPassword(password)) {
+      setSignupError("Password must be at least 8 characters and include one uppercase letter and one number.");
       return;
     }
     const normalizedPhone = toE164IndiaPhone(phone);
@@ -230,7 +230,7 @@ export default function Signup() {
             <div className="mx-auto w-full max-w-sm rounded-[2rem] border border-[#1e1633]/8 bg-white p-6 shadow-[0_24px_60px_rgba(30,22,51,0.08)]">
               <img
                 src="/blipout-logo-mark.jpg"
-                alt="BlipOut"
+                alt="BlipOut logo"
                 className="mx-auto h-14 w-14 rounded-2xl object-cover"
               />
               <h2 className="mt-5 text-center text-2xl font-bold text-[#1e1633]">
@@ -343,6 +343,7 @@ export default function Signup() {
                     {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                   </button>
                     </div>
+                    <PasswordStrength password={password} />
                     <button
                       type="button"
                       onClick={() => {
@@ -360,7 +361,6 @@ export default function Signup() {
                   {[
                     { id: USER_ROLES.CUSTOMER, label: "Customer", shortLabel: "Customer", Icon: ShoppingBag },
                     { id: USER_ROLES.STORE_OWNER, label: "Store", shortLabel: "Store", Icon: Store },
-                    { id: USER_ROLES.LOCAL_MOBILITY_PROVIDER, label: "Delivery partner", shortLabel: "Delivery", Icon: Truck },
                     { id: USER_ROLES.THELA_VENDOR, label: "Small vendor", shortLabel: "Vendor", Icon: ShoppingCart },
                   ].map(({ id, label, shortLabel, Icon }) => (
                     <button
@@ -426,6 +426,9 @@ export default function Signup() {
                   Sign in
                 </Link>
               </div>
+              <p className="mt-3 text-center text-xs font-semibold leading-5 text-[#8a8fab]">
+                Delivery partners do not self-register. Use the rider login after BlipOut operations gives you credentials.
+              </p>
             </div>
           </motion.div>
         )}
@@ -491,5 +494,29 @@ export default function Signup() {
         ) : null}
       </AnimatePresence>
     </AuthShell>
+  );
+}
+
+function isStrongPassword(password) {
+  return password.length >= 8 && /[A-Z]/.test(password) && /[0-9]/.test(password);
+}
+
+function PasswordStrength({ password }) {
+  const hasUpper = /[A-Z]/.test(password);
+  const hasNum = /[0-9]/.test(password);
+  const long = password.length >= 8;
+  const score = !password ? 0 : long && hasUpper && hasNum ? 3 : long ? 2 : 1;
+  const label = ["", "Weak", "Fair", "Strong"][score];
+  const color = ["", "bg-red-500", "bg-amber-400", "bg-green-500"][score];
+  if (!password) return null;
+  return (
+    <div className="mt-2">
+      <div className="flex gap-1">
+        {[1, 2, 3].map((i) => (
+          <div key={i} className={`h-1 flex-1 rounded-full ${i <= score ? color : "bg-gray-200"}`} />
+        ))}
+      </div>
+      <p className="mt-1 text-xs text-[#6f7291]">{label}</p>
+    </div>
   );
 }

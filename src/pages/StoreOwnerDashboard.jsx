@@ -4,6 +4,7 @@ import { useUser, useClerk } from "@/lib/auth";
 import { normalizeStatusMedia } from "@/lib/status-media";
 import { formatAddress } from "@/lib/utils";
 import { Circle, MapContainer, Marker, Polyline, Popup } from "@/components/MapPrimitives";
+import BackToTop from "@/components/BackToTop";
 
 // Import shadcn/ui components
 import { Button } from "@/components/ui/button";
@@ -76,12 +77,16 @@ import {
   Ban,
   Camera,
   CheckCircle,
+  ImageOff,
+  Inbox,
   Languages,
   Loader2,
   MessageSquare,
   Mic,
+  Package,
   ScanSearch,
   Send,
+  ShieldOff,
   Sparkles,
   Star,
   Wand2,
@@ -549,7 +554,10 @@ const StoreOwnerDashboard = () => {
         getBackendOrders({ storeId: ownerStore.id }, "store_owner"),
         getBackendStoreProducts({ storeId: ownerStore.id }, "store_owner"),
       ]);
-      const backendOrders = (backendOrdersResponse?.data || []).map(
+      const backendOrdersList = Array.isArray(backendOrdersResponse?.data)
+        ? backendOrdersResponse.data
+        : backendOrdersResponse?.data?.data || [];
+      const backendOrders = backendOrdersList.map(
         mapBackendOrderToOwnerCard
       );
       const mergedOwnerOrders = backendOrders;
@@ -3263,16 +3271,24 @@ const StoreOwnerDashboard = () => {
                             ))}
                         </div>
                       ) : (
-                        <div className="py-8 text-center">
-                          <p className={`${theme.muted} text-base font-medium`}>
+                        <div className="flex flex-col items-center justify-center py-14 text-center">
+                          <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#f0eefa]">
+                            <Inbox className="h-8 w-8 text-[#6c5ce7]" />
+                          </div>
+                          <h3 className="mt-4 text-base font-semibold text-[#1e1633]">
                             {linkedCapturedWalletOrders.length > 0
-                              ? "No active orders yet. Your latest wallet order is waiting in Pending."
+                              ? "No active orders yet"
                               : "No active orders right now"}
+                          </h3>
+                          <p className="mt-1.5 max-w-xs text-sm text-[#6f7291]">
+                            {linkedCapturedWalletOrders.length > 0
+                              ? "Your latest wallet order is waiting in Pending."
+                              : "New orders will appear here as customers place them."}
                           </p>
                           {linkedCapturedWalletOrders.length > 0 && (
                             <Button
                               variant="outline"
-                              className="mt-4 border-[#d8c6b5] bg-[#fff8f0] text-[#8d5d3f] hover:bg-[#f7ebde]"
+                              className="mt-5 border-[#d8c6b5] bg-[#fff8f0] text-[#8d5d3f] hover:bg-[#f7ebde]"
                               onClick={() => setOrdersTab("pending")}
                             >
                               View pending wallet order
@@ -4179,7 +4195,7 @@ const StoreOwnerDashboard = () => {
                     <InventoryRowSkeleton key={n} />
                   ))}
                 </div>
-              ) : (
+              ) : inventory.length ? (
                 <div className="space-y-3">
                   {inventory.map((product) => (
                     <div
@@ -4315,21 +4331,49 @@ const StoreOwnerDashboard = () => {
                             >
                               {product.status === "Out of Stock" ? "In stock" : "Out"}
                             </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="h-10 rounded-2xl border-rose-200 text-xs text-rose-600 hover:bg-rose-50"
-                              onClick={() => {
-                                handleDeleteProduct(product);
-                              }}
-                            >
-                              Delete
-                            </Button>
+                            <AlertDialog>
+                              <AlertDialogTrigger asChild>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-10 rounded-2xl border-rose-200 text-xs text-rose-600 hover:bg-rose-50"
+                                >
+                                  Delete
+                                </Button>
+                              </AlertDialogTrigger>
+                              <AlertDialogContent>
+                                <AlertDialogHeader>
+                                  <AlertDialogTitle>Delete this product?</AlertDialogTitle>
+                                  <AlertDialogDescription>
+                                    This action cannot be undone.
+                                  </AlertDialogDescription>
+                                </AlertDialogHeader>
+                                <AlertDialogFooter>
+                                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                  <AlertDialogAction onClick={() => handleDeleteProduct(product)}>
+                                    Confirm
+                                  </AlertDialogAction>
+                                </AlertDialogFooter>
+                              </AlertDialogContent>
+                            </AlertDialog>
                           </div>
                         </div>
                       </div>
                     </div>
                   ))}
+                </div>
+              ) : (
+                <div className="rounded-[28px] border border-dashed border-[#d8dcf0] bg-white p-8 text-center">
+                  <Package className="mx-auto size-10 text-[#6c5ce7]" />
+                  <h3 className="mt-4 text-lg font-semibold text-[#1e1633]">
+                    You haven&apos;t added any products yet.
+                  </h3>
+                  <p className="mt-2 text-sm text-[#6f7291]">
+                    Add your first product to get started.
+                  </p>
+                  <Button className="mt-5 rounded-full bg-[#6c5ce7] text-white" onClick={() => setShowAddProductModal(true)}>
+                    Add Product
+                  </Button>
                 </div>
               )}
             </div>
@@ -4371,7 +4415,7 @@ const StoreOwnerDashboard = () => {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {inventory.map((product) => (
+                    {inventory.length ? inventory.map((product) => (
                       <TableRow
                         key={product.id}
                         className="hover:bg-gray-100"
@@ -4513,20 +4557,50 @@ const StoreOwnerDashboard = () => {
                             >
                               {product.status === "Out of Stock" ? "In stock" : "Out"}
                             </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="h-8 sm:h-9 px-2 sm:px-3 text-xs sm:text-sm border-rose-200 text-rose-600 hover:bg-rose-50"
-                              onClick={() => {
-                                handleDeleteProduct(product);
-                              }}
-                            >
-                              Delete
-                            </Button>
+                            <AlertDialog>
+                              <AlertDialogTrigger asChild>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-8 sm:h-9 px-2 sm:px-3 text-xs sm:text-sm border-rose-200 text-rose-600 hover:bg-rose-50"
+                                >
+                                  Delete
+                                </Button>
+                              </AlertDialogTrigger>
+                              <AlertDialogContent>
+                                <AlertDialogHeader>
+                                  <AlertDialogTitle>Delete this product?</AlertDialogTitle>
+                                  <AlertDialogDescription>
+                                    This action cannot be undone.
+                                  </AlertDialogDescription>
+                                </AlertDialogHeader>
+                                <AlertDialogFooter>
+                                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                  <AlertDialogAction onClick={() => handleDeleteProduct(product)}>
+                                    Confirm
+                                  </AlertDialogAction>
+                                </AlertDialogFooter>
+                              </AlertDialogContent>
+                            </AlertDialog>
                           </div>
                         </TableCell>
                       </TableRow>
-                    ))}
+                    )) : (
+                      <TableRow>
+                        <TableCell colSpan={7} className="py-12 text-center">
+                          <Package className="mx-auto size-10 text-[#6c5ce7]" />
+                          <h3 className="mt-4 text-lg font-semibold text-[#1e1633]">
+                            You haven&apos;t added any products yet.
+                          </h3>
+                          <p className="mt-2 text-sm text-[#6f7291]">
+                            Add your first product to get started.
+                          </p>
+                          <Button className="mt-5 rounded-full bg-[#6c5ce7] text-white" onClick={() => setShowAddProductModal(true)}>
+                            Add Product
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    )}
                   </TableBody>
                 </Table>
               )}
@@ -6247,7 +6321,11 @@ const StoreOwnerDashboard = () => {
                         </div>
                       ))
                     ) : (
-                      <p className="text-sm text-muted-foreground">No order messages yet.</p>
+                      <div className="flex flex-col items-center justify-center py-6 text-center">
+                        <MessageSquare className="h-7 w-7 text-[#6c5ce7]/30" />
+                        <p className="mt-2 text-sm font-medium text-[#1e1633]">No messages yet</p>
+                        <p className="mt-1 text-xs text-[#6f7291]">Send a note to the customer below.</p>
+                      </div>
                     )}
                   </div>
                   <Textarea
@@ -6313,7 +6391,11 @@ const StoreOwnerDashboard = () => {
                         </a>
                       ))
                     ) : (
-                      <p className="text-sm text-muted-foreground">No proofs uploaded yet.</p>
+                      <div className="flex flex-col items-center justify-center py-6 text-center">
+                        <ImageOff className="h-7 w-7 text-[#6c5ce7]/30" />
+                        <p className="mt-2 text-sm font-medium text-[#1e1633]">No proofs yet</p>
+                        <p className="mt-1 text-xs text-[#6f7291]">Upload pickup or handover photos below.</p>
+                      </div>
                     )}
                   </div>
                   {isUploadingProof ? (
@@ -6344,7 +6426,11 @@ const StoreOwnerDashboard = () => {
                             </div>
                           ))
                         ) : (
-                          <p className="text-sm text-muted-foreground">No dispute replies yet.</p>
+                          <div className="flex flex-col items-center justify-center py-6 text-center">
+                            <ShieldOff className="h-7 w-7 text-[#6c5ce7]/30" />
+                            <p className="mt-2 text-sm font-medium text-[#1e1633]">No replies yet</p>
+                            <p className="mt-1 text-xs text-[#6f7291]">Add a clarification or resolution note below.</p>
+                          </div>
                         )}
                       </div>
                       <Textarea
@@ -8099,6 +8185,7 @@ const StoreOwnerDashboard = () => {
           </div>
         </div>
       )}
+      <BackToTop />
     </div>
   );
 };

@@ -210,6 +210,13 @@ Latest live-surface behavior clarification:
   - systemd backend service installation
 - `infra/vps/update.sh` is the post-`git pull` update path for production VPS deployments
 
+## Functionality Addendum `2026-05-07`
+
+- Homepage content is now factual and workflow-oriented: no invented store names, ratings, testimonials, delivery-time promises, order counts, or dated community posts.
+- Delivery partners no longer have a public signup workflow. Rider cards and footer links point to delivery-partner login, and the signup page explains that credentials are issued by BlipOut operations.
+- WhatsApp OTP login/signup uses the backend provider path with fast OTP hashing, per-phone rate limiting, provider timeout/retry handling, and clear failure responses.
+- VPS backend deployment was verified through migrations, backend restart, public readiness, public admin response, invalid-phone validation, and delivery-partner self-signup rejection.
+
 ## Historical Notes Preserved
 
 - store-owner workflows previously included local-dev-facing flash deals and drops through `StoreOwnerFlashTools`

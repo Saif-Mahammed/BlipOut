@@ -7,6 +7,10 @@ import { useUser } from "@/lib/auth";
 import { useToast } from "@/components/toast-context";
 import GoogleMap from "@/components/GoogleMap";
 
+const LAUNCH_OFFER_ENDS_AT = Date.UTC(2026, 5, 15, 18, 29, 59, 999);
+const LAUNCH_OFFER_ACTIVE = Date.now() <= LAUNCH_OFFER_ENDS_AT;
+const LAUNCH_OFFER_DATES = "15/05/2026 to 15/06/2026";
+
 const categoryOptions = [
   "Grocery",
   "Pharmacy",
@@ -115,10 +119,11 @@ export default function StoreOwnerOnboarding() {
   const activationAmount = Number(platformConfig.big_store_subscription_price ?? 499);
   const activationBase = activationAmount / 1.18;
   const activationGst = activationAmount - activationBase;
-  const launchFreeEnabled = Boolean(
-    platformConfig.store_first_working_month_free_enabled ??
+  const launchFreeEnabled = LAUNCH_OFFER_ACTIVE && Boolean(
+    platformConfig.free_month_is_back_enabled === true &&
+    (platformConfig.store_first_working_month_free_enabled ??
       platformConfig.big_store_launch_free_enabled ??
-      platformConfig.kirana_launch_free_enabled
+      platformConfig.kirana_launch_free_enabled)
   );
 
   useEffect(() => {
@@ -352,6 +357,7 @@ export default function StoreOwnerOnboarding() {
   return (
     <div className="min-h-screen bg-[linear-gradient(180deg,#f5f6fa_0%,#ffffff_100%)] px-4 py-8 sm:px-6">
       <div className="mx-auto max-w-5xl rounded-[36px] border border-[#1e1633]/8 bg-white/92 p-6 shadow-[0_28px_70px_rgba(30,22,51,0.08)] sm:p-8 lg:p-10">
+        <OnboardingProgress current={step} total={5} />
         <div className="mb-8">
           <div className="flex h-16 w-16 items-center justify-center rounded-[24px] bg-[#f1eeff] text-[#6c5ce7]">
             <StoreIcon size={28} />
@@ -642,7 +648,7 @@ export default function StoreOwnerOnboarding() {
                     <h2 className="text-xl font-bold">Activate Your Store</h2>
                     <p className="mt-1 text-sm text-[#6f7291]">
                       {launchFreeEnabled
-                        ? "New vendor offer for your first working month."
+                        ? `New vendor offer active ${LAUNCH_OFFER_DATES}.`
                         : "One-time, non-refundable platform access fee"}
                     </p>
                   </div>
@@ -663,7 +669,7 @@ export default function StoreOwnerOnboarding() {
                         <b className="text-2xl font-bold text-[#22c55e]">FREE</b>
                       </div>
                       <p className="text-sm font-semibold text-[#1e1633]">
-                        ₹499/month after your first working month.
+                        ₹499/month after the first working month.
                       </p>
                       <div className="grid gap-2 rounded-2xl bg-[#faf9ff] p-4 text-[#4b4484]">
                         {[
@@ -691,7 +697,7 @@ export default function StoreOwnerOnboarding() {
                 </div>
                 <p className="mt-3 text-xs text-[#6f7291]">
                   {launchFreeEnabled
-                    ? "Your store goes live now. Admin can change launch-free mode later from the control panel."
+                    ? "Your store goes live now. This offer is automatically hidden after 15/06/2026."
                     : "The activation fee is non-refundable. Your store goes live immediately after successful payment."}
                 </p>
                 <button
@@ -707,6 +713,23 @@ export default function StoreOwnerOnboarding() {
             )}
           </div>
         </div>
+      </div>
+    </div>
+  );
+}
+
+function OnboardingProgress({ current, total }) {
+  return (
+    <div className="mb-8">
+      <div className="mb-2 flex items-center justify-between text-xs font-semibold text-[#6f7291]">
+        <span>Step {current} of {total}</span>
+        <span>{Math.round((current / total) * 100)}% complete</span>
+      </div>
+      <div className="h-1.5 w-full rounded-full bg-[#e8e5f7]">
+        <div
+          className="h-full rounded-full bg-[#6c5ce7] transition-all duration-500"
+          style={{ width: `${(current / total) * 100}%` }}
+        />
       </div>
     </div>
   );

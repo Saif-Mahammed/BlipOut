@@ -266,6 +266,7 @@
       big_store_subscription_enabled:["Big store subscription","Enable subscription billing for big stores."],
       big_store_launch_free_enabled:["Big store launch-free mode","Let big stores activate without paying ₹499 during launch."],
       store_first_working_month_free_enabled:["Store first working month free","Let stores activate for ₹0 for their first working month."],
+      free_month_is_back_enabled:["FREE MONTH IS BACK!","Show or hide the public first-working-month-free launch offer across homepage, community, and onboarding."],
       ai_scan_enabled:["AI product scan","Allow vendors to scan products with AI."],
       ai_scan_free_scans_per_vendor_per_month:["Free AI scans","Free scans every vendor gets each month."],
       ai_scan_paid_enabled:["Paid AI scans","Allow paid scans after free scans are used."],
@@ -321,6 +322,7 @@
       big_store_subscription_enabled:"Keep ON when big-store subscriptions are active. Launch-free mode can waive the current payment.",
       big_store_launch_free_enabled:"Recommended ON during launch. Prevents big stores from being asked for ₹499 too early.",
       store_first_working_month_free_enabled:"Recommended ON for launch. First working month is free for stores before subscription billing starts.",
+      free_month_is_back_enabled:"Master marketing switch. Turn OFF to immediately hide the public Free Month Is Back offer without changing subscription pricing rules.",
       blocklisted_user_access_disabled:"Recommended ON. Blocklisted customers cannot checkout or use protected account actions.",
       blocklisted_vendor_visibility_disabled:"Recommended ON. Blocklisted vendors disappear from customer discovery.",
       blocklisted_vendor_ordering_disabled:"Recommended ON. Blocklisted vendors cannot accept or receive orders.",
@@ -356,7 +358,7 @@
       admin_theme_danger_color:"Choose destructive/block/reject color. Use red/pink so risky actions are obvious.",
     };
     const CONFIG_GROUPS=[
-      ["Launch and subscriptions",["store_first_working_month_free_enabled","big_store_launch_free_enabled","big_store_subscription_price","big_store_subscription_enabled","kirana_launch_free_enabled","kirana_subscription_enabled","thela_first_working_month_free_enabled","thela_subscription_price","thela_subscription_enabled"]],
+      ["Launch and subscriptions",["free_month_is_back_enabled","store_first_working_month_free_enabled","big_store_launch_free_enabled","big_store_subscription_price","big_store_subscription_enabled","kirana_launch_free_enabled","kirana_subscription_enabled","thela_first_working_month_free_enabled","thela_subscription_price","thela_subscription_enabled"]],
       ["Pricing",["convenience_fee_enabled","convenience_fee_amount","delivery_fee_enabled","delivery_unit_meters","delivery_unit_price","delivery_fee_cap_enabled","delivery_fee_cap_amount","coverage_radius_km","self_delivery_enabled"]],
       ["Appearance",["admin_theme_accent_color","admin_theme_success_color","admin_theme_warning_color","admin_theme_danger_color"]],
       ["AI scan",["ai_scan_enabled","ai_scan_provider","ai_scan_fallback_provider","ai_scan_free_scans_per_vendor_per_month","ai_scan_paid_enabled","ai_scan_price_per_scan","ai_scan_max_scans_per_vendor_per_month"]],
@@ -498,8 +500,8 @@
           const d=await api("/finance/overview");
           shell("Finance / ledger","Commission, settlement, and refund accounting.",`<div class="stats"><div class="card stat"><p>Credits</p><strong>${money(d.credits)}</strong></div><div class="card stat"><p>Debits</p><strong>${money(d.debits)}</strong></div><div class="card stat"><p>Pending settlements</p><strong>${money(d.pendingSettlements)}</strong></div></div>`);
         } else if(active==="Delivery Controls"){
-          const rows=(await api("/delivery-partners")).map((p)=>`<tr><td>${esc(p.full_name)}</td><td>${esc(p.phone||"")}</td><td>${esc(p.vehicle_type||"")}</td><td>${statusPill(p.status)}</td><td>${p.is_blocklisted?statusPill("blocked"):statusPill("clear")}</td></tr>`);
-          shell("Delivery controls","Partner management and assignment controls.",table(["Partner","Phone","Vehicle","Status","Blocklist"],rows));
+          const rows=(await api("/delivery-partners")).map((p)=>`<tr><td><strong>${esc(p.full_name)}</strong><br><span class="muted">${esc(p.email||"")}</span></td><td>${esc(p.phone||"")}</td><td>${esc(p.vehicle_type||"")}</td><td>${statusPill(p.status)}</td><td>${p.is_blocklisted?statusPill("blocked"):statusPill("clear")}</td><td><button class="btn btn-ghost" onclick="resetDeliveryPassword('${esc(p.id)}','${esc(p.full_name||p.email||"partner")}')">Reset password</button></td></tr>`);
+          shell("Delivery controls","Create partners from the Create Delivery Partner tab, monitor access here, and rotate credentials when needed.",table(["Partner","Phone","Vehicle","Status","Blocklist","Controls"],rows));
         } else if(active==="Location Access Control"){
           const rows=(await api("/locations")).map((l)=>`<tr><td>${esc(l.city)}, ${esc(l.state)}</td><td>${esc(l.center_lat)}, ${esc(l.center_lng)}</td><td>${esc(l.radius_km)} km</td><td>${l.active?statusPill("active"):statusPill("inactive")}</td></tr>`);
           shell("Location access control","Launch city controls and approved regions.",table(["Location","Center","Radius","Status"],rows));
@@ -537,7 +539,7 @@
           const rows=(await api("/subscriptions")).map((s)=>`<tr><td><strong>${esc(s.full_name||"Small Vendor")}</strong><br><span class="muted">${esc(s.email||"")}</span></td><td>${money(Number(s.amount_paise||0)/100)}</td><td>${statusPill(s.status)}</td><td>${s.period_end?new Date(s.period_end).toLocaleDateString("en-IN"):""}</td><td>${date(s.created_at)}</td></tr>`);
           shell("Small Vendor access","Payment-backed access records for mobile Small Vendors.",table(["Vendor","Amount","Status","Expires","Date"],rows));
         } else {
-          shell("Create delivery partner","Create an operational partner account. This writes to the real backend.",`<form id="partnerForm" class="card card-pad form-panel stack"><input class="field" name="fullName" placeholder="Full name"><input class="field" name="email" type="email" placeholder="Email"><input class="field" name="phone" placeholder="Phone"><input class="field" name="password" type="password" placeholder="Password"><button class="btn btn-primary" type="submit">Create partner</button><p id="partnerMsg" class="error"></p></form>`);
+          shell("Create delivery partner","Create a login and delivery partner record together. Delivery partners do not self-sign up.",`<form id="partnerForm" class="card card-pad form-panel stack"><input class="field" name="fullName" placeholder="Full name"><input class="field" name="email" type="email" placeholder="Email"><input class="field" name="phone" placeholder="Phone"><input class="field" name="password" type="password" placeholder="Temporary password"><button class="btn btn-primary" type="submit">Create partner</button><p id="partnerMsg" class="error"></p></form>`);
           document.getElementById("partnerForm").onsubmit=createPartner;
         }
       }catch(e){
@@ -580,6 +582,7 @@
     async function suspendUser(id){try{await api(`/users/${encodeURIComponent(id)}/suspend`,{method:"PATCH"});render()}catch(err){alert(err.message)}}
     async function deleteUser(id,email){const ok=confirm(`Obliterate this user account?\\n\\n${email}\\n\\nThis permanently removes the profile and owned backend records. Active orders must be closed or cancelled first.`);if(!ok)return;try{const data=await api(`/users/${encodeURIComponent(id)}`,{method:"DELETE"});alert(`User removed. Orders removed: ${data.deletedOrders}. Stores removed: ${data.deletedStores}.`);render()}catch(err){alert(err.message)}}
     async function createPartner(e){e.preventDefault();const body=Object.fromEntries(new FormData(e.target));try{await api("/delivery-partners",{method:"POST",body:JSON.stringify(body)});document.getElementById("partnerMsg").style.color="#38bdf8";document.getElementById("partnerMsg").textContent="Partner created.";e.target.reset();}catch(err){document.getElementById("partnerMsg").style.color="var(--danger)";document.getElementById("partnerMsg").textContent=err.message;}}
+    async function resetDeliveryPassword(id,name){const password=prompt(`New temporary password for ${name}`);if(!password)return;try{await api(`/delivery-partners/${encodeURIComponent(id)}/reset-credentials`,{method:"PATCH",body:JSON.stringify({password})});alert("Delivery partner password reset.");render()}catch(err){alert(err.message)}}
     async function renderStaff(){
       const staff=await api("/staff");
       const careCount=staff.filter((s)=>s.panel==="customer_care"&&s.is_active).length;

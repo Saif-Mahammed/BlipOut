@@ -155,3 +155,10 @@ Latest UI/UX launch notes:
 - Global typography now uses Plus Jakarta Sans with DM Mono available for numeric/price surfaces, and the admin panel font stack matches.
 - Store-owner activation and Small vendor access surfaces now show the first-working-month free launch offer treatment.
 - Signup now requires modal-based Terms and Privacy acceptance, with the accept button disabled until the reader reaches the bottom of each document.
+
+## UI Addendum `2026-05-07`
+
+- Homepage proof sections now avoid fake metrics and fake testimonials. The page explains backend-first checkout, Razorpay verification, admin operations, support workflows, and controlled rider access instead.
+- The phone preview no longer displays invented nearby store names, distances, or ratings; it uses generic backend capability labels.
+- Delivery partner homepage CTAs now route to login, not signup.
+- Signup role selection excludes delivery partners and includes a note that rider credentials are issued by BlipOut operations.

@@ -29,6 +29,7 @@ import {
   createOrder as createBackendOrder,
   createReview,
   deleteFavorite,
+  downloadProfileExport,
   isLocalApiUrl,
   sendAssistantChat,
   topupWallet,
@@ -37,6 +38,7 @@ import {
 import { BlipOutWordmark } from "@/components/brand/BlipOutWordmark";
 import NotInArea from "@/components/NotInArea";
 import { useToast } from "@/components/toast-context";
+import BackToTop from "@/components/BackToTop";
 import { requestPushPermission } from "@/lib/push";
 import { formatAddress } from "@/lib/utils";
 import {
@@ -888,7 +890,9 @@ const UserDashboard = () => {
     const ordersResponse = ordersResult.status === "fulfilled" ? ordersResult.value : null;
     const bootstrapWallet = bootstrapResponse?.data?.wallet || null;
 
-    const backendStores = storesResponse?.data || [];
+    const backendStores = Array.isArray(storesResponse?.data)
+      ? storesResponse.data
+      : storesResponse?.data?.data || [];
     const storesById = Object.fromEntries(
       backendStores.map((store) => [
         store.id,
@@ -897,7 +901,10 @@ const UserDashboard = () => {
     );
 
     const productsByKey = {};
-    (productsResponse?.data || []).forEach((product) => {
+    const backendProducts = Array.isArray(productsResponse?.data)
+      ? productsResponse.data
+      : productsResponse?.data?.data || [];
+    backendProducts.forEach((product) => {
       productsByKey[toCatalogKey(product.store_name, product.name)] = {
         productId: product.id,
         storeId: product.store_id,
@@ -921,7 +928,7 @@ const UserDashboard = () => {
       ),
       productsByKey,
       publicStores: backendStores,
-      publicProducts: productsResponse?.data || [],
+      publicProducts: backendProducts,
     });
 
     setWalletBalanceState(nextWalletBalance);
@@ -973,7 +980,7 @@ const UserDashboard = () => {
     );
 
     const mappedOrders = mapBackendOrdersToDashboard(
-      ordersResponse?.data || [],
+      Array.isArray(ordersResponse?.data) ? ordersResponse.data : ordersResponse?.data?.data || [],
       storesById,
       resolvedAddress
     );
@@ -1076,11 +1083,13 @@ const UserDashboard = () => {
   const [voiceSearchState, setVoiceSearchState] = useState("idle");
   const [filteredProducts, setFilteredProducts] = useState([]);
   const [isSearching, setIsSearching] = useState(false);
+  const [isStoresSearchLoading, setIsStoresSearchLoading] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState(null);
   const [sortOption, setSortOption] = useState("relevance");
   const [showFilters, setShowFilters] = useState(false);
   const [orderViewFilter, setOrderViewFilter] = useState("all");
   const [walletCustomAmount, setWalletCustomAmount] = useState("");
+  const [isDataExportLoading, setIsDataExportLoading] = useState(false);
   const [cartCouponCode, setCartCouponCode] = useState("");
   const [cartCouponResult, setCartCouponResult] = useState(null);
   const [isApplyingCoupon, setIsApplyingCoupon] = useState(false);
@@ -1997,6 +2006,26 @@ const UserDashboard = () => {
     window.location.href = "mailto:support@blipout.com?subject=BlipOut%20Support";
   }, []);
 
+  const handleDownloadData = useCallback(async () => {
+    setIsDataExportLoading(true);
+    try {
+      const blob = await downloadProfileExport("customer");
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "blipout-data-export.json";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      showToast("Your data export is downloading.");
+    } catch (error) {
+      showToast(error.message || "Could not download your data right now.", "error");
+    } finally {
+      setIsDataExportLoading(false);
+    }
+  }, [showToast]);
+
   const handleShareReview = useCallback(async (review) => {
     const shareText = `Check out this review for ${review.storeName || "this store"} on BlipOut: ${review.comment}`;
     if (navigator.share) {
@@ -2361,6 +2390,49 @@ const UserDashboard = () => {
       showToast("Voice search not available", "error");
     }
   }, [currentLanguageCode, handleSearch, showToast]);
+
+  useEffect(() => {
+    const trimmedSearch = searchTerm.trim();
+    const timer = window.setTimeout(async () => {
+      setIsStoresSearchLoading(true);
+      try {
+        const [storesResponse, productsResponse] = await Promise.all([
+          getPublicStores({
+            ...(userLocationRef.current
+              ? {
+                  lat: userLocationRef.current.latitude,
+                  lon: userLocationRef.current.longitude,
+                }
+              : {}),
+            search: trimmedSearch || undefined,
+          }),
+          getPublicProducts({
+            search: trimmedSearch || undefined,
+          }),
+        ]);
+        const publicStores = Array.isArray(storesResponse?.data)
+          ? storesResponse.data
+          : storesResponse?.data?.data || [];
+        const publicProducts = Array.isArray(productsResponse?.data)
+          ? productsResponse.data
+          : productsResponse?.data?.data || [];
+        setBackendCatalog((current) => ({
+          ...current,
+          storesByName: Object.fromEntries(
+            publicStores.map((store) => [store.business_name, store.id])
+          ),
+          publicStores,
+          publicProducts,
+        }));
+      } catch (error) {
+        showToast(error.message || "Could not search nearby stores.", "error");
+      } finally {
+        setIsStoresSearchLoading(false);
+      }
+    }, 300);
+
+    return () => window.clearTimeout(timer);
+  }, [searchTerm, showToast]);
 
   // Filter search results by category
   const getFilteredResults = useCallback(() => {
@@ -5523,6 +5595,16 @@ const UserDashboard = () => {
               Settings
             </Button>
             <Button
+              variant="secondary"
+              icon={isDataExportLoading ? <Loader2 size={16} className="animate-spin" /> : <FileText size={16} />}
+              fullWidth
+              className="py-3"
+              onClick={handleDownloadData}
+              disabled={isDataExportLoading}
+            >
+              Download My Data
+            </Button>
+            <Button
               variant="primary"
               icon={<X size={16} />}
               fullWidth
@@ -5542,6 +5624,8 @@ const UserDashboard = () => {
     userProfileInitial,
     handleLogout,
     handleAddSavedLocation,
+    handleDownloadData,
+    isDataExportLoading,
     openProfileEditor,
     Card,
     Button,
@@ -6672,7 +6756,7 @@ const UserDashboard = () => {
         return <MainContent />;
       case "stores":
         {
-        if (loading) {
+        if (loading || isStoresSearchLoading) {
           return (
             <div className="mt-4 space-y-3 px-4">
               {[1, 2, 3, 4].map((i) => (
@@ -6716,6 +6800,20 @@ const UserDashboard = () => {
             <h2 className="text-2xl font-semibold text-[#1e1633] mb-6">
               Search Nearby Stores
             </h2>
+            <div className="relative mb-5">
+              <label htmlFor="stores-search" className="sr-only">
+                Search nearby stores
+              </label>
+              <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-[#6f7291]" />
+              <input
+                id="stores-search"
+                type="search"
+                value={searchTerm}
+                onChange={(event) => handleSearch(event.target.value)}
+                placeholder="Search stores by name or description"
+                className="input-shell w-full rounded-2xl border border-[#1e1633]/10 bg-white py-3 pl-11 pr-4 text-sm text-[#1e1633] shadow-sm focus:border-[#6c5ce7] focus:outline-none focus:ring-4 focus:ring-[#6c5ce7]/15"
+              />
+            </div>
             {nearYouStores.length ? (
               <div className="mb-6 rounded-[28px] border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_100%)] p-4 shadow-[0_16px_36px_rgba(31,24,20,0.05)]">
                 <div className="mb-3 flex items-center justify-between gap-3">
@@ -6826,23 +6924,33 @@ const UserDashboard = () => {
                 ))}
               </div>
             ) : (
-              <NotInArea
-                location={
-                  userLocation
-                    ? {
-                        lat: userLocation.latitude,
-                        lon: userLocation.longitude,
-                        display_name: locationLabel,
-                      }
-                    : null
-                }
-                onChangeLocation={() => {
-                  setActiveTab("profile");
-                  showToast("Open saved locations and update your delivery area.", "info");
-                }}
-                title="No active stores are showing for this location right now."
-                body="This is not a broken screen. It means the backend does not currently have a public, active store matched to your selected area. You can change your saved location, join the alert list, or check again after a store is approved."
-              />
+              searchTerm.trim() ? (
+                <div className="rounded-[28px] border border-[#1e1633]/8 bg-white px-6 py-12 text-center shadow-sm">
+                  <Store className="mx-auto size-10 text-[#6c5ce7]" />
+                  <h3 className="mt-4 text-xl font-semibold text-[#1e1633]">No stores found</h3>
+                  <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#6f7291]">
+                    Try a different search term or clear the search to browse nearby stores.
+                  </p>
+                </div>
+              ) : (
+                <NotInArea
+                  location={
+                    userLocation
+                      ? {
+                          lat: userLocation.latitude,
+                          lon: userLocation.longitude,
+                          display_name: locationLabel,
+                        }
+                      : null
+                  }
+                  onChangeLocation={() => {
+                    setActiveTab("profile");
+                    showToast("Open saved locations and update your delivery area.", "info");
+                  }}
+                  title="No stores nearby right now. Check back soon!"
+                  body="Check your selected location or try a nearby area. New stores appear here as soon as they are approved."
+                />
+              )
             )}
           </div>
         );
@@ -7561,6 +7669,9 @@ const UserDashboard = () => {
     categoryFilter,
     sortOption,
     showFilters,
+    isStoresSearchLoading,
+    searchTerm,
+    handleSearch,
     orderViewFilter,
     currentLanguageCode,
     currentUserProfile,
@@ -8968,6 +9079,7 @@ const UserDashboard = () => {
           </div>
         </div>
       </footer>
+      <BackToTop />
     </div>
   );
 };

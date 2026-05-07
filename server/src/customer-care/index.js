@@ -93,6 +93,7 @@ router.post("/login", async (req, res) => {
   sessions.set(token, { ...sessionUser, at: Date.now() });
   res.cookie("blipout_care", token, {
     httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
     sameSite: "strict",
     maxAge: 8 * 3600 * 1000,
   });

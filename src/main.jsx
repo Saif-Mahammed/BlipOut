@@ -6,6 +6,7 @@ import "./index.css";
 import { AuthProvider, useAuth, useUser } from "@/lib/auth";
 import { installGlobalErrorReporting, reportFrontendError } from "@/lib/error-reporting";
 import { ToastProvider } from "@/components/Toast";
+import CookieConsentBanner from "@/components/CookieConsentBanner";
 import {
   ROUTES,
   STORAGE_KEYS,
@@ -21,6 +22,8 @@ const DeliveryPartnerDashboard = React.lazy(() => import("./pages/DeliveryPartne
 const ThelaDashboard = React.lazy(() => import("./pages/ThelaDashboard"));
 const Login = React.lazy(() => import("./pages/Login"));
 const Signup = React.lazy(() => import("./pages/Signup"));
+const ForgotPassword = React.lazy(() => import("./pages/ForgotPassword"));
+const ResetPassword = React.lazy(() => import("./pages/ResetPassword"));
 const AuthCallback = React.lazy(() => import("./pages/AuthCallback"));
 const CustomerOnboarding = React.lazy(() => import("./pages/CustomerOnboarding"));
 const StoreOwnerOnboarding = React.lazy(() => import("./pages/StoreOwnerOnboarding"));
@@ -29,6 +32,7 @@ const TermsAndConditions = React.lazy(() => import("./pages/TermsAndConditions")
 const PrivacyPolicy = React.lazy(() => import("./pages/PrivacyPolicy"));
 const DeleteAccount = React.lazy(() => import("./pages/DeleteAccount"));
 const Community = React.lazy(() => import("./pages/Community"));
+const NotFound = React.lazy(() => import("./pages/NotFound"));
 
 installGlobalErrorReporting();
 
@@ -201,25 +205,10 @@ ReactDOM.createRoot(document.getElementById("root")).render(
             element={<AuthRoute element={<Signup />} />}
           />
           <Route
-            path="/forgot-password"
-            element={
-              <div className="flex min-h-screen items-center justify-center bg-[#f5f6fa] px-6">
-                <div className="max-w-md rounded-[2rem] border border-[#1e1633]/8 bg-white p-8 text-center shadow-[0_24px_60px_rgba(30,22,51,0.08)]">
-                  <h1 className="text-2xl font-bold text-[#1e1633]">Reset your password</h1>
-                  <p className="mt-3 text-sm leading-7 text-[#6f7291]">
-                    Password reset is handled by our support team. Email us at{" "}
-                    <a href="mailto:help@blipout.com" className="font-semibold text-[#6c5ce7]">
-                      help@blipout.com
-                    </a>{" "}
-                    with your registered email address and we&apos;ll send reset instructions within 24 hours.
-                  </p>
-                  <a href="/" className="mt-6 inline-flex min-h-11 items-center justify-center rounded-full bg-[#6c5ce7] px-6 text-sm font-semibold text-white">
-                    Back to home
-                  </a>
-                </div>
-              </div>
-            }
+            path={ROUTES.FORGOT_PASSWORD}
+            element={<ForgotPassword />}
           />
+          <Route path={ROUTES.RESET_PASSWORD} element={<ResetPassword />} />
           <Route
             path={ROUTES.CUSTOMER_ONBOARDING}
             element={
@@ -312,9 +301,10 @@ ReactDOM.createRoot(document.getElementById("root")).render(
             element={<Navigate to="/forgot-password" replace />}
           />
 
-          <Route path="*" element={<Navigate to={ROUTES.HOME} replace />} />
+          <Route path={ROUTES.NOT_FOUND} element={<NotFound />} />
             </Routes>
           </React.Suspense>
+          <CookieConsentBanner />
         </Router>
       </AuthProvider>
     </ToastProvider>

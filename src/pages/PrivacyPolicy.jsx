@@ -66,7 +66,7 @@ const sections = [
   {
     title: "9. Your Choices and Data Deletion",
     body: [
-      "You may request access, correction, or deletion of your personal data from the BlipOut delete account page or by emailing privacy@blipout.com from the email address or phone number linked to your BlipOut account.",
+      "You may request access, correction, or deletion of your personal data from the BlipOut delete account page, by emailing contact@blipout.com, or by calling 7989228853 from the phone number linked to your BlipOut account.",
       "Deletion requests may require identity verification. Some records may be retained where required for legal, tax, fraud-prevention, payment, dispute, or safety obligations.",
     ],
   },
@@ -85,7 +85,7 @@ const sections = [
   {
     title: "12. Contact",
     body: [
-      "For privacy questions, corrections, or deletion requests, contact privacy@blipout.com.",
+      "For privacy questions, corrections, or deletion requests, email contact@blipout.com or call 7989228853.",
     ],
   },
 ];
@@ -96,6 +96,11 @@ export default function PrivacyPolicy() {
   return (
     <main className="min-h-screen bg-[#f5f6fa] px-4 py-6 text-[#36314f] sm:py-10">
       <article className="mx-auto max-w-4xl rounded-lg border border-[#e7e5f2] bg-white p-5 shadow-[0_18px_50px_rgba(27,20,51,0.08)] sm:p-8">
+        <nav aria-label="Breadcrumb" className="mb-6 flex items-center gap-2 text-sm text-[#6f7291]">
+          <Link to="/" className="hover:text-[#6c5ce7]">Home</Link>
+          <span>/</span>
+          <span className="font-semibold text-[#1e1633]">Privacy Policy</span>
+        </nav>
         <button
           className="min-h-12 rounded-full border border-[#dedbef] px-5 font-semibold text-[#1e1633] transition hover:border-[#6c5ce7] hover:text-[#6c5ce7]"
           onClick={() => navigate(-1)}

@@ -15,6 +15,7 @@ import { createPaymentRecord } from "./payment-service.js";
 import { assertNotBlocklisted } from "./blocklist-service.js";
 import { writeAuditLog } from "../utils/audit-log.js";
 import { AppError } from "../utils/app-error.js";
+import { paginationEnvelope, parsePagination, sanitizeSearchTerm } from "../utils/pagination.js";
 
 function slugify(value) {
   return value
@@ -525,7 +526,24 @@ export async function activateProductBoost(client, { actor, productId }) {
 
 export async function listPublicProducts(client, filters = {}) {
   const businessConfig = await loadBusinessConfig(client);
-  const result = await client.query(
+  const { page, limit, offset } = parsePagination(filters, { defaultLimit: 20, maxLimit: 50 });
+  const search = sanitizeSearchTerm(filters.search);
+  const params = [
+    filters.storeId ?? null,
+    filters.categoryId ?? null,
+    search ? `%${search}%` : null,
+    limit,
+    offset,
+  ];
+  const whereClause = `
+      where p.deleted_at is null
+        and s.deleted_at is null
+        and ($1::uuid is null or p.store_id = $1)
+        and ($2::uuid is null or p.category_id = $2)
+        and ($3::text is null or p.name ilike $3 or p.description ilike $3)
+  `;
+  const [result, totalResult] = await Promise.all([
+    client.query(
     `
       select
         p.*,
@@ -537,16 +555,16 @@ export async function listPublicProducts(client, filters = {}) {
         s.deleted_at as store_deleted_at
       from products p
       join stores s on s.id = p.store_id
-      where p.deleted_at is null
-        and s.deleted_at is null
-        and ($1::uuid is null or p.store_id = $1)
-        and ($2::uuid is null or p.category_id = $2)
+      ${whereClause}
       order by p.created_at desc
+      limit $4 offset $5
     `,
-    [filters.storeId ?? null, filters.categoryId ?? null]
-  );
+      params,
+    ),
+    client.query(`select count(*)::int as total from products p join stores s on s.id = p.store_id ${whereClause}`, params.slice(0, 3)),
+  ]);
 
-  return result.rows
+  const data = result.rows
     .filter((row) =>
       canProductBePublic({
         businessConfig,
@@ -558,4 +576,11 @@ export async function listPublicProducts(client, filters = {}) {
       ...row,
       image_url: resolveProductImage(row),
     }));
+
+  return paginationEnvelope({
+    data,
+    page,
+    limit,
+    total: Number(totalResult.rows[0]?.total || 0),
+  });
 }

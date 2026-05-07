@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Banknote, Loader2, Package, Search, Store, Users } from "lucide-react";
+import { Banknote, Package, Search, Store, Users } from "lucide-react";
 import {
   getAdminStats,
   getAdminUsers,
@@ -7,6 +7,8 @@ import {
   updateStoreApproval,
 } from "@/lib/api";
 import { useToast } from "@/components/toast-context";
+import { Skeleton } from "@/components/ui/skeleton";
+import BackToTop from "@/components/BackToTop";
 
 export default function AdminDashboard() {
   const { showToast } = useToast();
@@ -26,8 +28,10 @@ export default function AdminDashboard() {
       ]);
 
       setStats(statsResponse.status === "fulfilled" ? statsResponse.value?.data || null : null);
-      setStores(storesResponse.status === "fulfilled" ? storesResponse.value?.data || [] : []);
-      setUsers(usersResponse.status === "fulfilled" ? usersResponse.value?.data || [] : []);
+      const unwrapList = (response) =>
+        Array.isArray(response?.data) ? response.data : response?.data?.data || [];
+      setStores(storesResponse.status === "fulfilled" ? unwrapList(storesResponse.value) : []);
+      setUsers(usersResponse.status === "fulfilled" ? unwrapList(usersResponse.value) : []);
     } catch (error) {
       showToast({
         message: error.message || "Could not load the admin dashboard.",
@@ -92,9 +96,15 @@ export default function AdminDashboard() {
               key={item.label}
               className="rounded-[28px] border border-[#6c5ce7]/10 bg-white p-5 shadow-[0_16px_40px_rgba(30,22,51,0.06)]"
             >
-              <item.icon size={18} className="text-[#6c5ce7]" />
-              <p className="mt-4 text-sm text-[#6f7291]">{item.label}</p>
-              <p className="mt-2 text-3xl font-semibold text-[#1e1633]">{item.value}</p>
+              {loading ? (
+                <Skeleton className="h-24 w-full rounded-2xl" />
+              ) : (
+                <>
+                  <item.icon size={18} className="text-[#6c5ce7]" />
+                  <p className="mt-4 text-sm text-[#6f7291]">{item.label}</p>
+                  <p className="mt-2 text-3xl font-semibold text-[#1e1633]">{item.value}</p>
+                </>
+              )}
             </div>
           ))}
         </div>
@@ -107,10 +117,9 @@ export default function AdminDashboard() {
             </p>
             <div className="mt-5 space-y-3">
               {loading ? (
-                <div className="flex items-center gap-2 text-sm text-[#6f7291]">
-                  <Loader2 size={16} className="animate-spin" />
-                  Loading store approvals...
-                </div>
+                Array.from({ length: 4 }).map((_, index) => (
+                  <Skeleton key={index} className="h-28 w-full rounded-2xl" />
+                ))
               ) : stores.length ? (
                 stores.map((store) => (
                   <div
@@ -185,10 +194,18 @@ export default function AdminDashboard() {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredUsers.length === 0 ? (
+                  {loading ? (
+                    Array.from({ length: 5 }).map((_, index) => (
+                      <tr key={index} className="border-t border-[#1e1633]/8">
+                        <td colSpan={3} className="px-4 py-3">
+                          <Skeleton className="h-8 w-full rounded-xl" />
+                        </td>
+                      </tr>
+                    ))
+                  ) : filteredUsers.length === 0 ? (
                     <tr>
                       <td colSpan={3} className="px-4 py-6 text-center text-sm text-[#6f7291]">
-                        {query.trim() ? "No users match that search." : "No users found."}
+                        No items to display.
                       </td>
                     </tr>
                   ) : (
@@ -206,6 +223,7 @@ export default function AdminDashboard() {
           </section>
         </div>
       </div>
+      <BackToTop />
     </div>
   );
 }

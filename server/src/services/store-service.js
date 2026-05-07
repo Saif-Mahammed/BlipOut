@@ -10,6 +10,7 @@ import { calculateOperationalFee, canStoreBePublic } from "./fee-service.js";
 import { createPaymentRecord } from "./payment-service.js";
 import { writeAuditLog } from "../utils/audit-log.js";
 import { AppError } from "../utils/app-error.js";
+import { paginationEnvelope, parsePagination, sanitizeSearchTerm } from "../utils/pagination.js";
 
 export async function createStore(client, { actor, input }) {
   const businessConfig = await loadBusinessConfig(client);
@@ -134,7 +135,38 @@ export async function listPublicStores(client, filters = {}) {
   const lon = filters.lon == null ? null : Number(filters.lon);
   const radiusKm = Math.min(Number(filters.radiusKm || 10), 10);
   const radiusMeters = radiusKm * 1000;
-  const result = await client.query(
+  const { page, limit, offset } = parsePagination(filters, { defaultLimit: 20, maxLimit: 50 });
+  const search = sanitizeSearchTerm(filters.search);
+  const params = [
+    filters.localityId ?? null,
+    Number.isFinite(lat) ? lat : null,
+    Number.isFinite(lon) ? lon : null,
+    radiusMeters,
+    search ? `%${search}%` : null,
+    limit,
+    offset,
+  ];
+  const whereClause = `
+      where s.deleted_at is null
+      and ($1::uuid is null or s.locality_id = $1)
+      and ($5::text is null or s.business_name ilike $5 or s.description ilike $5)
+      and (
+        $2::numeric is null
+        or $3::numeric is null
+        or (
+          6371000 * 2 * asin(
+            sqrt(
+              power(sin(radians((s.latitude::numeric - $2::numeric) / 2)), 2) +
+              cos(radians($2::numeric)) *
+              cos(radians(s.latitude::numeric)) *
+              power(sin(radians((s.longitude::numeric - $3::numeric) / 2)), 2)
+            )
+          )
+        ) <= $4::numeric
+      )
+  `;
+  const [result, totalResult] = await Promise.all([
+    client.query(
     `
       select
         s.*,
@@ -153,38 +185,28 @@ export async function listPublicStores(client, filters = {}) {
           )
         end as distance_meters
       from stores s
-      where s.deleted_at is null
-      and ($1::uuid is null or s.locality_id = $1)
-      and (
-        $2::numeric is null
-        or $3::numeric is null
-        or (
-          6371000 * 2 * asin(
-            sqrt(
-              power(sin(radians((s.latitude::numeric - $2::numeric) / 2)), 2) +
-              cos(radians($2::numeric)) *
-              cos(radians(s.latitude::numeric)) *
-              power(sin(radians((s.longitude::numeric - $3::numeric) / 2)), 2)
-            )
-          )
-        ) <= $4::numeric
-      )
+      ${whereClause}
       order by s.created_at desc
+      limit $6 offset $7
     `,
-    [
-      filters.localityId ?? null,
-      Number.isFinite(lat) ? lat : null,
-      Number.isFinite(lon) ? lon : null,
-      radiusMeters,
-    ]
-  );
+      params,
+    ),
+    client.query(`select count(*)::int as total from stores s ${whereClause}`, params.slice(0, 5)),
+  ]);
 
-  return result.rows.filter((store) =>
+  const data = result.rows.filter((store) =>
     canStoreBePublic({ businessConfig, store })
   ).map((store) => ({
     ...store,
     approximate_area: store.locality_name || store.city,
   }));
+
+  return paginationEnvelope({
+    data,
+    page,
+    limit,
+    total: Number(totalResult.rows[0]?.total || 0),
+  });
 }
 
 export async function updateStoreVisibility(client, { actor, storeId, visibilityActive, startsAt, endsAt }) {

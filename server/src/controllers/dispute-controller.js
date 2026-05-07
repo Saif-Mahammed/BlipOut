@@ -5,10 +5,16 @@ import {
   createDispute,
   resolveDispute,
 } from "../services/dispute-service.js";
+import { sanitizeText } from "../lib/sanitize.js";
 
 export async function openDispute(req, res) {
+  const input = {
+    ...req.body,
+    disputeType: sanitizeText(req.body.disputeType),
+    description: sanitizeText(req.body.description),
+  };
   const data = await withTransaction((client) =>
-    createDispute(client, { actor: req.auth, input: req.body })
+    createDispute(client, { actor: req.auth, input })
   );
 
   res.status(201).json({ success: true, data });
@@ -71,7 +77,7 @@ export async function postDisputeMessage(req, res) {
     addDisputeMessage(client, {
       actor: req.auth,
       disputeId: req.params.disputeId,
-      message: req.body.message,
+      message: sanitizeText(req.body.message),
       attachmentUrl: req.body.attachmentUrl,
     })
   );
@@ -80,11 +86,16 @@ export async function postDisputeMessage(req, res) {
 }
 
 export async function closeDispute(req, res) {
+  const input = {
+    ...req.body,
+    resolutionSummary: sanitizeText(req.body.resolutionSummary),
+    adminNotes: sanitizeText(req.body.adminNotes),
+  };
   const data = await withTransaction((client) =>
     resolveDispute(client, {
       actor: req.auth,
       disputeId: req.params.disputeId,
-      input: req.body,
+      input,
     })
   );
 

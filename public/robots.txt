@@ -1,0 +1,13 @@
+User-agent: *
+Allow: /
+Disallow: /admin-dashboard
+Disallow: /user-dashboard
+Disallow: /store-dashboard
+Disallow: /delivery-dashboard
+Disallow: /thela-dashboard
+Disallow: /onboarding
+Disallow: /store-onboarding
+Disallow: /callback
+Disallow: /api/
+
+Sitemap: https://blipout.com/sitemap.xml

@@ -14,6 +14,7 @@ import {
   createRazorpayOrder,
   createThelaProduct,
   deleteThelaProduct,
+  getPublicConfig,
   getThelaProducts,
   getThelaFollowers,
   getThelaStopRequests,
@@ -26,8 +27,17 @@ import {
 import { USER_ROLES } from "@/lib/app-config";
 import { useClerk, useUser } from "@/lib/auth";
 import { Circle, MapContainer, Marker, Popup } from "@/components/MapPrimitives";
+import BackToTop from "@/components/BackToTop";
 
 const tabs = ["Go Live", "Stop Requests", "Inventory", "Earnings", "Access"];
+const LAUNCH_OFFER_ENDS_AT = Date.UTC(2026, 5, 15, 18, 29, 59, 999);
+function isFreeMonthOfferActive(platformConfig = {}) {
+  return (
+    Date.now() <= LAUNCH_OFFER_ENDS_AT &&
+    platformConfig.free_month_is_back_enabled === true &&
+    platformConfig.thela_first_working_month_free_enabled === true
+  );
+}
 
 async function loadRazorpayCheckout() {
   if (typeof window === "undefined") return false;
@@ -91,8 +101,10 @@ export default function ThelaDashboard() {
   const [items, setItems] = useState([]);
   const [newItem, setNewItem] = useState({ name: "", price: "", stock: "" });
   const [broadcastLocation, setBroadcastLocation] = useState(null);
+  const [platformConfig, setPlatformConfig] = useState({});
   const expiresAt = user?.subscription_expires_at || user?.publicMetadata?.subscriptionExpiresAt;
   const active = !expiresAt || new Date(expiresAt) > new Date();
+  const freeMonthOfferActive = isFreeMonthOfferActive(platformConfig);
 
   const load = useCallback(async () => {
     const [followerResult, requestResult, walletResult, productResult] = await Promise.allSettled([
@@ -118,6 +130,20 @@ export default function ThelaDashboard() {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    let alive = true;
+    getPublicConfig()
+      .then((response) => {
+        if (alive) setPlatformConfig(response?.data?.platformConfig || {});
+      })
+      .catch(() => {
+        if (alive) setPlatformConfig({});
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (activeTab !== "Stop Requests") return undefined;
@@ -280,7 +306,7 @@ export default function ThelaDashboard() {
           </div>
         ) : null}
 
-        <nav className="mt-5 flex gap-2 overflow-x-auto rounded-[24px] border border-[#1e1633]/10 bg-white/80 p-2 shadow-[0_16px_40px_rgba(30,22,51,0.06)]">
+        <nav aria-label="Main navigation" className="mt-5 flex gap-2 overflow-x-auto rounded-[24px] border border-[#1e1633]/10 bg-white/80 p-2 shadow-[0_16px_40px_rgba(30,22,51,0.06)]">
           {tabs.map((tab) => (
             <button
               key={tab}
@@ -432,19 +458,21 @@ export default function ThelaDashboard() {
             <div className="max-w-2xl">
               <CheckCircle2 className="mb-4 text-[#6c5ce7]" />
               <h2 className="text-3xl font-semibold leading-tight">{active ? "Access active" : "Access expired"}</h2>
-              <div className="mt-4 rounded-[24px] border border-[#22c55e]/20 bg-[#f7fdf8] p-5">
-                <span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-[#16a34a]">
-                  New vendor offer
-                </span>
-                <p className="mt-4 text-sm text-[#6f7291]">
-                  <span className="font-mono line-through text-[#9ca3af]">₹99/month</span>{" "}
-                  <span className="text-2xl font-bold text-[#22c55e]">FREE</span>
-                </p>
-                <p className="mt-2 text-sm font-semibold text-[#1e1633]">
-                  Free for your first working month. Broadcast your location to customers in a 3km radius.
-                </p>
-              </div>
-              <p className="mt-3 text-sm leading-6 text-[#6f7291]">Renewals after the launch offer keep location broadcasting enabled.</p>
+              {freeMonthOfferActive ? (
+                <div className="mt-4 rounded-[24px] border border-[#22c55e]/20 bg-[#f7fdf8] p-5">
+                  <span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-[#16a34a]">
+                    New vendor offer
+                  </span>
+                  <p className="mt-4 text-sm text-[#6f7291]">
+                    <span className="font-mono line-through text-[#9ca3af]">₹99/month</span>{" "}
+                    <span className="text-2xl font-bold text-[#22c55e]">FREE</span>
+                  </p>
+                  <p className="mt-2 text-sm font-semibold text-[#1e1633]">
+                    Free for your first working month from 15/05/2026 to 15/06/2026.
+                  </p>
+                </div>
+              ) : null}
+              <p className="mt-3 text-sm leading-6 text-[#6f7291]">Renewals keep location broadcasting enabled for nearby customers.</p>
               <button className="mt-6 min-h-12 rounded-full bg-[#6c5ce7] px-6 text-sm font-semibold text-white" onClick={renew}>
                 Renew - ₹99
               </button>
@@ -452,6 +480,7 @@ export default function ThelaDashboard() {
           ) : null}
         </section>
       </section>
+      <BackToTop />
     </main>
   );
 }

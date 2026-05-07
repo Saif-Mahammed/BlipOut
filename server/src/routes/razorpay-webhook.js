@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { Router } from "express";
+import ipaddr from "ipaddr.js";
 import { env } from "../config/env.js";
 import { withTransaction } from "../db/transaction.js";
 import {
@@ -11,6 +12,45 @@ import { asyncHandler } from "../utils/async-handler.js";
 import { AppError } from "../utils/app-error.js";
 
 const router = Router();
+
+const RAZORPAY_WEBHOOK_IPS = [
+  "103.21.58.0/24",
+  "103.21.59.0/24",
+  "103.22.200.0/22",
+  "103.31.4.0/22",
+  "104.16.0.0/13",
+  "104.24.0.0/14",
+  "108.162.192.0/18",
+  "131.0.72.0/22",
+  "141.101.64.0/18",
+  "162.158.0.0/15",
+  "172.64.0.0/13",
+  "173.245.48.0/20",
+  "188.114.96.0/20",
+  "190.93.240.0/20",
+  "197.234.240.0/22",
+  "198.41.128.0/17",
+];
+
+function isRazorpayIp(rawIp) {
+  try {
+    const addr = ipaddr.process(rawIp);
+    return RAZORPAY_WEBHOOK_IPS.some((cidr) => {
+      const [range, bits] = ipaddr.parseCIDR(cidr);
+      return addr.kind() === range.kind() && addr.match(range, bits);
+    });
+  } catch {
+    return false;
+  }
+}
+
+function razorpayIpGuard(req, res, next) {
+  const ip = req.ip || req.connection?.remoteAddress || "";
+  if (process.env.NODE_ENV === "production" && !isRazorpayIp(ip)) {
+    return res.status(403).json({ error: "Forbidden" });
+  }
+  return next();
+}
 
 function verifyWebhookSignature(req) {
   if (!env.razorpayWebhookSecret) {
@@ -34,6 +74,7 @@ function verifyWebhookSignature(req) {
 
 router.post(
   "/razorpay",
+  razorpayIpGuard,
   asyncHandler(async (req, res) => {
     verifyWebhookSignature(req);
 

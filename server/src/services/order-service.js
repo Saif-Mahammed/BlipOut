@@ -32,6 +32,7 @@ import { ROLES } from "../config/constants.js";
 import { ensureRedisConnection } from "../lib/redis.js";
 import { writeAuditLog } from "../utils/audit-log.js";
 import { AppError, assertCondition } from "../utils/app-error.js";
+import { paginationEnvelope, parsePagination } from "../utils/pagination.js";
 import {
   notifyOrderPlaced,
   notifyOrderStatus,
@@ -136,7 +137,15 @@ async function assignNearestAvailablePartner(client, order) {
       where dp.is_available = true
         and dp.status = 'approved'
         and coalesce(dp.is_blocklisted, false) = false
+        and not exists (
+          select 1
+          from orders active_orders
+          where active_orders.delivery_partner_id = dp.id
+            and active_orders.deleted_at is null
+            and active_orders.status in ('ready_for_pickup', 'out_for_delivery', 'picked_up', 'in_transit')
+        )
       order by dp.rating_avg desc, dp.updated_at asc
+      for update of dp skip locked
     `
   );
 
@@ -333,6 +342,7 @@ export async function placeOrder(client, { actor, input }) {
   const grandTotal = roundMoney(
     subtotal +
       productTaxTotal +
+      deliveryFee +
       convenienceFee +
       platformFee +
       platformFeeTax -
@@ -568,6 +578,7 @@ export async function placeOrder(client, { actor, input }) {
 }
 
 export async function listOrders(client, { filters = {} }) {
+  const { page, limit, offset } = parsePagination(filters, { defaultLimit: 20, maxLimit: 50 });
   if (filters.deliveryPartnerUserId) {
     const scope = filters.scope || "available";
     let queryText = "";
@@ -592,8 +603,10 @@ export async function listOrders(client, { filters = {} }) {
         where o.deleted_at is null
           and o.status = any($2::text[])
         order by o.created_at desc
+        limit $3 offset $4
       `;
       queryParams.push([ORDER_STATUS.READY_FOR_PICKUP, ORDER_STATUS.OUT_FOR_DELIVERY]);
+      queryParams.push(limit, offset);
     } else if (scope === "completed") {
       queryText = `
         with rider as (
@@ -613,8 +626,10 @@ export async function listOrders(client, { filters = {} }) {
         where o.deleted_at is null
           and o.status = $2
         order by o.delivered_at desc nulls last, o.created_at desc
+        limit $3 offset $4
       `;
       queryParams.push(ORDER_STATUS.DELIVERED);
+      queryParams.push(limit, offset);
     } else {
       queryText = `
         select
@@ -628,16 +643,63 @@ export async function listOrders(client, { filters = {} }) {
           and o.delivery_partner_id is null
           and o.status = $1
         order by o.created_at desc
+        limit $2 offset $3
       `;
-      queryParams = [ORDER_STATUS.READY_FOR_PICKUP];
+      queryParams = [ORDER_STATUS.READY_FOR_PICKUP, limit, offset];
     }
 
-    const result = await client.query(queryText, queryParams);
+    const [result, totalResult] = await Promise.all([
+      client.query(queryText, queryParams),
+      scope === "assigned"
+        ? client.query(
+            `
+              with rider as (
+                select id from delivery_partners where user_id = $1 limit 1
+              )
+              select count(*)::int as total
+              from orders o
+              join rider r on o.delivery_partner_id = r.id
+              where o.deleted_at is null
+                and o.status = any($2::text[])
+            `,
+            [filters.deliveryPartnerUserId, [ORDER_STATUS.READY_FOR_PICKUP, ORDER_STATUS.OUT_FOR_DELIVERY]],
+          )
+        : scope === "completed"
+          ? client.query(
+              `
+                with rider as (
+                  select id from delivery_partners where user_id = $1 limit 1
+                )
+                select count(*)::int as total
+                from orders o
+                join rider r on o.delivery_partner_id = r.id
+                where o.deleted_at is null
+                  and o.status = $2
+              `,
+              [filters.deliveryPartnerUserId, ORDER_STATUS.DELIVERED],
+            )
+          : client.query(
+              `
+                select count(*)::int as total
+                from orders o
+                where o.deleted_at is null
+                  and o.delivery_partner_id is null
+                  and o.status = $1
+              `,
+              [ORDER_STATUS.READY_FOR_PICKUP],
+            ),
+    ]);
 
-    return result.rows;
+    return paginationEnvelope({
+      data: result.rows,
+      page,
+      limit,
+      total: Number(totalResult.rows[0]?.total || 0),
+    });
   }
 
-  const result = await client.query(
+  const [result, totalResult] = await Promise.all([
+    client.query(
     `
       select
         o.*,
@@ -655,11 +717,29 @@ export async function listOrders(client, { filters = {} }) {
         and ($2::uuid is null or o.store_id = $2)
         and ($3::text is null or o.status = $3)
       order by o.created_at desc
+      limit $4 offset $5
     `,
-    [filters.userId ?? null, filters.storeId ?? null, filters.status ?? null],
-  );
+      [filters.userId ?? null, filters.storeId ?? null, filters.status ?? null, limit, offset],
+    ),
+    client.query(
+      `
+        select count(*)::int as total
+        from orders o
+        where o.deleted_at is null
+          and ($1::uuid is null or o.user_id = $1)
+          and ($2::uuid is null or o.store_id = $2)
+          and ($3::text is null or o.status = $3)
+      `,
+      [filters.userId ?? null, filters.storeId ?? null, filters.status ?? null],
+    ),
+  ]);
 
-  return result.rows;
+  return paginationEnvelope({
+    data: result.rows,
+    page,
+    limit,
+    total: Number(totalResult.rows[0]?.total || 0),
+  });
 }
 
 export async function addOrderComment(client, { actor, orderId, message }) {
@@ -690,6 +770,7 @@ export async function updateOrderStatus(
       left join profiles customer_profile on customer_profile.id = o.user_id
       left join stores s on s.id = o.store_id
       where o.id = $1
+      for update
     `,
     [orderId],
   );
@@ -738,6 +819,25 @@ export async function updateOrderStatus(
     );
     deliveryPartnerId = partnerResult.rows[0]?.id || deliveryPartnerId;
     await assertNotBlocklisted("DELIVERY_PARTNER", deliveryPartnerId);
+    if (currentOrder.delivery_partner_id && currentOrder.delivery_partner_id !== deliveryPartnerId) {
+      throw new AppError(
+        "This order is assigned to another delivery partner.",
+        403,
+        "ORDER_ASSIGNED_TO_ANOTHER_PARTNER",
+      );
+    }
+    if (!currentOrder.delivery_partner_id) {
+      const canClaimReadyPickup =
+        currentOrder.status === ORDER_STATUS.READY_FOR_PICKUP &&
+        status === ORDER_STATUS.OUT_FOR_DELIVERY;
+      if (!canClaimReadyPickup) {
+        throw new AppError(
+          "This order is not assigned to this delivery partner.",
+          403,
+          "ORDER_NOT_ASSIGNED",
+        );
+      }
+    }
   }
 
   if (
