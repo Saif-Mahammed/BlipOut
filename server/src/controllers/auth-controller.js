@@ -1,9 +1,7 @@
 import { createHash } from "crypto";
 import jwt from "jsonwebtoken";
 import {
-  loginWithPhoneOtp,
   loginWithLocalAuth,
-  registerWithPhoneOtp,
   registerWithLocalAuth,
 } from "../services/local-auth-service.js";
 import { query } from "../db/pool.js";
@@ -59,7 +57,31 @@ async function clearFailedAttempts(lockKey) {
 }
 
 export async function registerLocalAccount(req, res) {
-  const data = await registerWithLocalAuth(req.body);
+  const { phone, otp, role } = req.body;
+  if (role === ROLES.LOCAL_MOBILITY_PROVIDER) {
+    return res.status(403).json({
+      success: false,
+      error: "Delivery partner accounts are issued by BlipOut operations. Please sign in with the credentials provided to you.",
+    });
+  }
+  const lockKey = `otp_fail:${phone}`;
+  if (await isLocked(lockKey)) {
+    return res.status(429).json({ success: false, error: LOGIN_LOCKOUT_MESSAGE });
+  }
+  const verified = await verifyPhoneOtp({ phone, otp: String(otp), purpose: "signup", consume: false });
+  if (!verified.valid) {
+    const fails = await recordFailedAttempt(lockKey);
+    if (fails > 10) {
+      return res.status(429).json({ success: false, error: LOGIN_LOCKOUT_MESSAGE });
+    }
+    return res.status(400).json({ success: false, error: verified.reason });
+  }
+  const data = await registerWithLocalAuth({
+    ...req.body,
+    phone: verified.phone,
+  });
+  await consumePhoneOtp(verified.otpId);
+  await clearFailedAttempts(lockKey);
   res.status(201).json({ success: true, data });
 }
 
@@ -100,9 +122,15 @@ export async function acceptTnc(req, res) {
 export async function sendPhoneOtp(req, res) {
   const { phone, purpose, language } = req.body;
   if (!phone) return res.status(400).json({ success: false, error: "Phone required" });
+  if ((purpose || "signup") !== "signup") {
+    return res.status(400).json({
+      success: false,
+      error: "WhatsApp OTP is only used for first-time phone verification. Please sign in with your email and password.",
+    });
+  }
   const result = await createAndSendPhoneOtp({
     phone,
-    purpose: purpose || "login",
+    purpose: "signup",
     language: language || "en",
   });
   if (!result.sent) {
@@ -113,6 +141,12 @@ export async function sendPhoneOtp(req, res) {
 
 export async function confirmPhoneOtp(req, res) {
   const { phone, otp, purpose } = req.body;
+  if ((purpose || "signup") !== "signup") {
+    return res.status(400).json({
+      success: false,
+      error: "WhatsApp OTP is only used for first-time phone verification. Please sign in with your email and password.",
+    });
+  }
   const lockKey = `otp_fail:${phone}`;
   if (await isLocked(lockKey)) {
     return res.status(429).json({ success: false, error: LOGIN_LOCKOUT_MESSAGE });
@@ -120,7 +154,7 @@ export async function confirmPhoneOtp(req, res) {
   const result = await verifyPhoneOtp({
     phone,
     otp: String(otp),
-    purpose: purpose || "login",
+    purpose: "signup",
   });
   if (!result.valid) {
     const fails = await recordFailedAttempt(lockKey);
@@ -134,53 +168,19 @@ export async function confirmPhoneOtp(req, res) {
 }
 
 export async function loginPhoneAccount(req, res) {
-  const { phone, otp } = req.body;
-  const lockKey = `otp_fail:${phone}`;
-  if (await isLocked(lockKey)) {
-    return res.status(429).json({ success: false, error: LOGIN_LOCKOUT_MESSAGE });
-  }
-  const verified = await verifyPhoneOtp({ phone, otp: String(otp), purpose: "login", consume: false });
-  if (!verified.valid) {
-    const fails = await recordFailedAttempt(lockKey);
-    if (fails > 10) {
-      return res.status(429).json({ success: false, error: LOGIN_LOCKOUT_MESSAGE });
-    }
-    return res.status(400).json({ success: false, error: verified.reason });
-  }
-  const data = await loginWithPhoneOtp({ phone: verified.phone });
-  await consumePhoneOtp(verified.otpId);
-  await clearFailedAttempts(lockKey);
-  res.json({ success: true, data });
+  res.status(410).json({
+    success: false,
+    error: "OTP login has been disabled. Please sign in with your email and password, or use forgot password.",
+    code: "OTP_LOGIN_DISABLED",
+  });
 }
 
 export async function registerPhoneAccount(req, res) {
-  const { phone, otp, fullName, role } = req.body;
-  if (role === ROLES.LOCAL_MOBILITY_PROVIDER) {
-    return res.status(403).json({
-      success: false,
-      error: "Delivery partner accounts are issued by BlipOut operations. Please sign in with the credentials provided to you.",
-    });
-  }
-  const lockKey = `otp_fail:${phone}`;
-  if (await isLocked(lockKey)) {
-    return res.status(429).json({ success: false, error: LOGIN_LOCKOUT_MESSAGE });
-  }
-  const verified = await verifyPhoneOtp({ phone, otp: String(otp), purpose: "signup", consume: false });
-  if (!verified.valid) {
-    const fails = await recordFailedAttempt(lockKey);
-    if (fails > 10) {
-      return res.status(429).json({ success: false, error: LOGIN_LOCKOUT_MESSAGE });
-    }
-    return res.status(400).json({ success: false, error: verified.reason });
-  }
-  const data = await registerWithPhoneOtp({
-    phone: verified.phone,
-    fullName,
-    role,
+  res.status(410).json({
+    success: false,
+    error: "Phone-only signup has been disabled. Verify your phone once, then create an email and password account.",
+    code: "PHONE_ONLY_SIGNUP_DISABLED",
   });
-  await consumePhoneOtp(verified.otpId);
-  await clearFailedAttempts(lockKey);
-  res.status(201).json({ success: true, data });
 }
 
 export async function refreshLocalSession(req, res) {

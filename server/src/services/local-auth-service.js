@@ -73,16 +73,17 @@ export async function registerWithLocalAuth(input) {
         select id, default_role
         from profiles
         where email = $1
+          or phone = $2
         limit 1
       `,
-      [email],
+      [email, input.phone],
     );
 
     if (existing.rowCount) {
       throw new AppError(
-        "An account with this email already exists. One account can only belong to one role.",
+        "An account with this email or phone number already exists. One account can only belong to one role.",
         409,
-        "AUTH_EMAIL_IN_USE",
+        "AUTH_ACCOUNT_IN_USE",
       );
     }
 
@@ -94,13 +95,16 @@ export async function registerWithLocalAuth(input) {
           auth_provider,
           email,
           full_name,
+          phone,
           default_role,
-          password_hash
+          password_hash,
+          email_verified,
+          phone_verified
         )
-        values ($1, 'local', $2, $3, $4, $5)
+        values ($1, 'local', $2, $3, $4, $5, $6, false, true)
         returning *
       `,
-      [authSubject, email, input.fullName, role, passwordHash],
+      [authSubject, email, input.fullName, input.phone, role, passwordHash],
     );
 
     const profile = inserted.rows[0];

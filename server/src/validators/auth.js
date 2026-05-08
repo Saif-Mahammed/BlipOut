@@ -23,8 +23,8 @@ export const registerSchema = z.object({
     .trim()
     .min(8)
     .max(32)
-    .regex(/^[+0-9\s-]+$/, "Phone number contains invalid characters.")
-    .optional(),
+    .regex(/^\+?[0-9\s-]+$/, "Phone number contains invalid characters."),
+  otp: z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit OTP."),
   role: z.enum(allowedRoles),
 });
 

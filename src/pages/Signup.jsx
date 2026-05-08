@@ -25,7 +25,6 @@ export default function Signup() {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [authMode, setAuthMode] = useState("phone");
   const [phone, setPhone] = useState("");
   const [phoneOtp, setPhoneOtp] = useState(["", "", "", "", "", ""]);
   const [phoneOtpSent, setPhoneOtpSent] = useState(false);
@@ -108,17 +107,17 @@ export default function Signup() {
       setSignupError("Please enter your full name.");
       return;
     }
-    if (authMode === "email" && (!email.trim() || !email.includes("@"))) {
+    if (!email.trim() || !email.includes("@")) {
       setSignupError("Please enter a valid email address.");
       return;
     }
-    if (authMode === "email" && !isStrongPassword(password)) {
+    if (!isStrongPassword(password)) {
       setSignupError("Password must be at least 8 characters and include one uppercase letter and one number.");
       return;
     }
     const normalizedPhone = toE164IndiaPhone(phone);
-    if (authMode === "phone" && (!normalizedPhone || phoneOtpValue.length !== 6)) {
-      setSignupError("Enter your mobile number and 6-digit OTP.");
+    if (!normalizedPhone || phoneOtpValue.length !== 6) {
+      setSignupError("Verify your WhatsApp number with the 6-digit OTP before creating the account.");
       return;
     }
 
@@ -129,10 +128,10 @@ export default function Signup() {
       localStorage.setItem(STORAGE_KEYS.USER_ROLE, selectedRole);
       const response = await register({
         fullName,
-        email: authMode === "email" ? email : undefined,
-        password: authMode === "email" ? password : undefined,
-        phone: authMode === "phone" ? normalizedPhone : undefined,
-        otp: authMode === "phone" ? phoneOtpValue : undefined,
+        email,
+        password,
+        phone: normalizedPhone,
+        otp: phoneOtpValue,
         role: selectedRole,
       });
       const profileId = response?.data?.profile?.id;
@@ -260,80 +259,21 @@ export default function Signup() {
                   onChange={(e) => setFullName(e.target.value)}
                   className="w-full rounded-2xl border border-[#1e1633]/10 px-4 py-3 focus:border-[#6c5ce7] focus:outline-none"
                 />
-                {authMode === "phone" ? (
-                  <>
-                    {!phoneOtpSent ? <PhoneInput value={phone} onChange={setPhone} autoFocus /> : null}
-                    {phoneOtpSent ? (
-                      <div className="space-y-4">
-                        <div>
-                          <p className="text-sm font-semibold text-[#1e1633]">
-                            Enter the 6-digit code sent to +91 {phone}
-                          </p>
-                          <p className="mt-1 text-xs text-[#6f7291]">
-                            You will create the account after accepting Terms and Privacy.
-                          </p>
-                        </div>
-                        <OtpInput value={phoneOtp} onChange={setPhoneOtp} disabled={signupLoading} />
-                      </div>
-                    ) : null}
-                    <button
-                      type="button"
-                      onClick={handleSendSignupOtp}
-                      disabled={signupLoading || phone.length !== 10 || (phoneOtpSent && resendTimer > 0)}
-                      className="w-full rounded-2xl border border-[#1e1633]/10 bg-white py-3 text-sm font-semibold text-[#1e1633] disabled:opacity-55"
-                    >
-                      {phoneOtpSent
-                        ? resendTimer > 0
-                          ? `Resend in ${resendTimer}s`
-                          : "Resend OTP"
-                        : "Continue"}
-                    </button>
-                    {phoneOtpSent ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPhoneOtpSent(false);
-                          setPhoneOtp(["", "", "", "", "", ""]);
-                          setResendTimer(0);
-                          setSignupError("");
-                        }}
-                        className="w-full py-2 text-sm font-semibold text-[#6f7291] hover:text-[#1e1633]"
-                      >
-                        Change number
-                      </button>
-                    ) : (
-                      <p className="text-center text-xs font-medium text-[#6f7291]">
-                        A 6-digit code will be sent to your WhatsApp.
-                      </p>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAuthMode("email");
-                        setSignupError("");
-                      }}
-                      className="w-full py-2 text-sm font-semibold text-[#6f7291] transition hover:text-[#6c5ce7]"
-                    >
-                      Sign up with email instead
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <input
-                      type="email"
-                      placeholder="Email address"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      className="w-full rounded-2xl border border-[#1e1633]/10 px-4 py-3 focus:border-[#6c5ce7] focus:outline-none"
-                    />
-                    <div className="relative">
-                      <input
-                        type={showPassword ? "text" : "password"}
-                        placeholder="Password"
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        className="w-full rounded-2xl border border-[#1e1633]/10 px-4 py-3 pr-12 focus:border-[#6c5ce7] focus:outline-none"
-                      />
+                <input
+                  type="email"
+                  placeholder="Email address"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="w-full rounded-2xl border border-[#1e1633]/10 px-4 py-3 focus:border-[#6c5ce7] focus:outline-none"
+                />
+                <div className="relative">
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    placeholder="Password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="w-full rounded-2xl border border-[#1e1633]/10 px-4 py-3 pr-12 focus:border-[#6c5ce7] focus:outline-none"
+                  />
                   <button
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
@@ -342,19 +282,52 @@ export default function Signup() {
                   >
                     {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                   </button>
+                </div>
+                <PasswordStrength password={password} />
+
+                {!phoneOtpSent ? <PhoneInput value={phone} onChange={setPhone} autoFocus={false} /> : null}
+                {phoneOtpSent ? (
+                  <div className="space-y-4">
+                    <div>
+                      <p className="text-sm font-semibold text-[#1e1633]">
+                        Enter the 6-digit code sent to +91 {phone}
+                      </p>
+                      <p className="mt-1 text-xs text-[#6f7291]">
+                        OTP verifies your phone once. Future sign-ins use your email and password.
+                      </p>
                     </div>
-                    <PasswordStrength password={password} />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAuthMode("phone");
-                        setSignupError("");
-                      }}
-                      className="w-full py-2 text-sm font-semibold text-[#6f7291] transition hover:text-[#6c5ce7]"
-                    >
-                      Use WhatsApp OTP instead
-                    </button>
-                  </>
+                    <OtpInput value={phoneOtp} onChange={setPhoneOtp} disabled={signupLoading} />
+                  </div>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={handleSendSignupOtp}
+                  disabled={signupLoading || phone.length !== 10 || (phoneOtpSent && resendTimer > 0)}
+                  className="w-full rounded-2xl border border-[#1e1633]/10 bg-white py-3 text-sm font-semibold text-[#1e1633] disabled:opacity-55"
+                >
+                  {phoneOtpSent
+                    ? resendTimer > 0
+                      ? `Resend in ${resendTimer}s`
+                      : "Resend OTP"
+                    : "Verify phone on WhatsApp"}
+                </button>
+                {phoneOtpSent ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPhoneOtpSent(false);
+                      setPhoneOtp(["", "", "", "", "", ""]);
+                      setResendTimer(0);
+                      setSignupError("");
+                    }}
+                    className="w-full py-2 text-sm font-semibold text-[#6f7291] hover:text-[#1e1633]"
+                  >
+                    Change number
+                  </button>
+                ) : (
+                  <p className="text-center text-xs font-medium text-[#6f7291]">
+                    A 6-digit code will be sent to WhatsApp for first-time verification only.
+                  </p>
                 )}
 
                 <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -389,7 +362,8 @@ export default function Signup() {
                   disabled={
                     signupLoading ||
                     !acceptedLegal ||
-                    (authMode === "phone" && (!phoneOtpSent || phoneOtpValue.length !== 6))
+                    !phoneOtpSent ||
+                    phoneOtpValue.length !== 6
                   }
                   className="mt-4 w-full rounded-2xl bg-[#6c5ce7] py-3 font-semibold text-white transition-colors hover:bg-[#5b4bd6] disabled:cursor-not-allowed disabled:opacity-55"
                 >

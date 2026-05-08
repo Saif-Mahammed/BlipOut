@@ -3,10 +3,8 @@ import React, { createContext, useContext, useEffect, useMemo, useState } from "
 import { STORAGE_KEYS, normalizeRole } from "@/lib/app-config";
 import {
   loginWithPassword,
-  loginWithPhoneOtp,
   logoutSession,
   registerWithPassword,
-  registerWithPhoneOtp,
 } from "@/lib/api";
 
 const AuthContext = createContext(null);
@@ -141,35 +139,24 @@ export function AuthProvider({ children }) {
       snapshot,
       isSignedIn: Boolean(token && snapshot),
       async login(options = {}) {
-        const response = options.phone
-          ? await loginWithPhoneOtp({
-              phone: options.phone,
-              otp: options.otp,
-            })
-          : await loginWithPassword({
-              email: options.email,
-              password: options.password,
-            });
+        const response = await loginWithPassword({
+          email: options.email,
+          password: options.password,
+        });
         const nextSnapshot = persistSession(response.data);
         setToken(response.data.token);
         setSnapshot(nextSnapshot);
         return response;
       },
       async register(options = {}) {
-        const response = options.otp && options.phone
-          ? await registerWithPhoneOtp({
-              fullName: options.fullName,
-              phone: options.phone,
-              otp: options.otp,
-              role: options.role,
-            })
-          : await registerWithPassword({
-              fullName: options.fullName,
-              email: options.email,
-              password: options.password,
-              phone: options.phone,
-              role: options.role,
-            });
+        const response = await registerWithPassword({
+          fullName: options.fullName,
+          email: options.email,
+          password: options.password,
+          phone: options.phone,
+          otp: options.otp,
+          role: options.role,
+        });
         const nextSnapshot = persistSession(response.data);
         setToken(response.data.token);
         setSnapshot(nextSnapshot);
