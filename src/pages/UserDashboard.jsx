@@ -7803,8 +7803,8 @@ const UserDashboard = () => {
     <div className="min-h-screen overflow-x-hidden bg-[linear-gradient(180deg,#f7f5ff_0%,#eef1ff_100%)] font-['Instrument_Sans',sans-serif] text-[#171b1a]">
       {/* Header with enhanced accessibility and mobile responsiveness */}
       <header className="sticky top-0 z-30 border-b border-[#1e1633]/8 bg-[rgba(245,246,250,0.94)] px-4 py-3 backdrop-blur-xl sm:px-6">
-        <div className="container mx-auto flex max-w-[1680px] flex-wrap items-center gap-3 xl:grid xl:grid-cols-[auto_minmax(0,1fr)_minmax(0,auto)] xl:gap-4">
-          <div className="flex flex-shrink-0 items-center">
+        <div className="container mx-auto flex max-w-[1680px] flex-wrap items-center gap-3">
+          <div className="order-1 flex min-w-0 flex-shrink-0 items-center">
             <button
               className="mr-3 rounded-2xl p-2 transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2 md:hidden"
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
@@ -7838,12 +7838,12 @@ const UserDashboard = () => {
             </button>
           </div>
 
-          <div className="hidden min-w-0 flex-1 justify-center md:flex xl:justify-start">
-            <div className="flex min-w-0 items-center gap-1 rounded-[30px] border border-white/60 bg-white/68 px-3 py-2 shadow-[0_12px_28px_rgba(30,22,51,0.05)] backdrop-blur-sm xl:gap-2 xl:px-4">
+          <div className="order-3 hidden w-full min-w-0 justify-center md:flex">
+            <div className="flex max-w-full min-w-0 items-center gap-1 overflow-x-auto rounded-[26px] border border-white/60 bg-white/68 px-2 py-1.5 shadow-[0_12px_28px_rgba(30,22,51,0.05)] backdrop-blur-sm">
             {["home", "stores", "saved", "orders", "wallet", "profile"].map((tab) => (
               <div key={tab} className="relative">
                 <button
-                  className={`px-3 py-2.5 rounded-2xl text-[15px] transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2 xl:px-4 ${
+                  className={`whitespace-nowrap px-3 py-2 rounded-2xl text-sm leading-none transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2 lg:px-4 ${
                     activeTab === tab
                       ? "text-[#1e1633] font-medium"
                       : "text-[#6f7291] hover:text-[#1e1633]"
@@ -7853,7 +7853,7 @@ const UserDashboard = () => {
                   }}
                   aria-current={activeTab === tab ? "page" : undefined}
                 >
-                  {tab === "stores" ? t("SHOP", currentLanguageCode) : tab === "saved" ? t("FAVOURITES", currentLanguageCode) : tab === "orders" ? t("ORDERS", currentLanguageCode) : tab === "profile" ? t("ACCOUNT", currentLanguageCode) : tab.charAt(0).toUpperCase() + tab.slice(1)}
+                  {tab === "home" ? "Home" : tab === "stores" ? "Shop" : tab === "saved" ? "Saved" : tab === "orders" ? "Orders" : tab === "wallet" ? "Wallet" : "Account"}
                   {activeTab === tab && (
                     <motion.div
                       layoutId="tab-indicator"
@@ -7878,15 +7878,15 @@ const UserDashboard = () => {
             </div>
           </div>
 
-          <div className="flex min-w-0 items-center gap-2 md:flex-shrink-0 xl:justify-self-end">
+          <div className="order-2 ml-auto flex min-w-0 items-center gap-2 md:flex-shrink-0">
             <div className="hidden md:flex md:items-center md:gap-2">
-              <div className="relative md:w-[300px] lg:w-[360px] xl:w-[440px] 2xl:w-[520px]">
+              <div className="relative md:w-[min(42vw,520px)] lg:w-[min(46vw,620px)]">
                 <input
                   type="text"
-                  placeholder={t("SEARCH_PLACEHOLDER", currentLanguageCode)}
+                  placeholder="Search products or stores"
                   value={searchTerm}
                   onChange={(e) => handleSearch(e.target.value)}
-                  className="h-14 w-full rounded-[26px] border border-[#1e1633]/8 bg-white/98 py-3 pl-12 pr-20 text-[16px] shadow-[0_12px_28px_rgba(30,22,51,0.06)] transition-colors placeholder:text-[#9a9fbc] focus:border-[#6c5ce7] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7]/18"
+                  className="h-12 w-full rounded-[24px] border border-[#1e1633]/8 bg-white/98 py-3 pl-11 pr-20 text-[15px] shadow-[0_12px_28px_rgba(30,22,51,0.06)] transition-colors placeholder:text-[#9a9fbc] focus:border-[#6c5ce7] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7]/18"
                   aria-label="Search"
                 />
                 <Search
@@ -8732,26 +8732,26 @@ const UserDashboard = () => {
         {showProfileEditor && <ProfileEditorModal />}
       </AnimatePresence>
 
-      <AnimatePresence>
+      <AnimatePresence initial={false}>
         {showProductModal && (
-          <ProductModal
-            product={selectedProduct}
-            onClose={() => {
+          ProductModal({
+            product: selectedProduct,
+            onClose: () => {
               setShowProductModal(false);
               setSelectedProduct(null);
-            }}
-          />
+            },
+          })
         )}
       </AnimatePresence>
 
-      <AnimatePresence>
+      <AnimatePresence initial={false}>
         {showStoreDetails && (
-          <StoreDetailsModal
-            onClose={() => {
+          StoreDetailsModal({
+            onClose: () => {
               setShowStoreDetails(false);
               setStoreDetailsId(null);
-            }}
-          />
+            },
+          })
         )}
       </AnimatePresence>
 
