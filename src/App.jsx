@@ -244,10 +244,13 @@ const launchOffer = {
   vendorPrice: "₹99/month",
 };
 
-function isFreeMonthOfferActive(platformConfig = {}) {
+function isFreeMonthOfferActive(platformConfig = null) {
+  if (Date.now() > launchOffer.endsAt) return false;
+  if (platformConfig === null) return true;
   return (
-    Date.now() <= launchOffer.endsAt &&
-    platformConfig.free_month_is_back_enabled === true
+    platformConfig.free_month_is_back_enabled === true ||
+    platformConfig.store_first_working_month_free_enabled === true ||
+    platformConfig.thela_first_working_month_free_enabled === true
   );
 }
 
@@ -307,13 +310,39 @@ function PwaInstallPrompt() {
   );
 }
 
+function LaunchOfferBanner() {
+  return (
+    <FadeUp>
+      <Link
+        to={ROUTES.SIGNUP}
+        className="group flex w-full items-start gap-3 rounded-[1.5rem] border border-[#6c5ce7]/30 bg-white/96 p-4 shadow-[0_22px_54px_rgba(30,22,51,0.16)] ring-1 ring-white/70 backdrop-blur transition hover:-translate-y-0.5 hover:border-[#6c5ce7]/60 hover:shadow-[0_26px_64px_rgba(108,92,231,0.2)] sm:max-w-[29rem]"
+      >
+        <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-[#f1eeff] text-[#6c5ce7] transition group-hover:bg-[#6c5ce7] group-hover:text-white">
+          <Gift size={24} />
+        </span>
+        <span className="min-w-0">
+          <span className="inline-flex rounded-full bg-[#6c5ce7] px-3 py-1 text-[0.68rem] font-black uppercase tracking-[0.16em] text-white">
+            Free month is back
+          </span>
+          <span className="mt-2 block text-base font-black leading-6 text-[#1e1633]">
+            First working month free
+          </span>
+          <span className="mt-1 block text-sm font-semibold leading-6 text-[#5e627d]">
+            Stores and street vendors activate free from {launchOffer.starts} to {launchOffer.ends}. Customers stay free.
+          </span>
+        </span>
+      </Link>
+    </FadeUp>
+  );
+}
+
 export default function App() {
   const { isLoaded, isSignedIn } = useAuth();
   const { user } = useUser();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [activeSection, setActiveSection] = useState("shop");
-  const [platformConfig, setPlatformConfig] = useState({});
+  const [platformConfig, setPlatformConfig] = useState(null);
 
   useEffect(() => {
     if (!isLoaded || !isSignedIn) return;
@@ -340,7 +369,7 @@ export default function App() {
         if (alive) setPlatformConfig(response?.data?.platformConfig || {});
       })
       .catch(() => {
-        if (alive) setPlatformConfig({});
+        if (alive) setPlatformConfig(null);
       });
     return () => {
       alive = false;
@@ -403,6 +432,13 @@ export default function App() {
       <main>
         <section id="shop" className="relative px-4 pb-12 pt-7 sm:px-6 sm:pb-16 lg:px-8 lg:pt-12">
           <div className="absolute inset-0 -z-10 bg-[radial-gradient(circle_at_78%_16%,rgba(108,92,231,0.2),transparent_30%),linear-gradient(180deg,#fff_0%,#f7f4ff_68%,#f5f6fa_100%)]" />
+          {freeMonthOfferActive ? (
+            <div className="mx-auto mb-7 w-full max-w-7xl lg:pointer-events-none lg:absolute lg:inset-x-0 lg:top-5 lg:z-20 lg:mb-0 lg:px-8">
+              <div className="lg:pointer-events-auto lg:ml-auto lg:w-fit">
+                <LaunchOfferBanner />
+              </div>
+            </div>
+          ) : null}
           <div className="mx-auto grid w-full max-w-7xl items-center gap-9 lg:grid-cols-[1fr_1fr] xl:grid-cols-[1fr_1.35fr]">
             <div className="w-full min-w-0 max-w-[calc(100vw-2rem)] sm:max-w-3xl">
               <h1 className="max-w-[calc(100vw-2rem)] text-balance text-[2.35rem] font-bold leading-[1.04] text-[#1e1633] sm:max-w-none sm:text-6xl lg:text-7xl">
@@ -438,19 +474,6 @@ export default function App() {
                   </Link>
                 ))}
               </div>
-              {freeMonthOfferActive ? (
-                <Link to={ROUTES.SIGNUP} className="mt-5 flex max-w-xl items-start gap-3 rounded-[1.5rem] border border-[#6c5ce7]/20 bg-white/90 p-4 shadow-[0_18px_44px_rgba(30,22,51,0.08)] transition hover:border-[#6c5ce7]/45">
-                  <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-[#f1eeff] text-[#6c5ce7]">
-                    <Gift size={22} />
-                  </span>
-                  <span>
-                    <span className="block text-sm font-black text-[#1e1633]">First working month free for stores and vendors</span>
-                    <span className="mt-1 block text-xs font-semibold leading-5 text-[#6f7291]">
-                      Launch window: {launchOffer.starts} to {launchOffer.ends}. Customers stay free; paid store/vendor plans begin after the offer period.
-                    </span>
-                  </span>
-                </Link>
-              ) : null}
             </div>
             <div className="relative overflow-hidden lg:pl-4">
               <div className="absolute right-[-6%] top-8 hidden h-[520px] w-[380px] rounded-l-[5rem] bg-[linear-gradient(135deg,#7c3aed,#3b0764)] lg:block" />
