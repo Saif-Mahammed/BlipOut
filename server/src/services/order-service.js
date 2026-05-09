@@ -222,6 +222,174 @@ async function loadProductsForCheckout(client, items) {
   return result.rows;
 }
 
+async function loadProductsForPreview(client, items) {
+  const productIds = items.map((item) => item.productId);
+  const result = await client.query(
+    `
+      select *
+      from products
+      where id = any($1::uuid[])
+        and deleted_at is null
+    `,
+    [productIds],
+  );
+
+  return result.rows;
+}
+
+export async function previewOrder(client, { actor, input }) {
+  const businessConfig = await loadBusinessConfig(client);
+  const store = await loadStore(client, input.storeId);
+  await assertNotBlocklisted("USER", actor.profile.id);
+  await assertNotBlocklisted("VENDOR", store.id);
+  const mergedItems = Array.from(
+    input.items
+      .reduce((accumulator, item) => {
+        const current = accumulator.get(item.productId) || {
+          productId: item.productId,
+          quantity: 0,
+        };
+        current.quantity += Number(item.quantity);
+        accumulator.set(item.productId, current);
+        return accumulator;
+      }, new Map())
+      .values(),
+  );
+  const products = await loadProductsForPreview(client, mergedItems);
+  const storeVisible = canStoreBePublic({ businessConfig, store });
+
+  assertCondition(
+    storeVisible,
+    "This store is not currently available for ordering.",
+    409,
+    "STORE_NOT_VISIBLE",
+  );
+
+  const productMap = new Map(products.map((product) => [product.id, product]));
+
+  let subtotal = 0;
+  let productTaxTotal = 0;
+
+  for (const item of mergedItems) {
+    const product = productMap.get(item.productId);
+
+    if (!product) {
+      throw new AppError(
+        `Product ${item.productId} not found.`,
+        404,
+        "PRODUCT_NOT_FOUND",
+      );
+    }
+
+    assertCondition(
+      canProductBePublic({ businessConfig, storeVisible, product }),
+      `${product.name} is not available for checkout.`,
+      409,
+      "PRODUCT_NOT_AVAILABLE",
+    );
+
+    assertCondition(
+      Number(product.stock_qty) >= Number(item.quantity),
+      `Insufficient stock for ${product.name}.`,
+      409,
+      "OUT_OF_STOCK",
+    );
+
+    const taxBreakdown = calculateProductTax({
+      storeGstRegistered: store.gst_registered,
+      unitPrice: product.price,
+      quantity: item.quantity,
+      gstRate: product.gst_rate,
+      gstMode: product.gst_mode,
+    });
+
+    const lineSubtotal = roundMoney(
+      Number(product.price) * Number(item.quantity),
+    );
+    subtotal = roundMoney(subtotal + lineSubtotal);
+    productTaxTotal = roundMoney(productTaxTotal + taxBreakdown.taxAmount);
+  }
+
+  const effectiveDistanceMeters = Number(input.distanceMeters ?? Number(input.distanceKm ?? 0) * 1000);
+  const deliveryQuote = await calculateDeliveryFee(effectiveDistanceMeters);
+  const deliveryFee = deliveryQuote.finalDeliveryFee;
+  const convenienceFee = await calculateConvenienceFee();
+  const deliveryPartnerPayout = calculateDeliveryPartnerPayout({
+    businessConfig,
+    deliveryFee,
+  });
+  const platformFee = calculatePlatformFee({
+    businessConfig,
+    subtotal,
+  });
+  const platformFeeTax = calculateServiceTax({
+    amount: platformFee,
+    isEnabled: businessConfig.featureFlags[FEATURE_FLAGS.GST_ON_PLATFORM_FEES],
+    rate: businessConfig.taxConfigurations.platform_fee_gst?.rate ?? 0,
+  }).taxAmount;
+
+  let discountTotal = 0;
+  if (input.couponId) {
+    const couponValidation = await validateCouponById(client, {
+      couponId: input.couponId,
+      cartTotal: subtotal,
+      storeId: input.storeId,
+      userId: actor.profile.id,
+    });
+    if (!couponValidation.valid) {
+      throw new AppError(
+        couponValidation.reason || "Coupon is no longer valid.",
+        409,
+        "COUPON_INVALID",
+      );
+    }
+    discountTotal = roundMoney(couponValidation.discountAmount || 0);
+  }
+  const vendorTypeSnapshot = normalizeVendorTypeForSnapshot(store);
+  const commissionRateSnapshot = await getCommissionRateForVendor(store);
+  const vendorEarnings = calculateVendorEarnings({
+    itemsTotal: subtotal,
+    commissionRate: commissionRateSnapshot,
+  });
+  const grandTotal = roundMoney(
+    subtotal +
+      productTaxTotal +
+      deliveryFee +
+      convenienceFee +
+      platformFee +
+      platformFeeTax -
+      discountTotal,
+  );
+  const walletAmount = roundMoney(
+    Math.min(Number(input.walletAmount || 0), grandTotal),
+  );
+  const gatewayAmount = roundMoney(grandTotal - walletAmount);
+  const platformRevenueAmount = roundMoney(convenienceFee + vendorEarnings.commission);
+  const storePayoutAmount = roundMoney(vendorEarnings.vendorNet + productTaxTotal);
+
+  return {
+    subtotal,
+    productTaxTotal,
+    deliveryFee,
+    platformFee,
+    platformFeeTax,
+    discountTotal,
+    grandTotal,
+    walletAmount,
+    gatewayAmount,
+    storePayoutAmount,
+    deliveryPartnerPayoutAmount: deliveryPartnerPayout,
+    platformRevenueAmount,
+    convenienceFee,
+    itemsTotal: subtotal,
+    deliveryQuote,
+    commissionRateSnapshot,
+    vendorCommission: vendorEarnings.commission,
+    vendorNetEarning: vendorEarnings.vendorNet,
+    vendorTypeSnapshot,
+  };
+}
+
 export async function placeOrder(client, { actor, input }) {
   const businessConfig = await loadBusinessConfig(client);
   const store = await loadStore(client, input.storeId);
@@ -365,6 +533,8 @@ export async function placeOrder(client, { actor, input }) {
   const hasVerifiedGatewayPayment = Boolean(
     input.gatewayOrderId && input.gatewayPaymentId && input.gatewaySignature,
   );
+  const platformRevenueAmount = roundMoney(convenienceFee + vendorEarnings.commission);
+  const storePayoutAmount = roundMoney(vendorEarnings.vendorNet + productTaxTotal);
   if (gatewayAmount > 0) {
     assertCondition(
       hasVerifiedGatewayPayment,
@@ -390,10 +560,17 @@ export async function placeOrder(client, { actor, input }) {
       "PAYMENT_STORE_MISMATCH",
     );
     assertCondition(
-      Number(razorpayOrder.amount) >= Math.round((subtotal - discountTotal) * 100),
-      "Payment amount is less than the seller order subtotal.",
+      Number(razorpayOrder.amount) >= Math.round(gatewayAmount * 100),
+      "Payment amount is less than the order total.",
       400,
       "PAYMENT_AMOUNT_MISMATCH",
+    );
+    const transferAmountPaise = Number(razorpayOrder.transfers?.[0]?.amount || 0);
+    assertCondition(
+      transferAmountPaise === Math.round(storePayoutAmount * 100),
+      "Seller transfer amount does not match the order payout.",
+      400,
+      "PAYMENT_TRANSFER_AMOUNT_MISMATCH",
     );
 
     const duplicateGatewayPayment = await client.query(
@@ -413,9 +590,6 @@ export async function placeOrder(client, { actor, input }) {
       "GATEWAY_PAYMENT_ALREADY_USED",
     );
   }
-  const platformRevenueAmount = roundMoney(convenienceFee + vendorEarnings.commission);
-  const storePayoutAmount = roundMoney(vendorEarnings.vendorNet + productTaxTotal);
-
   const orderResult = await client.query(
     `
       insert into orders (

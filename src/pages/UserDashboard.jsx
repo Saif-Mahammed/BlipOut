@@ -26,6 +26,7 @@ import {
   getNotifications,
   markNotificationsRead,
   applyCoupon,
+  previewOrder,
   createFavorite,
   createDispute,
   createOrder as createBackendOrder,
@@ -2940,10 +2941,23 @@ const UserDashboard = () => {
     }
 
     try {
-      const paymentAmount = Math.max(1, Math.ceil(cartPayableTotal));
+      const previewPayload = {
+        storeId: backendItems[0].storeId,
+        addressId: backendCatalog.addressId,
+        paymentMethod: "gateway",
+        walletAmount: 0,
+        discountTotal: cartDiscount,
+        couponId: cartCouponResult?.couponId || undefined,
+        distanceKm: Number(group.storeDistance || 1.4),
+        items: backendItems.map(({ productId, quantity }) => ({ productId, quantity })),
+      };
+      const orderPreview = await previewOrder(previewPayload, "customer");
+      const previewTotals = orderPreview?.data || {};
+      const paymentAmount = Math.max(1, Number(previewTotals.gatewayAmount || previewTotals.grandTotal || cartPayableTotal));
+      const transferAmount = Math.max(0.01, Number(previewTotals.storePayoutAmount || cartPayableTotal));
       const orderData = await apiRequest("/api/v1/payments/razorpay/create-order", {
         method: "POST",
-        body: { amount: paymentAmount, storeId: backendItems[0].storeId },
+        body: { amount: paymentAmount, transferAmount, storeId: backendItems[0].storeId },
         role: "customer",
       });
       if (!orderData.success) throw new Error("Razorpay order creation failed");
@@ -3055,10 +3069,21 @@ const UserDashboard = () => {
         showToast("Order placement depends on the backend right now. Please try again in a moment.", "error");
         return;
       }
-      const paymentAmount = Math.max(1, Math.ceil(amount));
+      const previewPayload = {
+        storeId: backendProduct.storeId,
+        addressId: backendCatalog.addressId,
+        paymentMethod: "gateway",
+        walletAmount: 0,
+        distanceKm: Number(product.storeDistance || 1.4),
+        items: [{ productId: backendProduct.productId, quantity }],
+      };
+      const orderPreview = await previewOrder(previewPayload, "customer");
+      const previewTotals = orderPreview?.data || {};
+      const paymentAmount = Math.max(1, Number(previewTotals.gatewayAmount || previewTotals.grandTotal || amount));
+      const transferAmount = Math.max(0.01, Number(previewTotals.storePayoutAmount || amount));
       const orderData = await apiRequest("/api/v1/payments/razorpay/create-order", {
         method: "POST",
-        body: { amount: paymentAmount, storeId: backendProduct.storeId },
+        body: { amount: paymentAmount, transferAmount, storeId: backendProduct.storeId },
         role: "customer",
       });
       if (!orderData.success) throw new Error("Razorpay order failed");

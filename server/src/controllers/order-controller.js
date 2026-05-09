@@ -4,6 +4,7 @@ import {
   addOrderComment,
   listOrders,
   placeOrder,
+  previewOrder,
   updateOrderStatus,
 } from "../services/order-service.js";
 import { addOrderProof } from "../services/proof-service.js";
@@ -48,6 +49,14 @@ export async function createOrder(req, res) {
   );
 
   res.status(201).json({ success: true, data });
+}
+
+export async function previewOrderTotals(req, res) {
+  const data = await withTransaction((client) =>
+    previewOrder(client, { actor: req.auth, input: req.body })
+  );
+
+  res.json({ success: true, data });
 }
 
 export async function getOrders(req, res) {

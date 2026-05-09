@@ -61,7 +61,7 @@ router.post(
     keyBy: "user",
   }),
   asyncHandler(async (req, res) => {
-    const { amount, type, storeId } = req.body;
+    const { amount, type, storeId, transferAmount } = req.body;
     const configuredAmounts = {
       thela: env.thelaSubscriptionAmountPaise,
       store: env.storeOnboardingAmountPaise,
@@ -110,9 +110,23 @@ router.post(
         throw new AppError("Store order payments require a customer account.", 403, "FORBIDDEN");
       }
 
+      const amountRupees = Number(amount);
+      const amountPaise = Math.round(amountRupees * 100);
+      const transferAmountRupees = Number(transferAmount ?? amountRupees);
+      const transferAmountPaise = Math.round(transferAmountRupees * 100);
+      if (
+        !Number.isFinite(amountRupees) ||
+        !Number.isFinite(transferAmountRupees) ||
+        amountPaise < 100 ||
+        transferAmountPaise < 1 ||
+        transferAmountPaise > amountPaise
+      ) {
+        throw new AppError("Invalid seller payment amount.", 400, "INVALID_STORE_PAYMENT_AMOUNT");
+      }
+
       const seller = await requireStoreRouteAccount({ query }, storeId);
       const order = await createRazorpayOrder({
-        amount: topupAmount * 100,
+        amount: amountPaise,
         currency: "INR",
         receipt: `so_${req.auth.profile.id.slice(0, 8)}_${Date.now()}`,
         partial_payment: false,
@@ -124,7 +138,7 @@ router.post(
         transfers: [
           {
             account: seller.razorpay_route_account_id,
-            amount: topupAmount * 100,
+            amount: transferAmountPaise,
             currency: "INR",
             notes: {
               storeId,
