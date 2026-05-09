@@ -21,7 +21,7 @@ set +a
   -Pandroid.injected.signing.key.alias="$BLIPOUT_KEY_ALIAS" \
   -Pandroid.injected.signing.key.password="$BLIPOUT_KEY_PASSWORD"
 
-cp app/build/outputs/bundle/release/app-release.aab release/BlipOut-v1.0.3-production-FCM-com.blipout.com-vc7.aab
-shasum -a 256 release/BlipOut-v1.0.3-production-FCM-com.blipout.com-vc7.aab > release/BlipOut-v1.0.3-production-FCM-com.blipout.com-vc7.aab.sha256
+cp app/build/outputs/bundle/release/app-release.aab release/BlipOut-v1.0.4-production-FCM-com.blipout.com-vc8.aab
+shasum -a 256 release/BlipOut-v1.0.4-production-FCM-com.blipout.com-vc8.aab > release/BlipOut-v1.0.4-production-FCM-com.blipout.com-vc8.aab.sha256
 
-echo "Built release/BlipOut-v1.0.3-production-FCM-com.blipout.com-vc7.aab"
+echo "Built release/BlipOut-v1.0.4-production-FCM-com.blipout.com-vc8.aab"
