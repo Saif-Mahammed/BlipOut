@@ -296,9 +296,10 @@ router.post(
         `insert into stores (
           business_name, legal_name, description, owner_user_id, onboarding_status,
           is_active, visibility_active, address_line_1, locality_name, city, state,
-          pincode, latitude, longitude, phone, email, billing_address, gst_registered
+          pincode, latitude, longitude, phone, email, billing_address, gst_registered,
+          vendor_type
         )
-        values ($1,$2,$3,$4,'approved',true,true,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,false)
+        values ($1,$2,$3,$4,'approved',true,true,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,false,$15)
         returning *`,
         [
           storeData.businessName,
@@ -315,7 +316,26 @@ router.post(
           storeData.phone || null,
           storeData.email || req.auth.profile.email || "owner@blipout.com",
           storeData.address || "",
+          storeData.vendorType === "BIG_STORE" ? "BIG_STORE" : "KIRANA",
         ],
+      );
+      await client.query(
+        `
+          insert into store_memberships (store_id, user_id, membership_role)
+          values ($1, $2, 'owner')
+          on conflict (store_id, user_id) do nothing
+        `,
+        [storeResult.rows[0].id, req.auth.profile.id],
+      );
+      await client.query(
+        `
+          insert into user_roles (user_id, role_id)
+          select $1, roles.id
+          from roles
+          where roles.key = $2
+          on conflict (user_id, role_id) do nothing
+        `,
+        [req.auth.profile.id, ROLES.STORE_OWNER],
       );
       await client.query(
         "insert into store_onboarding_payments (store_id,user_id,razorpay_payment_id,amount_paise,gst_paise,status) values ($1,$2,$3,$4,$5,'paid') on conflict (razorpay_payment_id) do nothing",

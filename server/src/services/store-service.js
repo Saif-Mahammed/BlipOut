@@ -39,6 +39,7 @@ export async function createStore(client, { actor, input }) {
         gst_registered,
         gstin,
         billing_address,
+        vendor_type,
         is_active,
         visibility_active,
         onboarding_status
@@ -46,7 +47,7 @@ export async function createStore(client, { actor, input }) {
       values (
         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
         $11, $12, $13, $14, $15, $16, $17, $18,
-        true, false, $19
+        $19, true, false, $20
       )
       returning *
     `,
@@ -69,6 +70,7 @@ export async function createStore(client, { actor, input }) {
       input.gstRegistered,
       input.gstin ?? null,
       input.billingAddress,
+      input.vendorType || "KIRANA",
       autoApproval ? "approved" : "pending",
     ]
   );

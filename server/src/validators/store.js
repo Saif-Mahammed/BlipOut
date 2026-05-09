@@ -3,6 +3,7 @@ import { z } from "zod";
 export const createStoreSchema = z.object({
   businessName: z.string().min(2),
   legalName: z.string().min(2),
+  vendorType: z.enum(["KIRANA", "BIG_STORE"]).default("KIRANA"),
   description: z.string().max(500).optional(),
   phone: z.string().min(8),
   email: z.string().email(),

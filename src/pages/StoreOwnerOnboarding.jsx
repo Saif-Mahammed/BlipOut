@@ -20,6 +20,19 @@ const categoryOptions = [
   "Other",
 ];
 
+const vendorTypeOptions = [
+  {
+    value: "KIRANA",
+    label: "Kirana",
+    description: "Small fixed-location grocery or everyday essentials store.",
+  },
+  {
+    value: "BIG_STORE",
+    label: "Big Store",
+    description: "Larger local shop, supermarket, or bigger retail vendor.",
+  },
+];
+
 const defaultHours = [
   ["Mon", true, "09:00", "21:00"],
   ["Tue", true, "09:00", "21:00"],
@@ -97,6 +110,7 @@ export default function StoreOwnerOnboarding() {
   const [locationMessage, setLocationMessage] = useState("");
   const [form, setForm] = useState({
     storeName: "",
+    vendorType: "KIRANA",
     category: "Grocery",
     description: "",
     phone: "",
@@ -119,12 +133,14 @@ export default function StoreOwnerOnboarding() {
   const activationAmount = Number(platformConfig.big_store_subscription_price ?? 499);
   const activationBase = activationAmount / 1.18;
   const activationGst = activationAmount - activationBase;
+  const selectedVendorType = form.vendorType === "BIG_STORE" ? "BIG_STORE" : "KIRANA";
+  const isBigStore = selectedVendorType === "BIG_STORE";
   const launchFreeEnabled = LAUNCH_OFFER_ACTIVE && Boolean(
     platformConfig.free_month_is_back_enabled === true &&
     (platformConfig.store_first_working_month_free_enabled ??
-      platformConfig.big_store_launch_free_enabled ??
-      platformConfig.kirana_launch_free_enabled)
+      (isBigStore ? platformConfig.big_store_launch_free_enabled : platformConfig.kirana_launch_free_enabled))
   );
+  const activationDueToday = isBigStore && !launchFreeEnabled ? activationAmount : 0;
 
   useEffect(() => {
     let cancelled = false;
@@ -260,6 +276,7 @@ export default function StoreOwnerOnboarding() {
       const storeResponse = await createStore({
         businessName: form.storeName,
         legalName: form.storeName,
+        vendorType: selectedVendorType,
         description: form.description,
         phone: form.phone,
         email: form.email || user?.email || "owner@blipout.com",
@@ -322,6 +339,7 @@ export default function StoreOwnerOnboarding() {
       const storeData = {
         businessName: form.storeName,
         legalName: form.storeName,
+        vendorType: selectedVendorType,
         description: form.description,
         phone: form.phone,
         email: form.email || user?.email || "owner@blipout.com",
@@ -390,6 +408,26 @@ export default function StoreOwnerOnboarding() {
                 </option>
               ))}
             </select>
+            <div className="md:col-span-2">
+              <p className="mb-2 text-sm font-semibold text-[#1e1633]">Store type</p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {vendorTypeOptions.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    onClick={() => setForm((current) => ({ ...current, vendorType: option.value }))}
+                    className={`rounded-2xl border px-4 py-3 text-left transition-colors ${
+                      selectedVendorType === option.value
+                        ? "border-[#6c5ce7] bg-[#f4f1ff] text-[#1e1633]"
+                        : "border-[#1e1633]/10 bg-white text-[#4c4863] hover:bg-[#faf9ff]"
+                    }`}
+                  >
+                    <span className="block font-bold">{option.label}</span>
+                    <span className="mt-1 block text-xs leading-5 text-[#6f7291]">{option.description}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
             <textarea
               value={form.description}
               onChange={(event) => setForm((current) => ({ ...current, description: event.target.value.slice(0, 200) }))}
@@ -638,7 +676,7 @@ export default function StoreOwnerOnboarding() {
                   className="inline-flex items-center justify-center rounded-2xl bg-[#6c5ce7] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#5b4bd6] disabled:opacity-60"
                 >
                   {submitting ? <Loader2 size={16} className="mr-2 animate-spin" /> : null}
-                  {launchFreeEnabled ? "Review Free Activation" : "Review Activation Fee"}
+                  {activationDueToday === 0 ? "Review Free Activation" : "Review Activation Fee"}
                 </button>
               </>
             ) : (
@@ -647,8 +685,10 @@ export default function StoreOwnerOnboarding() {
                   <div>
                     <h2 className="text-xl font-bold">Activate Your Store</h2>
                     <p className="mt-1 text-sm text-[#6f7291]">
-                      {launchFreeEnabled
-                        ? `New vendor offer active ${LAUNCH_OFFER_DATES}.`
+                      {activationDueToday === 0
+                        ? isBigStore && launchFreeEnabled
+                          ? `New vendor offer active ${LAUNCH_OFFER_DATES}.`
+                          : "Kirana launch access is currently free."
                         : "One-time, non-refundable platform access fee"}
                     </p>
                   </div>
@@ -659,23 +699,31 @@ export default function StoreOwnerOnboarding() {
                   ) : null}
                 </div>
                 <div className="mt-4 space-y-2 text-sm">
-                  {launchFreeEnabled ? (
+                  {activationDueToday === 0 ? (
                     <>
                       <div className="flex items-baseline justify-between rounded-2xl bg-[#f7fdf8] px-4 py-3">
                         <span className="text-[#6f7291]">
-                          <span className="font-mono line-through text-[#9ca3af]">₹499</span>{" "}
-                          for your first working month
+                          {isBigStore ? (
+                            <>
+                              <span className="font-mono line-through text-[#9ca3af]">₹499</span>{" "}
+                              for your first working month
+                            </>
+                          ) : (
+                            "Kirana activation"
+                          )}
                         </span>
                         <b className="text-2xl font-bold text-[#22c55e]">FREE</b>
                       </div>
                       <p className="text-sm font-semibold text-[#1e1633]">
-                        ₹499/month after the first working month.
+                        {isBigStore
+                          ? "₹499/month after the first working month when subscriptions are enabled."
+                          : "Kirana subscription billing is currently disabled for launch."}
                       </p>
                       <div className="grid gap-2 rounded-2xl bg-[#faf9ff] p-4 text-[#4b4484]">
                         {[
                           "Your store listed on BlipOut",
                           "Unlimited orders",
-                          "Wallet payouts instantly",
+                          "Razorpay payout setup for direct seller payments",
                           "Customer reviews & ratings",
                           "WhatsApp order notifications",
                         ].map((item) => (
@@ -697,17 +745,17 @@ export default function StoreOwnerOnboarding() {
                 </div>
                 <p className="mt-3 text-xs text-[#6f7291]">
                   {launchFreeEnabled
-                    ? "Your store goes live now. This offer is automatically hidden after 15/06/2026."
+                    ? "Your store setup is saved now. This offer is controlled by BlipOut launch settings."
                     : "The activation fee is non-refundable. Your store goes live immediately after successful payment."}
                 </p>
                 <button
                   type="button"
-                  onClick={launchFreeEnabled ? () => goLive(false) : payAndGoLive}
+                  onClick={activationDueToday === 0 ? () => goLive(false) : payAndGoLive}
                   disabled={submitting}
                   className="mt-4 min-h-12 w-full rounded-2xl bg-[#6c5ce7] px-5 text-sm font-semibold text-white disabled:opacity-60"
                 >
                   {submitting ? <Loader2 size={16} className="mr-2 inline animate-spin" /> : null}
-                  {launchFreeEnabled ? "Activate Free & Go Live" : `Pay ₹${activationAmount.toFixed(0)} & Go Live`}
+                  {activationDueToday === 0 ? "Activate Free & Continue" : `Pay ₹${activationDueToday.toFixed(0)} & Continue`}
                 </button>
               </div>
             )}
