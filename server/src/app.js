@@ -130,19 +130,27 @@ app.use(
           "https://maps.googleapis.com",
           "https://maps.gstatic.com",
           "https://api.razorpay.com",
+          "https://checkout.razorpay.com",
           "https://lumberjack.razorpay.com",
         ],
         "script-src": [
           "'self'",
           "'unsafe-inline'",
+          "https://cdn.jsdelivr.net",
           "https://checkout.razorpay.com",
           "https://maps.googleapis.com",
           ...adminPanelScriptHashes,
           ...customerCarePanelScriptHashes,
           ...developerPanelScriptHashes,
         ],
-        "img-src": ["'self'", "data:", "https://maps.gstatic.com", "https://maps.googleapis.com"],
-        "frame-src": ["https://api.razorpay.com"],
+        "img-src": [
+          "'self'",
+          "data:",
+          "https://images.unsplash.com",
+          "https://maps.gstatic.com",
+          "https://maps.googleapis.com",
+        ],
+        "frame-src": ["https://api.razorpay.com", "https://checkout.razorpay.com"],
         "script-src-attr": ["'unsafe-inline'"],
       },
     },
@@ -151,10 +159,11 @@ app.use(
 app.use((req, res, next) => {
   res.setHeader(
     "Permissions-Policy",
-    "camera=(), microphone=(), geolocation=(self), payment=(self), usb=()",
+    'camera=(), microphone=(), geolocation=(self), payment=(self "https://checkout.razorpay.com" "https://api.razorpay.com"), usb=()',
   );
   next();
 });
+app.use("/webhooks", express.raw({ type: "application/json", limit: "512kb" }), razorpayWebhook);
 app.use(express.json({ limit: "512kb" }));
 app.use(cookieParser());
 app.use(express.urlencoded({ extended: true, limit: "512kb" }));
@@ -176,7 +185,6 @@ app.use(
       ["GET", "HEAD", "OPTIONS"].includes(req.method),
   }),
 );
-app.use("/webhooks", razorpayWebhook);
 
 app.get("/", (req, res) => {
   res.json({

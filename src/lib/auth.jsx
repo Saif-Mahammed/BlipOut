@@ -37,7 +37,27 @@ function readToken() {
     return null;
   }
 
-  return localStorage.getItem(STORAGE_KEYS.AUTH_TOKEN);
+  try {
+    return localStorage.getItem(STORAGE_KEYS.AUTH_TOKEN);
+  } catch {
+    return null;
+  }
+}
+
+function safeStorageSet(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Storage can be unavailable in restricted mobile webviews.
+  }
+}
+
+function safeStorageRemove(key) {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Storage can be unavailable in restricted mobile webviews.
+  }
 }
 
 function buildSnapshot(profile) {
@@ -66,21 +86,21 @@ function persistSession({ token, profile }) {
   const snapshot = buildSnapshot(profile);
 
   if (!snapshot || !token) {
-    localStorage.removeItem(STORAGE_KEYS.AUTH_TOKEN);
-    localStorage.removeItem(STORAGE_KEYS.AUTH_SNAPSHOT);
+    safeStorageRemove(STORAGE_KEYS.AUTH_TOKEN);
+    safeStorageRemove(STORAGE_KEYS.AUTH_SNAPSHOT);
     return null;
   }
 
-  localStorage.setItem(STORAGE_KEYS.AUTH_TOKEN, token);
-  localStorage.setItem(STORAGE_KEYS.AUTH_SNAPSHOT, JSON.stringify(snapshot));
-  localStorage.setItem(STORAGE_KEYS.USER_ROLE, normalizeRole(profile.role));
-  localStorage.setItem(STORAGE_KEYS.ROLE_LOCK, normalizeRole(profile.role));
+  safeStorageSet(STORAGE_KEYS.AUTH_TOKEN, token);
+  safeStorageSet(STORAGE_KEYS.AUTH_SNAPSHOT, JSON.stringify(snapshot));
+  safeStorageSet(STORAGE_KEYS.USER_ROLE, normalizeRole(profile.role));
+  safeStorageSet(STORAGE_KEYS.ROLE_LOCK, normalizeRole(profile.role));
   return snapshot;
 }
 
 function clearSession() {
-  localStorage.removeItem(STORAGE_KEYS.AUTH_TOKEN);
-  localStorage.removeItem(STORAGE_KEYS.AUTH_SNAPSHOT);
+  safeStorageRemove(STORAGE_KEYS.AUTH_TOKEN);
+  safeStorageRemove(STORAGE_KEYS.AUTH_SNAPSHOT);
 }
 
 export function updateLocalAuthSnapshot(patch) {
@@ -93,7 +113,7 @@ export function updateLocalAuthSnapshot(patch) {
     return;
   }
 
-  localStorage.setItem(
+  safeStorageSet(
     STORAGE_KEYS.AUTH_SNAPSHOT,
     JSON.stringify({
       ...current,
@@ -167,7 +187,7 @@ export function AuthProvider({ children }) {
         clearSession();
         setToken(null);
         setSnapshot(null);
-        localStorage.removeItem(STORAGE_KEYS.ROLE_LOCK);
+        safeStorageRemove(STORAGE_KEYS.ROLE_LOCK);
         window.location.href = "/";
       },
     }),

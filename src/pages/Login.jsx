@@ -75,6 +75,22 @@ const loginTabs = [
   { role: USER_ROLES.THELA_VENDOR, label: "Vendor", shortLabel: "Vendor", route: ROUTES.LOGIN_THELA },
 ];
 
+function safeLocalStorageGet(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function safeLocalStorageSet(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Storage can be unavailable in restricted mobile webviews.
+  }
+}
+
 export default function Login({ role: initialRole }) {
   const navigate = useNavigate();
   const { isSignedIn } = useAuth();
@@ -89,7 +105,7 @@ export default function Login({ role: initialRole }) {
   const [loginError, setLoginError] = useState("");
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.USER_ROLE, role);
+    safeLocalStorageSet(STORAGE_KEYS.USER_ROLE, role);
   }, [role]);
 
   useEffect(() => {
@@ -99,11 +115,11 @@ export default function Login({ role: initialRole }) {
 
     const userRole = normalizeRole(
       user?.publicMetadata?.role ||
-        localStorage.getItem(STORAGE_KEYS.USER_ROLE) ||
+        safeLocalStorageGet(STORAGE_KEYS.USER_ROLE) ||
         USER_ROLES.CUSTOMER
     );
 
-    localStorage.setItem(STORAGE_KEYS.USER_ROLE, userRole);
+    safeLocalStorageSet(STORAGE_KEYS.USER_ROLE, userRole);
     setIsRedirecting(true);
 
     const timer = window.setTimeout(() => {
@@ -145,6 +161,7 @@ export default function Login({ role: initialRole }) {
       panelTitle={currentMeta.panelTitle}
       panelBody={currentMeta.panelBody}
       supportCards={[]}
+      compactMobile
     >
       {isRedirecting && isSignedIn ? (
         <div className="rounded-[1.7rem] bg-[linear-gradient(135deg,#1e1633_0%,#2a2147_58%,#6c5ce7_100%)] px-6 py-7 text-[#f5f6fa]">
@@ -159,29 +176,33 @@ export default function Login({ role: initialRole }) {
           </p>
         </div>
       ) : (
-        <div className="min-h-[70vh] px-1 py-3 sm:px-0 sm:py-6">
-          <div className="mx-auto w-full max-w-md rounded-[2rem] border border-[#1e1633]/8 bg-[linear-gradient(180deg,rgba(255,255,255,0.98),rgba(247,245,255,0.95))] p-5 shadow-[0_24px_60px_rgba(30,22,51,0.08)] sm:p-6">
-            <img
-              src="/blipout-logo-mark.jpg"
-              alt="BlipOut logo"
-              className="mx-auto h-14 w-14 rounded-2xl object-cover"
-            />
-            <h2 className="mt-5 text-center text-2xl font-bold text-[#1e1633]">
-              Welcome back
-            </h2>
-            <p className="mt-1 text-center text-sm text-[#6f7291]">
-              Sign in to continue
-            </p>
+        <div className="px-0 pb-20 sm:px-0 sm:pb-8">
+          <div className="mx-auto w-full max-w-md rounded-[1.45rem] border border-[#1e1633]/8 bg-[linear-gradient(180deg,rgba(255,255,255,0.99),rgba(247,245,255,0.96))] p-4 shadow-[0_18px_46px_rgba(30,22,51,0.08)] sm:rounded-[2rem] sm:p-6">
+            <div className="flex items-center gap-3">
+              <img
+                src="/blipout-logo-mark.jpg"
+                alt="BlipOut logo"
+                className="h-12 w-12 rounded-2xl object-cover shadow-[0_10px_24px_rgba(30,22,51,0.1)]"
+              />
+              <div className="min-w-0">
+                <h2 className="text-xl font-black leading-tight text-[#1e1633] sm:text-2xl">
+                  Welcome back
+                </h2>
+                <p className="mt-0.5 text-sm text-[#6f7291]">
+                  Sign in to continue
+                </p>
+              </div>
+            </div>
 
             <nav
               aria-label="Choose sign in role"
-              className="mx-auto mt-5 flex w-fit max-w-full gap-1 overflow-x-auto rounded-full bg-[#f4f2ff] p-1 text-[0.78rem] font-semibold leading-none shadow-inner shadow-[#1e1633]/5"
+              className="mt-4 grid grid-cols-4 gap-1 rounded-2xl bg-[#f4f2ff] p-1 text-[0.72rem] font-bold leading-none shadow-inner shadow-[#1e1633]/5 sm:text-[0.78rem]"
             >
               {loginTabs.map((item) => (
                 <Link
                   key={item.role}
                   to={item.route}
-                  className={`flex h-10 shrink-0 items-center justify-center rounded-full px-3.5 text-center transition-colors sm:h-11 sm:px-4 ${
+                  className={`flex h-10 min-w-0 items-center justify-center rounded-xl px-1.5 text-center transition-colors sm:h-11 sm:rounded-full sm:px-4 ${
                     role === item.role
                       ? "bg-white text-[#1e1633] shadow-[0_10px_24px_rgba(30,22,51,0.1)]"
                       : "text-[#6f7291] hover:text-[#1e1633]"
@@ -218,7 +239,7 @@ export default function Login({ role: initialRole }) {
                   autoComplete="email"
                   spellCheck={false}
                   inputMode="email"
-                  placeholder="you@blipout.com…"
+                  placeholder="you@blipout.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   className="input-shell w-full px-4 py-3"
@@ -232,7 +253,7 @@ export default function Login({ role: initialRole }) {
                     type={showPassword ? "text" : "password"}
                     name="password"
                     autoComplete="current-password"
-                    placeholder="Enter your password…"
+                    placeholder="Enter your password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     className="input-shell w-full px-4 py-3 pr-12"
@@ -257,7 +278,7 @@ export default function Login({ role: initialRole }) {
                 {loginLoading ? <Loader2 className="mr-2 inline size-4 animate-spin" /> : null}
                 {loginLoading ? "Signing in…" : "Sign In"}
               </button>
-              <p className="text-center text-xs leading-5 text-[#6f7291]">
+              <p className="text-center text-[11px] leading-5 text-[#6f7291] sm:text-xs">
                 WhatsApp OTP is only used once during signup phone verification.
               </p>
             </form>

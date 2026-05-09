@@ -397,6 +397,7 @@ export default function DeliveryPartnerDashboard() {
     navigator.geolocation.getCurrentPosition(publishLocation, handleLocationError, options);
     const watchId = navigator.geolocation.watchPosition(publishLocation, handleLocationError, options);
     const intervalId = window.setInterval(() => {
+      if (document.visibilityState !== "visible") return;
       const current = partnerLocationRef.current;
       if (!current) return;
       sendPartnerLocationPing({ lat: current.lat, lng: current.lng }, PARTNER_ROLE).catch(() => {});
@@ -1356,6 +1357,8 @@ export default function DeliveryPartnerDashboard() {
                                 src={proof.file_url}
                                 alt="Delivery proof"
                                 className="mt-3 h-36 w-full rounded-2xl border border-[#6c5ce7]/10 object-cover"
+                                loading="lazy"
+                                decoding="async"
                                 onError={(e) => {
                                   e.currentTarget.style.display = "none";
                                 }}

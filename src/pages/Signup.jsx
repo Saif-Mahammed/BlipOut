@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { CheckCircle2, Eye, EyeOff, FileText, ShieldCheck, ShoppingBag, ShoppingCart, Store } from "lucide-react";
+import { CheckCircle2, Eye, EyeOff, FileText, Gift, ShieldCheck, ShoppingBag, ShoppingCart, Store } from "lucide-react";
 import { useAuth, useHostedAuthActions } from "@/lib/auth";
 import { acceptTnc, sendPhoneOtp } from "@/lib/api";
 import { getFriendlyErrorMessage } from "@/lib/error-utils";
@@ -16,6 +16,13 @@ import {
   getDashboardRoute,
   normalizeRole,
 } from "@/lib/app-config";
+
+const LAUNCH_OFFER = {
+  starts: "15/05/2026",
+  ends: "15/06/2026",
+  storePrice: "₹499/month",
+  vendorPrice: "₹99/month",
+};
 
 export default function Signup() {
   const { isSignedIn } = useAuth();
@@ -197,7 +204,19 @@ export default function Signup() {
       panelLabel="BlipOut access"
       panelTitle="Choose the account that matches how you use BlipOut."
       panelBody="Your account role decides where BlipOut takes you after sign up."
-      supportCards={[]}
+      supportCards={[
+        {
+          variant: "launch",
+          kicker: "Launch offer live",
+          title: "First working month free",
+          body: `Stores and small vendors activate free from ${LAUNCH_OFFER.starts} to ${LAUNCH_OFFER.ends}. Customers stay free.`,
+          footer: `${LAUNCH_OFFER.storePrice} store / ${LAUNCH_OFFER.vendorPrice} vendor after the free month`,
+        },
+        {
+          title: "Phone verified once",
+          body: "WhatsApp OTP protects the first account setup. After that, sign in with email and password.",
+        },
+      ]}
     >
       <AnimatePresence mode="wait">
         {showSuccess ? (
@@ -227,6 +246,24 @@ export default function Signup() {
             className="grid gap-4"
           >
             <div className="mx-auto w-full max-w-sm rounded-[2rem] border border-[#1e1633]/8 bg-white p-6 shadow-[0_24px_60px_rgba(30,22,51,0.08)]">
+              <div className="mb-5 rounded-[1.5rem] border border-[#6c5ce7]/20 bg-[linear-gradient(135deg,#6c5ce7_0%,#8b5cf6_56%,#1e1633_100%)] p-4 text-white shadow-[0_18px_42px_rgba(108,92,231,0.28)]">
+                <div className="flex items-start gap-3">
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-white/16">
+                    <Gift size={20} />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-[0.65rem] font-black uppercase tracking-[0.16em] text-white/78">
+                      Launch offer live
+                    </p>
+                    <p className="mt-1 text-lg font-black leading-6">
+                      First working month free
+                    </p>
+                    <p className="mt-1 text-xs font-semibold leading-5 text-white/78">
+                      Stores and small vendors activate free until {LAUNCH_OFFER.ends}. Customers stay free.
+                    </p>
+                  </div>
+                </div>
+              </div>
               <img
                 src="/blipout-logo-mark.jpg"
                 alt="BlipOut logo"

@@ -315,19 +315,19 @@ function LaunchOfferBanner() {
     <FadeUp>
       <Link
         to={ROUTES.SIGNUP}
-        className="group flex w-full items-start gap-3 rounded-[1.5rem] border border-[#6c5ce7]/30 bg-white/96 p-4 shadow-[0_22px_54px_rgba(30,22,51,0.16)] ring-1 ring-white/70 backdrop-blur transition hover:-translate-y-0.5 hover:border-[#6c5ce7]/60 hover:shadow-[0_26px_64px_rgba(108,92,231,0.2)] sm:max-w-[29rem]"
+        className="group flex w-full min-w-0 items-start gap-3 rounded-[1.35rem] border border-[#6c5ce7]/30 bg-white/96 p-3.5 shadow-[0_18px_44px_rgba(30,22,51,0.14)] ring-1 ring-white/70 backdrop-blur transition hover:-translate-y-0.5 hover:border-[#6c5ce7]/60 hover:shadow-[0_26px_64px_rgba(108,92,231,0.2)] sm:max-w-[34rem] sm:gap-4 sm:rounded-[1.75rem] sm:p-5 lg:max-w-[39rem]"
       >
-        <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-[#f1eeff] text-[#6c5ce7] transition group-hover:bg-[#6c5ce7] group-hover:text-white">
-          <Gift size={24} />
+        <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-[#f1eeff] text-[#6c5ce7] transition group-hover:bg-[#6c5ce7] group-hover:text-white sm:size-14 sm:rounded-[1.25rem]">
+          <Gift size={23} />
         </span>
-        <span className="min-w-0">
-          <span className="inline-flex rounded-full bg-[#6c5ce7] px-3 py-1 text-[0.68rem] font-black uppercase tracking-[0.16em] text-white">
-            Free month is back
+        <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+          <span className="inline-flex max-w-full rounded-full bg-[#6c5ce7] px-2.5 py-1 text-[0.62rem] font-black uppercase tracking-[0.13em] text-white sm:px-3.5 sm:text-[0.72rem] sm:tracking-[0.16em]">
+            Launch offer live
           </span>
-          <span className="mt-2 block text-base font-black leading-6 text-[#1e1633]">
+          <span className="mt-2 block text-lg font-black leading-6 text-[#1e1633] sm:text-xl">
             First working month free
           </span>
-          <span className="mt-1 block text-sm font-semibold leading-6 text-[#5e627d]">
+          <span className="mt-1 block text-sm font-semibold leading-6 text-[#5e627d] sm:text-base sm:leading-7">
             Stores and street vendors activate free from {launchOffer.starts} to {launchOffer.ends}. Customers stay free.
           </span>
         </span>
@@ -383,7 +383,7 @@ export default function App() {
   const closeMobile = () => setMobileOpen(false);
 
   return (
-    <div className="min-h-screen overflow-hidden bg-[#f5f6fa] font-sans text-[#1e1633] safe-area-inset-top safe-area-inset-bottom">
+    <div className="min-h-screen overflow-x-clip bg-[#f5f6fa] font-sans text-[#1e1633] safe-area-inset-top safe-area-inset-bottom">
       <header className="sticky top-0 z-30 border-b border-[#1e1633]/8 bg-white/88 backdrop-blur-xl">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
           <Link to={ROUTES.HOME} aria-label="BlipOut home">
@@ -409,20 +409,65 @@ export default function App() {
 
       <AnimatePresence>
         {mobileOpen ? (
-          <motion.div className="fixed inset-0 z-40 bg-[#1e1633]/35 backdrop-blur-sm md:hidden" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={closeMobile}>
-            <motion.nav className="min-h-screen bg-white px-5 pb-8 pt-5" initial={{ y: "-100%" }} animate={{ y: 0 }} exit={{ y: "-100%" }} transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }} onClick={(event) => event.stopPropagation()}>
-              <div className="flex items-center justify-between">
-                <BlipOutWordmark />
-                <button type="button" onClick={closeMobile} aria-label="Close navigation" className="flex size-11 items-center justify-center rounded-full bg-[#f1eeff] text-[#1e1633]">
-                  <X size={20} />
+          <motion.div
+            className="fixed inset-0 z-[140] flex items-end bg-[#1e1633]/38 px-3 pb-3 pt-16 backdrop-blur-sm md:hidden"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={closeMobile}
+          >
+            <motion.nav
+              className="safe-area-inset-bottom w-full overflow-hidden rounded-[1.75rem] border border-white/70 bg-white shadow-[0_28px_80px_rgba(30,22,51,0.24)]"
+              initial={{ y: 42, scale: 0.98 }}
+              animate={{ y: 0, scale: 1 }}
+              exit={{ y: 42, scale: 0.98 }}
+              transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+              onClick={(event) => event.stopPropagation()}
+              aria-label="Mobile navigation"
+            >
+              <div className="flex items-center justify-between border-b border-[#1e1633]/8 px-4 py-3">
+                <BlipOutWordmark className="scale-90 origin-left" />
+                <button type="button" onClick={closeMobile} aria-label="Close navigation" className="flex size-10 items-center justify-center rounded-full bg-[#f1eeff] text-[#1e1633]">
+                  <X size={19} />
                 </button>
               </div>
-              <div className="mt-10 grid gap-3 text-2xl font-black text-[#1e1633]">
-                <a onClick={closeMobile} href="#shop">Shop</a>
-                <a onClick={closeMobile} href="#how-it-works">How it works</a>
-                <Link onClick={closeMobile} to={ROUTES.PRIVACY}>Privacy</Link>
-                <Link onClick={closeMobile} to={ROUTES.LOGIN_CUSTOMER}>Log in</Link>
-                <Link onClick={closeMobile} to={ROUTES.SIGNUP} className="mt-3 inline-flex w-fit rounded-full bg-[#6c5ce7] px-6 py-3 text-base text-white">Customer or store signup</Link>
+              <div className="grid gap-3 px-4 py-4">
+                <Link
+                  onClick={closeMobile}
+                  to={shoppingRoute}
+                  className="flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-[#6c5ce7] px-5 text-sm font-black text-white shadow-[0_18px_38px_rgba(108,92,231,0.28)]"
+                >
+                  Start Shopping
+                  <ArrowRight size={17} />
+                </Link>
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    { label: "Shop", sub: "Browse nearby", href: "#shop", Icon: Search },
+                    { label: "How it works", sub: "Simple steps", href: "#how-it-works", Icon: CheckCircle2 },
+                  ].map(({ label, sub, href, Icon }) => (
+                    <a
+                      key={label}
+                      onClick={closeMobile}
+                      href={href}
+                      className="rounded-2xl border border-[#1e1633]/10 bg-[#fbfbff] p-3 text-left"
+                    >
+                      <Icon className="text-[#6c5ce7]" size={18} />
+                      <span className="mt-2 block text-sm font-black text-[#1e1633]">{label}</span>
+                      <span className="block text-xs font-semibold text-[#6f7291]">{sub}</span>
+                    </a>
+                  ))}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <Link onClick={closeMobile} to={ROUTES.LOGIN_CUSTOMER} className="flex min-h-11 items-center justify-center rounded-full border border-[#1e1633]/10 bg-white px-4 text-sm font-bold text-[#1e1633]">
+                    Log in
+                  </Link>
+                  <Link onClick={closeMobile} to={ROUTES.SIGNUP} className="flex min-h-11 items-center justify-center rounded-full bg-[#1e1633] px-4 text-sm font-bold">
+                    <span className="text-white">Sign up</span>
+                  </Link>
+                </div>
+                <Link onClick={closeMobile} to={ROUTES.PRIVACY} className="text-center text-xs font-bold text-[#6f7291]">
+                  Privacy policy
+                </Link>
               </div>
             </motion.nav>
           </motion.div>
@@ -433,7 +478,7 @@ export default function App() {
         <section id="shop" className="relative px-4 pb-12 pt-7 sm:px-6 sm:pb-16 lg:px-8 lg:pt-12">
           <div className="absolute inset-0 -z-10 bg-[radial-gradient(circle_at_78%_16%,rgba(108,92,231,0.2),transparent_30%),linear-gradient(180deg,#fff_0%,#f7f4ff_68%,#f5f6fa_100%)]" />
           {freeMonthOfferActive ? (
-            <div className="mx-auto mb-7 w-full max-w-7xl lg:pointer-events-none lg:absolute lg:inset-x-0 lg:top-5 lg:z-20 lg:mb-0 lg:px-8">
+            <div className="mx-auto mb-7 w-full max-w-7xl min-w-0 lg:pointer-events-none lg:absolute lg:inset-x-0 lg:top-5 lg:z-20 lg:mb-0 lg:px-8">
               <div className="lg:pointer-events-auto lg:ml-auto lg:w-fit">
                 <LaunchOfferBanner />
               </div>

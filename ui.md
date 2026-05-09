@@ -162,3 +162,9 @@ Latest UI/UX launch notes:
 - The phone preview no longer displays invented nearby store names, distances, or ratings; it uses generic backend capability labels.
 - Delivery partner homepage CTAs now route to login, not signup.
 - Signup role selection excludes delivery partners and includes a note that rider credentials are issued by BlipOut operations.
+
+## UI Addendum `2026-05-09`
+
+- Auth shell first paint no longer depends on hidden animation start states, reducing the risk of blank login/signup screens in constrained browsers.
+- The cookie consent banner is more compact on mobile and remains immediately visible without covering as much of the auth form.
+- Dashboard list images now prefer lazy loading and async decoding for lower scroll/render cost.

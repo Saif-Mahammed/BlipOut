@@ -15,9 +15,25 @@ function getRoute() {
   return `${window.location.pathname}${window.location.search}`;
 }
 
+function safeStorageGet(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function getUserAgent() {
+  try {
+    return navigator.userAgent;
+  } catch {
+    return "";
+  }
+}
+
 function readStoredSnapshot() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEYS.AUTH_SNAPSHOT);
+    const raw = safeStorageGet(STORAGE_KEYS.AUTH_SNAPSHOT);
     return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
@@ -39,13 +55,13 @@ function buildPayload(error, context = {}) {
     route: context.route || getRoute(),
     componentStack: trim(context.componentStack || "", MAX_STACK_LENGTH),
     severity: context.severity || "medium",
-    userRole: localStorage.getItem(STORAGE_KEYS.USER_ROLE) || snapshot?.role || null,
+    userRole: safeStorageGet(STORAGE_KEYS.USER_ROLE) || snapshot?.role || null,
     userId: snapshot?.id || null,
     metadata: {
       code: error?.code || context.code || null,
       status: error?.status || context.status || null,
       requestId: error?.requestId || context.requestId || null,
-      userAgent: navigator.userAgent,
+      userAgent: getUserAgent(),
     },
   };
 }

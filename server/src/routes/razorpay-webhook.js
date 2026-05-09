@@ -1,6 +1,5 @@
 import crypto from "crypto";
 import { Router } from "express";
-import ipaddr from "ipaddr.js";
 import { env } from "../config/env.js";
 import { withTransaction } from "../db/transaction.js";
 import {
@@ -13,43 +12,23 @@ import { AppError } from "../utils/app-error.js";
 
 const router = Router();
 
-const RAZORPAY_WEBHOOK_IPS = [
-  "103.21.58.0/24",
-  "103.21.59.0/24",
-  "103.22.200.0/22",
-  "103.31.4.0/22",
-  "104.16.0.0/13",
-  "104.24.0.0/14",
-  "108.162.192.0/18",
-  "131.0.72.0/22",
-  "141.101.64.0/18",
-  "162.158.0.0/15",
-  "172.64.0.0/13",
-  "173.245.48.0/20",
-  "188.114.96.0/20",
-  "190.93.240.0/20",
-  "197.234.240.0/22",
-  "198.41.128.0/17",
-];
+function signaturesMatch(expectedSignature, receivedSignature) {
+  const expected = Buffer.from(String(expectedSignature || ""), "hex");
+  const received = Buffer.from(String(receivedSignature || ""), "hex");
 
-function isRazorpayIp(rawIp) {
-  try {
-    const addr = ipaddr.process(rawIp);
-    return RAZORPAY_WEBHOOK_IPS.some((cidr) => {
-      const [range, bits] = ipaddr.parseCIDR(cidr);
-      return addr.kind() === range.kind() && addr.match(range, bits);
-    });
-  } catch {
-    return false;
-  }
+  return expected.length === received.length && crypto.timingSafeEqual(expected, received);
 }
 
-function razorpayIpGuard(req, res, next) {
-  const ip = req.ip || req.connection?.remoteAddress || "";
-  if (process.env.NODE_ENV === "production" && !isRazorpayIp(ip)) {
-    return res.status(403).json({ error: "Forbidden" });
+function getWebhookPayload(req) {
+  if (!Buffer.isBuffer(req.body)) {
+    throw new AppError("Webhook body must be sent as raw JSON.", 400, "WEBHOOK_BODY_INVALID");
   }
-  return next();
+
+  try {
+    return JSON.parse(req.body.toString("utf8"));
+  } catch {
+    throw new AppError("Webhook body is not valid JSON.", 400, "WEBHOOK_JSON_INVALID");
+  }
 }
 
 function verifyWebhookSignature(req) {
@@ -64,29 +43,30 @@ function verifyWebhookSignature(req) {
   const signature = req.headers["x-razorpay-signature"];
   const expectedSignature = crypto
     .createHmac("sha256", env.razorpayWebhookSecret)
-    .update(JSON.stringify(req.body))
+    .update(req.body)
     .digest("hex");
 
-  if (!signature || signature !== expectedSignature) {
+  if (!signature || !signaturesMatch(expectedSignature, signature)) {
     throw new AppError("Invalid Razorpay webhook signature.", 400, "WEBHOOK_SIGNATURE_INVALID");
   }
 }
 
 router.post(
   "/razorpay",
-  razorpayIpGuard,
   asyncHandler(async (req, res) => {
     verifyWebhookSignature(req);
 
-    const event = String(req.body?.event || "");
-    const payment = req.body?.payload?.payment?.entity || null;
-    const order = req.body?.payload?.order?.entity || null;
+    const payload = getWebhookPayload(req);
+    const event = String(payload?.event || "");
+    const payment = payload?.payload?.payment?.entity || null;
+    const order = payload?.payload?.order?.entity || null;
 
     if (event === "payment.captured" && payment?.id) {
       const userId = payment.notes?.userId || order?.notes?.userId || null;
+      const purpose = payment.notes?.purpose || order?.notes?.purpose || null;
       const amount = Math.round(Number(payment.amount || 0)) / 100;
 
-      if (userId && Number.isFinite(amount) && amount > 0) {
+      if (purpose === "wallet_topup" && userId && Number.isFinite(amount) && amount > 0) {
         await withTransaction(async (client) => {
           const existingPayment = await getPaymentByGatewayTxnId(
             client,

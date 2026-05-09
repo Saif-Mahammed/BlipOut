@@ -10,7 +10,6 @@ import {
   uploadOrderProof,
 } from "../controllers/order-controller.js";
 import { proofUpload, provisionUpload } from "../middleware/upload.js";
-import { requireAuth } from "../middleware/auth.js";
 import { query } from "../db/pool.js";
 import { withTransaction } from "../db/transaction.js";
 import { ensureRedisConnection } from "../lib/redis.js";
@@ -126,7 +125,7 @@ router.post(
 
 router.post(
   "/:orderId/pickup-photo",
-  requireAuth,
+  requireRole(ROLES.LOCAL_MOBILITY_PROVIDER),
   proofUpload.single("photo"),
   asyncHandler(async (req, res) => {
     if (!req.file) return res.status(400).json({ success: false, error: "Photo required" });
@@ -229,7 +228,7 @@ router.post(
 
 router.post(
   "/:orderId/dropoff-photo",
-  requireAuth,
+  requireRole(ROLES.LOCAL_MOBILITY_PROVIDER),
   proofUpload.single("photo"),
   asyncHandler(async (req, res) => {
     if (!req.file) return res.status(400).json({ success: false, error: "Photo required" });
@@ -312,7 +311,7 @@ router.post(
 
 router.post(
   "/:orderId/proof-of-provision/pickup",
-  requireAuth,
+  requireRole(ROLES.LOCAL_MOBILITY_PROVIDER),
   (req, res, next) => {
     req.proofKind = "pickup";
     next();
@@ -321,7 +320,7 @@ router.post(
   asyncHandler(async (req, res) => {
     if (!req.file) return res.status(400).json({ success: false, error: "Photo required" });
     const url = `/uploads/proofs-of-provision/${req.params.orderId}/${req.file.filename}`;
-    await query(
+    const result = await query(
       `
         update orders
         set pickup_proof_url=$1,
@@ -334,13 +333,16 @@ router.post(
       `,
       [url, req.params.orderId, req.auth.profile.id],
     );
+    if (!result.rowCount) {
+      throw new AppError("Order not found for this delivery partner.", 404, "ORDER_NOT_ASSIGNED");
+    }
     return res.status(201).json({ success: true, data: { proofUrl: url } });
   }),
 );
 
 router.post(
   "/:orderId/proof-of-provision/delivery",
-  requireAuth,
+  requireRole(ROLES.LOCAL_MOBILITY_PROVIDER),
   (req, res, next) => {
     req.proofKind = "delivery";
     next();
@@ -349,7 +351,7 @@ router.post(
   asyncHandler(async (req, res) => {
     if (!req.file) return res.status(400).json({ success: false, error: "Photo required" });
     const url = `/uploads/proofs-of-provision/${req.params.orderId}/${req.file.filename}`;
-    await query(
+    const result = await query(
       `
         update orders
         set delivery_proof_url=$1,
@@ -362,6 +364,9 @@ router.post(
       `,
       [url, req.params.orderId, req.auth.profile.id],
     );
+    if (!result.rowCount) {
+      throw new AppError("Order not found for this delivery partner.", 404, "ORDER_NOT_ASSIGNED");
+    }
     return res.status(201).json({ success: true, data: { proofUrl: url } });
   }),
 );

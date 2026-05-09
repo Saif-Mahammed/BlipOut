@@ -36,22 +36,111 @@ const NotFound = React.lazy(() => import("./pages/NotFound"));
 
 installGlobalErrorReporting();
 
+const ASSET_RECOVERY_KEY = "blipout_asset_recovery_url";
+const ASSET_RECOVERY_PARAM = "blipout_refresh";
+
+function safeStorageGet(storage, key) {
+  try {
+    return storage?.getItem(key) || null;
+  } catch {
+    return null;
+  }
+}
+
+function safeStorageSet(storage, key, value) {
+  try {
+    storage?.setItem(key, value);
+  } catch {
+    // Storage can be unavailable in restricted mobile webviews.
+  }
+}
+
+function safeStorageRemove(storage, key) {
+  try {
+    storage?.removeItem(key);
+  } catch {
+    // Storage can be unavailable in restricted mobile webviews.
+  }
+}
+
+function getErrorText(error) {
+  return [
+    error?.name,
+    error?.message,
+    error?.stack,
+    typeof error === "string" ? error : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+function isRecoverableAssetLoadError(error) {
+  const text = getErrorText(error).toLowerCase();
+  return [
+    "chunkloaderror",
+    "loading chunk",
+    "failed to fetch dynamically imported module",
+    "importing a module script failed",
+    "error loading dynamically imported module",
+  ].some((signature) => text.includes(signature));
+}
+
+function recoverFromAssetLoadFailure(error) {
+  if (typeof window === "undefined" || !isRecoverableAssetLoadError(error)) {
+    return false;
+  }
+
+  const currentUrl = window.location.href;
+  if (safeStorageGet(window.sessionStorage, ASSET_RECOVERY_KEY) === currentUrl) {
+    return false;
+  }
+
+  safeStorageSet(window.sessionStorage, ASSET_RECOVERY_KEY, currentUrl);
+
+  const nextUrl = new URL(currentUrl);
+  nextUrl.searchParams.set(ASSET_RECOVERY_PARAM, String(Date.now()));
+
+  window.location.replace(nextUrl.toString());
+  return true;
+}
+
 if (typeof window !== "undefined") {
-  const pendingStaticRoute = sessionStorage.getItem("blipout_static_route");
+  const pendingStaticRoute = safeStorageGet(window.sessionStorage, "blipout_static_route");
   if (pendingStaticRoute && window.location.pathname === "/") {
-    sessionStorage.removeItem("blipout_static_route");
+    safeStorageRemove(window.sessionStorage, "blipout_static_route");
     window.history.replaceState(null, "", pendingStaticRoute);
   }
+
+  window.addEventListener("unhandledrejection", (event) => {
+    if (recoverFromAssetLoadFailure(event.reason)) {
+      event.preventDefault();
+    }
+  });
 }
 
 class RuntimeErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
     this.state = { hasError: false };
+    this.recoveryResetTimer = null;
   }
 
   static getDerivedStateFromError() {
     return { hasError: true };
+  }
+
+  componentDidMount() {
+    if (typeof window === "undefined") return;
+
+    this.recoveryResetTimer = window.setTimeout(() => {
+      safeStorageRemove(window.sessionStorage, ASSET_RECOVERY_KEY);
+    }, 8000);
+  }
+
+  componentWillUnmount() {
+    if (this.recoveryResetTimer) {
+      window.clearTimeout(this.recoveryResetTimer);
+    }
   }
 
   componentDidCatch(error, info) {
@@ -60,22 +149,35 @@ class RuntimeErrorBoundary extends React.Component {
       componentStack: info?.componentStack || "",
       severity: "high",
     });
+
+    if (this.recoveryResetTimer) {
+      window.clearTimeout(this.recoveryResetTimer);
+    }
+
+    recoverFromAssetLoadFailure(error);
   }
 
   render() {
     if (this.state.hasError) {
       return (
-        <div className="flex min-h-screen items-center justify-center bg-[#f5f6fa] px-6">
-          <div className="max-w-md rounded-[2rem] border border-[#1e1633]/8 bg-white p-8 text-center shadow-[0_24px_60px_rgba(30,22,51,0.08)]">
-            <p className="text-sm font-semibold uppercase tracking-[0.3em] text-[#6c5ce7]">
+        <div className="flex min-h-screen items-center justify-center bg-[#f5f6fa] px-5 py-8">
+          <div className="w-full max-w-md rounded-[1.75rem] border border-[#1e1633]/8 bg-white p-6 text-center shadow-[0_24px_60px_rgba(30,22,51,0.08)] sm:p-8">
+            <p className="text-xs font-semibold uppercase tracking-[0.26em] text-[#6c5ce7] sm:text-sm">
               BlipOut
             </p>
-            <h1 className="mt-3 text-2xl font-bold text-[#1e1633]">
-              We hit a display issue
+            <h1 className="mt-3 text-2xl font-bold leading-tight text-[#1e1633]">
+              Refresh this screen
             </h1>
             <p className="mt-3 text-sm leading-7 text-[#6f7291]">
-              The team has been notified automatically. Please refresh once.
+              BlipOut caught a temporary display problem and sent a report. Refresh once to continue.
             </p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="mt-6 inline-flex min-h-11 w-full items-center justify-center rounded-full bg-[#6c5ce7] px-5 text-sm font-bold text-white shadow-[0_16px_34px_rgba(108,92,231,0.26)] sm:w-auto"
+            >
+              Refresh app
+            </button>
           </div>
         </div>
       );
@@ -108,7 +210,7 @@ const ProtectedRoute = ({ children, requiredRole, allowedRoles }) => {
   const userRole =
     snapshotRole
       ? normalizeRole(snapshotRole)
-      : normalizeRole(localStorage.getItem(STORAGE_KEYS.USER_ROLE));
+      : normalizeRole(safeStorageGet(window.localStorage, STORAGE_KEYS.USER_ROLE));
 
   if (!isLoaded) {
     return <RouteLoader />;
@@ -139,7 +241,7 @@ const ProtectedRoute = ({ children, requiredRole, allowedRoles }) => {
     userRole === USER_ROLES.CUSTOMER &&
     typeof window !== "undefined" &&
     window.location.pathname !== ROUTES.CUSTOMER_ONBOARDING &&
-    localStorage.getItem(STORAGE_KEYS.ONBOARDING_DONE) !== "true"
+    safeStorageGet(window.localStorage, STORAGE_KEYS.ONBOARDING_DONE) !== "true"
   ) {
     return <Navigate to={ROUTES.CUSTOMER_ONBOARDING} replace />;
   }
@@ -160,10 +262,10 @@ const AuthRoute = ({ element }) => {
     const userRole =
       snapshotRole
         ? normalizeRole(snapshotRole)
-        : normalizeRole(localStorage.getItem(STORAGE_KEYS.USER_ROLE));
+        : normalizeRole(safeStorageGet(window.localStorage, STORAGE_KEYS.USER_ROLE));
     if (
       userRole === USER_ROLES.CUSTOMER &&
-      localStorage.getItem(STORAGE_KEYS.ONBOARDING_DONE) !== "true"
+      safeStorageGet(window.localStorage, STORAGE_KEYS.ONBOARDING_DONE) !== "true"
     ) {
       return <Navigate to={ROUTES.CUSTOMER_ONBOARDING} replace />;
     }
@@ -174,7 +276,7 @@ const AuthRoute = ({ element }) => {
 };
 
 const LegacyDashboardRedirect = () => {
-  const userRole = normalizeRole(localStorage.getItem(STORAGE_KEYS.USER_ROLE));
+  const userRole = normalizeRole(safeStorageGet(window.localStorage, STORAGE_KEYS.USER_ROLE));
   return <Navigate to={getDashboardRoute(userRole)} replace />;
 };
 
