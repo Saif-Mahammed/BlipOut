@@ -217,6 +217,17 @@ Latest live-surface behavior clarification:
 - WhatsApp OTP login/signup uses the backend provider path with fast OTP hashing, per-phone rate limiting, provider timeout/retry handling, and clear failure responses.
 - VPS backend deployment was verified through migrations, backend restart, public readiness, public admin response, invalid-phone validation, and delivery-partner self-signup rejection.
 
+## Functionality Addendum `2026-05-09`
+
+- Rider pickup, dropoff, and Proof of Provision uploads are now delivery-partner-only backend actions.
+- Small-vendor renewal checkout now sends the full Razorpay success payload and the backend verifies signature, paid order status, owner account, expected purpose, and configured amount before extending access.
+- Store onboarding and small-vendor renewal callbacks are idempotent, matching wallet top-up duplicate protection.
+- Razorpay webhook wallet crediting is limited to explicit wallet top-up payments, keeping onboarding and renewal payments out of customer/vendor wallet balances.
+- Customer checkout and wallet top-up use the backend-returned Razorpay public key, preserving the existing flows without requiring an extra frontend Razorpay env variable.
+- Seller checkout now requires store/vendor Razorpay Route payout setup. Direct customer order payments create Route transfers to the seller linked account instead of first crediting the customer wallet.
+- Store owners and Small vendors can save payout setup details and see product reservation requests.
+- Customers can reserve low-stock products so vendors can keep items aside before sell-out.
+
 ## Historical Notes Preserved
 
 - store-owner workflows previously included local-dev-facing flash deals and drops through `StoreOwnerFlashTools`

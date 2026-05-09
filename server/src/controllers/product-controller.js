@@ -9,6 +9,10 @@ import {
   payProductListingFee,
   updateProductDetails,
 } from "../services/product-service.js";
+import {
+  createProductReservation,
+  listReservations,
+} from "../services/reservation-service.js";
 import { translateArray } from "../services/translation-service.js";
 import { sanitizeText } from "../lib/sanitize.js";
 
@@ -198,6 +202,29 @@ export async function deleteStoreProduct(req, res) {
     deleteProduct(client, {
       actor: req.auth,
       productId: req.params.productId,
+    })
+  );
+
+  res.json({ success: true, data });
+}
+
+export async function reserveProduct(req, res) {
+  const data = await withTransaction((client) =>
+    createProductReservation(client, {
+      actor: req.auth,
+      productId: req.params.productId,
+      input: req.body,
+    })
+  );
+
+  res.status(201).json({ success: true, data });
+}
+
+export async function getProductReservations(req, res) {
+  const data = await withTransaction((client) =>
+    listReservations(client, {
+      actor: req.auth,
+      filters: req.query,
     })
   );
 

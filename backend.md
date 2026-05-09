@@ -198,3 +198,26 @@ Latest backend-aligned clarification:
 - Public delivery-partner self-registration is disabled in backend email and phone registration paths. Delivery partner accounts are created by BlipOut operations/admin and riders only sign in with issued credentials.
 - Production startup now requires MSG91 provider credentials for the active WhatsApp OTP flow but does not block the whole backend on empty SMTP credentials, since email password reset is secondary.
 - The admin audit-log migration is compatible with the deployed UUID-profile schema by storing actor ids as text.
+
+## Backend Addendum `2026-05-09`
+
+- Delivery proof photo endpoints now require the delivery-partner role instead of accepting any authenticated account.
+- Delivery proof-of-provision uploads now fail clearly when the order is not assigned to the signed-in delivery partner.
+- Razorpay verification is centralized and checks signature, paid order status, account ownership, expected purpose, and expected amount where applicable.
+- Store onboarding and small-vendor renewal payment callbacks are idempotent so duplicate callbacks do not create duplicate stores or repeatedly extend access.
+- Razorpay webhooks only credit wallets for payments explicitly marked as `wallet_topup`; onboarding and renewal payments no longer fall through as wallet credits.
+- Customer Razorpay checkout and wallet top-up now receive the public checkout key from the backend create-order response, so the frontend no longer depends on a separate `VITE_RAZORPAY_KEY_ID`.
+- Razorpay webhook acceptance relies on signed payload verification instead of a brittle static IP allowlist.
+- Store onboarding and small-vendor access payment records now persist the configured gross amount and derived inclusive GST instead of hard-coded legacy amounts.
+- Razorpay webhooks are mounted with raw JSON body parsing before the global JSON parser so provider signatures are checked against the exact delivered payload.
+- Backend CSP now explicitly allows the admin Chart.js CDN, Razorpay checkout surfaces, and configured external product/map image hosts required by the shipped UI.
+- The browser payment permissions policy now allows Razorpay checkout frame origins instead of restricting payment APIs to same-origin frames only.
+
+## Backend Addendum `2026-05-09` — Route Payouts
+
+- Customer product/cart Razorpay checkout now has a separate seller-payment path from wallet top-up:
+  - wallet top-up remains `wallet_topup`
+  - store order checkout uses Razorpay Route `transfers` with `purpose=store_order`
+- Store owners and Small vendors now have backend payout setup fields for Razorpay Route linked account ids plus masked bank/IFSC metadata.
+- Store order placement verifies the Razorpay signature again inside `placeOrder()` before recording a gateway-paid order, so the order API cannot be marked paid with arbitrary gateway ids.
+- Product reservations now exist in `product_reservations`; customers can reserve low-stock/sold-out items and vendors can view those reservation requests.

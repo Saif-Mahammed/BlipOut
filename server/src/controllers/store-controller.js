@@ -7,6 +7,10 @@ import {
   listPublicStores,
   updateStoreDetails,
 } from "../services/store-service.js";
+import {
+  getStorePayoutSetup,
+  updateStorePayoutSetup,
+} from "../services/vendor-payout-service.js";
 import { translateArray } from "../services/translation-service.js";
 import { sanitizeText } from "../lib/sanitize.js";
 
@@ -106,6 +110,29 @@ export async function updateMyStore(req, res) {
       actor: req.auth,
       storeId: req.params.storeId,
       input: sanitizeStoreInput(req.body),
+    })
+  );
+
+  res.json({ success: true, data });
+}
+
+export async function getStorePayout(req, res) {
+  const data = await withTransaction((client) =>
+    getStorePayoutSetup(client, {
+      actor: req.auth,
+      storeId: req.params.storeId,
+    })
+  );
+
+  res.json({ success: true, data });
+}
+
+export async function updateStorePayout(req, res) {
+  const data = await withTransaction((client) =>
+    updateStorePayoutSetup(client, {
+      actor: req.auth,
+      storeId: req.params.storeId,
+      input: req.body,
     })
   );
 

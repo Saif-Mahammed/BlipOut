@@ -49,8 +49,8 @@
 ### Customer Checkout (Razorpay)
 
 - Razorpay is the primary payment method (live key)
-- cart checkout: opens Razorpay → credits wallet on success → places backend order
-- quick-buy: same flow for single product
+- direct seller checkout: opens Razorpay Route order → transfers to the seller linked account → places backend order
+- wallet top-up remains available as a separate customer wallet funding flow
 - wallet top-up with quick tiles (₹100, ₹200, ₹500) and custom amount
 
 ## Still Worth Future Work

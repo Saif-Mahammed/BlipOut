@@ -6,17 +6,28 @@ import {
   deleteStoreProduct,
   getStoreProducts,
   getPublicProducts,
+  getProductReservations,
+  reserveProduct,
   settleProductListingFee,
   updateStoreProduct,
 } from "../controllers/product-controller.js";
 import { requireRole } from "../middleware/require-role.js";
 import { validate } from "../middleware/validate.js";
-import { createProductSchema, updateProductSchema } from "../validators/product.js";
+import {
+  createProductSchema,
+  productReservationSchema,
+  updateProductSchema,
+} from "../validators/product.js";
 import { ROLES } from "../config/constants.js";
 
 const router = Router();
 
 router.get("/public", asyncHandler(getPublicProducts));
+router.get(
+  "/reservations",
+  requireRole(ROLES.CUSTOMER, ROLES.STORE_OWNER, ROLES.THELA_VENDOR, ROLES.ADMIN),
+  asyncHandler(getProductReservations)
+);
 router.get(
   "/",
   requireRole(ROLES.STORE_OWNER, ROLES.THELA_VENDOR, ROLES.ADMIN),
@@ -32,6 +43,12 @@ router.post(
   "/:productId/listing-payment",
   requireRole(ROLES.STORE_OWNER, ROLES.THELA_VENDOR, ROLES.ADMIN),
   asyncHandler(settleProductListingFee)
+);
+router.post(
+  "/:productId/reservations",
+  requireRole(ROLES.CUSTOMER, ROLES.ADMIN),
+  validate({ body: productReservationSchema }),
+  asyncHandler(reserveProduct)
 );
 router.post(
   "/:productId/boost",

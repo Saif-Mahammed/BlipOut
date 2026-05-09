@@ -7,8 +7,28 @@ import {
 import { assertCondition } from "../utils/app-error.js";
 import { createPaymentRecord } from "./payment-service.js";
 
-function roundMoney(amount) {
+const WALLET_HARD_CAP = 10000;
+
+export function roundMoney(amount) {
   return Math.round((Number(amount) + Number.EPSILON) * 100) / 100;
+}
+
+async function getWallet(client, userId) {
+  const existing = await client.query(
+    "select * from wallets where user_id = $1",
+    [userId]
+  );
+
+  if (existing.rowCount) {
+    return existing.rows[0];
+  }
+
+  return {
+    user_id: userId,
+    current_balance: 0,
+    status: "active",
+    id: null,
+  };
 }
 
 async function getWalletForUpdate(client, userId) {
@@ -70,22 +90,46 @@ async function insertWalletTransaction(client, payload) {
   return result.rows[0];
 }
 
-export async function getWalletSummary(client, userId) {
-  const wallet = await getWalletForUpdate(client, userId);
+export async function getWalletTransactions(client, userId, options = {}) {
+  const limit = Number.isInteger(options.limit) ? options.limit : 50;
+  const offset = Number.isInteger(options.offset) ? options.offset : 0;
   const transactions = await client.query(
     `
-      select *
+      select *, count(*) over() as total_count
       from wallet_transactions
       where user_id = $1
       order by created_at desc
-      limit 50
+      limit $2 offset $3
     `,
-    [userId]
+    [userId, limit, offset]
   );
+  const total = Number(transactions.rows[0]?.total_count || 0);
+
+  return {
+    transactions: transactions.rows.map((row) => {
+      const transaction = { ...row };
+      delete transaction.total_count;
+      return transaction;
+    }),
+    total,
+    limit,
+    offset,
+  };
+}
+
+export async function getWalletSummary(client, userId, options = {}) {
+  const wallet = await getWallet(client, userId);
+  const transactionSummary = await getWalletTransactions(client, userId, {
+    limit: options.limit,
+    offset: options.offset,
+  });
 
   return {
     wallet,
-    transactions: transactions.rows,
+    transactions: transactionSummary.transactions,
+    total: transactionSummary.total,
+    limit: transactionSummary.limit,
+    offset: transactionSummary.offset,
   };
 }
 
@@ -94,6 +138,15 @@ export async function creditWallet(client, payload) {
   const amount = roundMoney(payload.amount);
   const openingBalance = roundMoney(wallet.current_balance);
   const closingBalance = roundMoney(openingBalance + amount);
+
+  if (payload.transactionType === WALLET_TRANSACTION_TYPE.TOPUP || payload.transactionType === "topup") {
+    assertCondition(
+      closingBalance <= WALLET_HARD_CAP,
+      `Wallet balance cannot exceed ₹${WALLET_HARD_CAP}.`,
+      400,
+      "WALLET_BALANCE_CAP_EXCEEDED"
+    );
+  }
 
   await client.query(
     "update wallets set current_balance = $2, updated_at = now() where id = $1",

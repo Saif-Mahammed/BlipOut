@@ -27,3 +27,11 @@ export const updateStoreSchema = z.object({
   addressLine1: z.string().min(4).optional(),
   description: z.string().max(500).optional(),
 });
+
+export const payoutSetupSchema = z.object({
+  razorpayRouteAccountId: z.string().trim().regex(/^acc_[A-Za-z0-9]+$/).optional().or(z.literal("")),
+  payoutAccountName: z.string().trim().max(120).optional().or(z.literal("")),
+  payoutUpiId: z.string().trim().max(120).optional().or(z.literal("")),
+  bankAccountNumber: z.string().trim().max(32).optional().or(z.literal("")),
+  ifsc: z.string().trim().max(16).optional().or(z.literal("")),
+});

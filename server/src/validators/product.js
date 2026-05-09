@@ -46,3 +46,8 @@ export const updateProductSchema = z.object({
   ...value,
   stockQty: value.stockQty ?? value.stock_qty,
 }));
+
+export const productReservationSchema = z.object({
+  quantity: z.number().int().positive().max(10).default(1),
+  note: z.string().max(300).optional(),
+});

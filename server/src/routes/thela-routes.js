@@ -1,12 +1,26 @@
 import { Router } from "express";
+import { env } from "../config/env.js";
 import { ROLES } from "../config/constants.js";
 import { query } from "../db/pool.js";
+import { withTransaction } from "../db/transaction.js";
 import { requireAuth } from "../middleware/auth.js";
 import { requireRole } from "../middleware/require-role.js";
 import { assertNotBlocklisted } from "../services/blocklist-service.js";
 import { assertLocationAllowed } from "../services/location-service.js";
 import { notifyNearbyThela } from "../services/notification-service.js";
+import {
+  assertRazorpayOrderContext,
+  calculateInclusiveGstPaise,
+  fetchPaidRazorpayOrder,
+  verifyRazorpaySignature,
+} from "../services/razorpay-service.js";
+import {
+  getThelaPayoutSetup,
+  updateThelaPayoutSetup,
+} from "../services/vendor-payout-service.js";
 import { asyncHandler } from "../utils/async-handler.js";
+import { validate } from "../middleware/validate.js";
+import { payoutSetupSchema } from "../validators/store.js";
 
 const router = Router();
 router.use(requireAuth);
@@ -101,6 +115,27 @@ router.get("/stop-requests", asyncHandler(async (req, res) => {
   res.json({ success: true, data: rows });
 }));
 
+router.get("/payout-setup", asyncHandler(async (req, res) => {
+  const data = await withTransaction((client) =>
+    getThelaPayoutSetup(client, { actor: req.auth })
+  );
+  res.json({ success: true, data });
+}));
+
+router.patch(
+  "/payout-setup",
+  validate({ body: payoutSetupSchema }),
+  asyncHandler(async (req, res) => {
+    const data = await withTransaction((client) =>
+      updateThelaPayoutSetup(client, {
+        actor: req.auth,
+        input: req.body,
+      })
+    );
+    res.json({ success: true, data });
+  }),
+);
+
 router.patch("/stop-requests/:id", asyncHandler(async (req, res) => {
   const { status } = req.body;
   await query("update thela_stop_requests set status=$1 where id=$2 and thela_user_id=$3", [status, req.params.id, req.auth.profile.id]);
@@ -108,15 +143,66 @@ router.patch("/stop-requests/:id", asyncHandler(async (req, res) => {
 }));
 
 router.post("/subscription/renew", asyncHandler(async (req, res) => {
-  const { razorpay_payment_id } = req.body;
-  if (!razorpay_payment_id) return res.status(400).json({ success: false, error: "payment_id required" });
-  const newEnd = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
-  await query("update profiles set subscription_status='active', subscription_expires_at=$1 where id=$2", [newEnd, req.auth.profile.id]);
-  await query(
-    "insert into thela_subscriptions (user_id, razorpay_payment_id, amount_paise, gst_paise, status, period_start, period_end) values ($1,$2,9900,1508,'active',now(),$3) on conflict (razorpay_payment_id) do nothing",
-    [req.auth.profile.id, razorpay_payment_id, newEnd],
-  );
-  return res.json({ success: true, data: { expiresAt: newEnd } });
+  const {
+    razorpay_order_id,
+    razorpay_payment_id,
+    razorpay_signature,
+  } = req.body;
+
+  verifyRazorpaySignature({
+    razorpayOrderId: razorpay_order_id,
+    razorpayPaymentId: razorpay_payment_id,
+    razorpaySignature: razorpay_signature,
+  });
+  const razorpayOrder = await fetchPaidRazorpayOrder(razorpay_order_id);
+  assertRazorpayOrderContext(razorpayOrder, {
+    userId: req.auth.profile.id,
+    purpose: "thela_onboarding",
+    amountPaise: env.thelaSubscriptionAmountPaise,
+  });
+
+  const data = await withTransaction(async (client) => {
+    const newEnd = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+    const inserted = await client.query(
+      `
+        insert into thela_subscriptions (
+          user_id,
+          razorpay_payment_id,
+          amount_paise,
+          gst_paise,
+          status,
+          period_start,
+          period_end
+        )
+        values ($1,$2,$3,$4,'active',now(),$5)
+        on conflict (razorpay_payment_id) do nothing
+        returning period_end
+      `,
+      [
+        req.auth.profile.id,
+        razorpay_payment_id,
+        env.thelaSubscriptionAmountPaise,
+        calculateInclusiveGstPaise(env.thelaSubscriptionAmountPaise),
+        newEnd,
+      ],
+    );
+
+    if (!inserted.rowCount) {
+      const existing = await client.query(
+        "select period_end from thela_subscriptions where razorpay_payment_id=$1 and user_id=$2",
+        [razorpay_payment_id, req.auth.profile.id],
+      );
+      return { expiresAt: existing.rows[0]?.period_end || null, duplicate: true };
+    }
+
+    await client.query(
+      "update profiles set subscription_status='active', subscription_expires_at=$1 where id=$2",
+      [newEnd, req.auth.profile.id],
+    );
+
+    return { expiresAt: inserted.rows[0].period_end, duplicate: false };
+  });
+  return res.json({ success: true, data });
 }));
 
 export default router;

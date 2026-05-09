@@ -44,7 +44,8 @@ The intended story is:
 
 - Razorpay is the primary payment method for all customer checkout flows
 - Live key: `rzp_live_SdRjy0jo5EjH7R`
-- Flow: create Razorpay order → open modal → on success verify + credit wallet → auto-place backend order via wallet
+- Flow for seller orders: create Razorpay Route order with seller linked-account transfer → open modal → verify signature/order → place backend order as gateway-paid
+- Flow for wallet funding: create Razorpay wallet top-up order → open modal → verify/webhook → credit customer wallet
 - `placeCartOrderWithRazorpay` handles full cart checkout
 - `placeProductOrderWithRazorpay` handles single-product quick-buy
 - CartSheet primary CTA is "Pay ₹X with Razorpay"; wallet pay is secondary

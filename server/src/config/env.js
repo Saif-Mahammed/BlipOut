@@ -167,6 +167,12 @@ const REQUIRED_IN_PRODUCTION = [
 ];
 
 if (env.nodeEnv === "production") {
+  if (!env.razorpayWebhookSecret) {
+    console.warn(
+      "[startup] RAZORPAY_WEBHOOK_SECRET is not set — wallet webhook credits will fail.",
+    );
+  }
+
   const missing = REQUIRED_IN_PRODUCTION.filter((key) => !process.env[key]);
   if (missing.length > 0) {
     console.error(`[STARTUP] Missing required environment variables: ${missing.join(", ")}`);

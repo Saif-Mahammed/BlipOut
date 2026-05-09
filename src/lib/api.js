@@ -359,8 +359,31 @@ export function getStoreProducts(params = {}, role) {
   });
 }
 
+export function getProductReservations(params = {}, role) {
+  const search = new URLSearchParams();
+  if (params.limit) search.set("limit", String(params.limit));
+  return apiRequest(`/api/v1/products/reservations${search.toString() ? `?${search.toString()}` : ""}`, {
+    role,
+  });
+}
+
+export function reserveProduct(productId, payload, role = USER_ROLES.CUSTOMER) {
+  return apiRequest(`/api/v1/products/${productId}/reservations`, {
+    method: "POST",
+    body: payload,
+    role,
+  });
+}
+
 export function getWalletSummary(role) {
   return apiRequest("/api/v1/wallet", { role });
+}
+
+export function getWalletTransactions({ limit = 20, offset = 0 } = {}, role) {
+  const search = new URLSearchParams();
+  search.set("limit", String(limit));
+  search.set("offset", String(offset));
+  return apiRequest(`/api/v1/wallet/transactions?${search.toString()}`, { role });
 }
 
 export function topupWallet(payload, role) {
@@ -666,6 +689,38 @@ export function renewThelaSubscription(payload, role = USER_ROLES.THELA_VENDOR) 
 export function createRazorpayOrder(payload, role) {
   return apiRequest("/api/v1/payments/razorpay/create-order", {
     method: "POST",
+    body: payload,
+    role,
+  });
+}
+
+export function verifyStoreOrderPayment(payload, role = USER_ROLES.CUSTOMER) {
+  return apiRequest("/api/v1/payments/razorpay/verify-store-order", {
+    method: "POST",
+    body: payload,
+    role,
+  });
+}
+
+export function getStorePayoutSetup(storeId, role = USER_ROLES.STORE_OWNER) {
+  return apiRequest(`/api/v1/stores/${storeId}/payout-setup`, { role });
+}
+
+export function updateStorePayoutSetup(storeId, payload, role = USER_ROLES.STORE_OWNER) {
+  return apiRequest(`/api/v1/stores/${storeId}/payout-setup`, {
+    method: "PATCH",
+    body: payload,
+    role,
+  });
+}
+
+export function getThelaPayoutSetup(role = USER_ROLES.THELA_VENDOR) {
+  return apiRequest("/api/v1/thela/payout-setup", { role });
+}
+
+export function updateThelaPayoutSetup(payload, role = USER_ROLES.THELA_VENDOR) {
+  return apiRequest("/api/v1/thela/payout-setup", {
+    method: "PATCH",
     body: payload,
     role,
   });

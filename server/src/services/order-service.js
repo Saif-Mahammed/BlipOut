@@ -39,6 +39,11 @@ import {
   notifyRiderAvailable,
 } from "./notification-service.js";
 import {
+  assertRazorpayOrderContext,
+  fetchPaidRazorpayOrder,
+  verifyRazorpaySignature,
+} from "./razorpay-service.js";
+import {
   sendOrderConfirmation,
   sendOrderStatusUpdate,
   notifyOrderConfirmed as notifyWhatsAppOrderConfirmed,
@@ -357,6 +362,57 @@ export async function placeOrder(client, { actor, input }) {
   }
 
   const gatewayAmount = roundMoney(grandTotal - walletAmount);
+  const hasVerifiedGatewayPayment = Boolean(
+    input.gatewayOrderId && input.gatewayPaymentId && input.gatewaySignature,
+  );
+  if (gatewayAmount > 0) {
+    assertCondition(
+      hasVerifiedGatewayPayment,
+      "A verified gateway payment is required before placing this order.",
+      402,
+      "GATEWAY_PAYMENT_REQUIRED",
+    );
+
+    verifyRazorpaySignature({
+      razorpayOrderId: input.gatewayOrderId,
+      razorpayPaymentId: input.gatewayPaymentId,
+      razorpaySignature: input.gatewaySignature,
+    });
+    const razorpayOrder = await fetchPaidRazorpayOrder(input.gatewayOrderId);
+    assertRazorpayOrderContext(razorpayOrder, {
+      userId: actor.profile.id,
+      purpose: "store_order",
+    });
+    assertCondition(
+      razorpayOrder.notes?.storeId === input.storeId,
+      "Payment store mismatch.",
+      400,
+      "PAYMENT_STORE_MISMATCH",
+    );
+    assertCondition(
+      Number(razorpayOrder.amount) >= Math.round((subtotal - discountTotal) * 100),
+      "Payment amount is less than the seller order subtotal.",
+      400,
+      "PAYMENT_AMOUNT_MISMATCH",
+    );
+
+    const duplicateGatewayPayment = await client.query(
+      `
+        select id
+        from payments
+        where gateway_provider = 'razorpay'
+          and gateway_txn_id = $1
+        limit 1
+      `,
+      [input.gatewayPaymentId],
+    );
+    assertCondition(
+      !duplicateGatewayPayment.rowCount,
+      "This gateway payment has already been used.",
+      409,
+      "GATEWAY_PAYMENT_ALREADY_USED",
+    );
+  }
   const platformRevenueAmount = roundMoney(convenienceFee + vendorEarnings.commission);
   const storePayoutAmount = roundMoney(vendorEarnings.vendorNet + productTaxTotal);
 
@@ -395,13 +451,20 @@ export async function placeOrder(client, { actor, input }) {
         vendor_net_earning,
         platform_earning,
         vendor_type_snapshot,
+        payment_flow,
+        gateway_order_id,
+        gateway_payment_id,
+        gateway_transfer_id,
+        gateway_transfer_status,
+        gateway_verified_at,
+        gateway_metadata_json,
         placed_at
       )
       values (
         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
         $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
         $21, $22, $23, $24, $25, $26, $27, $28, $29, $30,
-        $31, $32, now()
+        $31, $32, $33, $34, $35, $36, $37, $38, $39, now()
       )
       returning *
     `,
@@ -418,7 +481,7 @@ export async function placeOrder(client, { actor, input }) {
       platformFeeTax,
       discountTotal,
       grandTotal,
-      gatewayAmount > 0 ? PAYMENT_STATUS.PENDING : PAYMENT_STATUS.PAID,
+      gatewayAmount > 0 && !hasVerifiedGatewayPayment ? PAYMENT_STATUS.PENDING : PAYMENT_STATUS.PAID,
       input.paymentMethod,
       walletAmount,
       gatewayAmount,
@@ -438,6 +501,19 @@ export async function placeOrder(client, { actor, input }) {
       vendorEarnings.vendorNet,
       platformRevenueAmount,
       vendorTypeSnapshot,
+      hasVerifiedGatewayPayment ? "razorpay_route" : "wallet_ledger",
+      input.gatewayOrderId ?? null,
+      input.gatewayPaymentId ?? null,
+      input.gatewayTransferId ?? null,
+      input.gatewayTransferStatus ?? null,
+      hasVerifiedGatewayPayment ? new Date() : null,
+      hasVerifiedGatewayPayment
+        ? {
+            source: "razorpay_route",
+            transferId: input.gatewayTransferId ?? null,
+            transferStatus: input.gatewayTransferStatus ?? null,
+          }
+        : {},
     ],
   );
 
@@ -538,14 +614,21 @@ export async function placeOrder(client, { actor, input }) {
       userId: actor.profile.id,
       storeId: input.storeId,
       paymentPurpose: PAYMENT_PURPOSE.ORDER_PAYMENT,
-      gatewayProvider: input.paymentMethod,
+      gatewayProvider: hasVerifiedGatewayPayment ? "razorpay" : input.paymentMethod,
+      gatewayTxnId: input.gatewayPaymentId ?? null,
       amount: gatewayAmount,
       taxAmount: 0,
       totalAmount: gatewayAmount,
-      status: PAYMENT_STATUS.PENDING,
+      status: hasVerifiedGatewayPayment ? PAYMENT_STATUS.PAID : PAYMENT_STATUS.PENDING,
+      paidAt: hasVerifiedGatewayPayment ? new Date() : null,
       referenceType: "order",
       referenceId: order.id,
-      metadataJson: { source: "gateway" },
+      metadataJson: {
+        source: hasVerifiedGatewayPayment ? "razorpay_route" : "gateway",
+        gatewayOrderId: input.gatewayOrderId ?? null,
+        gatewayTransferId: input.gatewayTransferId ?? null,
+        gatewayTransferStatus: input.gatewayTransferStatus ?? null,
+      },
     });
   }
 

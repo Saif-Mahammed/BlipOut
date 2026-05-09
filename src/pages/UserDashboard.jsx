@@ -18,9 +18,11 @@ import {
   getPublicProducts,
   getPublicConfig,
   getPublicStores,
+  reserveProduct,
   getReviews,
   getSessionProfile,
   getSessionBootstrap,
+  getWalletTransactions,
   getNotifications,
   markNotificationsRead,
   applyCoupon,
@@ -116,6 +118,18 @@ import {
   Mic,
 } from "lucide-react";
 import { LANGUAGE_OPTIONS, getSpeechLanguage, t, tf } from "@/lib/strings";
+
+function getRazorpayKeyFromOrder(order) {
+  const key = String(
+    order?.keyId ||
+      order?.key_id ||
+      import.meta.env.VITE_RAZORPAY_KEY_ID ||
+      "",
+  ).trim();
+  return /^rzp_(test|live)_[A-Za-z0-9]+$/.test(key) ? key : "";
+}
+
+const WALLET_TRANSACTION_PAGE_SIZE = 20;
 
 const BLIPOUT_CATEGORIES = [
   {
@@ -576,7 +590,10 @@ const UserDashboard = () => {
   const [walletBalance, setWalletBalanceState] = useState(0);
   const [walletLoading, setWalletLoading] = useState(true);
   const [walletTransactions, setWalletTransactions] = useState([]);
+  const [walletTransactionsTotal, setWalletTransactionsTotal] = useState(null);
+  const [walletTransactionsLoading, setWalletTransactionsLoading] = useState(false);
   const [showWalletSheet, setShowWalletSheet] = useState(false);
+  const [reservationLoadingProductId, setReservationLoadingProductId] = useState(null);
   const [scheduledOrdersState, setScheduledOrdersState] = useState([]);
   const [pastOrdersState, setPastOrdersState] = useState([]);
   const [favoriteStoreIds, setFavoriteStoreIds] = useState(() =>
@@ -690,6 +707,7 @@ const UserDashboard = () => {
           category: product.category_name || "General",
           image: product.image_url || buildEmojiPlaceholderImage(product.name || "Product"),
           description: product.description,
+          stockQty: Number(product.stock_qty || 0),
           storeId: store.id,
         }));
 
@@ -936,6 +954,9 @@ const UserDashboard = () => {
 
     setWalletBalanceState(nextWalletBalance);
     setWalletTransactions(bootstrapWallet?.transactions || []);
+    setWalletTransactionsTotal(
+      Number.isFinite(Number(bootstrapWallet?.total)) ? Number(bootstrapWallet.total) : null
+    );
     setWalletLoading(false);
 
     const backendAddresses = bootstrapResponse?.data?.addresses || [];
@@ -2886,33 +2907,51 @@ const UserDashboard = () => {
     toCatalogKey,
   ]);
 
-  // Razorpay-powered cart checkout: pay via Razorpay → credit wallet → place order
+  // Razorpay Route cart checkout: pay the seller linked account, then place the backend order.
   const placeCartOrderWithRazorpay = useCallback(async () => {
     if (!cartItems.length || cartPayableTotal <= 0) {
       showToast("Your cart is empty.", "error");
       return;
     }
 
-    try {
-      const razorpayKey = import.meta.env.VITE_RAZORPAY_KEY_ID;
-      if (!razorpayKey || razorpayKey === "undefined") {
-        showToast(
-          "Online payment is not configured right now. Please use wallet checkout if your balance is ready.",
-          "info"
-        );
-        return;
-      }
+    if (cartGroups.length !== 1) {
+      showToast("Direct seller payments are one store at a time. Please checkout one store group first.", "error");
+      return;
+    }
 
-      const paymentAmount = Math.max(
-        1,
-        Math.ceil(walletBalance < cartPayableTotal ? cartPayableTotal - walletBalance : cartPayableTotal),
-      );
+    const group = cartGroups[0];
+    const backendItems = group.items
+      .map((item) => {
+        const backendProduct = backendCatalog.productsByKey[toCatalogKey(item.storeName, item.name)];
+        return backendProduct
+          ? { productId: backendProduct.productId, quantity: item.quantity, storeId: backendProduct.storeId }
+          : null;
+      })
+      .filter(Boolean);
+
+    if (
+      !backendOnline ||
+      !backendCatalog.addressId ||
+      backendItems.length !== group.items.length ||
+      !backendItems.every((item) => item.storeId === backendItems[0].storeId)
+    ) {
+      showToast("Cart checkout depends on the backend right now. Please try again in a moment.", "error");
+      return;
+    }
+
+    try {
+      const paymentAmount = Math.max(1, Math.ceil(cartPayableTotal));
       const orderData = await apiRequest("/api/v1/payments/razorpay/create-order", {
         method: "POST",
-        body: { amount: paymentAmount },
+        body: { amount: paymentAmount, storeId: backendItems[0].storeId },
         role: "customer",
       });
       if (!orderData.success) throw new Error("Razorpay order creation failed");
+      const razorpayKey = getRazorpayKeyFromOrder(orderData.data);
+      if (!razorpayKey) {
+        showToast("Online payment is not configured right now. Please use wallet checkout if your balance is ready.", "error");
+        return;
+      }
 
       const razorpayReady = await loadRazorpayCheckout();
       if (!razorpayReady || !window.Razorpay) {
@@ -2929,23 +2968,38 @@ const UserDashboard = () => {
         order_id: orderData.data.id,
         handler: async (response) => {
           try {
-            // Verify payment and credit wallet
-            const verifyData = await apiRequest("/api/v1/payments/razorpay/verify", {
+            const verifyData = await apiRequest("/api/v1/payments/razorpay/verify-store-order", {
               method: "POST",
-              body: response,
+              body: { ...response, storeId: backendItems[0].storeId },
               role: "customer",
             });
             if (!verifyData.success) throw new Error("Verification failed");
 
+            await createBackendOrder(
+              {
+                storeId: backendItems[0].storeId,
+                addressId: backendCatalog.addressId,
+                paymentMethod: "gateway",
+                gatewayOrderId: response.razorpay_order_id,
+                gatewayPaymentId: response.razorpay_payment_id,
+                gatewaySignature: response.razorpay_signature,
+                gatewayTransferId: verifyData?.data?.transferId || orderData.data.routeTransferId || undefined,
+                gatewayTransferStatus: verifyData?.data?.transferStatus || undefined,
+                discountTotal: cartDiscount,
+                couponId: cartCouponResult?.couponId || undefined,
+                distanceKm: Number(group.storeDistance || 1.4),
+                items: backendItems.map(({ productId, quantity }) => ({ productId, quantity })),
+              },
+              "customer"
+            );
             await syncBackendData();
-            const fundedWalletBalance =
-              walletBalance + Number(verifyData?.data?.credited || paymentAmount);
-            const placed = await placeCartOrder(fundedWalletBalance);
-            if (!placed) {
-              showToast("Payment received! Your wallet has been credited. Please retry order placement.", "success");
-            }
+            setCartItems([]);
+            setCartCouponCode("");
+            setCartCouponResult(null);
+            setShowCartSheet(false);
+            showToast("Payment captured and sent to the seller account.");
           } catch {
-            showToast("Payment received. Your wallet was credited, but order placement needs one retry.", "error");
+            showToast("Payment received, but backend order placement needs support review.", "error");
             await syncBackendData();
           }
         },
@@ -2973,12 +3027,16 @@ const UserDashboard = () => {
     cartGroups,
     cartItems,
     cartPayableTotal,
+    backendCatalog.addressId,
+    backendCatalog.productsByKey,
+    backendOnline,
+    cartCouponResult,
+    cartDiscount,
     currentUserProfile,
     loadRazorpayCheckout,
-    placeCartOrder,
     showToast,
     syncBackendData,
-    walletBalance,
+    toCatalogKey,
   ]);
 
   // Razorpay-powered quick-buy for single product
@@ -2991,25 +3049,24 @@ const UserDashboard = () => {
     }
 
     try {
-      const razorpayKey = import.meta.env.VITE_RAZORPAY_KEY_ID;
-      if (!razorpayKey || razorpayKey === "undefined") {
-        showToast(
-          "Online payment is not configured right now. Use the wallet button if your balance is ready.",
-          "info"
-        );
+      const backendProduct =
+        backendCatalog.productsByKey[toCatalogKey(product.storeName, product.name)];
+      if (!backendOnline || !backendCatalog.addressId || !backendProduct) {
+        showToast("Order placement depends on the backend right now. Please try again in a moment.", "error");
         return;
       }
-
-      const paymentAmount = Math.max(
-        1,
-        Math.ceil(walletBalance < amount ? amount - walletBalance : amount),
-      );
+      const paymentAmount = Math.max(1, Math.ceil(amount));
       const orderData = await apiRequest("/api/v1/payments/razorpay/create-order", {
         method: "POST",
-        body: { amount: paymentAmount },
+        body: { amount: paymentAmount, storeId: backendProduct.storeId },
         role: "customer",
       });
       if (!orderData.success) throw new Error("Razorpay order failed");
+      const razorpayKey = getRazorpayKeyFromOrder(orderData.data);
+      if (!razorpayKey) {
+        showToast("Online payment is not configured right now. Use the wallet button if your balance is ready.", "error");
+        return;
+      }
 
       const razorpayReady = await loadRazorpayCheckout();
       if (!razorpayReady || !window.Razorpay) {
@@ -3029,18 +3086,33 @@ const UserDashboard = () => {
         order_id: orderData.data.id,
         handler: async (response) => {
           try {
-            const verifyData = await apiRequest("/api/v1/payments/razorpay/verify", {
+            const verifyData = await apiRequest("/api/v1/payments/razorpay/verify-store-order", {
               method: "POST",
-              body: response,
+              body: { ...response, storeId: backendProduct.storeId },
               role: "customer",
             });
             if (!verifyData.success) throw new Error("Verification failed");
+            await createBackendOrder(
+              {
+                storeId: backendProduct.storeId,
+                addressId: backendCatalog.addressId,
+                paymentMethod: "gateway",
+                gatewayOrderId: response.razorpay_order_id,
+                gatewayPaymentId: response.razorpay_payment_id,
+                gatewaySignature: response.razorpay_signature,
+                gatewayTransferId: verifyData?.data?.transferId || orderData.data.routeTransferId || undefined,
+                gatewayTransferStatus: verifyData?.data?.transferStatus || undefined,
+                distanceKm: Number(product.storeDistance || 1.4),
+                items: [{ productId: backendProduct.productId, quantity }],
+              },
+              "customer"
+            );
             await syncBackendData();
-            const fundedWalletBalance =
-              walletBalance + Number(verifyData?.data?.credited || paymentAmount);
-            await placeWalletOrder(product, quantity, fundedWalletBalance);
+            setShowProductModal(false);
+            setSelectedProduct(null);
+            showToast("Payment captured and sent to the seller account.");
           } catch {
-            showToast("Payment received. Wallet credited. Please retry the order.", "error");
+            showToast("Payment received, but backend order placement needs support review.", "error");
             await syncBackendData();
           }
         },
@@ -3064,14 +3136,43 @@ const UserDashboard = () => {
       );
     }
   }, [
+    backendCatalog.addressId,
+    backendCatalog.productsByKey,
+    backendOnline,
+    createBackendOrder,
     currentUserProfile,
     loadRazorpayCheckout,
     parsePriceString,
-    placeWalletOrder,
     showToast,
     syncBackendData,
-    walletBalance,
+    toCatalogKey,
   ]);
+
+  const handleReserveProduct = useCallback(async (product, quantity = 1) => {
+    const backendProduct =
+      backendCatalog.productsByKey[toCatalogKey(product.storeName, product.name)];
+    if (!backendProduct) {
+      showToast("Reservation depends on the backend catalog. Please refresh and try again.", "error");
+      return;
+    }
+
+    setReservationLoadingProductId(product.id);
+    try {
+      await reserveProduct(
+        backendProduct.productId,
+        {
+          quantity,
+          note: `${product.name} reservation from customer dashboard`,
+        },
+        "customer",
+      );
+      showToast("Reservation sent to the seller. They can keep this item aside when stock is tight.");
+    } catch (error) {
+      showToast(getFriendlyErrorMessage(error, "Could not reserve this item."), "error");
+    } finally {
+      setReservationLoadingProductId(null);
+    }
+  }, [backendCatalog.productsByKey, showToast, toCatalogKey]);
 
   // Product details view handler
   const viewProductDetails = useCallback((product) => {
@@ -3507,6 +3608,7 @@ const UserDashboard = () => {
                     alt={store.name}
                     className="w-12 h-12 mr-3 rounded-xl p-1 bg-[#f5f3ff] shadow-sm object-contain"
                     loading="lazy"
+                    decoding="async"
                     onError={(event) =>
                       handleCardImageError(event, store.name || `store-${store.id}`)
                     }
@@ -3595,6 +3697,7 @@ const UserDashboard = () => {
                           alt={product.name}
                           className="h-full w-full object-cover"
                           loading="lazy"
+                          decoding="async"
                           onError={(event) =>
                             handleCardImageError(event, product.name || `product-${product.id}`)
                           }
@@ -3679,6 +3782,7 @@ const UserDashboard = () => {
             alt={product.name}
             className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
             loading="lazy"
+            decoding="async"
             onError={(event) =>
               handleCardImageError(event, product.name || `product-${product.id}`)
             }
@@ -3710,6 +3814,7 @@ const UserDashboard = () => {
               alt={product.storeName}
               className="w-5 h-5 rounded-full mr-1"
               loading="lazy"
+              decoding="async"
               onError={(event) =>
                 handleCardImageError(event, product.storeName || `store-${product.storeId}`)
               }
@@ -3779,6 +3884,7 @@ const UserDashboard = () => {
               src={withUnsplashParams(product.image)}
               alt={product.name}
               className="w-full h-full object-cover"
+              decoding="async"
               onError={(event) =>
                 handleCardImageError(event, product.name || `product-${product.id}`)
               }
@@ -3862,6 +3968,8 @@ const UserDashboard = () => {
                     src={withUnsplashParams(product.storeImage)}
                     alt={product.storeName}
                     className="w-12 h-12 rounded-xl mr-4 p-1 bg-white shadow-sm"
+                    loading="lazy"
+                    decoding="async"
                     onError={(event) =>
                       handleCardImageError(event, product.storeName || `store-${product.storeId}`)
                     }
@@ -3921,6 +4029,7 @@ const UserDashboard = () => {
                             alt={p.name}
                             className="w-full h-full object-cover"
                             loading="lazy"
+                            decoding="async"
                             onError={(event) =>
                               handleCardImageError(event, p.name || `product-${p.id}`)
                             }
@@ -3994,6 +4103,18 @@ const UserDashboard = () => {
                   </button>
                 </div>
 
+                {Number(product.stockQty || 0) <= 3 ? (
+                  <button
+                    type="button"
+                    className="flex items-center justify-center gap-1.5 rounded-2xl border border-[#0f766e]/20 bg-[#ecfdf5] px-3 py-2.5 text-sm font-semibold text-[#0f766e] transition-colors hover:bg-[#d1fae5] disabled:cursor-not-allowed disabled:opacity-70"
+                    onClick={() => handleReserveProduct(product, quantity)}
+                    disabled={reservationLoadingProductId === product.id}
+                  >
+                    <Bookmark size={15} />
+                    {reservationLoadingProductId === product.id ? "Reserving..." : "Reserve with seller"}
+                  </button>
+                ) : null}
+
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
@@ -4033,6 +4154,8 @@ const UserDashboard = () => {
     placeProductOrderWithRazorpay,
     placeWalletOrder,
     productModalQuantity,
+    handleReserveProduct,
+    reservationLoadingProductId,
     storeListings,
     triggerAssistantPrompt,
     viewStoreDetails,
@@ -4311,18 +4434,17 @@ const UserDashboard = () => {
 
     setWalletTopupLoadingAmount(normalizedAmount);
     try {
-      const razorpayKey = import.meta.env.VITE_RAZORPAY_KEY_ID;
-      if (!razorpayKey || razorpayKey === "undefined") {
-        showToast("Online payment is not configured right now.", "info");
-        return;
-      }
-
       const orderData = await apiRequest("/api/v1/payments/razorpay/create-order", {
         method: "POST",
         body: { amount: normalizedAmount },
         role: "customer",
       });
       if (!orderData.success) throw new Error("Order creation failed");
+      const razorpayKey = getRazorpayKeyFromOrder(orderData.data);
+      if (!razorpayKey) {
+        showToast("Online payment is not configured right now.", "error");
+        return;
+      }
       setWalletTopupLoadingAmount(null);
 
       const options = {
@@ -4375,13 +4497,32 @@ const UserDashboard = () => {
     }
   }, [currentUserProfile, loadRazorpayCheckout, showToast, syncBackendData, walletTopupLoadingAmount]);
 
+  const handleLoadMoreWalletTransactions = useCallback(async () => {
+    if (walletTransactionsLoading) return;
+
+    setWalletTransactionsLoading(true);
+    try {
+      const response = await getWalletTransactions(
+        {
+          limit: WALLET_TRANSACTION_PAGE_SIZE,
+          offset: walletTransactions.length,
+        },
+        "customer",
+      );
+      const nextTransactions = response?.data?.transactions || [];
+      setWalletTransactions((current) => [...current, ...nextTransactions]);
+      setWalletTransactionsTotal(
+        Number.isFinite(Number(response?.data?.total)) ? Number(response.data.total) : null
+      );
+    } catch (error) {
+      showToast(getFriendlyErrorMessage(error, "Could not load more wallet activity."), "error");
+    } finally {
+      setWalletTransactionsLoading(false);
+    }
+  }, [showToast, walletTransactions.length, walletTransactionsLoading]);
+
   async function loadRazorpayCheckout() {
-    const razorpayKey = import.meta.env.VITE_RAZORPAY_KEY_ID;
-    if (
-      !razorpayKey ||
-      razorpayKey === "undefined" ||
-      !/^rzp_(test|live)_[A-Za-z0-9]+$/.test(razorpayKey)
-    ) {
+    if (typeof window === "undefined") {
       return false;
     }
 
@@ -4826,6 +4967,8 @@ const UserDashboard = () => {
                             src={review.photo_url}
                             alt=""
                             className="mt-3 h-24 w-24 rounded-xl object-cover"
+                            loading="lazy"
+                            decoding="async"
                           />
                         ) : null}
                         <div className="flex justify-between items-center mt-3 pt-3 border-t border-gray-100 text-xs text-gray-500">
@@ -5173,6 +5316,7 @@ const UserDashboard = () => {
                                 alt={product.name}
                                 className="h-full w-full object-cover"
                                 loading="lazy"
+                                decoding="async"
                                 onError={(event) =>
                                   handleCardImageError(event, product.name || `product-${product.id}`)
                                 }
@@ -5186,6 +5330,7 @@ const UserDashboard = () => {
                                 alt={product.storeName}
                                 className="w-3 h-3 mr-1 rounded-full object-cover"
                                 loading="lazy"
+                                decoding="async"
                                 onError={(event) =>
                                   handleCardImageError(event, product.storeName || `store-${product.storeId}`)
                                 }
@@ -5215,6 +5360,7 @@ const UserDashboard = () => {
                               alt={store.name}
                               className="w-6 h-6 sm:w-8 sm:h-8 mr-1 sm:mr-2 rounded-full object-cover"
                               loading="lazy"
+                              decoding="async"
                               onError={(event) =>
                                 handleCardImageError(event, store.name || `store-${store.id}`)
                               }
@@ -6228,6 +6374,7 @@ const UserDashboard = () => {
                                     alt={product.name}
                                     className="h-full w-full object-cover"
                                     loading="lazy"
+                                    decoding="async"
                                     onError={(event) =>
                                       handleCardImageError(event, product.name || `product-${product.id}`)
                                     }
@@ -7681,6 +7828,20 @@ const UserDashboard = () => {
                   </Button>
                 </div>
               )}
+              {walletTransactions.length >= WALLET_TRANSACTION_PAGE_SIZE &&
+                (walletTransactionsTotal === null || walletTransactions.length < walletTransactionsTotal) ? (
+                <div className="mt-4 text-center">
+                  <Button
+                    variant="secondary"
+                    className="mt-2"
+                    icon={walletTransactionsLoading ? <Loader2 size={16} className="animate-spin" /> : <ChevronDown size={16} />}
+                    onClick={handleLoadMoreWalletTransactions}
+                    disabled={walletTransactionsLoading}
+                  >
+                    {walletTransactionsLoading ? "Loading..." : "Load more"}
+                  </Button>
+                </div>
+              ) : null}
             </div>
           </div>
         );
@@ -7707,11 +7868,14 @@ const UserDashboard = () => {
     currentUserProfile,
     walletBalance,
     walletTransactions,
+    walletTransactionsTotal,
+    walletTransactionsLoading,
     showWalletSheet,
     viewStoreDetails,
     handleLogout,
     handleOpenOrderDetails,
     handleRazorpayTopup,
+    handleLoadMoreWalletTransactions,
     walletCustomAmount,
     walletTopupLoadingAmount,
     setCategoryFilter,
@@ -8936,6 +9100,8 @@ const UserDashboard = () => {
                               src={proof.file_url || proof.url}
                               alt=""
                               className="h-24 w-28 rounded-xl object-cover"
+                              loading="lazy"
+                              decoding="async"
                             />
                             <p className="mt-1 text-[11px] font-medium text-[#6f7291]">
                               {proof.proof_type?.includes("pickup")
