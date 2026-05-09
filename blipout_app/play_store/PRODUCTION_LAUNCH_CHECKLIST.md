@@ -11,7 +11,7 @@
 blipout_app/release/BlipOut-v1.0-internal-testing-FCM-review-light-com.blipout.com.aab
 ```
 
-The current internal build is a review-light testing build. It keeps push notifications, WebView, downloads, external/payment links, and gallery uploads, but temporarily removes camera and native location permissions to avoid the privacy-policy blocker while the live privacy URL is fixed.
+The current production candidate keeps push notifications, WebView, downloads, external/payment links, gallery uploads, camera capture, and native location support.
 
 ## Immediate Production Blockers
 
@@ -35,10 +35,10 @@ https://www.blipout.com/privacy-policy/
    - For newer personal Google Play developer accounts, Google may require at least 12 testers opted in for 14 continuous days before production access.
    - Official reference: https://support.google.com/googleplay/android-developer/answer/14151465
 
-4. Restore full production permissions after privacy policy is live.
+4. Verify Play Console declarations match the restored production permissions.
    - Camera permission
    - Fine/coarse location permissions
-   - Full camera capture flow
+   - Post notifications permission
 
 ## Recommended ASAP Path
 
@@ -46,7 +46,11 @@ https://www.blipout.com/privacy-policy/
 2. Add at least 12 real testers if Play Console says production access is locked.
 3. Deploy the website privacy pages.
 4. Fill Play Console app content forms.
-5. Upload a full production candidate build with camera/location restored.
+5. Upload the current full production candidate build:
+
+```text
+blipout_app/release/BlipOut-v1.0.3-production-FCM-com.blipout.com-vc7.aab
+```
 6. Run one smoke test from the Play install link.
 7. Submit production release.
 

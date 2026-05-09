@@ -12,6 +12,10 @@ import {
 } from "lucide-react";
 import {
   createRazorpayOrder,
+  createThelaProduct,
+  deleteThelaProduct,
+  getPublicConfig,
+  getThelaProducts,
   getThelaFollowers,
   getThelaStopRequests,
   getWalletSummary,
@@ -22,8 +26,18 @@ import {
 } from "@/lib/api";
 import { USER_ROLES } from "@/lib/app-config";
 import { useClerk, useUser } from "@/lib/auth";
+import { Circle, MapContainer, Marker, Popup } from "@/components/MapPrimitives";
+import BackToTop from "@/components/BackToTop";
 
 const tabs = ["Go Live", "Stop Requests", "Inventory", "Earnings", "Access"];
+const LAUNCH_OFFER_ENDS_AT = Date.UTC(2026, 5, 15, 18, 29, 59, 999);
+function isFreeMonthOfferActive(platformConfig = {}) {
+  return (
+    Date.now() <= LAUNCH_OFFER_ENDS_AT &&
+    platformConfig.free_month_is_back_enabled === true &&
+    platformConfig.thela_first_working_month_free_enabled === true
+  );
+}
 
 async function loadRazorpayCheckout() {
   if (typeof window === "undefined") return false;
@@ -82,20 +96,35 @@ export default function ThelaDashboard() {
   const [followers, setFollowers] = useState([]);
   const [requests, setRequests] = useState([]);
   const [wallet, setWallet] = useState(null);
-  const [message, setMessage] = useState("");
+  const [successMsg, setSuccessMsg] = useState("");
+  const [errorMsg, setErrorMsg] = useState("");
   const [items, setItems] = useState([]);
+  const [newItem, setNewItem] = useState({ name: "", price: "", stock: "" });
+  const [broadcastLocation, setBroadcastLocation] = useState(null);
+  const [platformConfig, setPlatformConfig] = useState({});
   const expiresAt = user?.subscription_expires_at || user?.publicMetadata?.subscriptionExpiresAt;
   const active = !expiresAt || new Date(expiresAt) > new Date();
+  const freeMonthOfferActive = isFreeMonthOfferActive(platformConfig);
 
   const load = useCallback(async () => {
-    const [followerResult, requestResult, walletResult] = await Promise.allSettled([
+    const [followerResult, requestResult, walletResult, productResult] = await Promise.allSettled([
       getThelaFollowers(),
       getThelaStopRequests(),
       getWalletSummary(USER_ROLES.THELA_VENDOR),
+      getThelaProducts(USER_ROLES.THELA_VENDOR),
     ]);
     if (followerResult.status === "fulfilled") setFollowers(followerResult.value?.data || []);
     if (requestResult.status === "fulfilled") setRequests(requestResult.value?.data || []);
     if (walletResult.status === "fulfilled") setWallet(walletResult.value?.data || null);
+    if (productResult.status === "fulfilled") {
+      setItems((productResult.value?.data || []).map((item) => ({
+        id: item.id,
+        name: item.name,
+        price: Number(item.price),
+        stock: Number(item.stock_qty),
+        backendId: item.id,
+      })));
+    }
   }, []);
 
   useEffect(() => {
@@ -103,33 +132,68 @@ export default function ThelaDashboard() {
   }, [load]);
 
   useEffect(() => {
+    let alive = true;
+    getPublicConfig()
+      .then((response) => {
+        if (alive) setPlatformConfig(response?.data?.platformConfig || {});
+      })
+      .catch(() => {
+        if (alive) setPlatformConfig({});
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  useEffect(() => {
     if (activeTab !== "Stop Requests") return undefined;
-    const id = window.setInterval(load, 30000);
+    const id = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        load();
+      }
+    }, 30000);
     return () => window.clearInterval(id);
   }, [activeTab, load]);
 
   const goLive = () => {
     if (!navigator.geolocation) {
-      setMessage("Location is not available on this device.");
+      setErrorMsg("Location is not available on this device.");
       return;
     }
     navigator.geolocation.getCurrentPosition(
       async (position) => {
-        await startThelaBroadcast({
-          lat: position.coords.latitude,
-          lon: position.coords.longitude,
-        });
-        setIsLive(true);
-        setMessage("You are live. Nearby customers can now see your location.");
+        try {
+          await startThelaBroadcast({
+            lat: position.coords.latitude,
+            lon: position.coords.longitude,
+          });
+          setBroadcastLocation({
+            lat: position.coords.latitude,
+            lon: position.coords.longitude,
+          });
+          setIsLive(true);
+          setErrorMsg("");
+          setSuccessMsg("You are live. Nearby customers can now see your location.");
+        } catch (err) {
+          setSuccessMsg("");
+          setErrorMsg(err.message || "Could not start broadcast. Please try again.");
+        }
       },
-      () => setMessage("Location permission is required before going live.")
+      () => setErrorMsg("Location permission is required before going live.")
     );
   };
 
   const stopLive = async () => {
-    await stopThelaBroadcast();
-    setIsLive(false);
-    setMessage("Live broadcast stopped.");
+    try {
+      await stopThelaBroadcast();
+      setIsLive(false);
+      setBroadcastLocation(null);
+      setErrorMsg("");
+      setSuccessMsg("Live broadcast stopped.");
+    } catch (err) {
+      setSuccessMsg("");
+      setErrorMsg(err.message || "Could not stop broadcast. Try again.");
+    }
   };
 
   const renew = async () => {
@@ -138,7 +202,7 @@ export default function ThelaDashboard() {
       const order = orderResponse?.data || {};
       const ready = await loadRazorpayCheckout();
       if (!ready || !window.Razorpay) {
-        setMessage("Payment checkout is not available right now.");
+        setErrorMsg("Payment checkout is not available right now.");
         return;
       }
       const checkout = new window.Razorpay({
@@ -147,28 +211,63 @@ export default function ThelaDashboard() {
         currency: order.currency || "INR",
         order_id: order.orderId,
         name: "BlipOut",
-        description: "Small Vendor access renewal",
+        description: "Vendor access renewal",
         handler: async (payment) => {
-          await renewThelaSubscription({ razorpay_payment_id: payment.razorpay_payment_id });
-          setMessage("Access renewed.");
+          await renewThelaSubscription(payment);
+          setErrorMsg("");
+          setSuccessMsg("Access renewed.");
           load();
         },
       });
       checkout.open();
     } catch (error) {
-      setMessage(error.message || "Could not start renewal.");
+      setSuccessMsg("");
+      setErrorMsg(error.message || "Could not start renewal.");
     }
   };
 
   const earnings = useMemo(() => {
     const balance = Number(wallet?.wallet?.current_balance || wallet?.balance || 0);
-    return { today: balance, week: balance, month: balance };
+    return { total: balance };
   }, [wallet]);
+
+  const addItem = async (event) => {
+    event.preventDefault();
+    try {
+      await createThelaProduct(
+        {
+          name: newItem.name.trim(),
+          price: Number(newItem.price),
+          stock_qty: Number(newItem.stock),
+        },
+        USER_ROLES.THELA_VENDOR
+      );
+      setNewItem({ name: "", price: "", stock: "" });
+      setErrorMsg("");
+      setSuccessMsg("Catalog item added.");
+      await load();
+    } catch (err) {
+      setSuccessMsg("");
+      setErrorMsg(err.message || "Could not add that item.");
+    }
+  };
+
+  const removeItem = async (item) => {
+    try {
+      await deleteThelaProduct(item.backendId, USER_ROLES.THELA_VENDOR);
+      setErrorMsg("");
+      setSuccessMsg("Catalog item deleted.");
+      await load();
+    } catch (err) {
+      setSuccessMsg("");
+      setErrorMsg(err.message || "Could not delete that item.");
+    }
+  };
 
   const stats = [
     { label: "Followers", value: followers.length, icon: Activity },
     { label: "Pending stops", value: requests.length, icon: Clock },
-    { label: "Wallet", value: currency(earnings.today), icon: Wallet },
+    { label: "Wallet", value: currency(earnings.total), icon: Wallet },
   ];
 
   return (
@@ -177,9 +276,9 @@ export default function ThelaDashboard() {
         <header className="rounded-[32px] border border-[#1e1633]/10 bg-white/92 p-5 shadow-[0_24px_70px_rgba(30,22,51,0.08)] sm:p-6">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#6c5ce7]">Small Vendor dashboard</p>
-              <h1 className="mt-2 text-3xl font-semibold tracking-[-0.055em] sm:text-5xl">
-                {user?.fullName || "Small Vendor"}
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#6c5ce7]">Vendor dashboard</p>
+              <h1 className="mt-2 text-3xl font-semibold sm:text-5xl">
+                {user?.fullName || "Vendor"}
               </h1>
               <p className="mt-3 max-w-2xl text-sm leading-6 text-[#6f7291]">
                 Broadcast your location, handle stop requests, review wallet activity, and keep your mobile catalog tidy.
@@ -194,19 +293,24 @@ export default function ThelaDashboard() {
               <div key={label} className="rounded-3xl border border-[#6c5ce7]/10 bg-[#faf9ff] p-4">
                 <Icon className="text-[#6c5ce7]" size={20} />
                 <p className="mt-3 text-xs font-semibold uppercase tracking-[0.16em] text-[#8a8fab]">{label}</p>
-                <p className="mt-1 text-2xl font-semibold tracking-[-0.04em]">{value}</p>
+                <p className="mt-1 text-2xl font-semibold">{value}</p>
               </div>
             ))}
           </div>
         </header>
 
-        {message ? (
-          <div className="mt-4 rounded-2xl border border-[#6c5ce7]/10 bg-white px-4 py-3 text-sm font-semibold text-[#5b4bd6]">
-            {message}
+        {successMsg ? (
+          <div className="mt-4 rounded-2xl border border-[#1f8f4f]/20 bg-[#edf9f1] px-4 py-3 text-sm font-semibold text-[#1f8f4f]">
+            {successMsg}
+          </div>
+        ) : null}
+        {errorMsg ? (
+          <div className="mt-4 rounded-2xl border border-[#fca5a5] bg-[#fff5f5] px-4 py-3 text-sm font-semibold text-[#dc2626]">
+            {errorMsg}
           </div>
         ) : null}
 
-        <nav className="mt-5 flex gap-2 overflow-x-auto rounded-[24px] border border-[#1e1633]/10 bg-white/80 p-2 shadow-[0_16px_40px_rgba(30,22,51,0.06)]">
+        <nav aria-label="Main navigation" className="mt-5 flex gap-2 overflow-x-auto rounded-[24px] border border-[#1e1633]/10 bg-white/80 p-2 shadow-[0_16px_40px_rgba(30,22,51,0.06)]">
           {tabs.map((tab) => (
             <button
               key={tab}
@@ -222,12 +326,12 @@ export default function ThelaDashboard() {
 
         <section className="mt-5 rounded-[32px] border border-[#1e1633]/10 bg-white/94 p-5 shadow-[0_24px_70px_rgba(30,22,51,0.08)] sm:p-6">
           {activeTab === "Go Live" ? (
-            <div className="grid gap-6 lg:grid-cols-[1fr_0.75fr]">
+            <div className="grid gap-6 lg:grid-cols-[1fr_0.95fr]">
               <div>
                 <span className={`inline-flex rounded-full px-4 py-2 text-sm font-semibold ${active ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}>
                   {active ? `Active until ${formatDate(expiresAt)}` : "Access expired"}
                 </span>
-                <h2 className="mt-5 text-3xl font-semibold tracking-[-0.05em]">Go live when you are ready to serve nearby customers.</h2>
+                <h2 className="mt-5 text-3xl font-semibold leading-tight">Go live when you are ready to serve nearby customers.</h2>
                 <p className="mt-3 max-w-2xl text-sm leading-6 text-[#6f7291]">
                   Your location is shared only while the broadcast is active. Customers nearby can send a stop request from their app.
                 </p>
@@ -252,6 +356,28 @@ export default function ThelaDashboard() {
                 <p className="mt-3 text-sm leading-6 text-[#6f7291]">
                   {isLive ? "Nearby customers can discover you and request a stop." : "Start a broadcast only when you are physically available."}
                 </p>
+                <div className="mt-5 overflow-hidden rounded-[24px] border border-[#6c5ce7]/10 bg-white">
+                  {broadcastLocation ? (
+                    <MapContainer
+                      center={[broadcastLocation.lat, broadcastLocation.lon]}
+                      zoom={13}
+                      style={{ height: 280, width: "100%" }}
+                    >
+                      <Marker position={[broadcastLocation.lat, broadcastLocation.lon]}>
+                        <Popup>Current broadcast location</Popup>
+                      </Marker>
+                      <Circle
+                        center={[broadcastLocation.lat, broadcastLocation.lon]}
+                        radius={3000}
+                        pathOptions={{ color: "#6c5ce7", fillColor: "#6c5ce7", fillOpacity: 0.12 }}
+                      />
+                    </MapContainer>
+                  ) : (
+                    <div className="grid h-[280px] place-items-center px-6 text-center text-sm font-semibold text-[#6f7291]">
+                      Start broadcasting to show your live 3km customer radius.
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           ) : null}
@@ -275,14 +401,48 @@ export default function ThelaDashboard() {
 
           {activeTab === "Inventory" ? (
             <div>
-              <button className="inline-flex min-h-12 items-center rounded-full bg-[#6c5ce7] px-5 text-sm font-semibold text-white" onClick={() => setItems((current) => [...current, { id: Date.now(), name: "New item", price: 0, stock: 0 }])}>
-                <Plus className="mr-2 size-4" /> Add item
-              </button>
+              <form className="grid gap-3 rounded-[24px] border border-[#1e1633]/10 p-4 md:grid-cols-[1fr_140px_140px_auto]" onSubmit={addItem}>
+                <input
+                  className="rounded-2xl border border-[#1e1633]/10 px-4 py-3 text-sm focus:border-[#6c5ce7] focus:outline-none"
+                  value={newItem.name}
+                  onChange={(event) => setNewItem((current) => ({ ...current, name: event.target.value }))}
+                  placeholder="Item name"
+                  required
+                />
+                <input
+                  className="rounded-2xl border border-[#1e1633]/10 px-4 py-3 text-sm focus:border-[#6c5ce7] focus:outline-none"
+                  min="0"
+                  step="0.01"
+                  type="number"
+                  value={newItem.price}
+                  onChange={(event) => setNewItem((current) => ({ ...current, price: event.target.value }))}
+                  placeholder="Price"
+                  required
+                />
+                <input
+                  className="rounded-2xl border border-[#1e1633]/10 px-4 py-3 text-sm focus:border-[#6c5ce7] focus:outline-none"
+                  min="0"
+                  step="1"
+                  type="number"
+                  value={newItem.stock}
+                  onChange={(event) => setNewItem((current) => ({ ...current, stock: event.target.value }))}
+                  placeholder="Stock"
+                  required
+                />
+                <button className="inline-flex min-h-12 items-center justify-center rounded-full bg-[#6c5ce7] px-5 text-sm font-semibold text-white" type="submit">
+                  <Plus className="mr-2 size-4" /> Add item
+                </button>
+              </form>
               <div className="mt-4 grid gap-3">
                 {items.length ? items.map((item) => (
-                  <div key={item.id} className="rounded-[24px] border border-[#1e1633]/10 p-4">
-                    <p className="font-semibold">{item.name}</p>
-                    <p className="text-sm text-[#6f7291]">{currency(item.price)} · Stock {item.stock}</p>
+                  <div key={item.id} className="flex flex-col gap-3 rounded-[24px] border border-[#1e1633]/10 p-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <p className="font-semibold">{item.name}</p>
+                      <p className="text-sm text-[#6f7291]">{currency(item.price)} · Stock {item.stock}</p>
+                    </div>
+                    <button className="min-h-10 rounded-full border border-[#dc2626]/20 px-4 text-sm font-semibold text-[#dc2626]" type="button" onClick={() => removeItem(item)}>
+                      Delete
+                    </button>
                   </div>
                 )) : <EmptyState title="No catalog items yet" body="Add the first item when your real catalog is ready. Empty catalogs stay private and clean." />}
               </div>
@@ -290,26 +450,33 @@ export default function ThelaDashboard() {
           ) : null}
 
           {activeTab === "Earnings" ? (
-            <div className="grid gap-3 md:grid-cols-3">
-              {[
-                ["Today", earnings.today],
-                ["This week", earnings.week],
-                ["This month", earnings.month],
-              ].map(([label, value]) => (
-                <div key={label} className="rounded-[24px] border border-[#1e1633]/10 p-5">
-                  <Wallet className="mb-4 text-[#6c5ce7]" />
-                  <p className="text-sm text-[#6f7291]">{label}</p>
-                  <p className="mt-1 text-2xl font-semibold">{currency(value)}</p>
-                </div>
-              ))}
+            <div className="max-w-md rounded-[24px] border border-[#1e1633]/10 p-5">
+              <Wallet className="mb-4 text-[#6c5ce7]" />
+              <p className="text-sm text-[#6f7291]">Wallet balance</p>
+              <p className="mt-1 text-2xl font-semibold">{currency(earnings.total)}</p>
+              <p className="mt-3 text-sm text-[#6f7291]">Detailed period breakdown coming soon.</p>
             </div>
           ) : null}
 
           {activeTab === "Access" ? (
             <div className="max-w-2xl">
               <CheckCircle2 className="mb-4 text-[#6c5ce7]" />
-              <h2 className="text-3xl font-semibold tracking-[-0.05em]">{active ? "Access active" : "Access expired"}</h2>
-              <p className="mt-3 text-sm leading-6 text-[#6f7291]">₹83.90 + ₹15.10 GST = ₹99.00 per month. Renewals keep location broadcasting enabled.</p>
+              <h2 className="text-3xl font-semibold leading-tight">{active ? "Access active" : "Access expired"}</h2>
+              {freeMonthOfferActive ? (
+                <div className="mt-4 rounded-[24px] border border-[#22c55e]/20 bg-[#f7fdf8] p-5">
+                  <span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-[#16a34a]">
+                    New vendor offer
+                  </span>
+                  <p className="mt-4 text-sm text-[#6f7291]">
+                    <span className="font-mono line-through text-[#9ca3af]">₹99/month</span>{" "}
+                    <span className="text-2xl font-bold text-[#22c55e]">FREE</span>
+                  </p>
+                  <p className="mt-2 text-sm font-semibold text-[#1e1633]">
+                    Free for your first working month from 15/05/2026 to 15/06/2026.
+                  </p>
+                </div>
+              ) : null}
+              <p className="mt-3 text-sm leading-6 text-[#6f7291]">Renewals keep location broadcasting enabled for nearby customers.</p>
               <button className="mt-6 min-h-12 rounded-full bg-[#6c5ce7] px-6 text-sm font-semibold text-white" onClick={renew}>
                 Renew - ₹99
               </button>
@@ -317,6 +484,7 @@ export default function ThelaDashboard() {
           ) : null}
         </section>
       </section>
+      <BackToTop />
     </main>
   );
 }

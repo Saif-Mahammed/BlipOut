@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Building2, Compass, Eye, EyeOff, ShoppingCart, Truck } from "lucide-react";
+import { Building2, Compass, Eye, EyeOff, Loader2, ShoppingCart, Truck } from "lucide-react";
 import { useAuth, useHostedAuthActions, useUser } from "@/lib/auth";
+import { getFriendlyErrorMessage } from "@/lib/error-utils";
 import { AuthShell } from "@/components/brand/AuthShell";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -53,26 +54,42 @@ const roleMeta = {
     primaryCta: "Continue as delivery partner",
   },
   [USER_ROLES.THELA_VENDOR]: {
-    eyebrow: "Small Vendor sign in",
+    eyebrow: "Vendor sign in",
     title: "Back to your mobile store.",
     description: "Go live on the map. Your customers are waiting nearby.",
-    panelLabel: "Small Vendor access",
+    panelLabel: "Vendor access",
     panelTitle: "Your neighbourhood knows you.",
     panelBody: "Start broadcasting your location and let nearby subscribers know you are here.",
     icon: ShoppingCart,
     bullets: ["Go live on map", "Manage inventory", "Access status"],
     alternateRoute: ROUTES.LOGIN_CUSTOMER,
     alternateCta: "Customer access?",
-    primaryCta: "Continue as Small Vendor",
+    primaryCta: "Continue as vendor",
   },
 };
 
 const loginTabs = [
-  { role: USER_ROLES.CUSTOMER, label: "Customer", route: ROUTES.LOGIN_CUSTOMER },
-  { role: USER_ROLES.STORE_OWNER, label: "Store", route: ROUTES.LOGIN_STORE },
-  { role: USER_ROLES.LOCAL_MOBILITY_PROVIDER, label: "Rider", route: ROUTES.LOGIN_PARTNER },
-  { role: USER_ROLES.THELA_VENDOR, label: "Small Vendor", route: ROUTES.LOGIN_THELA },
+  { role: USER_ROLES.CUSTOMER, label: "Customer", shortLabel: "Customer", route: ROUTES.LOGIN_CUSTOMER },
+  { role: USER_ROLES.STORE_OWNER, label: "Store", shortLabel: "Store", route: ROUTES.LOGIN_STORE },
+  { role: USER_ROLES.LOCAL_MOBILITY_PROVIDER, label: "Rider", shortLabel: "Rider", route: ROUTES.LOGIN_PARTNER },
+  { role: USER_ROLES.THELA_VENDOR, label: "Vendor", shortLabel: "Vendor", route: ROUTES.LOGIN_THELA },
 ];
+
+function safeLocalStorageGet(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function safeLocalStorageSet(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Storage can be unavailable in restricted mobile webviews.
+  }
+}
 
 export default function Login({ role: initialRole }) {
   const navigate = useNavigate();
@@ -88,7 +105,7 @@ export default function Login({ role: initialRole }) {
   const [loginError, setLoginError] = useState("");
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.USER_ROLE, role);
+    safeLocalStorageSet(STORAGE_KEYS.USER_ROLE, role);
   }, [role]);
 
   useEffect(() => {
@@ -98,11 +115,11 @@ export default function Login({ role: initialRole }) {
 
     const userRole = normalizeRole(
       user?.publicMetadata?.role ||
-        localStorage.getItem(STORAGE_KEYS.USER_ROLE) ||
+        safeLocalStorageGet(STORAGE_KEYS.USER_ROLE) ||
         USER_ROLES.CUSTOMER
     );
 
-    localStorage.setItem(STORAGE_KEYS.USER_ROLE, userRole);
+    safeLocalStorageSet(STORAGE_KEYS.USER_ROLE, userRole);
     setIsRedirecting(true);
 
     const timer = window.setTimeout(() => {
@@ -113,13 +130,23 @@ export default function Login({ role: initialRole }) {
   }, [isSignedIn, navigate, user]);
 
   const currentMeta = useMemo(() => roleMeta[role], [role]);
+
   const handleEmailLogin = async () => {
+    if (!email.trim()) {
+      setLoginError("Please enter your email address.");
+      return;
+    }
+    if (!password) {
+      setLoginError("Please enter your password.");
+      return;
+    }
+
     setLoginLoading(true);
     setLoginError("");
     try {
       await login({ email, password });
     } catch (err) {
-      setLoginError(err.message || "Sign in failed. Please try again.");
+      setLoginError(getFriendlyErrorMessage(err, "Sign in failed. Please try again."));
     } finally {
       setLoginLoading(false);
     }
@@ -134,13 +161,14 @@ export default function Login({ role: initialRole }) {
       panelTitle={currentMeta.panelTitle}
       panelBody={currentMeta.panelBody}
       supportCards={[]}
+      compactMobile
     >
       {isRedirecting && isSignedIn ? (
         <div className="rounded-[1.7rem] bg-[linear-gradient(135deg,#1e1633_0%,#2a2147_58%,#6c5ce7_100%)] px-6 py-7 text-[#f5f6fa]">
           <Badge className="rounded-full bg-white/10 px-3 py-1 text-[0.68rem] uppercase tracking-[0.22em] text-[#f8f1ea]">
             Signed in
           </Badge>
-          <h3 className="mt-4 text-2xl font-semibold tracking-[-0.04em]">
+          <h3 className="mt-4 text-2xl font-semibold">
             Taking you in.
           </h3>
           <p className="mt-3 text-sm leading-7 text-white/78">
@@ -148,35 +176,44 @@ export default function Login({ role: initialRole }) {
           </p>
         </div>
       ) : (
-        <div className="min-h-[70vh] px-1 py-3 sm:px-0 sm:py-6">
-          <div className="mx-auto w-full max-w-md rounded-[2rem] border border-[#1e1633]/8 bg-[linear-gradient(180deg,rgba(255,255,255,0.98),rgba(247,245,255,0.95))] p-5 shadow-[0_24px_60px_rgba(30,22,51,0.08)] sm:p-6">
-            <img
-              src="/blipout-logo-mark.jpg"
-              alt="BlipOut"
-              className="mx-auto h-14 w-14 rounded-2xl object-cover"
-            />
-            <h2 className="mt-5 text-center text-2xl font-bold text-[#1e1633]">
-              Welcome back
-            </h2>
-            <p className="mt-1 text-center text-sm text-[#6f7291]">
-              Sign in to continue
-            </p>
+        <div className="px-0 pb-20 sm:px-0 sm:pb-8">
+          <div className="mx-auto w-full max-w-md rounded-[1.45rem] border border-[#1e1633]/8 bg-[linear-gradient(180deg,rgba(255,255,255,0.99),rgba(247,245,255,0.96))] p-4 shadow-[0_18px_46px_rgba(30,22,51,0.08)] sm:rounded-[2rem] sm:p-6">
+            <div className="flex items-center gap-3">
+              <img
+                src="/blipout-logo-mark.jpg"
+                alt="BlipOut logo"
+                className="h-12 w-12 rounded-2xl object-cover shadow-[0_10px_24px_rgba(30,22,51,0.1)]"
+              />
+              <div className="min-w-0">
+                <h2 className="text-xl font-black leading-tight text-[#1e1633] sm:text-2xl">
+                  Welcome back
+                </h2>
+                <p className="mt-0.5 text-sm text-[#6f7291]">
+                  Sign in to continue
+                </p>
+              </div>
+            </div>
 
-            <div className="mt-5 grid grid-cols-4 gap-1 rounded-[1.4rem] bg-[#f4f2ff] p-1 text-xs font-semibold">
+            <nav
+              aria-label="Choose sign in role"
+              className="mt-4 grid grid-cols-4 gap-1 rounded-2xl bg-[#f4f2ff] p-1 text-[0.72rem] font-bold leading-none shadow-inner shadow-[#1e1633]/5 sm:text-[0.78rem]"
+            >
               {loginTabs.map((item) => (
                 <Link
                   key={item.role}
                   to={item.route}
-                  className={`rounded-[1rem] px-2 py-2 text-center transition-colors ${
+                  className={`flex h-10 min-w-0 items-center justify-center rounded-xl px-1.5 text-center transition-colors sm:h-11 sm:rounded-full sm:px-4 ${
                     role === item.role
-                      ? "bg-white text-[#1e1633] shadow-sm"
+                      ? "bg-white text-[#1e1633] shadow-[0_10px_24px_rgba(30,22,51,0.1)]"
                       : "text-[#6f7291] hover:text-[#1e1633]"
                   }`}
+                  aria-current={role === item.role ? "page" : undefined}
                 >
-                  {item.label}
+                  <span className="block whitespace-nowrap sm:hidden">{item.shortLabel}</span>
+                  <span className="hidden whitespace-nowrap sm:block">{item.label}</span>
                 </Link>
               ))}
-            </div>
+            </nav>
 
             {loginError ? (
               <div
@@ -187,7 +224,13 @@ export default function Login({ role: initialRole }) {
               </div>
             ) : null}
 
-            <div className="mt-5 space-y-3">
+            <form
+              className="mt-5 space-y-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleEmailLogin();
+              }}
+            >
               <label className="block">
                 <span className="mb-2 block text-sm font-medium text-[#4f5270]">Email</span>
                 <input
@@ -196,7 +239,7 @@ export default function Login({ role: initialRole }) {
                   autoComplete="email"
                   spellCheck={false}
                   inputMode="email"
-                  placeholder="you@blipout.com…"
+                  placeholder="you@blipout.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   className="input-shell w-full px-4 py-3"
@@ -210,7 +253,7 @@ export default function Login({ role: initialRole }) {
                     type={showPassword ? "text" : "password"}
                     name="password"
                     autoComplete="current-password"
-                    placeholder="Enter your password…"
+                    placeholder="Enter your password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     className="input-shell w-full px-4 py-3 pr-12"
@@ -220,21 +263,33 @@ export default function Login({ role: initialRole }) {
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
-                  className="absolute right-4 top-[calc(50%+14px)] -translate-y-1/2 rounded-full p-1 text-[#6f7291] transition-colors hover:bg-[#f1eeff] hover:text-[#1e1633] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6c5ce7]/30"
+                  className="absolute right-2 top-[calc(50%+14px)] flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-[#6f7291] transition-colors hover:bg-[#f1eeff] hover:text-[#1e1633] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6c5ce7]/30"
                   aria-label={showPassword ? "Hide password" : "Show password"}
                 >
                   {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
               </div>
-            </div>
 
-            <button
-              type="button"
-              onClick={handleEmailLogin}
-              className="mt-4 w-full rounded-2xl bg-[#6c5ce7] py-3 font-semibold text-white transition-colors hover:bg-[#5b4bd6] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#6c5ce7]/20"
-            >
-              {loginLoading ? "Signing in…" : "Sign In"}
-            </button>
+              <button
+                type="submit"
+                disabled={loginLoading}
+                className="mt-4 w-full rounded-2xl bg-[#6c5ce7] py-3 font-semibold text-white transition-colors hover:bg-[#5b4bd6] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#6c5ce7]/20 disabled:cursor-not-allowed disabled:opacity-55"
+              >
+                {loginLoading ? <Loader2 className="mr-2 inline size-4 animate-spin" /> : null}
+                {loginLoading ? "Signing in…" : "Sign In"}
+              </button>
+              <p className="text-center text-[11px] leading-5 text-[#6f7291] sm:text-xs">
+                WhatsApp OTP is only used once during signup phone verification.
+              </p>
+            </form>
+
+            {role !== USER_ROLES.LOCAL_MOBILITY_PROVIDER && (
+              <div className="mt-3 text-center text-sm text-[#6f7291]">
+                <Link className="font-semibold text-[#6c5ce7]" to="/forgot-password">
+                  Forgot password?
+                </Link>
+              </div>
+            )}
 
             {role === USER_ROLES.LOCAL_MOBILITY_PROVIDER ? (
               <p className="mt-4 text-center text-sm text-[#8a8fab]">

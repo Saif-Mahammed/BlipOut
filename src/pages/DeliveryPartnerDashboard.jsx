@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ArrowRight,
@@ -18,20 +18,25 @@ import {
   Truck,
   Wallet,
 } from "lucide-react";
-import { MapContainer, Marker, Polyline, Popup, TileLayer } from "@/components/MapPrimitives";
+import { MapContainer, Marker, Polyline, Popup } from "@/components/MapPrimitives";
+import BackToTop from "@/components/BackToTop";
 import {
   addOrderComment,
   getOrderDetails,
   getOrders,
   getPublicStores,
   sendAssistantChat,
+  sendPartnerLocationPing,
   updateOrderStatus,
+  updatePartnerAvailability,
   uploadDropoffPhoto,
   uploadOrderProof,
   uploadPickupPhoto,
 } from "@/lib/api";
 import { useClerk, useUser } from "@/lib/auth";
 import { ROUTES } from "@/lib/app-config";
+import { getFriendlyErrorMessage } from "@/lib/error-utils";
+import { formatAddress } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -63,7 +68,7 @@ const PROOF_TYPES = {
 };
 
 function DeliveryCardSkeleton() {
-  return <div className="animate-pulse rounded-2xl bg-white/5 h-40 w-full" />;
+  return <div className="rounded-2xl bg-white/5 h-40 w-full" />;
 }
 
 function formatCurrency(value) {
@@ -82,48 +87,27 @@ function formatTime(value) {
   });
 }
 
+async function compressProofImage(file) {
+  if (!file || typeof document === "undefined" || !file.type?.startsWith("image/")) {
+    return file;
+  }
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 800 / Math.max(bitmap.width, bitmap.height));
+  const width = Math.max(1, Math.round(bitmap.width * scale));
+  const height = Math.max(1, Math.round(bitmap.height * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  canvas.getContext("2d").drawImage(bitmap, 0, 0, width, height);
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.7));
+  bitmap.close?.();
+  return blob ? new File([blob], file.name.replace(/\.[^.]+$/, ".jpg"), { type: "image/jpeg" }) : file;
+}
+
 function normalizeStatus(value = "") {
   return String(value || "")
     .replaceAll("_", " ")
     .replace(/\b\w/g, (match) => match.toUpperCase());
-}
-
-function formatAddressText(value, fallback = "Address not available") {
-  if (typeof value === "string") {
-    return value.trim() || fallback;
-  }
-
-  if (typeof value === "number") {
-    return Number.isFinite(value) ? String(value) : fallback;
-  }
-
-  if (!value || typeof value !== "object") {
-    return fallback;
-  }
-
-  if (typeof value.address === "string" && value.address.trim()) {
-    return value.address.trim();
-  }
-
-  const latitude = value.latitude ?? value.lat;
-  const longitude = value.longitude ?? value.lng;
-
-  if (latitude != null || longitude != null) {
-    const latText = Number.isFinite(Number(latitude))
-      ? Number(latitude).toFixed(4)
-      : latitude;
-    const lngText = Number.isFinite(Number(longitude))
-      ? Number(longitude).toFixed(4)
-      : longitude;
-    return [latText, lngText].filter(Boolean).join(", ") || fallback;
-  }
-
-  const text = Object.values(value)
-    .filter((entry) => typeof entry === "string" || typeof entry === "number")
-    .join(", ")
-    .trim();
-
-  return text || fallback;
 }
 
 function statusMeta(status) {
@@ -163,28 +147,29 @@ function buildPickupAddress(order, store) {
   const parts = [
     store?.business_name || store?.name,
     store?.specialization,
-    formatAddressText(order?.pickup_address, ""),
+    formatAddress(order?.pickup_address, ""),
   ].filter(Boolean);
   return parts.join(" • ") || "Pickup point shared by the store";
 }
 
 function buildDropAddress(order) {
-  return formatAddressText(
+  return formatAddress(
     order?.delivery_address || order?.customer_address || order?.address_label,
     "Customer drop point available after pickup"
   );
 }
 
-function buildNavigationUrl(origin, destination, destinationLabel) {
+function buildNavigationUrl(origin, destination, destinationLabel, waypoint = null) {
   if (!origin || !destination) {
     return "";
   }
 
   const originValue = `${origin.lat},${origin.lng}`;
   const destinationValue = `${destination.lat},${destination.lng}`;
+  const waypointValue = waypoint ? `&waypoints=${encodeURIComponent(`${waypoint.lat},${waypoint.lng}`)}` : "";
   void destinationLabel;
 
-  return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(originValue)}&destination=${encodeURIComponent(destinationValue)}&travelmode=driving`;
+  return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(originValue)}${waypointValue}&destination=${encodeURIComponent(destinationValue)}&travelmode=driving`;
 }
 
 function buildAddressNavigationUrl(pickupAddress, dropAddress) {
@@ -260,6 +245,9 @@ export default function DeliveryPartnerDashboard() {
   const [partnerChatOpen, setPartnerChatOpen] = useState(false);
   const [partnerChatInput, setPartnerChatInput] = useState("");
   const [partnerChatLoading, setPartnerChatLoading] = useState(false);
+  const [partnerLocation, setPartnerLocation] = useState(null);
+  const [partnerLocationStatus, setPartnerLocationStatus] = useState("Location not shared yet.");
+  const partnerLocationRef = useRef(null);
   const [photoModal, setPhotoModal] = useState(null);
   const [photoFile, setPhotoFile] = useState(null);
   const [photoUploading, setPhotoUploading] = useState(false);
@@ -289,14 +277,16 @@ export default function DeliveryPartnerDashboard() {
           getPublicStores(),
         ]);
 
+      const unwrapList = (response) =>
+        Array.isArray(response?.data) ? response.data : response?.data?.data || [];
       const backendAvailable =
-        availableResult.status === "fulfilled" ? availableResult.value?.data || [] : [];
+        availableResult.status === "fulfilled" ? unwrapList(availableResult.value) : [];
       const backendAssigned =
-        assignedResult.status === "fulfilled" ? assignedResult.value?.data || [] : [];
+        assignedResult.status === "fulfilled" ? unwrapList(assignedResult.value) : [];
       const backendCompleted =
-        completedResult.status === "fulfilled" ? completedResult.value?.data || [] : [];
+        completedResult.status === "fulfilled" ? unwrapList(completedResult.value) : [];
       const storesResponse =
-        storesResult.status === "fulfilled" ? storesResult.value?.data || [] : [];
+        storesResult.status === "fulfilled" ? unwrapList(storesResult.value) : [];
 
       setAvailableOrders(backendAvailable);
       setAssignedOrders(backendAssigned);
@@ -356,6 +346,69 @@ export default function DeliveryPartnerDashboard() {
 
     return () => window.clearInterval(intervalId);
   }, [loadDashboardData]);
+
+  useEffect(() => {
+    const hasActiveDelivery = assignedOrders.some((order) =>
+      ["ready_for_pickup", "out_for_delivery"].includes(order.status)
+    );
+
+    if (!hasActiveDelivery) {
+      setPartnerLocationStatus("Ready for assignments. Location shares while a delivery is active.");
+      updatePartnerAvailability({ isAvailable: true }, PARTNER_ROLE).catch(() => {});
+      return undefined;
+    }
+
+    updatePartnerAvailability({ isAvailable: false }, PARTNER_ROLE).catch(() => {});
+
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setPartnerLocationStatus("Location sharing is unavailable on this device.");
+      return undefined;
+    }
+
+    let cancelled = false;
+    const publishLocation = (position) => {
+      if (cancelled) return;
+      const lat = Number(position.coords.latitude);
+      const lng = Number(position.coords.longitude);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+      const accuracy = Number.isFinite(Number(position.coords.accuracy))
+        ? Number(position.coords.accuracy)
+        : null;
+      const nextLocation = { lat, lng, accuracy, capturedAt: Date.now() };
+      partnerLocationRef.current = nextLocation;
+      setPartnerLocation(nextLocation);
+      setPartnerLocationStatus(
+        accuracy
+          ? `Live location sharing. Accuracy about ${Math.round(accuracy)}m.`
+          : "Live location sharing."
+      );
+      sendPartnerLocationPing({ lat, lng }, PARTNER_ROLE).catch(() => {
+        if (!cancelled) {
+          setPartnerLocationStatus("Location captured, but the server ping failed. Retrying automatically.");
+        }
+      });
+    };
+    const handleLocationError = () => {
+      if (!cancelled) {
+        setPartnerLocationStatus("Allow location access so customers can see live delivery tracking.");
+      }
+    };
+    const options = { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 };
+    navigator.geolocation.getCurrentPosition(publishLocation, handleLocationError, options);
+    const watchId = navigator.geolocation.watchPosition(publishLocation, handleLocationError, options);
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      const current = partnerLocationRef.current;
+      if (!current) return;
+      sendPartnerLocationPing({ lat: current.lat, lng: current.lng }, PARTNER_ROLE).catch(() => {});
+    }, 15000);
+
+    return () => {
+      cancelled = true;
+      navigator.geolocation.clearWatch(watchId);
+      window.clearInterval(intervalId);
+    };
+  }, [assignedOrders]);
 
   useEffect(() => {
     const onKey = (event) => {
@@ -423,8 +476,9 @@ export default function DeliveryPartnerDashboard() {
     if (!photoModal?.order || !photoFile) return;
     setPhotoUploading(true);
     try {
+      const compressedPhoto = await compressProofImage(photoFile);
       const formData = new FormData();
-      formData.append("photo", photoFile);
+      formData.append("photo", compressedPhoto);
       if (photoModal.type === "dropoff") {
         await uploadDropoffPhoto(photoModal.order.id, formData, PARTNER_ROLE);
       } else {
@@ -440,7 +494,7 @@ export default function DeliveryPartnerDashboard() {
       await loadDashboardData({ silent: true });
     } catch (error) {
       console.error("Could not upload delivery photo.", error);
-      setNotification("We couldn't upload that photo right now.");
+      setNotification(getFriendlyErrorMessage(error, "We couldn't upload that photo right now."));
     } finally {
       setPhotoUploading(false);
     }
@@ -459,6 +513,7 @@ export default function DeliveryPartnerDashboard() {
       setNotification("");
 
       try {
+        const compressedFile = await compressProofImage(file);
         const formData = new FormData();
         const needsPackageBackfill =
           proofType === "handover_photo" &&
@@ -469,7 +524,7 @@ export default function DeliveryPartnerDashboard() {
 
         if (needsPickupBackfill) {
           const pickupFormData = new FormData();
-          pickupFormData.append("file", file);
+          pickupFormData.append("file", compressedFile);
           pickupFormData.append("proofType", "pickup_photo");
           pickupFormData.append(
             "note",
@@ -480,7 +535,7 @@ export default function DeliveryPartnerDashboard() {
 
         if (needsPackageBackfill) {
           const packageFormData = new FormData();
-          packageFormData.append("file", file);
+          packageFormData.append("file", compressedFile);
           packageFormData.append("proofType", "package_photo");
           packageFormData.append(
             "note",
@@ -489,7 +544,7 @@ export default function DeliveryPartnerDashboard() {
           await uploadOrderProof(order.id, packageFormData, PARTNER_ROLE);
         }
 
-        formData.append("file", file);
+        formData.append("file", compressedFile);
         formData.append("proofType", proofType);
         formData.append(
           "note",
@@ -657,9 +712,10 @@ export default function DeliveryPartnerDashboard() {
   const detailNavigationUrl =
     detailStoreLocation && detailDeliveryLocation
       ? buildNavigationUrl(
-          detailStoreLocation,
+          partnerLocation || detailStoreLocation,
           detailDeliveryLocation,
-          detailDropAddress
+          detailDropAddress,
+          partnerLocation ? detailStoreLocation : null,
         )
       : "";
   const detailAddressNavigationUrl =
@@ -763,6 +819,28 @@ export default function DeliveryPartnerDashboard() {
               </CardContent>
             </Card>
           ))}
+        </section>
+
+        <section className="mt-4 rounded-[24px] border border-[#6c5ce7]/10 bg-white p-4 shadow-sm">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#edf9f1] text-[#1f8f4f]">
+                <MapPin size={18} />
+              </div>
+              <div>
+                <p className="text-sm font-semibold text-[#1E1633]">Live rider location</p>
+                <p className="mt-1 text-sm text-[#6f7291]">{partnerLocationStatus}</p>
+              </div>
+            </div>
+            {partnerLocation ? (
+              <Badge className="w-fit rounded-full border border-[#cfe9d9] bg-[#edf9f1] px-3 py-1 text-[#1f8f4f]">
+                Updated {new Date(partnerLocation.capturedAt).toLocaleTimeString("en-IN", {
+                  hour: "numeric",
+                  minute: "2-digit",
+                })}
+              </Badge>
+            ) : null}
+          </div>
         </section>
 
         <section className="mt-6 rounded-[28px] border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#f8f7ff_100%)] p-4 shadow-[0_18px_42px_rgba(30,22,51,0.08)]">
@@ -1056,9 +1134,9 @@ export default function DeliveryPartnerDashboard() {
 
           {detailsLoading || !detailOrder ? (
             <div className="space-y-3 py-6">
-              <div className="h-20 animate-pulse rounded-2xl bg-[#f5f6fa]" />
-              <div className="h-36 animate-pulse rounded-2xl bg-[#f5f6fa]" />
-              <div className="h-24 animate-pulse rounded-2xl bg-[#f5f6fa]" />
+              <div className="h-20 rounded-2xl bg-[#f5f6fa]" />
+              <div className="h-36 rounded-2xl bg-[#f5f6fa]" />
+              <div className="h-24 rounded-2xl bg-[#f5f6fa]" />
             </div>
           ) : (
             <div className="grid gap-5 px-4 py-4 sm:px-6 sm:py-5 lg:grid-cols-[1.05fr_0.95fr]">
@@ -1145,10 +1223,6 @@ export default function DeliveryPartnerDashboard() {
                         zoomAnimation={false}
                         markerZoomAnimation={false}
                       >
-                        <TileLayer
-                          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                          attribution=""
-                        />
                         <Marker position={[detailStoreLocation.lat, detailStoreLocation.lng]}>
                           <Popup>Pickup: {detailStore?.business_name || detailStore?.name || "Store"}</Popup>
                         </Marker>
@@ -1283,6 +1357,8 @@ export default function DeliveryPartnerDashboard() {
                                 src={proof.file_url}
                                 alt="Delivery proof"
                                 className="mt-3 h-36 w-full rounded-2xl border border-[#6c5ce7]/10 object-cover"
+                                loading="lazy"
+                                decoding="async"
                                 onError={(e) => {
                                   e.currentTarget.style.display = "none";
                                 }}
@@ -1442,20 +1518,12 @@ export default function DeliveryPartnerDashboard() {
         </DialogContent>
       </Dialog>
 
-      {showDisputeModal ? (
-        <div
-          className="fixed inset-0 z-[999] flex items-end bg-black/50"
-          onClick={() => setShowDisputeModal(false)}
-        >
-          <div
-            className="w-full rounded-t-3xl bg-white p-6"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="mx-auto mb-1 h-1 w-10 rounded-full bg-[#d1d5db]" />
-            <h3 className="mt-4 text-lg font-bold text-[#1e1633]">Raise a dispute</h3>
-            <p className="mt-1 text-sm text-[#6f7291]">
-              Describe the issue. Our team will review within 24 hours.
-            </p>
+      <Dialog open={showDisputeModal} onOpenChange={setShowDisputeModal}>
+        <DialogContent className="max-w-lg rounded-[28px] border border-[#6c5ce7]/10 bg-white p-6 shadow-2xl">
+          <DialogHeader>
+            <DialogTitle>Raise a dispute</DialogTitle>
+            <DialogDescription>Describe the issue. Our team will review within 24 hours.</DialogDescription>
+          </DialogHeader>
             <textarea
               rows={4}
               placeholder="e.g. Customer was unreachable, wrong address, damaged item..."
@@ -1492,9 +1560,8 @@ export default function DeliveryPartnerDashboard() {
             >
               {disputeLoading ? "Submitting..." : "Submit dispute"}
             </button>
-          </div>
-        </div>
-      ) : null}
+        </DialogContent>
+      </Dialog>
 
       {photoModal ? (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#1e1633]/60 px-4">
@@ -1611,6 +1678,7 @@ export default function DeliveryPartnerDashboard() {
           </form>
         </DialogContent>
       </Dialog>
+      <BackToTop />
     </div>
   );
 }

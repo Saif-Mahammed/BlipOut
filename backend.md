@@ -3,7 +3,7 @@
 ## Stack
 
 - Express API in `/Users/saifm/Developer/BlipOut/server`
-- Supabase Postgres schema and migrations in `/Users/saifm/Developer/BlipOut/supabase`
+- VPS PostgreSQL schema migrations in `/Users/saifm/Developer/BlipOut/db/migrations`
 - layered structure: routes -> controllers -> services -> database
 
 ## Active Backend Surface
@@ -69,7 +69,7 @@ The backend now supports a delivery-partner workflow:
   - `https://www.blipout.com`
 - frontend should not send `x-dev-*` headers or `devRole` to the live API
 - backend requires:
-  - `SUPABASE_SERVICE_ROLE_KEY`
+  - a VPS PostgreSQL `DATABASE_URL`
   - AI provider keys if chat is expected to work
 - production backend is currently reachable, but live wallet/order behavior still needs more debugging and verification
 
@@ -152,7 +152,7 @@ Latest backend-aligned clarification:
 - thela_vendor was previously documented as a frontend/legacy local-dev role with localStorage-backed state
 ## Backend Addendum `2026-04-28`
 
-- Local auth now sends signup OTPs and supports `/api/v1/public/auth/otp/send`, `/api/v1/public/auth/otp/verify`, and `/api/v1/public/auth/tnc/accept`.
+- Local auth supports WhatsApp phone OTP through `/api/v1/public/auth/otp/phone/send`, phone login/signup, and `/api/v1/public/auth/tnc/accept`. Email/password remains only as a secondary fallback; email OTP is not an active channel.
 - `/blipout-admin` serves the self-contained production admin panel; `/blipout-admin/api/*` is cookie-session protected and returns 503 when `ADMIN_PANEL_PASSWORD_HASH` is not configured.
 - Small vendor APIs live under `/api/v1/thela`: broadcast start/stop, followers, stop requests, and subscription renewal.
 - Razorpay onboarding APIs now support `POST /api/v1/payments/razorpay/create-order` with `{ type: "store" | "thela" }` and `POST /api/v1/payments/razorpay/verify-onboarding`.
@@ -178,3 +178,37 @@ Latest backend-aligned clarification:
 - `/developer-portal` now serves a separate backend-only developer workspace, with `/developer-portal/api/*` protected by `DEVELOPER_PORTAL_USERNAME` and `DEVELOPER_PORTAL_PASSWORD_HASH`.
 - Developer portal data lives in `developer_updates`, `developer_incidents`, and `app_error_events`. The Express error handler records 500-level backend failures to `app_error_events` for lightweight production error monitoring.
 - The admin panel remains the control center and links to both the customer-care and developer portals through operational lanes while keeping their credentials separate.
+
+## Backend Addendum `2026-05-03`
+
+- Local auth JWTs now default to 14 days, and `/api/v1/auth/refresh` issues a fresh backend JWT for an authenticated local session.
+- Dev auth bypass now defaults off in example env files and logs a startup warning whenever intentionally enabled.
+- Razorpay wallet verification now ignores client-provided amounts and credits from the fetched paid Razorpay order amount.
+- Razorpay webhooks are mounted at `/webhooks/razorpay` for signed payment reconciliation.
+- WhatsApp OTP and order notification scaffolding now lives in `server/src/services/whatsapp-service.js`, backed by MSG91 template environment variables.
+- Phone OTP persistence now uses the `phone_otps` table and public auth endpoints under `/api/v1/public/auth/otp/phone/*`.
+- Public store discovery now rejects radius values over 10km and applies the server-side radius to distance-filtered store reads.
+- Proof and vendor photo uploads remain VPS-local under `server/uploads`; external database storage buckets are not part of the current deployment path.
+
+## Backend Addendum `2026-05-07`
+
+- WhatsApp OTP creation now stores new OTPs with a fast keyed HMAC hash instead of bcrypt while still accepting older bcrypt OTP rows during rollout.
+- MSG91 WhatsApp sends now use a bounded timeout and one retry by default so auth requests fail quickly instead of hanging.
+- Phone OTP send/verify rate limiting is keyed by phone number instead of sharing the stricter email-login IP limiter, reducing false lockouts for users on the same network.
+- Public delivery-partner self-registration is disabled in backend email and phone registration paths. Delivery partner accounts are created by BlipOut operations/admin and riders only sign in with issued credentials.
+- Production startup now requires MSG91 provider credentials for the active WhatsApp OTP flow but does not block the whole backend on empty SMTP credentials, since email password reset is secondary.
+- The admin audit-log migration is compatible with the deployed UUID-profile schema by storing actor ids as text.
+
+## Backend Addendum `2026-05-09`
+
+- Delivery proof photo endpoints now require the delivery-partner role instead of accepting any authenticated account.
+- Delivery proof-of-provision uploads now fail clearly when the order is not assigned to the signed-in delivery partner.
+- Razorpay verification is centralized and checks signature, paid order status, account ownership, expected purpose, and expected amount where applicable.
+- Store onboarding and small-vendor renewal payment callbacks are idempotent so duplicate callbacks do not create duplicate stores or repeatedly extend access.
+- Razorpay webhooks only credit wallets for payments explicitly marked as `wallet_topup`; onboarding and renewal payments no longer fall through as wallet credits.
+- Customer Razorpay checkout and wallet top-up now receive the public checkout key from the backend create-order response, so the frontend no longer depends on a separate `VITE_RAZORPAY_KEY_ID`.
+- Razorpay webhook acceptance relies on signed payload verification instead of a brittle static IP allowlist.
+- Store onboarding and small-vendor access payment records now persist the configured gross amount and derived inclusive GST instead of hard-coded legacy amounts.
+- Razorpay webhooks are mounted with raw JSON body parsing before the global JSON parser so provider signatures are checked against the exact delivered payload.
+- Backend CSP now explicitly allows the admin Chart.js CDN, Razorpay checkout surfaces, and configured external product/map image hosts required by the shipped UI.
+- The browser payment permissions policy now allows Razorpay checkout frame origins instead of restricting payment APIs to same-origin frames only.

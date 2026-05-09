@@ -85,8 +85,8 @@ Included native app behavior:
   - FileProvider cache path for camera uploads
 - `app/src/main/res/xml/network_security_config.xml`
   - HTTPS-only networking for BlipOut domains
-- `release/BlipOut-v1.0-internal-testing-FCM-com.blipout.com.aab`
-  - Current Firebase Cloud Messaging Play Console upload bundle
+- `release/BlipOut-v1.0.3-production-FCM-com.blipout.com-vc7.aab`
+  - Current Firebase Cloud Messaging production candidate bundle
 - `release/blipout-upload-key.jks`
   - Upload signing key for future updates
 - `release/signing.env`

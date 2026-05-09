@@ -28,7 +28,7 @@ class BlipOutMessagingService : FirebaseMessagingService() {
             ?: message.data["body"]
             ?: message.data["message"]
             ?: return
-        val url = message.data["url"] ?: MainActivity.APP_URL
+        val url = MainActivity.resolveTrustedBlipOutUrl(message.data["url"])
 
         showNotification(title, body, url)
     }

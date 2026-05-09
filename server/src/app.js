@@ -1,4 +1,5 @@
 import express from "express";
+import compression from "compression";
 import helmet from "helmet";
 import path from "path";
 import cors from "cors";
@@ -10,6 +11,7 @@ import { dirname, join } from "path";
 import adminPanel from "./admin/index.js";
 import customerCarePanel from "./customer-care/index.js";
 import developerPanel from "./developer/index.js";
+import razorpayWebhook from "./routes/razorpay-webhook.js";
 import { getLivenessStatus, getReadinessStatus } from "./services/health-service.js";
 import apiRoutes from "./routes/index.js";
 import publicRoutes from "./routes/public-routes.js";
@@ -19,6 +21,7 @@ import { notFoundHandler } from "./middleware/not-found.js";
 import { attachRequestContext } from "./middleware/request-context.js";
 import { requestLogger } from "./middleware/request-logger.js";
 import { createRateLimiter } from "./middleware/rate-limit.js";
+import { attachLanguage } from "./middleware/language.js";
 import { env } from "./config/env.js";
 
 const app = express();
@@ -71,6 +74,7 @@ const corsOptions = {
     "Content-Type",
     "Authorization",
     "Accept",
+    "Accept-Language",
     "x-dev-role",
     "x-dev-user",
     "x-dev-user-id",
@@ -102,11 +106,22 @@ function sendPortalHtml(res, html) {
 
 app.disable("x-powered-by");
 app.set("trust proxy", env.trustProxy);
+app.use(compression());
 app.use(attachRequestContext);
+app.use(attachLanguage);
 app.use(cors(corsOptions));
 app.options("*", cors(corsOptions));
 app.use(
   helmet({
+    hsts: {
+      maxAge: 31536000,
+      includeSubDomains: true,
+      preload: true,
+    },
+    referrerPolicy: { policy: "strict-origin-when-cross-origin" },
+    permittedCrossDomainPolicies: { permittedPolicies: "none" },
+    crossOriginEmbedderPolicy: false,
+    crossOriginOpenerPolicy: { policy: "same-origin-allow-popups" },
     contentSecurityPolicy: {
       directives: {
         "connect-src": [
@@ -115,27 +130,43 @@ app.use(
           "https://maps.googleapis.com",
           "https://maps.gstatic.com",
           "https://api.razorpay.com",
+          "https://checkout.razorpay.com",
           "https://lumberjack.razorpay.com",
         ],
         "script-src": [
           "'self'",
           "'unsafe-inline'",
+          "https://cdn.jsdelivr.net",
           "https://checkout.razorpay.com",
           "https://maps.googleapis.com",
           ...adminPanelScriptHashes,
           ...customerCarePanelScriptHashes,
           ...developerPanelScriptHashes,
         ],
-        "img-src": ["'self'", "data:", "https://maps.gstatic.com", "https://maps.googleapis.com"],
-        "frame-src": ["https://api.razorpay.com"],
+        "img-src": [
+          "'self'",
+          "data:",
+          "https://images.unsplash.com",
+          "https://maps.gstatic.com",
+          "https://maps.googleapis.com",
+        ],
+        "frame-src": ["https://api.razorpay.com", "https://checkout.razorpay.com"],
         "script-src-attr": ["'unsafe-inline'"],
       },
     },
   }),
 );
-app.use(express.json({ limit: "2mb" }));
+app.use((req, res, next) => {
+  res.setHeader(
+    "Permissions-Policy",
+    'camera=(), microphone=(), geolocation=(self), payment=(self "https://checkout.razorpay.com" "https://api.razorpay.com"), usb=()',
+  );
+  next();
+});
+app.use("/webhooks", express.raw({ type: "application/json", limit: "512kb" }), razorpayWebhook);
+app.use(express.json({ limit: "512kb" }));
 app.use(cookieParser());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.urlencoded({ extended: true, limit: "512kb" }));
 app.use(requestLogger);
 app.use(
   "/uploads",
@@ -147,7 +178,11 @@ app.use(
   "/api",
   createRateLimiter({
     prefix: "api",
-    skip: (req) => req.path === "/health" || req.path === "/readiness",
+    max: env.rateLimitApiMax,
+    skip: (req) =>
+      req.path === "/health" ||
+      req.path === "/readiness" ||
+      ["GET", "HEAD", "OPTIONS"].includes(req.method),
   }),
 );
 

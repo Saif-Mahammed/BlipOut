@@ -1,6 +1,7 @@
 package com.blipout.app
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.DownloadManager
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -32,6 +33,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.google.firebase.messaging.FirebaseMessaging
 import java.io.File
 
@@ -44,12 +47,31 @@ class MainActivity : AppCompatActivity() {
     private var pendingGeolocationOrigin: String? = null
     private var pendingGeolocationCallback: GeolocationPermissions.Callback? = null
     private var pendingWebPermissionRequest: PermissionRequest? = null
+    private var pendingFileChooserAfterCameraPermission = false
 
     companion object {
         const val APP_URL = "https://www.blipout.com"
         const val EXTRA_OPEN_URL = "com.blipout.app.OPEN_URL"
 
         private val INTERNAL_HOSTS = setOf("www.blipout.com", "blipout.com")
+
+        fun isInternalHttpUrl(uri: Uri): Boolean {
+            val scheme = uri.scheme?.lowercase()
+            val host = uri.host?.lowercase()
+            return scheme in setOf("http", "https") && host in INTERNAL_HOSTS
+        }
+
+        fun resolveTrustedBlipOutUrl(value: String?): String {
+            val trimmed = value?.trim().orEmpty()
+            if (trimmed.isBlank()) return APP_URL
+
+            if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
+                return APP_URL + trimmed
+            }
+
+            val uri = runCatching { Uri.parse(trimmed) }.getOrNull() ?: return APP_URL
+            return if (isInternalHttpUrl(uri)) uri.toString() else APP_URL
+        }
     }
 
     private val fileChooserLauncher = registerForActivityResult(
@@ -71,6 +93,7 @@ class MainActivity : AppCompatActivity() {
     ) { results ->
         resolvePendingGeolocation(results)
         resolvePendingWebPermission(results)
+        resolvePendingFileChooser(results)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -105,6 +128,11 @@ class MainActivity : AppCompatActivity() {
                 12
             ).also { it.addRule(RelativeLayout.ALIGN_PARENT_TOP) }
         )
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
+        }
 
         setContentView(root)
         BlipOutMessagingService.ensureNotificationChannel(this)
@@ -126,18 +154,21 @@ class MainActivity : AppCompatActivity() {
         webView.loadUrl(resolveLaunchUrl(intent))
     }
 
+    @SuppressLint("SetJavaScriptEnabled")
+    @Suppress("DEPRECATION")
     private fun setupWebView() {
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
 
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
-            @Suppress("DEPRECATION")
             databaseEnabled = true
-            allowFileAccess = true
+            allowFileAccess = false
+            allowContentAccess = true
+            allowFileAccessFromFileURLs = false
+            allowUniversalAccessFromFileURLs = false
             mediaPlaybackRequiresUserGesture = false
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            setGeolocationEnabled(true)
             setSupportZoom(true)
             builtInZoomControls = true
             displayZoomControls = false
@@ -254,7 +285,7 @@ class MainActivity : AppCompatActivity() {
                     return
                 }
 
-                if (hasLocationPermission()) {
+                if (hasFineLocationPermission()) {
                     callback.invoke(origin, true, false)
                     return
                 }
@@ -277,57 +308,67 @@ class MainActivity : AppCompatActivity() {
                 filePathCallback?.onReceiveValue(null)
                 filePathCallback = callback
 
-                val photoFile = try {
-                    File.createTempFile("BLIPOUT_PHOTO_", ".jpg", cacheDir)
-                } catch (e: Exception) {
-                    filePathCallback?.onReceiveValue(null)
-                    filePathCallback = null
-                    return false
+                if (!hasPermission(Manifest.permission.CAMERA)) {
+                    pendingFileChooserAfterCameraPermission = true
+                    permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA))
+                    return true
                 }
 
-                tempImageUri = FileProvider.getUriForFile(
-                    this@MainActivity,
-                    "${packageName}.provider",
-                    photoFile
-                )
-
-                val cameraIntent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
-                    putExtra(MediaStore.EXTRA_OUTPUT, tempImageUri)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-                }
-                val galleryIntent = Intent(Intent.ACTION_GET_CONTENT).apply {
-                    type = "image/*"
-                    addCategory(Intent.CATEGORY_OPENABLE)
-                }
-                val chooser = Intent.createChooser(galleryIntent, "Select or take a photo").apply {
-                    val initialIntents = buildList {
-                        if (hasPermission(Manifest.permission.CAMERA) && cameraIntent.resolveActivity(packageManager) != null) {
-                            add(cameraIntent)
-                        }
-                    }
-                    if (initialIntents.isNotEmpty()) {
-                        putExtra(Intent.EXTRA_INITIAL_INTENTS, initialIntents.toTypedArray())
-                    }
-                    putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/jpeg", "image/png", "image/webp"))
-                }
-                try {
-                    fileChooserLauncher.launch(chooser)
-                } catch (e: ActivityNotFoundException) {
-                    filePathCallback?.onReceiveValue(null)
-                    filePathCallback = null
-                    return false
-                }
+                launchFileChooser(includeCamera = true)
                 return true
             }
         }
     }
 
-    private fun resolveLaunchUrl(intent: Intent?): String {
-        val fromNotification = intent?.getStringExtra(EXTRA_OPEN_URL)
-        if (fromNotification != null && isInternalHttpUrl(Uri.parse(fromNotification))) {
-            return fromNotification
+    private fun launchFileChooser(includeCamera: Boolean) {
+        val photoFile = try {
+            File.createTempFile("BLIPOUT_PHOTO_", ".jpg", cacheDir)
+        } catch (e: Exception) {
+            filePathCallback?.onReceiveValue(null)
+            filePathCallback = null
+            return
         }
+
+        tempImageUri = FileProvider.getUriForFile(
+            this@MainActivity,
+            "${packageName}.provider",
+            photoFile
+        )
+
+        val cameraIntent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
+            putExtra(MediaStore.EXTRA_OUTPUT, tempImageUri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        }
+        val galleryIntent = Intent(Intent.ACTION_GET_CONTENT).apply {
+            type = "image/*"
+            addCategory(Intent.CATEGORY_OPENABLE)
+        }
+        val chooser = Intent.createChooser(galleryIntent, "Select or take a photo").apply {
+            val initialIntents = buildList {
+                if (includeCamera && cameraIntent.resolveActivity(packageManager) != null) {
+                    add(cameraIntent)
+                }
+            }
+            if (initialIntents.isNotEmpty()) {
+                putExtra(Intent.EXTRA_INITIAL_INTENTS, initialIntents.toTypedArray())
+            }
+            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/jpeg", "image/png", "image/webp"))
+        }
+        try {
+            fileChooserLauncher.launch(chooser)
+        } catch (e: ActivityNotFoundException) {
+            filePathCallback?.onReceiveValue(null)
+            filePathCallback = null
+        }
+    }
+
+    private fun resolveLaunchUrl(intent: Intent?): String {
+        val fromNotification = resolveTrustedBlipOutUrl(intent?.getStringExtra(EXTRA_OPEN_URL))
+        if (fromNotification != APP_URL) return fromNotification
+
+        val fromFcmPayload = resolveTrustedBlipOutUrl(intent?.extras?.getString("url"))
+        if (fromFcmPayload != APP_URL) return fromFcmPayload
 
         val fromAppLink = intent?.data
         if (fromAppLink != null && isInternalHttpUrl(fromAppLink)) {
@@ -352,12 +393,6 @@ class MainActivity : AppCompatActivity() {
         }
 
         return false
-    }
-
-    private fun isInternalHttpUrl(uri: Uri): Boolean {
-        val scheme = uri.scheme?.lowercase()
-        val host = uri.host?.lowercase()
-        return scheme in setOf("http", "https") && host in INTERNAL_HOSTS
     }
 
     private fun isTrustedOrigin(origin: String): Boolean =
@@ -424,13 +459,6 @@ class MainActivity : AppCompatActivity() {
 
     private fun requestInitialPermissions() {
         val toRequest = buildList {
-            if (!hasPermission(Manifest.permission.CAMERA)) add(Manifest.permission.CAMERA)
-            if (!hasPermission(Manifest.permission.ACCESS_FINE_LOCATION)) {
-                add(Manifest.permission.ACCESS_FINE_LOCATION)
-            }
-            if (!hasPermission(Manifest.permission.ACCESS_COARSE_LOCATION)) {
-                add(Manifest.permission.ACCESS_COARSE_LOCATION)
-            }
             if (
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 !hasPermission(Manifest.permission.POST_NOTIFICATIONS)
@@ -448,10 +476,6 @@ class MainActivity : AppCompatActivity() {
 
     private fun hasFineLocationPermission(): Boolean =
         hasPermission(Manifest.permission.ACCESS_FINE_LOCATION)
-
-    private fun hasLocationPermission(): Boolean =
-        hasPermission(Manifest.permission.ACCESS_FINE_LOCATION) ||
-            hasPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
 
     private fun handleWebPermissionRequest(request: PermissionRequest) {
         val origin = request.origin?.toString()
@@ -491,7 +515,7 @@ class MainActivity : AppCompatActivity() {
         val origin = pendingGeolocationOrigin
         val granted = results[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             results[Manifest.permission.ACCESS_COARSE_LOCATION] == true ||
-            hasLocationPermission()
+            hasFineLocationPermission()
 
         callback.invoke(origin, granted, false)
         pendingGeolocationOrigin = null
@@ -517,6 +541,16 @@ class MainActivity : AppCompatActivity() {
             request.deny()
         }
         pendingWebPermissionRequest = null
+    }
+
+    private fun resolvePendingFileChooser(results: Map<String, Boolean>) {
+        if (!pendingFileChooserAfterCameraPermission) return
+
+        pendingFileChooserAfterCameraPermission = false
+        launchFileChooser(
+            includeCamera = results[Manifest.permission.CAMERA] == true ||
+                hasPermission(Manifest.permission.CAMERA)
+        )
     }
 
     private fun refreshFcmToken() {
@@ -566,7 +600,7 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun requestLocationPermission() {
             runOnUiThread {
-                if (!hasLocationPermission()) {
+                if (!hasFineLocationPermission()) {
                     permissionLauncher.launch(
                         arrayOf(
                             Manifest.permission.ACCESS_FINE_LOCATION,
@@ -578,10 +612,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun hasLocationPermission(): Boolean = this@MainActivity.hasLocationPermission()
-
-        @JavascriptInterface
-        fun hasPreciseLocationPermission(): Boolean = hasFineLocationPermission()
+        fun hasLocationPermission(): Boolean = hasFineLocationPermission()
 
         @JavascriptInterface
         fun openExternalUrl(url: String) {

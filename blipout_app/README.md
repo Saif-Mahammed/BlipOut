@@ -20,6 +20,8 @@ Prerequisites: Java 17+, Android SDK with API 35 platform installed, and `ANDROI
 
 APK: `app/build/outputs/apk/debug/app-debug.apk`
 
+Debug and release builds both use package `com.blipout.com` so the checked-in Firebase configuration can resolve the app client correctly.
+
 ## Build release bundle for Google Play
 
 Generate a keystore:
@@ -40,6 +42,8 @@ Build a signed release Android App Bundle:
 ```
 
 AAB: `app/build/outputs/bundle/release/app-release.aab`
+
+The helper script writes the current Play upload candidate to `release/BlipOut-v1.0.3-production-FCM-com.blipout.com-vc7.aab` and creates a matching SHA-256 file.
 
 For direct device installs or manual APK distribution:
 

@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { DirectionsRenderer } from "@react-google-maps/api";
 import { getDistance } from "geolib";
-import { Circle, MapContainer, Marker, Polyline, Popup, SetViewOnChange, TileLayer } from "@/components/MapPrimitives";
+import { Circle, MapContainer, Marker, Polyline, Popup, SetViewOnChange } from "@/components/MapPrimitives";
 import { updateLocalAuthSnapshot, useClerk, useUser } from "@/lib/auth";
 import { useNavigate } from "react-router-dom";
 import { APP_NAME, ROUTES, STORAGE_KEYS } from "@/lib/app-config";
@@ -20,11 +21,15 @@ import {
   getReviews,
   getSessionProfile,
   getSessionBootstrap,
+  getNotifications,
+  markNotificationsRead,
+  applyCoupon,
   createFavorite,
   createDispute,
   createOrder as createBackendOrder,
   createReview,
   deleteFavorite,
+  downloadProfileExport,
   isLocalApiUrl,
   sendAssistantChat,
   topupWallet,
@@ -33,7 +38,10 @@ import {
 import { BlipOutWordmark } from "@/components/brand/BlipOutWordmark";
 import NotInArea from "@/components/NotInArea";
 import { useToast } from "@/components/toast-context";
+import BackToTop from "@/components/BackToTop";
 import { requestPushPermission } from "@/lib/push";
+import { getFriendlyErrorMessage } from "@/lib/error-utils";
+import { formatAddress } from "@/lib/utils";
 import {
   Sheet,
   SheetContent,
@@ -55,7 +63,6 @@ import { Textarea } from "@/components/ui/textarea";
 
 // Improved iconography and UI elements
 import {
-  Sun,
   Moon,
   Bell,
   User,
@@ -99,9 +106,6 @@ import {
   HeartPulse,
   LogOut,
   Coffee,
-  Shirt,
-  Cpu,
-  Smartphone,
   ShoppingBasket,
   Mail,
   Pencil,
@@ -109,37 +113,123 @@ import {
   Trash2,
   Wallet,
   Loader2,
+  Mic,
 } from "lucide-react";
+import { LANGUAGE_OPTIONS, getSpeechLanguage, t, tf } from "@/lib/strings";
+
+function getRazorpayKeyFromOrder(order) {
+  const key = String(
+    order?.keyId ||
+      order?.key_id ||
+      import.meta.env.VITE_RAZORPAY_KEY_ID ||
+      "",
+  ).trim();
+  return /^rzp_(test|live)_[A-Za-z0-9]+$/.test(key) ? key : "";
+}
+
+const BLIPOUT_CATEGORIES = [
+  {
+    name: "Grocery",
+    type: "grocery",
+    icon: <ShoppingCart size={24} />,
+    color: "bg-[#bce5ff]",
+    accentIcon: <ShoppingBasket size={16} />,
+  },
+  {
+    name: "Produce",
+    type: "produce",
+    icon: <ShoppingBasket size={24} />,
+    color: "bg-[#d1f5d3]",
+    accentIcon: <Sparkles size={16} />,
+  },
+  {
+    name: "Dairy",
+    type: "dairy",
+    icon: <ShoppingBag size={24} />,
+    color: "bg-[#eef3ff]",
+    accentIcon: <HeartPulse size={16} />,
+  },
+  {
+    name: "Bakery",
+    type: "bakery",
+    icon: <Coffee size={24} />,
+    color: "bg-[#fff4e8]",
+    accentIcon: <ShoppingBag size={16} />,
+  },
+  {
+    name: "Grains",
+    type: "grains",
+    icon: <Package size={24} />,
+    color: "bg-[#f3efff]",
+    accentIcon: <ShoppingBasket size={16} />,
+  },
+  {
+    name: "Health",
+    type: "health",
+    icon: <HeartPulse size={24} />,
+    color: "bg-[#c2f5e9]",
+    accentIcon: <ShieldCheck size={16} />,
+  },
+  {
+    name: "Household",
+    type: "household",
+    icon: <Home size={24} />,
+    color: "bg-[#f5ecff]",
+    accentIcon: <Sparkles size={16} />,
+  },
+  {
+    name: "Snacks",
+    type: "snacks",
+    icon: <ShoppingBag size={24} />,
+    color: "bg-[#fdecef]",
+    accentIcon: <Star size={16} />,
+  },
+  {
+    name: "Beverages",
+    type: "beverages",
+    icon: <Coffee size={24} />,
+    color: "bg-[#edf5ff]",
+    accentIcon: <ShoppingBasket size={16} />,
+  },
+  {
+    name: "Street Food",
+    type: "street food",
+    icon: <ShoppingCart size={24} />,
+    color: "bg-[#ffd6bc]",
+    accentIcon: <Sparkles size={16} />,
+  },
+];
 
 function StoreSkeleton() {
   return (
-    <div className="animate-pulse rounded-2xl bg-white/5 h-48 w-full" />
+    <div className="rounded-2xl bg-white/5 h-48 w-full" />
   );
 }
 
 function ProductSkeleton() {
   return (
-    <div className="animate-pulse rounded-xl bg-white/5 h-32 w-full" />
+    <div className="rounded-xl bg-white/5 h-32 w-full" />
   );
 }
 
 function OrderSkeleton() {
   return (
-    <div className="animate-pulse rounded-xl bg-white/5 h-16 w-full" />
+    <div className="rounded-xl bg-white/5 h-16 w-full" />
   );
 }
 
-function RatingWidget({ orderId, storeId, onSubmit, onToast }) {
+function RatingWidget({ orderId, storeId, onSubmit, onToast, languageCode = "en" }) {
   const [hovered, setHovered] = React.useState(0);
   const [selected, setSelected] = React.useState(0);
   const [comment, setComment] = React.useState("");
+  const [photo, setPhoto] = React.useState(null);
   const [submitted, setSubmitted] = React.useState(false);
 
   if (submitted) {
     return (
       <p className="flex items-center gap-1 text-xs text-[#6f7291]">
         <CheckCircle size={14} className="text-[#1f8f4f]" />
-        Thank you for your feedback!
+        {t("THANK_FEEDBACK", languageCode)}
       </p>
     );
   }
@@ -147,7 +237,7 @@ function RatingWidget({ orderId, storeId, onSubmit, onToast }) {
   return (
     <div>
       <p className="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-[#6f7291]">
-        Rate this order
+        {t("RATE_THIS_ORDER", languageCode)}
       </p>
       <div className="mb-3 flex gap-1">
         {[1, 2, 3, 4, 5].map((star) => (
@@ -170,26 +260,53 @@ function RatingWidget({ orderId, storeId, onSubmit, onToast }) {
       </div>
       <textarea
         value={comment}
-        onChange={(e) => setComment(e.target.value)}
-        placeholder="Leave a comment (optional)"
+        onChange={(e) => setComment(e.target.value.slice(0, 250))}
+        placeholder={t("LEAVE_COMMENT", languageCode)}
         rows={2}
-        className="w-full resize-none rounded-xl border border-[#1e1633]/10 px-3 py-2 text-sm focus:border-[#6c5ce7] focus:outline-none"
+        maxLength={250}
+        className="w-full resize-none rounded-xl border border-[#1e1633]/10 px-3 py-2 text-[16px] focus:border-[#6c5ce7] focus:outline-none"
       />
+      <label className="mt-2 flex cursor-pointer items-center justify-between rounded-xl border border-dashed border-[#6c5ce7]/20 px-3 py-2 text-xs text-[#6f7291]">
+        <span>{photo ? photo.name : t("ADD_PHOTO", languageCode)}</span>
+        <input
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            if (file && file.size <= 2 * 1024 * 1024) {
+              setPhoto(file);
+            } else if (file) {
+              onToast?.(t("PHOTO_TOO_LARGE", languageCode), "error");
+            }
+          }}
+        />
+      </label>
       <button
         disabled={!selected}
         onClick={async () => {
           if (!storeId || !orderId) return;
           try {
-            await onSubmit({ storeId, orderId, rating: selected, comment });
+            if (photo) {
+              const formData = new FormData();
+              formData.append("storeId", storeId);
+              formData.append("orderId", orderId);
+              formData.append("rating", String(selected));
+              formData.append("comment", comment);
+              formData.append("photo", photo);
+              await onSubmit(formData);
+            } else {
+              await onSubmit({ storeId, orderId, rating: selected, comment });
+            }
             setSubmitted(true);
-            onToast?.("Thanks for your feedback!", "success");
+            onToast?.(t("THANK_FEEDBACK", languageCode), "success");
           } catch {
-            onToast?.("Could not submit rating. Try again.", "error");
+            onToast?.(t("FEEDBACK_ERROR", languageCode), "error");
           }
         }}
         className="mt-2 w-full rounded-xl bg-[#6c5ce7] py-2 text-sm font-semibold text-white transition-colors hover:bg-[#5b4bd6] disabled:opacity-40"
       >
-        Submit feedback
+        {t("SUBMIT_FEEDBACK", languageCode)}
       </button>
     </div>
   );
@@ -245,6 +362,29 @@ const formatDisplayRupees = (value) => {
   return `₹${Math.round(Number.isFinite(amount) ? amount : 0).toLocaleString("en-IN")}`;
 };
 
+const normalizeGeolocationPosition = (position) => ({
+  latitude: Number(position.coords.latitude),
+  longitude: Number(position.coords.longitude),
+  accuracy: Number.isFinite(Number(position.coords.accuracy))
+    ? Number(position.coords.accuracy)
+    : null,
+  capturedAt: Date.now(),
+});
+
+const shouldReplaceLocation = (previous, next) => {
+  if (!previous) return true;
+
+  const movedMeters = getDistance(previous, next);
+  const previousAccuracy = Number(previous.accuracy ?? Number.POSITIVE_INFINITY);
+  const nextAccuracy = Number(next.accuracy ?? Number.POSITIVE_INFINITY);
+
+  return (
+    movedMeters >= 20 ||
+    nextAccuracy + 10 < previousAccuracy ||
+    Date.now() - Number(previous.capturedAt || 0) > 45000
+  );
+};
+
 const buildCustomerAssistantFallbackReply = ({
   activeTab,
   walletBalance,
@@ -288,41 +428,6 @@ const writeStoredJson = (key, value) => {
   }
 };
 
-const formatAddressValue = (value) => {
-  if (typeof value === "string") {
-    return value.trim();
-  }
-
-  if (!value || typeof value !== "object") {
-    return "";
-  }
-
-  if (typeof value.address === "string") {
-    return value.address.trim();
-  }
-
-  const coordinatePairs = [
-    value.latitude != null || value.longitude != null
-      ? [value.latitude, value.longitude]
-      : null,
-    value.lat != null || value.lng != null
-      ? [value.lat, value.lng]
-      : null,
-  ].filter(Boolean);
-
-  if (coordinatePairs.length > 0) {
-    const [lat, lng] = coordinatePairs[0];
-    const latText = Number.isFinite(Number(lat)) ? Number(lat).toFixed(4) : lat;
-    const lngText = Number.isFinite(Number(lng)) ? Number(lng).toFixed(4) : lng;
-    return [latText, lngText].filter(Boolean).join(", ");
-  }
-
-  return Object.values(value)
-    .filter((entry) => typeof entry === "string" || typeof entry === "number")
-    .join(", ")
-    .trim();
-};
-
 const normalizeSavedLocation = (location, index = 0) => {
   const coords =
     location?.coords &&
@@ -339,14 +444,14 @@ const normalizeSavedLocation = (location, index = 0) => {
       (typeof location?.name === "string" && location.name.trim()) ||
       `Saved Place ${index + 1}`,
     address:
-      formatAddressValue(location?.address || location?.coords || location) ||
+      formatAddress(location?.address || location?.coords || location, "") ||
       "Address not added",
     ...(coords ? { coords } : {}),
   };
 };
 
 const normalizeOrderAddress = (value, fallback = "Address not added") =>
-  formatAddressValue(value) || fallback;
+  formatAddress(value, "") || fallback;
 
 const formatRenderableValue = (value, fallback = "Not available") => {
   if (typeof value === "string") {
@@ -362,7 +467,7 @@ const formatRenderableValue = (value, fallback = "Not available") => {
   }
 
   if (value && typeof value === "object") {
-    return formatAddressValue(value) || fallback;
+    return formatAddress(value, "") || fallback;
   }
 
   return fallback;
@@ -373,70 +478,29 @@ const normalizeOrderRecord = (order) => ({
   address: normalizeOrderAddress(order?.address),
 });
 
-// Enhanced weather data with real-time simulated conditions
-const weatherData = {
-  cloudy: {
-    condition: "Cloudy",
-    temperature: "24°C",
-    windSpeed: "15 km/h",
-    visibility: "Good",
-  },
-  rainy: {
-    condition: "Light Rain",
-    temperature: "22°C",
-    windSpeed: "18 km/h",
-    visibility: "Moderate",
-  },
-  sunny: {
-    condition: "Sunny",
-    temperature: "28°C",
-    windSpeed: "10 km/h",
-    visibility: "Excellent",
-  },
-  windy: {
-    condition: "Windy",
-    temperature: "25°C",
-    windSpeed: "30 km/h",
-    visibility: "Good",
-  },
-  foggy: {
-    condition: "Foggy",
-    temperature: "21°C",
-    windSpeed: "8 km/h",
-    visibility: "Poor",
-  },
-  stormy: {
-    condition: "Thunderstorms",
-    temperature: "20°C",
-    windSpeed: "35 km/h",
-    visibility: "Poor",
-  },
-};
+const isOutForDeliveryStatus = (status) =>
+  String(status || "").trim().toLowerCase().replaceAll(" ", "_") === "out_for_delivery";
 
 // Sample store listings with more details and types
 const baseStoreListings = [];
 
 const chatSuggestions = [
   "Find grocery stores near me",
-  "Show me deals on electronics",
-  "Where can I buy organic produce?",
-  "Best restaurants within 2km",
-  "Show me high-rated stores",
-  "Pharmacies open 24 hours",
-  "Fashion stores with discounts",
-  "Best place for South Indian food",
-  "Find electronics stores with EMI",
-  "Compare prices for smartphones",
-  "Cosmetics stores near me",
-  "Health supplements available nearby",
+  "Show me stores open now",
+  "What's in my cart?",
+  "Track my latest order",
+  "Show nearby stores",
+  "Find fresh produce nearby",
+  "Where can I buy dairy products?",
+  "Find the lowest price for atta",
 ];
 
 // User profile data with enhanced metadata
 const userProfileData = {
   name: "Customer",
-  email: "customer@blipout.com",
-  phone: "+91 90000 00000",
-  address: "Primary saved delivery address",
+  email: "",
+  phone: "",
+  address: "",
   preferredPayment: "Credit Card",
   savedLocations: [],
   preferences: {
@@ -480,53 +544,14 @@ const UserDashboard = () => {
   // Handle logout function with enhanced error handling and state management
   const handleLogout = useCallback(async () => {
     try {
-      // Show a logout message
-      const logoutMessage = document.createElement("div");
-      logoutMessage.className =
-        "fixed top-4 right-4 bg-[#bce5ff] text-[#2b3939] px-5 py-3 rounded-xl border border-[#bce5ff]/50 font-medium shadow-md z-50";
-      logoutMessage.textContent = "Signing you out...";
-      document.body.appendChild(logoutMessage);
-
-      // Clear user data from localStorage
       localStorage.removeItem(STORAGE_KEYS.USER_ROLE);
-
-      // Clear any stored tokens or session data
       sessionStorage.clear();
-
-      // Use Clerk's signOut method
       await signOut();
-
-      // Update the logout message
-      logoutMessage.textContent = "Successfully logged out";
-      logoutMessage.className =
-        "fixed top-4 right-4 bg-emerald-100 text-emerald-800 px-5 py-3 rounded-xl border border-emerald-200 font-medium shadow-md z-50";
-
-      // Remove the message after 3 seconds
-      setTimeout(() => {
-        if (document.body.contains(logoutMessage)) {
-          document.body.removeChild(logoutMessage);
-        }
-      }, 3000);
-
-      // Navigate to home page
       navigate(ROUTES.HOME);
     } catch (error) {
-      console.error("Error signing out:", error);
-      // Show error message
-      const errorMessage = document.createElement("div");
-      errorMessage.className =
-        "fixed top-4 right-4 bg-[#fdd6fd] text-[#2b3939] px-5 py-3 rounded-xl border border-[#fdd6fd]/50 font-medium shadow-md z-50";
-      errorMessage.textContent = "Error signing out. Please try again.";
-      document.body.appendChild(errorMessage);
-
-      // Remove the error message after 3 seconds
-      setTimeout(() => {
-        if (document.body.contains(errorMessage)) {
-          document.body.removeChild(errorMessage);
-        }
-      }, 3000);
+      showToast("Error signing out. Please try again.", "error");
     }
-  }, [signOut, navigate]);
+  }, [signOut, navigate, showToast]);
 
   // State variables with optimized organization
   const [username, setUsername] = useState(
@@ -556,6 +581,7 @@ const UserDashboard = () => {
     phone: "",
     address: "",
     preferredPayment: "",
+    preferredLanguage: "en",
   });
   const [walletBalance, setWalletBalanceState] = useState(0);
   const [walletLoading, setWalletLoading] = useState(true);
@@ -574,9 +600,12 @@ const UserDashboard = () => {
   const [backendStoreReviewsMap, setBackendStoreReviewsMap] = useState({});
   const isSyncingBackendRef = useRef(false);
   const isSyncingEngagementRef = useRef(false);
+  const didRunInitialBackendSyncRef = useRef(false);
+  const backendPublicStoresRef = useRef([]);
   const lastBackendSyncAtRef = useRef(0);
   const previousOrderStatusMapRef = useRef(new Map());
   const orderStatusAudioRef = useRef(null);
+  const assistantPromptTimerRef = useRef(null);
 
   const currentUserProfile = useMemo(
     () => ({
@@ -599,11 +628,15 @@ const UserDashboard = () => {
         user?.phone ||
         user?.phone_number ||
         userProfileData.phone,
-      address: formatAddressValue(profileOverrides?.address || userProfileData.address) || "Address not added",
+      address: formatAddress(profileOverrides?.address || userProfileData.address, "") || "Address not added",
       preferredPayment:
         profileOverrides?.preferredPayment ||
         backendProfile?.preferred_payment ||
         userProfileData.preferredPayment,
+      preferredLanguage:
+        profileOverrides?.preferredLanguage ||
+        backendProfile?.preferred_language ||
+        "en",
       savedLocations: (
         profileOverrides?.savedLocations ||
         userProfileData.savedLocations ||
@@ -797,6 +830,10 @@ const UserDashboard = () => {
                     : order.status.replaceAll("_", " "),
           address: orderAddress,
           storeId: storesById[order.store_id]?.id || order.store_id,
+          store_lat: order.store_lat || order.storeLat || storesById[order.store_id]?.latitude,
+          store_lon: order.store_lon || order.storeLon || storesById[order.store_id]?.longitude,
+          delivery_lat: order.delivery_lat || order.deliveryLat || order.address_lat || order.addressLat,
+          delivery_lon: order.delivery_lon || order.deliveryLon || order.address_lon || order.addressLon,
           items: [],
           totalAmount: formatDisplayRupees(order.grand_total || 0),
           paymentMethod:
@@ -807,7 +844,7 @@ const UserDashboard = () => {
                 : "Gateway",
           deliveryPerson: order.delivery_partner_name || null,
           deliveryPartnerPhone: order.delivery_partner_phone || null,
-          instructions: "Placed through the BlipOut backend order flow.",
+          instructions: order.special_instructions || "",
           ownerDashboardLinked: Boolean(storesById[order.store_id]),
         };
 
@@ -849,7 +886,10 @@ const UserDashboard = () => {
         getSessionProfile("customer"),
         getSessionBootstrap("customer"),
         getPublicConfig(),
-        getPublicStores(),
+        getPublicStores(userLocationRef.current ? {
+          lat: userLocationRef.current.latitude,
+          lon: userLocationRef.current.longitude,
+        } : {}),
         getPublicProducts(),
         getBackendOrders({}, "customer"),
       ]);
@@ -863,7 +903,9 @@ const UserDashboard = () => {
     const ordersResponse = ordersResult.status === "fulfilled" ? ordersResult.value : null;
     const bootstrapWallet = bootstrapResponse?.data?.wallet || null;
 
-    const backendStores = storesResponse?.data || [];
+    const backendStores = Array.isArray(storesResponse?.data)
+      ? storesResponse.data
+      : storesResponse?.data?.data || [];
     const storesById = Object.fromEntries(
       backendStores.map((store) => [
         store.id,
@@ -872,7 +914,10 @@ const UserDashboard = () => {
     );
 
     const productsByKey = {};
-    (productsResponse?.data || []).forEach((product) => {
+    const backendProducts = Array.isArray(productsResponse?.data)
+      ? productsResponse.data
+      : productsResponse?.data?.data || [];
+    backendProducts.forEach((product) => {
       productsByKey[toCatalogKey(product.store_name, product.name)] = {
         productId: product.id,
         storeId: product.store_id,
@@ -896,7 +941,7 @@ const UserDashboard = () => {
       ),
       productsByKey,
       publicStores: backendStores,
-      publicProducts: productsResponse?.data || [],
+      publicProducts: backendProducts,
     });
 
     setWalletBalanceState(nextWalletBalance);
@@ -907,8 +952,9 @@ const UserDashboard = () => {
     const primaryAddress =
       backendAddresses.find((address) => address.is_default) || backendAddresses[0] || null;
     const nextPreferredPayment = profileResponse?.data?.profile?.preferred_payment;
+    const nextPreferredLanguage = profileResponse?.data?.profile?.preferred_language;
 
-    if (primaryAddress || nextPreferredPayment) {
+    if (primaryAddress || nextPreferredPayment || nextPreferredLanguage) {
       const nextSavedLocations = backendAddresses.map((address, index) => ({
         name: address.label || (index === 0 ? "Home" : `Saved Place ${index + 1}`),
         address: `${address.address_line_1}${address.address_line_2 ? `, ${address.address_line_2}` : ""}, ${address.locality}`,
@@ -930,9 +976,14 @@ const UserDashboard = () => {
           ...(nextAddress ? { address: nextAddress } : {}),
           ...(nextSavedLocations.length ? { savedLocations: nextSavedLocations } : {}),
           ...(nextPreferredPayment ? { preferredPayment: nextPreferredPayment } : {}),
+          ...(nextPreferredLanguage ? { preferredLanguage: nextPreferredLanguage } : {}),
         };
         return JSON.stringify(candidate) === JSON.stringify(prev) ? prev : candidate;
       });
+      if (nextPreferredLanguage) {
+        localStorage.setItem("blipout_language", nextPreferredLanguage);
+        setUserPreferences((prev) => ({ ...prev, languageCode: nextPreferredLanguage }));
+      }
     }
 
     const resolvedAddress = normalizeOrderAddress(
@@ -942,7 +993,7 @@ const UserDashboard = () => {
     );
 
     const mappedOrders = mapBackendOrdersToDashboard(
-      ordersResponse?.data || [],
+      Array.isArray(ordersResponse?.data) ? ordersResponse.data : ordersResponse?.data?.data || [],
       storesById,
       resolvedAddress
     );
@@ -957,6 +1008,10 @@ const UserDashboard = () => {
     }
   }, [mapBackendOrdersToDashboard, toCatalogKey]);
 
+  useEffect(() => {
+    backendPublicStoresRef.current = backendCatalog.publicStores;
+  }, [backendCatalog.publicStores]);
+
   const syncEngagementData = useCallback(async () => {
     if (isSyncingEngagementRef.current) {
       return;
@@ -965,13 +1020,11 @@ const UserDashboard = () => {
     isSyncingEngagementRef.current = true;
 
     try {
-      const [storesResult, favoritesResult, reviewsResult] = await Promise.allSettled([
-        getPublicStores(),
+      const [favoritesResult, reviewsResult] = await Promise.allSettled([
         getFavorites("customer"),
         getReviews({}, "customer"),
       ]);
 
-      const backendStores = storesResult.status === "fulfilled" ? storesResult.value?.data || [] : [];
       const backendFavorites = favoritesResult.status === "fulfilled" ? favoritesResult.value?.data || [] : [];
       const backendReviews = reviewsResult.status === "fulfilled" ? reviewsResult.value?.data || [] : [];
 
@@ -980,7 +1033,7 @@ const UserDashboard = () => {
           return null;
         }
 
-        const backendStore = backendStores.find(
+        const backendStore = backendPublicStoresRef.current.find(
           (store) => String(store.id) === String(backendStoreId)
         );
         if (!backendStore) {
@@ -1010,9 +1063,12 @@ const UserDashboard = () => {
 
         nextBackendReviewMap[frontendStoreId].push({
           user: review.user_name || review.author_name || "BlipOut customer",
+          display_name: review.display_name,
+          verified_purchase: review.verified_purchase,
+          photo_url: review.photo_url,
           rating: Number(review.rating || 0),
           comment: review.comment || "Shared after a completed order.",
-          createdAt: review.created_at,
+          created_at: review.created_at,
         });
       });
 
@@ -1024,6 +1080,8 @@ const UserDashboard = () => {
 
   // Location and map states
   const [userLocation, setUserLocation] = useState(null);
+  const userLocationRef = useRef(null);
+  const lastLocationBackendSyncRef = useRef(0);
   const [nearbyStores, setNearbyStores] = useState([]);
   const [selectedStore, setSelectedStore] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -1039,13 +1097,20 @@ const UserDashboard = () => {
 
   // Search and filtering states
   const [searchTerm, setSearchTerm] = useState("");
+  const [voiceSearchState, setVoiceSearchState] = useState("idle");
   const [filteredProducts, setFilteredProducts] = useState([]);
   const [isSearching, setIsSearching] = useState(false);
+  const [isStoresSearchLoading, setIsStoresSearchLoading] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState(null);
   const [sortOption, setSortOption] = useState("relevance");
   const [showFilters, setShowFilters] = useState(false);
   const [orderViewFilter, setOrderViewFilter] = useState("all");
   const [walletCustomAmount, setWalletCustomAmount] = useState("");
+  const [walletTopupLoadingAmount, setWalletTopupLoadingAmount] = useState(null);
+  const [isDataExportLoading, setIsDataExportLoading] = useState(false);
+  const [cartCouponCode, setCartCouponCode] = useState("");
+  const [cartCouponResult, setCartCouponResult] = useState(null);
+  const [isApplyingCoupon, setIsApplyingCoupon] = useState(false);
 
   // Product and store viewing states
   const [showProductView, setShowProductView] = useState(false);
@@ -1060,7 +1125,8 @@ const UserDashboard = () => {
   const [showCartSheet, setShowCartSheet] = useState(false);
   const [showCustomerOrderDetails, setShowCustomerOrderDetails] = useState(false);
   const [selectedCustomerOrder, setSelectedCustomerOrder] = useState(null);
-  const [liveRiderProgress, setLiveRiderProgress] = useState(0.22);
+  const [liveRiderProgress, setLiveRiderProgress] = useState(0);
+  const [routeResult, setRouteResult] = useState(null);
   const [customerOrderDetailState, setCustomerOrderDetailState] = useState({
     items: [],
     comments: [],
@@ -1076,16 +1142,65 @@ const UserDashboard = () => {
   const [cartItems, setCartItems] = useState(() =>
     readStoredJson(STORAGE_KEYS.CART, [])
   );
+  const selectedOrderRouteCoords = useMemo(() => {
+    if (!selectedCustomerOrder || !isOutForDeliveryStatus(selectedCustomerOrder.status)) {
+      return null;
+    }
+
+    const store = storeListings.find(
+      (entry) => String(entry.id) === String(selectedCustomerOrder.storeId)
+    );
+    const storeLat =
+      selectedCustomerOrder.store_lat ??
+      selectedCustomerOrder.storeLat ??
+      selectedCustomerOrder.storeLatitude ??
+      store?.location?.latitude;
+    const storeLon =
+      selectedCustomerOrder.store_lon ??
+      selectedCustomerOrder.storeLon ??
+      selectedCustomerOrder.storeLongitude ??
+      store?.location?.longitude;
+    const customerLat =
+      selectedCustomerOrder.delivery_lat ??
+      selectedCustomerOrder.deliveryLat ??
+      selectedCustomerOrder.addressLat ??
+      selectedCustomerOrder.customerLat ??
+      userLocation?.latitude;
+    const customerLon =
+      selectedCustomerOrder.delivery_lon ??
+      selectedCustomerOrder.deliveryLon ??
+      selectedCustomerOrder.addressLon ??
+      selectedCustomerOrder.customerLon ??
+      userLocation?.longitude;
+
+    if (
+      !Number.isFinite(Number(storeLat)) ||
+      !Number.isFinite(Number(storeLon)) ||
+      !Number.isFinite(Number(customerLat)) ||
+      !Number.isFinite(Number(customerLon))
+    ) {
+      return null;
+    }
+
+    return {
+      origin: { lat: Number(storeLat), lng: Number(storeLon) },
+      destination: { lat: Number(customerLat), lng: Number(customerLon) },
+    };
+  }, [selectedCustomerOrder, storeListings, userLocation]);
 
   // Chat states
   const [chatOpen, setChatOpen] = useState(false);
-  const [chatMessages, setChatMessages] = useState([
-    {
+  const initialChatMessageRef = useRef(null);
+  if (!initialChatMessageRef.current) {
+    initialChatMessageRef.current = {
       id: 1,
       type: "bot",
       text: `Hi ${user?.firstName || currentUserProfile.name}! I'm the ${assistantName}. I can help you discover nearby stores, compare products, and keep track of local orders.`,
       timestamp: new Date(),
-    },
+    };
+  }
+  const [chatMessages, setChatMessages] = useState(() => [
+    initialChatMessageRef.current,
   ]);
   const [currentMessage, setCurrentMessage] = useState("");
   const [isTyping, setIsTyping] = useState(false);
@@ -1103,8 +1218,13 @@ const UserDashboard = () => {
                new Date().getHours() < 17 ? "afternoon" : "evening",
     mood: "neutral", // neutral, happy, busy
     responseStyle: "friendly", // friendly, professional, concise
-    aiSuggestions: true
+    aiSuggestions: true,
+    languageCode: localStorage.getItem("blipout_language") || "en"
   });
+  const currentLanguageCode = userPreferences.languageCode || "en";
+  const speechRecognitionSupported =
+    typeof window !== "undefined" &&
+    (window.SpeechRecognition || window.webkitSpeechRecognition);
 
   // Chat context tracking for improved AI responses
   const [chatContext, setChatContext] = useState({
@@ -1141,13 +1261,23 @@ const UserDashboard = () => {
       }
     }
 
-    syncBackendSession();
-    syncEngagementData().catch(() => {});
+    if (!didRunInitialBackendSyncRef.current) {
+      didRunInitialBackendSyncRef.current = true;
+      syncBackendSession();
+    }
 
     return () => {
       isMounted = false;
     };
-  }, [syncBackendData, syncEngagementData]);
+  }, [syncBackendData]);
+
+  useEffect(() => {
+    if (!backendCatalog.publicStores.length) {
+      return;
+    }
+
+    syncEngagementData().catch(() => {});
+  }, [backendCatalog.publicStores.length, syncEngagementData]);
 
   useEffect(() => {
     if (showCustomerOrderDetails || showProductView) {
@@ -1203,13 +1333,13 @@ const UserDashboard = () => {
   useEffect(() => {
     if (
       !showCustomerOrderDetails ||
-      selectedCustomerOrder?.status !== "Out for Delivery"
+      !isOutForDeliveryStatus(selectedCustomerOrder?.status)
     ) {
-      setLiveRiderProgress(0.22);
+      setLiveRiderProgress(0);
       return undefined;
     }
 
-    setLiveRiderProgress(0.22);
+    setLiveRiderProgress(0);
     const intervalId = window.setInterval(() => {
       setLiveRiderProgress((prev) => {
         const next = prev + 0.08;
@@ -1219,6 +1349,59 @@ const UserDashboard = () => {
 
     return () => window.clearInterval(intervalId);
   }, [selectedCustomerOrder?.id, selectedCustomerOrder?.status, showCustomerOrderDetails]);
+
+  useEffect(() => {
+    if (
+      !showCustomerOrderDetails ||
+      !selectedCustomerOrder ||
+      !isOutForDeliveryStatus(selectedCustomerOrder.status) ||
+      !selectedOrderRouteCoords
+    ) {
+      setRouteResult(null);
+      return;
+    }
+
+    let retryTimer = null;
+    let attempts = 0;
+    let cancelled = false;
+
+    const loadRoute = () => {
+      if (cancelled) return;
+      if (!window.google?.maps) {
+        attempts += 1;
+        if (attempts <= 20) {
+          retryTimer = window.setTimeout(loadRoute, 250);
+        }
+        return;
+      }
+
+      const directionsService = new window.google.maps.DirectionsService();
+      directionsService.route(
+        {
+          origin: selectedOrderRouteCoords.origin,
+          destination: selectedOrderRouteCoords.destination,
+          travelMode: window.google.maps.TravelMode.DRIVING,
+        },
+        (result, status) => {
+          if (!cancelled && status === "OK") {
+            setRouteResult(result);
+          }
+        }
+      );
+    };
+
+    loadRoute();
+
+    return () => {
+      cancelled = true;
+      if (retryTimer) window.clearTimeout(retryTimer);
+    };
+  }, [
+    selectedCustomerOrder?.id,
+    selectedCustomerOrder?.status,
+    selectedOrderRouteCoords,
+    showCustomerOrderDetails,
+  ]);
 
   useEffect(() => {
     if (showProductModal || showStoreDetails) {
@@ -1287,8 +1470,35 @@ const UserDashboard = () => {
 
   const markAllNotificationsRead = useCallback(() => {
     setNotificationItems((prev) => prev.map((item) => ({ ...item, read: true })));
+    markNotificationsRead("customer").catch(() => {});
     showToast("All notifications marked as read.");
   }, [showToast]);
+
+  useEffect(() => {
+    let alive = true;
+    getNotifications("customer")
+      .then((response) => {
+        if (!alive) return;
+        setNotificationItems(
+          (response?.data || []).map((item) => ({
+            id: item.id,
+            type: item.type || item.data_json?.type || "system",
+            title: item.title,
+            message: item.body || "",
+            time: item.created_at ? new Date(item.created_at).toLocaleString("en-IN") : "",
+            read: Boolean(item.is_read),
+            actionable: Boolean(item.data_json?.orderId || item.data_json?.thelaId),
+            actionText: item.type?.includes("order") ? "View order" : "Open",
+            orderId: item.data_json?.orderId,
+            data: item.data_json || {},
+          }))
+        );
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [backendSyncStamp]);
 
   const handleNotificationAction = useCallback((notification) => {
     markNotificationRead(notification.id);
@@ -1311,6 +1521,25 @@ const UserDashboard = () => {
     setShowNotifications(false);
     showToast(notification.actionText || "Notification opened.");
   }, [markNotificationRead, showToast]);
+
+  const openDirectionsToStore = useCallback((order) => {
+    const store = storeListings.find((entry) => entry.id === order?.storeId);
+    const origin = userLocation
+      ? `${userLocation.latitude},${userLocation.longitude}`
+      : "";
+    const destination = store?.location
+      ? `${store.location.latitude},${store.location.longitude}`
+      : "";
+    if (!origin || !destination) {
+      showToast("Store directions need your current location.", "error");
+      return;
+    }
+    window.open(
+      `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}&travelmode=walking`,
+      "_blank",
+      "noopener,noreferrer",
+    );
+  }, [showToast, storeListings, userLocation]);
 
   const openOrdersTab = useCallback(() => {
     setShowProductModal(false);
@@ -1612,6 +1841,7 @@ const UserDashboard = () => {
       phone: currentUserProfile.phone,
       address: currentUserProfile.address,
       preferredPayment: currentUserProfile.preferredPayment,
+      preferredLanguage: currentLanguageCode,
     });
     setShowProfileEditor(true);
   }, [
@@ -1620,6 +1850,7 @@ const UserDashboard = () => {
     currentUserProfile.name,
     currentUserProfile.phone,
     currentUserProfile.preferredPayment,
+    currentLanguageCode,
   ]);
 
   const persistProfileSettings = useCallback(
@@ -1634,6 +1865,7 @@ const UserDashboard = () => {
             phone: nextProfile.phone,
             address: nextProfile.address,
             preferredPayment: nextProfile.preferredPayment,
+            preferredLanguage: nextProfile.preferredLanguage || currentLanguageCode,
             savedLocations: (nextProfile.savedLocations || []).map((location) => ({
               name: location.name,
               address: location.address,
@@ -1659,7 +1891,7 @@ const UserDashboard = () => {
         showToast(successMessage);
       }
     },
-    [showToast, syncBackendData]
+    [currentLanguageCode, showToast, syncBackendData]
   );
 
   const saveProfileDetails = useCallback(async () => {
@@ -1692,8 +1924,11 @@ const UserDashboard = () => {
       address: nextPrimaryAddress,
       preferredPayment:
         profileDraft.preferredPayment.trim() || currentUserProfile.preferredPayment,
+      preferredLanguage: profileDraft.preferredLanguage || currentLanguageCode,
       savedLocations: nextSavedLocations,
     };
+    localStorage.setItem("blipout_language", nextProfile.preferredLanguage);
+    setUserPreferences((prev) => ({ ...prev, languageCode: nextProfile.preferredLanguage }));
 
     await persistProfileSettings(nextProfile, "Profile updated successfully.");
     setShowProfileEditor(false);
@@ -1708,8 +1943,10 @@ const UserDashboard = () => {
     profileDraft.name,
     profileDraft.phone,
     profileDraft.preferredPayment,
+    profileDraft.preferredLanguage,
     profileOverrides,
     persistProfileSettings,
+    currentLanguageCode,
   ]);
 
   const handleAddSavedLocation = useCallback(async () => {
@@ -1797,6 +2034,26 @@ const UserDashboard = () => {
     window.location.href = "mailto:support@blipout.com?subject=BlipOut%20Support";
   }, []);
 
+  const handleDownloadData = useCallback(async () => {
+    setIsDataExportLoading(true);
+    try {
+      const blob = await downloadProfileExport("customer");
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "blipout-data-export.json";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      showToast("Your data export is downloading.");
+    } catch (error) {
+      showToast(error.message || "Could not download your data right now.", "error");
+    } finally {
+      setIsDataExportLoading(false);
+    }
+  }, [showToast]);
+
   const handleShareReview = useCallback(async (review) => {
     const shareText = `Check out this review for ${review.storeName || "this store"} on BlipOut: ${review.comment}`;
     if (navigator.share) {
@@ -1824,39 +2081,21 @@ const UserDashboard = () => {
   }, [showToast]);
 
   const requestUserLocation = useCallback(() => {
-    setLoading(true);
-
     const handleLocationSuccess = (position) => {
-      const userCoords = {
-        latitude: position.coords.latitude,
-        longitude: position.coords.longitude,
-      };
+      const userCoords = normalizeGeolocationPosition(position);
 
-      setUserLocation(userCoords);
+      userLocationRef.current = userCoords;
+
+      setUserLocation((prev) => (shouldReplaceLocation(prev, userCoords) ? userCoords : prev));
       setLocationDenied(false);
       setLocationLabel("Current location");
       setMapCenter([userCoords.latitude, userCoords.longitude]);
-
-      const filteredStores = resolvedStoreListings
-        .filter(
-          (store) =>
-            Number.isFinite(Number(store?.location?.latitude)) &&
-            Number.isFinite(Number(store?.location?.longitude))
-        )
-        .map((store) => ({
-          ...store,
-          distance: (getDistance(userCoords, store.location) / 1000).toFixed(1),
-        }))
-        .filter((store) => parseFloat(store.distance) <= 10)
-        .sort((a, b) => parseFloat(a.distance) - parseFloat(b.distance));
-
-      setNearbyStores(filteredStores);
-      setLoading(false);
     };
 
     const handleLocationError = () => {
       setLocationDenied(true);
       setLocationLabel("Location unavailable");
+      userLocationRef.current = null;
       setUserLocation(null);
       setMapCenter(null);
       setNearbyStores([]);
@@ -1869,18 +2108,33 @@ const UserDashboard = () => {
         handleLocationError,
         {
           enableHighAccuracy: true,
-          timeout: 10000,
-          maximumAge: 600000
+          timeout: 15000,
+          maximumAge: 0
         }
       );
+
+      const watchId = navigator.geolocation.watchPosition(
+        handleLocationSuccess,
+        () => {},
+        {
+          enableHighAccuracy: true,
+          timeout: 20000,
+          maximumAge: 15000
+        }
+      );
+
+      return () => navigator.geolocation.clearWatch(watchId);
     } else {
       handleLocationError();
     }
-  }, [resolvedStoreListings]);
+
+    return undefined;
+  }, []);
 
   // Performance-optimized fetch user location and initialize data
   useEffect(() => {
-    requestUserLocation();
+    setLoading(true);
+    const stopLocationWatch = requestUserLocation();
 
     // Responsive design: Listen for screen size changes
     const handleResize = () => {
@@ -1907,9 +2161,56 @@ const UserDashboard = () => {
 
     // Cleanup function
     return () => {
+      if (typeof stopLocationWatch === "function") stopLocationWatch();
       window.removeEventListener("resize", handleResize);
     };
   }, [requestUserLocation]);
+
+  useEffect(() => {
+    if (!userLocation) {
+      setNearbyStores([]);
+      setLoading(false);
+      return;
+    }
+
+    const filteredStores = resolvedStoreListings
+      .filter(
+        (store) =>
+          Number.isFinite(Number(store?.location?.latitude)) &&
+          Number.isFinite(Number(store?.location?.longitude))
+      )
+      .map((store) => ({
+        ...store,
+        distance: (getDistance(userLocation, store.location) / 1000).toFixed(1),
+      }))
+      .filter((store) => parseFloat(store.distance) <= 10)
+      .sort((a, b) => parseFloat(a.distance) - parseFloat(b.distance));
+
+    setNearbyStores((prev) => (
+      JSON.stringify(prev.map((store) => [store.id, store.distance])) ===
+      JSON.stringify(filteredStores.map((store) => [store.id, store.distance]))
+        ? prev
+        : filteredStores
+    ));
+    setLoading(false);
+  }, [resolvedStoreListings, userLocation]);
+
+  useEffect(() => {
+    if (!userLocation) return;
+
+    const previousSyncedAt = lastLocationBackendSyncRef.current;
+    if (Date.now() - previousSyncedAt < 12000) return;
+
+    lastLocationBackendSyncRef.current = Date.now();
+    updateSessionProfile(
+      {
+        lastLatitude: Number(userLocation.latitude),
+        lastLongitude: Number(userLocation.longitude),
+      },
+      "customer"
+    ).catch(() => {});
+    syncBackendData().catch(() => {});
+  }, [syncBackendData, userLocation]);
 
   // Save user preferences to localStorage whenever they change
   useEffect(() => {
@@ -1917,19 +2218,28 @@ const UserDashboard = () => {
       localStorage.setItem(STORAGE_KEYS.USER_PREFERENCES, JSON.stringify({
         favoriteCategories: userPreferences.favoriteCategories,
         aiSuggestions: userPreferences.aiSuggestions,
-        responseStyle: userPreferences.responseStyle
+        responseStyle: userPreferences.responseStyle,
+        languageCode: userPreferences.languageCode,
       }));
+      if (userPreferences.languageCode) {
+        localStorage.setItem("blipout_language", userPreferences.languageCode);
+      }
     } catch (e) {
       console.error("Error saving preferences:", e);
     }
   }, [
     userPreferences.favoriteCategories,
     userPreferences.aiSuggestions,
-    userPreferences.responseStyle
+    userPreferences.responseStyle,
+    userPreferences.languageCode,
   ]);
 
   // Custom useEffect for auto-scrolling chat with smooth animation
   useEffect(() => {
+    if (!chatOpen) {
+      return;
+    }
+
     if (chatContainerRef.current) {
       const scrollOptions = {
         top: chatContainerRef.current.scrollHeight,
@@ -1937,7 +2247,7 @@ const UserDashboard = () => {
       };
       chatContainerRef.current.scrollTo(scrollOptions);
     }
-  }, [chatMessages]);
+  }, [chatMessages, chatOpen]);
 
   useEffect(() => {
     if (!chatOpen || !chatInputRef.current) {
@@ -2075,6 +2385,83 @@ const UserDashboard = () => {
     setFilteredProducts(groupedResults);
   }, []);
 
+  const handleVoiceSearch = useCallback(() => {
+    const Recognition = typeof window !== "undefined"
+      ? window.SpeechRecognition || window.webkitSpeechRecognition
+      : null;
+    if (!Recognition) {
+      showToast("Voice search not available", "error");
+      return;
+    }
+    try {
+      setVoiceSearchState("listening");
+      const recognition = new Recognition();
+      recognition.lang = getSpeechLanguage(currentLanguageCode);
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+      recognition.onresult = (event) => {
+        setVoiceSearchState("processing");
+        const transcript = event.results?.[0]?.[0]?.transcript?.trim();
+        if (transcript) handleSearch(transcript);
+        window.setTimeout(() => setVoiceSearchState("idle"), 350);
+      };
+      recognition.onerror = () => {
+        setVoiceSearchState("idle");
+        showToast("Voice search not available", "error");
+      };
+      recognition.onend = () => {
+        setVoiceSearchState((state) => (state === "listening" ? "idle" : state));
+      };
+      recognition.start();
+    } catch {
+      setVoiceSearchState("idle");
+      showToast("Voice search not available", "error");
+    }
+  }, [currentLanguageCode, handleSearch, showToast]);
+
+  useEffect(() => {
+    const trimmedSearch = searchTerm.trim();
+    const timer = window.setTimeout(async () => {
+      setIsStoresSearchLoading(true);
+      try {
+        const [storesResponse, productsResponse] = await Promise.all([
+          getPublicStores({
+            ...(userLocationRef.current
+              ? {
+                  lat: userLocationRef.current.latitude,
+                  lon: userLocationRef.current.longitude,
+                }
+              : {}),
+            search: trimmedSearch || undefined,
+          }),
+          getPublicProducts({
+            search: trimmedSearch || undefined,
+          }),
+        ]);
+        const publicStores = Array.isArray(storesResponse?.data)
+          ? storesResponse.data
+          : storesResponse?.data?.data || [];
+        const publicProducts = Array.isArray(productsResponse?.data)
+          ? productsResponse.data
+          : productsResponse?.data?.data || [];
+        setBackendCatalog((current) => ({
+          ...current,
+          storesByName: Object.fromEntries(
+            publicStores.map((store) => [store.business_name, store.id])
+          ),
+          publicStores,
+          publicProducts,
+        }));
+      } catch (error) {
+        showToast(error.message || "Could not search nearby stores.", "error");
+      } finally {
+        setIsStoresSearchLoading(false);
+      }
+    }, 300);
+
+    return () => window.clearTimeout(timer);
+  }, [searchTerm, showToast]);
+
   // Filter search results by category
   const getFilteredResults = useCallback(() => {
     if (!filteredProducts.allProducts) return { allProducts: [], storeGroups: [] };
@@ -2164,6 +2551,8 @@ const UserDashboard = () => {
       ),
     [cartItems]
   );
+  const cartDiscount = Number(cartCouponResult?.valid ? cartCouponResult.discountAmount : 0);
+  const cartPayableTotal = Math.max(0, cartSubtotal - cartDiscount);
 
   const backendStatusLabel = useMemo(() => {
     if (!backendOnline) {
@@ -2294,6 +2683,34 @@ const UserDashboard = () => {
     showToast(`${product.name} added to cart. Tap the cart to review it.`);
   }, [showToast]);
 
+  const handleApplyCartCoupon = useCallback(async () => {
+    if (!cartCouponCode.trim()) {
+      showToast("Enter a coupon code.", "error");
+      return;
+    }
+    if (!cartGroups.length) {
+      showToast("Add items before applying a coupon.", "error");
+      return;
+    }
+    setIsApplyingCoupon(true);
+    try {
+      const response = await applyCoupon(
+        {
+          code: cartCouponCode.trim(),
+          cartTotal: cartSubtotal,
+          storeId: cartGroups[0]?.storeId,
+        },
+        "customer"
+      );
+      setCartCouponResult(response?.data || null);
+      showToast(response?.data?.valid ? "Coupon applied." : response?.data?.reason || "Coupon could not be applied.", response?.data?.valid ? "success" : "error");
+    } catch (error) {
+      showToast(error?.message || "Coupon could not be applied.", "error");
+    } finally {
+      setIsApplyingCoupon(false);
+    }
+  }, [cartCouponCode, cartGroups, cartSubtotal, showToast]);
+
   const updateCartItemQuantity = useCallback((productId, nextQuantity) => {
     setCartItems((prev) =>
       prev
@@ -2312,7 +2729,7 @@ const UserDashboard = () => {
     );
   }, []);
 
-  const placeWalletOrder = useCallback(async (product, quantity = 1) => {
+  const placeWalletOrder = useCallback(async (product, quantity = 1, availableWalletBalance = walletBalance) => {
     const orderTotal = parsePriceString(product.price) * quantity;
 
     if (orderTotal <= 0) {
@@ -2320,7 +2737,7 @@ const UserDashboard = () => {
       return false;
     }
 
-    if (walletBalance < orderTotal) {
+    if (availableWalletBalance < orderTotal) {
       showToast("Not enough wallet balance for this payment.", "error");
       return false;
     }
@@ -2330,7 +2747,7 @@ const UserDashboard = () => {
 
     if (backendOnline && backendCatalog.addressId && backendProduct) {
       try {
-        const optimisticWalletBalance = Math.max(0, walletBalance - orderTotal);
+        const optimisticWalletBalance = Math.max(0, availableWalletBalance - orderTotal);
         setWalletBalanceState(optimisticWalletBalance);
         setShowProductModal(false);
         setSelectedProduct(null);
@@ -2352,7 +2769,7 @@ const UserDashboard = () => {
         );
         return true;
       } catch (error) {
-        setWalletBalanceState(walletBalance);
+        setWalletBalanceState(availableWalletBalance);
         setShowProductModal(true);
         setSelectedProduct(product);
         console.error("Backend wallet order failed.", error);
@@ -2375,7 +2792,7 @@ const UserDashboard = () => {
     toCatalogKey,
   ]);
 
-  const placeCartOrder = useCallback(async () => {
+  const placeCartOrder = useCallback(async (availableWalletBalance = walletBalance) => {
     if (!cartItems.length) {
       showToast("Your cart is empty right now.", "error");
       return false;
@@ -2386,9 +2803,9 @@ const UserDashboard = () => {
       return false;
     }
 
-    if (walletBalance < cartSubtotal) {
+    if (availableWalletBalance < cartPayableTotal) {
       showToast(
-        `You need ₹${(cartSubtotal - walletBalance).toLocaleString("en-IN")} more to place this order.`,
+        `You need ₹${(cartPayableTotal - availableWalletBalance).toLocaleString("en-IN")} more to place this order.`,
         "error"
       );
       return false;
@@ -2422,15 +2839,20 @@ const UserDashboard = () => {
       )
     ) {
       try {
-        const optimisticWalletBalance = Math.max(0, walletBalance - cartSubtotal);
+        const optimisticWalletBalance = Math.max(0, availableWalletBalance - cartPayableTotal);
         setWalletBalanceState(optimisticWalletBalance);
         for (const group of backendCartGroups) {
+          const groupDiscount = cartDiscount > 0 && cartSubtotal > 0
+            ? Math.round((cartDiscount * (group.subtotal / cartSubtotal) + Number.EPSILON) * 100) / 100
+            : 0;
           await createBackendOrder(
             {
               storeId: group.backendItems[0].storeId,
               addressId: backendCatalog.addressId,
               paymentMethod: "wallet",
               walletAmount: WALLET_ORDER_MAX_AMOUNT,
+              discountTotal: groupDiscount,
+              couponId: cartCouponResult?.couponId || undefined,
               distanceKm: Number(group.storeDistance || 1.4),
               items: group.backendItems.map(({ productId, quantity }) => ({
                 productId,
@@ -2443,13 +2865,15 @@ const UserDashboard = () => {
 
         await syncBackendData();
         setCartItems([]);
+        setCartCouponCode("");
+        setCartCouponResult(null);
         setShowCartSheet(false);
         showToast(
           `Cart checkout placed ${backendCartGroups.length} ${backendCartGroups.length === 1 ? "order" : "orders"} through the live backend.`
         );
         return true;
       } catch (error) {
-        setWalletBalanceState(walletBalance);
+        setWalletBalanceState(availableWalletBalance);
         console.error("Backend cart order failed.", error);
       }
     }
@@ -2461,7 +2885,10 @@ const UserDashboard = () => {
     backendCatalog.productsByKey,
     backendOnline,
     cartGroups,
+    cartCouponResult,
+    cartDiscount,
     cartItems,
+    cartPayableTotal,
     cartSubtotal,
     walletBalance,
     showToast,
@@ -2471,27 +2898,27 @@ const UserDashboard = () => {
 
   // Razorpay-powered cart checkout: pay via Razorpay → credit wallet → place order
   const placeCartOrderWithRazorpay = useCallback(async () => {
-    if (!cartItems.length || cartSubtotal <= 0) {
+    if (!cartItems.length || cartPayableTotal <= 0) {
       showToast("Your cart is empty.", "error");
       return;
     }
 
     try {
-      const razorpayKey = import.meta.env.VITE_RAZORPAY_KEY_ID;
-      if (!razorpayKey || razorpayKey === "undefined") {
-        showToast(
-          "Online payment is not configured right now. Please use wallet checkout if your balance is ready.",
-          "info"
-        );
-        return;
-      }
-
+      const paymentAmount = Math.max(
+        1,
+        Math.ceil(walletBalance < cartPayableTotal ? cartPayableTotal - walletBalance : cartPayableTotal),
+      );
       const orderData = await apiRequest("/api/v1/payments/razorpay/create-order", {
         method: "POST",
-        body: { amount: cartSubtotal },
+        body: { amount: paymentAmount },
         role: "customer",
       });
       if (!orderData.success) throw new Error("Razorpay order creation failed");
+      const razorpayKey = getRazorpayKeyFromOrder(orderData.data);
+      if (!razorpayKey) {
+        showToast("Online payment is not configured right now. Please use wallet checkout if your balance is ready.", "error");
+        return;
+      }
 
       const razorpayReady = await loadRazorpayCheckout();
       if (!razorpayReady || !window.Razorpay) {
@@ -2504,32 +2931,34 @@ const UserDashboard = () => {
         amount: orderData.data.amount,
         currency: "INR",
         name: "BlipOut",
-        description: `Cart checkout — ${cartGroups.length} store${cartGroups.length > 1 ? "s" : ""}`,
+        description: `Cart checkout shortfall — ${cartGroups.length} store${cartGroups.length > 1 ? "s" : ""}`,
         order_id: orderData.data.id,
         handler: async (response) => {
           try {
             // Verify payment and credit wallet
             const verifyData = await apiRequest("/api/v1/payments/razorpay/verify", {
               method: "POST",
-              body: { ...response, amount: cartSubtotal },
+              body: response,
               role: "customer",
             });
             if (!verifyData.success) throw new Error("Verification failed");
 
             await syncBackendData();
-            // Now place the cart order using wallet (which was just credited)
-            const placed = await placeCartOrder();
+            const fundedWalletBalance =
+              walletBalance + Number(verifyData?.data?.credited || paymentAmount);
+            const placed = await placeCartOrder(fundedWalletBalance);
             if (!placed) {
               showToast("Payment received! Your wallet has been credited. Please retry order placement.", "success");
             }
           } catch {
-            showToast("Payment received but order placement failed. Your wallet has been credited.", "error");
+            showToast("Payment received. Your wallet was credited, but order placement needs one retry.", "error");
             await syncBackendData();
           }
         },
         prefill: {
           name: currentUserProfile.name || "Customer",
           email: currentUserProfile.email || "",
+          contact: currentUserProfile.phone || "",
         },
         notes: {
           cart_stores: cartGroups.map((g) => g.storeName).join(", "),
@@ -2543,18 +2972,19 @@ const UserDashboard = () => {
 
       const rzp = new window.Razorpay(options);
       rzp.open();
-    } catch {
-      showToast("Could not open payment gateway. Please try wallet checkout.", "error");
+    } catch (error) {
+      showToast(getFriendlyErrorMessage(error, "Could not open payment gateway. Please try wallet checkout."), "error");
     }
   }, [
     cartGroups,
     cartItems,
-    cartSubtotal,
+    cartPayableTotal,
     currentUserProfile,
     loadRazorpayCheckout,
     placeCartOrder,
     showToast,
     syncBackendData,
+    walletBalance,
   ]);
 
   // Razorpay-powered quick-buy for single product
@@ -2567,21 +2997,21 @@ const UserDashboard = () => {
     }
 
     try {
-      const razorpayKey = import.meta.env.VITE_RAZORPAY_KEY_ID;
-      if (!razorpayKey || razorpayKey === "undefined") {
-        showToast(
-          "Online payment is not configured right now. Use the wallet button if your balance is ready.",
-          "info"
-        );
-        return;
-      }
-
+      const paymentAmount = Math.max(
+        1,
+        Math.ceil(walletBalance < amount ? amount - walletBalance : amount),
+      );
       const orderData = await apiRequest("/api/v1/payments/razorpay/create-order", {
         method: "POST",
-        body: { amount },
+        body: { amount: paymentAmount },
         role: "customer",
       });
       if (!orderData.success) throw new Error("Razorpay order failed");
+      const razorpayKey = getRazorpayKeyFromOrder(orderData.data);
+      if (!razorpayKey) {
+        showToast("Online payment is not configured right now. Use the wallet button if your balance is ready.", "error");
+        return;
+      }
 
       const razorpayReady = await loadRazorpayCheckout();
       if (!razorpayReady || !window.Razorpay) {
@@ -2603,20 +3033,23 @@ const UserDashboard = () => {
           try {
             const verifyData = await apiRequest("/api/v1/payments/razorpay/verify", {
               method: "POST",
-              body: { ...response, amount },
+              body: response,
               role: "customer",
             });
             if (!verifyData.success) throw new Error("Verification failed");
             await syncBackendData();
-            await placeWalletOrder(product, quantity);
+            const fundedWalletBalance =
+              walletBalance + Number(verifyData?.data?.credited || paymentAmount);
+            await placeWalletOrder(product, quantity, fundedWalletBalance);
           } catch {
-            showToast("Payment received. Wallet credited — please retry order.", "error");
+            showToast("Payment received. Wallet credited. Please retry the order.", "error");
             await syncBackendData();
           }
         },
         prefill: {
           name: currentUserProfile.name || "Customer",
           email: currentUserProfile.email || "",
+          contact: currentUserProfile.phone || "",
         },
         theme: { color: "#6c5ce7" },
         modal: {
@@ -2626,9 +3059,9 @@ const UserDashboard = () => {
 
       const rzp = new window.Razorpay(options);
       rzp.open();
-    } catch {
+    } catch (error) {
       showToast(
-        "Payment gateway unavailable. Please try again or use wallet checkout.",
+        getFriendlyErrorMessage(error, "Payment gateway unavailable. Please try again or use wallet checkout."),
         "error"
       );
     }
@@ -2639,6 +3072,7 @@ const UserDashboard = () => {
     placeWalletOrder,
     showToast,
     syncBackendData,
+    walletBalance,
   ]);
 
   // Product details view handler
@@ -2708,6 +3142,10 @@ const UserDashboard = () => {
       setCurrentMessage(prefillMessage);
     }
     setChatOpen(true);
+  }, []);
+
+  const closeAssistantChat = useCallback(() => {
+    setChatOpen(false);
   }, []);
 
   const openCartSheet = useCallback(() => {
@@ -2867,11 +3305,29 @@ const UserDashboard = () => {
 
   const triggerAssistantPrompt = useCallback((message) => {
     openAssistantChat(message);
-    setTimeout(() => {
+    if (assistantPromptTimerRef.current) {
+      window.clearTimeout(assistantPromptTimerRef.current);
+    }
+    assistantPromptTimerRef.current = window.setTimeout(() => {
       const syntheticEvent = { preventDefault: () => {} };
       handleSendMessage(syntheticEvent, message);
+      assistantPromptTimerRef.current = null;
     }, 300);
   }, [handleSendMessage, openAssistantChat]);
+
+  useEffect(() => {
+    if (!chatOpen && assistantPromptTimerRef.current) {
+      window.clearTimeout(assistantPromptTimerRef.current);
+      assistantPromptTimerRef.current = null;
+    }
+
+    return () => {
+      if (chatOpen && assistantPromptTimerRef.current) {
+        window.clearTimeout(assistantPromptTimerRef.current);
+        assistantPromptTimerRef.current = null;
+      }
+    };
+  }, [chatOpen]);
 
   const handleSuggestionClick = useCallback((suggestion) => {
     setCurrentMessage(suggestion);
@@ -2903,24 +3359,12 @@ const UserDashboard = () => {
     );
   }, []);
 
-  // Chat typing indicator component with enhanced animation
+  // Chat typing indicator component. Keep it steady so the assistant never feels like it is flickering.
   const TypingIndicator = useCallback(() => (
     <div className="flex items-center space-x-1 py-2 px-3 rounded-2xl bg-[#f2efff] w-fit">
-      <motion.div
-        className="w-2 h-2 bg-[#6c5ce7] rounded-full"
-        animate={{ y: [0, -4, 0] }}
-        transition={{ duration: 0.6, repeat: Infinity, repeatType: "loop", delay: 0 }}
-      />
-      <motion.div
-        className="w-2 h-2 bg-[#9b59b6] rounded-full"
-        animate={{ y: [0, -4, 0] }}
-        transition={{ duration: 0.6, repeat: Infinity, repeatType: "loop", delay: 0.15 }}
-      />
-      <motion.div
-        className="w-2 h-2 bg-[#3498db] rounded-full"
-        animate={{ y: [0, -4, 0] }}
-        transition={{ duration: 0.6, repeat: Infinity, repeatType: "loop", delay: 0.3 }}
-      />
+      <span className="h-2 w-2 rounded-full bg-[#6c5ce7]" />
+      <span className="h-2 w-2 rounded-full bg-[#9b59b6]" />
+      <span className="h-2 w-2 rounded-full bg-[#3498db]" />
     </div>
   ), []);
 
@@ -2985,11 +3429,15 @@ const UserDashboard = () => {
       accent1: "bg-[#f3efff] text-[#6c5ce7]",
       accent2: "bg-[#eef3ff] text-[#3498db]",
       grocery: "bg-[#e9fbf1] text-[#2ecc71]",
-      restaurant: "bg-[#fff4e8] text-[#f39c12]",
-      electronics: "bg-[#edf5ff] text-[#3498db]",
-      fashion: "bg-[#fdecef] text-[#e74c3c]",
-      beauty: "bg-[#f5ecff] text-[#9b59b6]",
+      produce: "bg-[#e9fbf1] text-[#2ecc71]",
+      dairy: "bg-[#eef3ff] text-[#3498db]",
+      bakery: "bg-[#fff4e8] text-[#f39c12]",
+      grains: "bg-[#f3efff] text-[#6c5ce7]",
       health: "bg-[#eef3ff] text-[#3498db]",
+      household: "bg-[#f5ecff] text-[#9b59b6]",
+      snacks: "bg-[#fdecef] text-[#e74c3c]",
+      beverages: "bg-[#edf5ff] text-[#3498db]",
+      "street food": "bg-[#fff4e8] text-[#f39c12]",
       outline: "bg-transparent border border-[#1e1633]/14 text-[#6f7291]",
     };
 
@@ -3015,7 +3463,7 @@ const UserDashboard = () => {
   const StoreCard = useCallback(({ store, onViewDetails, isLoading }) => {
     if (isLoading) {
       return (
-        <Card className="h-full animate-pulse">
+        <Card className="h-full">
           <div className="p-4">
             <div className="flex justify-between items-start">
               <div className="flex items-center">
@@ -3045,6 +3493,7 @@ const UserDashboard = () => {
 
     return (
       <motion.div
+        layout={false}
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.3 }}
@@ -3060,6 +3509,7 @@ const UserDashboard = () => {
                     alt={store.name}
                     className="w-12 h-12 mr-3 rounded-xl p-1 bg-[#f5f3ff] shadow-sm object-contain"
                     loading="lazy"
+                    decoding="async"
                     onError={(event) =>
                       handleCardImageError(event, store.name || `store-${store.id}`)
                     }
@@ -3148,6 +3598,7 @@ const UserDashboard = () => {
                           alt={product.name}
                           className="h-full w-full object-cover"
                           loading="lazy"
+                          decoding="async"
                           onError={(event) =>
                             handleCardImageError(event, product.name || `product-${product.id}`)
                           }
@@ -3223,8 +3674,7 @@ const UserDashboard = () => {
         onClick={() => onClick(product)}
         whileHover={{ y: -4, boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.1)' }}
         whileTap={{ scale: 0.98 }}
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
+        initial={false}
         transition={{ duration: 0.2 }}
         >
         <div className="group h-48 overflow-hidden relative">
@@ -3233,6 +3683,7 @@ const UserDashboard = () => {
             alt={product.name}
             className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
             loading="lazy"
+            decoding="async"
             onError={(event) =>
               handleCardImageError(event, product.name || `product-${product.id}`)
             }
@@ -3264,6 +3715,7 @@ const UserDashboard = () => {
               alt={product.storeName}
               className="w-5 h-5 rounded-full mr-1"
               loading="lazy"
+              decoding="async"
               onError={(event) =>
                 handleCardImageError(event, product.storeName || `store-${product.storeId}`)
               }
@@ -3333,6 +3785,7 @@ const UserDashboard = () => {
               src={withUnsplashParams(product.image)}
               alt={product.name}
               className="w-full h-full object-cover"
+              decoding="async"
               onError={(event) =>
                 handleCardImageError(event, product.name || `product-${product.id}`)
               }
@@ -3416,6 +3869,8 @@ const UserDashboard = () => {
                     src={withUnsplashParams(product.storeImage)}
                     alt={product.storeName}
                     className="w-12 h-12 rounded-xl mr-4 p-1 bg-white shadow-sm"
+                    loading="lazy"
+                    decoding="async"
                     onError={(event) =>
                       handleCardImageError(event, product.storeName || `store-${product.storeId}`)
                     }
@@ -3475,6 +3930,7 @@ const UserDashboard = () => {
                             alt={p.name}
                             className="w-full h-full object-cover"
                             loading="lazy"
+                            decoding="async"
                             onError={(event) =>
                               handleCardImageError(event, p.name || `product-${p.id}`)
                             }
@@ -3593,7 +4049,7 @@ const UserDashboard = () => {
   ]);
 
   const CartSheet = useCallback(() => {
-    const cartShortfall = Math.max(0, cartSubtotal - walletBalance);
+    const cartShortfall = Math.max(0, cartPayableTotal - walletBalance);
 
     return (
       <Sheet open={showCartSheet} onOpenChange={setShowCartSheet}>
@@ -3602,11 +4058,14 @@ const UserDashboard = () => {
           className="w-full max-w-md border-l border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_100%)] p-0"
         >
           <SheetHeader className="border-b border-[#6c5ce7]/10">
-            <SheetTitle className="text-xl text-[#221814]">Your Cart</SheetTitle>
+            <SheetTitle className="text-xl text-[#221814]">{t("YOUR_CART", currentLanguageCode)}</SheetTitle>
             <SheetDescription className="text-[#6f7291]">
               {cartGroups.length
-                ? `${cartGroups.length} ${cartGroups.length === 1 ? "store" : "stores"} ready for checkout`
-                : "Add products to start a wallet order."}
+                ? tf("CART_READY", {
+                    count: cartGroups.length,
+                    stores: t(cartGroups.length === 1 ? "STORE_SINGULAR" : "STORE_PLURAL", currentLanguageCode),
+                  }, currentLanguageCode)
+                : t("CART_ADD_PRODUCTS", currentLanguageCode)}
             </SheetDescription>
           </SheetHeader>
 
@@ -3622,12 +4081,12 @@ const UserDashboard = () => {
                       <div>
                         <p className="font-semibold text-[#221814]">{group.storeName}</p>
                         <p className="text-xs text-[#806d63]">
-                          {group.itemCount} item{group.itemCount > 1 ? "s" : ""} • ₹
+                          {group.itemCount} {t("ITEM_LABEL", currentLanguageCode)}{currentLanguageCode === "en" && group.itemCount > 1 ? "s" : ""} • ₹
                           {Number(group.subtotal).toLocaleString("en-IN")}
                         </p>
                       </div>
                       <span className="rounded-full bg-[#f5eadc] px-3 py-1 text-xs font-medium text-[#7b6558]">
-                        {group.storeDistance ? `${group.storeDistance} km` : "Nearby"}
+                        {group.storeDistance ? `${group.storeDistance} km` : t("NEARBY", currentLanguageCode)}
                       </span>
                     </div>
 
@@ -3655,7 +4114,7 @@ const UserDashboard = () => {
                                 </div>
                               </div>
                               <button
-                                className="rounded-full p-2 text-[#7b6558] transition-colors hover:bg-[#f3e7db]"
+                                className="flex h-11 w-11 items-center justify-center rounded-full text-[#7b6558] transition-colors hover:bg-[#f3e7db]"
                                 onClick={() => removeCartItem(itemKey)}
                                 aria-label={`Remove ${item.name}`}
                               >
@@ -3665,7 +4124,7 @@ const UserDashboard = () => {
                             <div className="mt-3 flex items-center justify-between">
                               <div className="flex items-center gap-2">
                                 <button
-                                  className="flex h-8 w-8 items-center justify-center rounded-full border border-[#d8c7b8] text-[#5b4a40]"
+                                  className="flex h-11 w-11 items-center justify-center rounded-full border border-[#d8c7b8] text-[#5b4a40]"
                                   onClick={() =>
                                     updateCartItemQuantity(itemKey, item.quantity - 1)
                                   }
@@ -3676,7 +4135,7 @@ const UserDashboard = () => {
                                   {item.quantity}
                                 </span>
                                 <button
-                                  className="flex h-8 w-8 items-center justify-center rounded-full border border-[#d8c7b8] text-[#5b4a40]"
+                                  className="flex h-11 w-11 items-center justify-center rounded-full border border-[#d8c7b8] text-[#5b4a40]"
                                   onClick={() =>
                                     updateCartItemQuantity(itemKey, item.quantity + 1)
                                   }
@@ -3703,10 +4162,10 @@ const UserDashboard = () => {
                     <ShoppingCart size={28} />
                   </div>
                   <h3 className="mt-4 text-lg font-semibold text-[#221814]">
-                    Your cart is empty
+                    {t("CART_EMPTY_TITLE", currentLanguageCode)}
                   </h3>
                   <p className="mt-2 text-sm text-[#6f7291]">
-                    Add items from one or more nearby stores and we’ll split checkout cleanly by store.
+                    {t("CART_EMPTY_BODY", currentLanguageCode)}
                   </p>
                   <Button
                     variant="secondary"
@@ -3716,7 +4175,7 @@ const UserDashboard = () => {
                       setActiveTab("stores");
                     }}
                   >
-                    Browse Stores
+                    {t("BROWSE_STORES", currentLanguageCode)}
                   </Button>
                 </div>
               )}
@@ -3727,20 +4186,53 @@ const UserDashboard = () => {
             <div className="w-full space-y-3">
               <div className="rounded-2xl border border-[#6c5ce7]/10 bg-[#f7f5ff] p-4">
                 <div className="flex items-center justify-between text-sm text-[#6f7291]">
-                  <span>Items</span>
+                  <span>{t("ITEMS_LABEL", currentLanguageCode)}</span>
                   <span>{cartItemCount}</span>
                 </div>
                 <div className="mt-2 flex items-center justify-between text-sm text-[#6f7291]">
-                  <span>Stores</span>
+                  <span>{t("STORES_LABEL", currentLanguageCode)}</span>
                   <span>{cartGroups.length}</span>
                 </div>
                 <div className="mt-3 flex items-center justify-between text-base font-semibold text-[#221814]">
-                  <span>Subtotal</span>
+                  <span>{t("SUBTOTAL", currentLanguageCode)}</span>
                   <span>₹{cartSubtotal.toLocaleString("en-IN")}</span>
                 </div>
+                <div className="mt-3 flex gap-2">
+                  <input
+                    value={cartCouponCode}
+                    onChange={(event) => setCartCouponCode(event.target.value.toUpperCase())}
+                    placeholder={t("APPLY_COUPON", currentLanguageCode)}
+                    className="h-11 min-w-0 flex-1 rounded-xl border border-[#6c5ce7]/10 bg-white px-3 text-[16px] outline-none focus:border-[#6c5ce7]"
+                  />
+                  <Button
+                    variant="secondary"
+                    className="px-4"
+                    onClick={handleApplyCartCoupon}
+                    disabled={isApplyingCoupon}
+                  >
+                    {isApplyingCoupon ? "..." : t("APPLY", currentLanguageCode)}
+                  </Button>
+                </div>
+                {cartCouponResult ? (
+                  <div className={`mt-2 text-xs ${cartCouponResult.valid ? "text-[#00a36c]" : "text-[#d63031]"}`}>
+                    {cartCouponResult.valid
+                      ? `Coupon ${cartCouponResult.code} saved ₹${Number(cartCouponResult.discountAmount || 0).toLocaleString("en-IN")}.`
+                      : cartCouponResult.reason}
+                  </div>
+                ) : null}
+                {cartDiscount > 0 ? (
+                  <div className="mt-2 flex justify-between text-sm font-semibold text-[#00a36c]">
+                    <span>{t("COUPON_DISCOUNT", currentLanguageCode)}</span>
+                    <span>-₹{cartDiscount.toLocaleString("en-IN")}</span>
+                  </div>
+                ) : null}
                 <div className="mt-2 flex justify-between text-sm text-[#6f7291]">
-                  <span>Platform convenience fee</span>
+                  <span>{t("PLATFORM_FEE", currentLanguageCode)}</span>
                   <span>₹8</span>
+                </div>
+                <div className="mt-3 flex items-center justify-between border-t border-[#6c5ce7]/10 pt-3 text-base font-bold text-[#221814]">
+                  <span>{t("PAYABLE", currentLanguageCode)}</span>
+                  <span>₹{cartPayableTotal.toLocaleString("en-IN")}</span>
                 </div>
               </div>
 
@@ -3752,6 +4244,12 @@ const UserDashboard = () => {
                   </span>
                 </div>
               ) : null}
+              {walletEnabled && walletBalance < 100 && cartItems.length > 0 ? (
+                <div className="flex items-start gap-2 rounded-2xl border border-[#fdcb6e]/60 bg-[#fff9e8] px-4 py-3 text-sm text-[#8a6d20]">
+                  <Wallet size={15} className="mt-0.5 flex-shrink-0" />
+                  <span>{t("LOW_WALLET", currentLanguageCode)}</span>
+                </div>
+              ) : null}
 
               {cartItems.length > 0 && (
                 <div className="space-y-2">
@@ -3761,7 +4259,7 @@ const UserDashboard = () => {
                     onClick={placeCartOrderWithRazorpay}
                   >
                     <Zap size={16} />
-                    Pay ₹{cartSubtotal.toLocaleString("en-IN")} with Razorpay
+                    {tf("PAY_WITH_RAZORPAY", { amount: cartPayableTotal.toLocaleString("en-IN") }, currentLanguageCode)}
                   </button>
                   {walletEnabled ? (
                     <button
@@ -3775,16 +4273,16 @@ const UserDashboard = () => {
                       disabled={cartShortfall > 0}
                     >
                       <Wallet size={16} />
-                      Pay from Wallet {cartShortfall > 0 ? `(₹${cartShortfall.toLocaleString("en-IN")} short)` : ""}
+                      {t("PAY_FROM_WALLET", currentLanguageCode)} {cartShortfall > 0 ? `(${tf("SHORT", { amount: cartShortfall.toLocaleString("en-IN") }, currentLanguageCode)})` : ""}
                     </button>
                   ) : null}
                   <button
                     type="button"
-                    className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-[#d8c7b8] px-4 py-2 text-xs font-medium text-[#8a7060] transition-colors hover:bg-[#f9f6f3]"
+                    className="flex min-h-10 w-full items-center justify-center gap-1.5 rounded-2xl border border-[#d8c7b8] px-4 py-2 text-xs font-medium text-[#8a7060] transition-colors hover:bg-[#f9f6f3]"
                     onClick={() => setCartItems([])}
                   >
                     <Trash2 size={14} />
-                    Clear cart
+                    {t("CLEAR_CART", currentLanguageCode)}
                   </button>
                 </div>
               )}
@@ -3797,7 +4295,14 @@ const UserDashboard = () => {
     cartGroups,
     cartItemCount,
     cartItems,
+    cartCouponCode,
+    cartCouponResult,
+    cartDiscount,
+    cartPayableTotal,
     cartSubtotal,
+    currentLanguageCode,
+    handleApplyCartCoupon,
+    isApplyingCoupon,
     walletBalance,
     placeCartOrder,
     placeCartOrderWithRazorpay,
@@ -3807,20 +4312,27 @@ const UserDashboard = () => {
   ]);
 
   const handleRazorpayTopup = useCallback(async (amount) => {
-    if (!amount || amount < 1) return;
-    try {
-      const razorpayKey = import.meta.env.VITE_RAZORPAY_KEY_ID;
-      if (!razorpayKey || razorpayKey === "undefined") {
-        showToast("Online payment is not configured right now.", "info");
-        return;
-      }
+    const normalizedAmount = Math.round(Number(amount));
+    if (!Number.isFinite(normalizedAmount) || normalizedAmount < 1) {
+      showToast("Enter a valid wallet top-up amount.", "error");
+      return;
+    }
+    if (walletTopupLoadingAmount) return;
 
+    setWalletTopupLoadingAmount(normalizedAmount);
+    try {
       const orderData = await apiRequest("/api/v1/payments/razorpay/create-order", {
         method: "POST",
-        body: { amount },
+        body: { amount: normalizedAmount },
         role: "customer",
       });
       if (!orderData.success) throw new Error("Order creation failed");
+      const razorpayKey = getRazorpayKeyFromOrder(orderData.data);
+      if (!razorpayKey) {
+        showToast("Online payment is not configured right now.", "error");
+        return;
+      }
+      setWalletTopupLoadingAmount(null);
 
       const options = {
         key: razorpayKey,
@@ -3833,19 +4345,19 @@ const UserDashboard = () => {
           try {
             const verifyData = await apiRequest("/api/v1/payments/razorpay/verify", {
               method: "POST",
-              body: { ...response, amount },
+              body: { ...response, amount: normalizedAmount },
               role: "customer",
             });
             if (verifyData.success) {
               setShowWalletSheet(false);
-              showToast(`₹${amount} added to your wallet!`, "success");
+              showToast(`₹${normalizedAmount} added to your wallet!`, "success");
               setWalletCustomAmount("");
               await syncBackendData();
             } else {
               showToast("Payment verification failed. Contact support.", "error");
             }
-          } catch {
-            showToast("Could not verify payment.", "error");
+          } catch (error) {
+            showToast(getFriendlyErrorMessage(error, "Could not verify payment."), "error");
           }
         },
         prefill: {
@@ -3865,18 +4377,15 @@ const UserDashboard = () => {
       } else {
         showToast("Secure checkout is still loading. Please try again.", "info");
       }
-    } catch {
-      showToast("Could not initiate payment. Please try again.", "error");
+    } catch (error) {
+      showToast(getFriendlyErrorMessage(error, "Could not initiate payment. Please try again."), "error");
+    } finally {
+      setWalletTopupLoadingAmount(null);
     }
-  }, [currentUserProfile, handleWalletTopup, loadRazorpayCheckout, showToast, syncBackendData]);
+  }, [currentUserProfile, loadRazorpayCheckout, showToast, syncBackendData, walletTopupLoadingAmount]);
 
   async function loadRazorpayCheckout() {
-    const razorpayKey = import.meta.env.VITE_RAZORPAY_KEY_ID;
-    if (
-      !razorpayKey ||
-      razorpayKey === "undefined" ||
-      !/^rzp_(test|live)_[A-Za-z0-9]+$/.test(razorpayKey)
-    ) {
+    if (typeof window === "undefined") {
       return false;
     }
 
@@ -4156,10 +4665,6 @@ const UserDashboard = () => {
                           <span className="font-medium text-[#1e1633]">{store.owner}</span>
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-gray-600">Maintenance Status:</span>
-                          <span className="font-medium text-[#1e1633]">{store.maintenanceStatus}</span>
-                        </div>
-                        <div className="flex justify-between">
                           <span className="text-gray-600">Popular For:</span>
                           <span className="font-medium text-[#1e1633]">{store.popularFor}</span>
                         </div>
@@ -4227,32 +4732,6 @@ const UserDashboard = () => {
                   </Card>
                 )}
 
-                {store.weatherCondition && (
-                  <Card variant="accent" className="p-4">
-                    <h3 className="font-medium text-[#2b3939] mb-2 flex items-center">
-                      <Sun size={16} className="mr-2 text-blue-500" />
-                      Current Weather at Store
-                    </h3>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
-                      <div className="bg-white rounded-lg p-3 text-center">
-                        <p className="text-gray-500 mb-1">Condition</p>
-                        <p className="font-medium text-[#2b3939]">{store.weatherCondition.condition}</p>
-                      </div>
-                      <div className="bg-white rounded-lg p-3 text-center">
-                        <p className="text-gray-500 mb-1">Temperature</p>
-                        <p className="font-medium text-[#2b3939]">{store.weatherCondition.temperature}</p>
-                      </div>
-                      <div className="bg-white rounded-lg p-3 text-center">
-                        <p className="text-gray-500 mb-1">Wind Speed</p>
-                        <p className="font-medium text-[#2b3939]">{store.weatherCondition.windSpeed}</p>
-                      </div>
-                      <div className="bg-white rounded-lg p-3 text-center">
-                        <p className="text-gray-500 mb-1">Visibility</p>
-                        <p className="font-medium text-[#2b3939]">{store.weatherCondition.visibility}</p>
-                      </div>
-                    </div>
-                  </Card>
-                )}
               </div>
             )}
 
@@ -4327,7 +4806,12 @@ const UserDashboard = () => {
                         <div className="flex justify-between">
                           <div className="font-medium text-[#2b3939] flex items-center">
                             <User size={16} className="mr-2 text-gray-500" />
-                            {review.user}
+                            {review.display_name || review.user}
+                            {review.verified_purchase ? (
+                              <span className="ml-2 rounded-full bg-[#e9fff5] px-2 py-0.5 text-[10px] font-semibold text-[#00a36c]">
+                                Verified Purchase
+                              </span>
+                            ) : null}
                           </div>
                           <div className="flex items-center text-amber-500">
                             {Array(5).fill(0).map((_, i) => (
@@ -4341,8 +4825,17 @@ const UserDashboard = () => {
                           </div>
                         </div>
                         <p className="text-sm text-gray-600 mt-2">{review.comment}</p>
+                        {review.photo_url ? (
+                          <img
+                            src={review.photo_url}
+                            alt=""
+                            className="mt-3 h-24 w-24 rounded-xl object-cover"
+                            loading="lazy"
+                            decoding="async"
+                          />
+                        ) : null}
                         <div className="flex justify-between items-center mt-3 pt-3 border-t border-gray-100 text-xs text-gray-500">
-                          <span>2 weeks ago</span>
+                          <span>{review.created_at ? new Date(review.created_at).toLocaleDateString("en-IN") : "Recently"}</span>
                           <div className="flex space-x-2">
                             <button
                               className="flex items-center hover:text-[#2b3939]"
@@ -4398,7 +4891,6 @@ const UserDashboard = () => {
                     markerZoomAnimation={false}
                     fadeAnimation={false}
                   >
-                    <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
                     <Marker
                       position={[store.location.latitude, store.location.longitude]}
                       icon={createStoreIcon(store.storeType)}
@@ -4418,12 +4910,12 @@ const UserDashboard = () => {
                         </Marker>
                         <Circle
                           center={[userLocation.latitude, userLocation.longitude]}
-                          radius={1000}
+                          radius={Math.max(Number(userLocation.accuracy || 35), 25)}
                           pathOptions={{
                             fillColor: "#bce5ff",
-                            fillOpacity: 0.1,
+                            fillOpacity: 0.16,
                             weight: 1,
-                            color: "#2b3939",
+                            color: "#0ea5e9",
                           }}
                         />
                       </>
@@ -4504,30 +4996,6 @@ const UserDashboard = () => {
                   </Card>
                 </div>
 
-                {store.weatherCondition && (
-                  <Card variant="accent" className="p-4 mb-6">
-                    <h3 className="font-medium text-[#2b3939] mb-2 flex items-center">
-                      <Sun size={16} className="mr-2 text-yellow-500" />
-                      Weather at Store Location
-                    </h3>
-                    <div className="flex items-center">
-                      <div className="mr-4 text-center">
-                        <div className="text-2xl font-bold text-[#2b3939]">{store.weatherCondition.temperature}</div>
-                        <div className="text-sm text-gray-600">{store.weatherCondition.condition}</div>
-                      </div>
-                      <div className="flex-1 grid grid-cols-2 gap-4 text-sm">
-                        <div>
-                          <div className="text-gray-500">Wind Speed</div>
-                          <div className="font-medium">{store.weatherCondition.windSpeed}</div>
-                        </div>
-                        <div>
-                          <div className="text-gray-500">Visibility</div>
-                          <div className="font-medium">{store.weatherCondition.visibility}</div>
-                        </div>
-                      </div>
-                    </div>
-                  </Card>
-                )}
               </div>
             )}
 
@@ -4591,7 +5059,9 @@ const UserDashboard = () => {
 
     const wrapperPosition = chatOpen
       ? "bottom-3 left-3 right-3 sm:bottom-5 sm:left-auto sm:right-6 z-[100]"
-      : "bottom-24 right-4 sm:bottom-5 sm:right-6 z-[40]";
+      : cartItemCount > 0
+        ? "bottom-40 right-4 sm:bottom-5 sm:right-6 z-[40]"
+        : "bottom-24 right-4 sm:bottom-5 sm:right-6 z-[40]";
 
     // Get chat suggestions based on user preferences and context
     const getChatSuggestions = () => {
@@ -4636,26 +5106,19 @@ const UserDashboard = () => {
     };
 
     return (
-      <motion.div
-        className={`fixed ${wrapperPosition} transition-all duration-300`}
-        initial={chatOpen ? { opacity: 0, y: 20 } : { opacity: 0, scale: 0.9 }}
-        animate={chatOpen ? { opacity: 1, y: 0 } : { opacity: 1, scale: 1 }}
-        transition={{ type: "spring", damping: 25 }}
-      >
+      <div className={`fixed ${wrapperPosition}`}>
         {!chatOpen ? (
-          <motion.button
+          <button
             onClick={() => openAssistantChat("")}
             className="mb-4 flex items-center gap-2.5 rounded-full bg-[#6c5ce7] px-4 py-3 text-white shadow-[0_14px_34px_rgba(108,92,231,0.3)] transition-all hover:bg-[#5b4bd6] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#6c5ce7]"
             aria-label="Open BlipOut AI chat"
-            whileHover={{ scale: 1.05, y: -2 }}
-            whileTap={{ scale: 0.97 }}
           >
             <div className="relative flex h-7 w-7 items-center justify-center rounded-full bg-white/15">
               <Sparkles size={15} className="text-white" />
               <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-emerald-400 ring-1 ring-[#6c5ce7]/50" />
             </div>
             <span className="text-sm font-semibold tracking-wide pr-0.5">Ask AI</span>
-          </motion.button>
+          </button>
         ) : (
           <motion.div
             className="flex h-[min(620px,78vh)] w-full max-w-[440px] flex-col overflow-hidden rounded-[1.5rem] border border-[#1e1633]/8 bg-white shadow-[0_26px_64px_rgba(30,22,51,0.18)] sm:h-[540px] sm:w-[420px] sm:rounded-[1.75rem]"
@@ -4670,7 +5133,7 @@ const UserDashboard = () => {
                 <h3 className="font-medium text-sm sm:text-base">Chat with {assistantName}</h3>
               </div>
               <button
-                onClick={() => setChatOpen(false)}
+                onClick={closeAssistantChat}
                 className="rounded-full p-1 transition-colors hover:bg-white/10"
                 aria-label="Close chat"
               >
@@ -4689,7 +5152,7 @@ const UserDashboard = () => {
                     msg.type === "user" ? "ml-auto max-w-[80%] sm:max-w-[85%]" :
                     msg.type === "product-suggestions" || msg.type === "store-suggestions" ? "w-full" :
                     "mr-auto max-w-[80%] sm:max-w-[85%]"
-                  } ${msg.isProactive ? "animate-pulse" : ""}`}
+                  }`}
                   initial={{ opacity: 0, y: 10, scale: 0.95 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   transition={{ duration: 0.2 }}
@@ -4716,6 +5179,7 @@ const UserDashboard = () => {
                                 alt={product.name}
                                 className="h-full w-full object-cover"
                                 loading="lazy"
+                                decoding="async"
                                 onError={(event) =>
                                   handleCardImageError(event, product.name || `product-${product.id}`)
                                 }
@@ -4729,6 +5193,7 @@ const UserDashboard = () => {
                                 alt={product.storeName}
                                 className="w-3 h-3 mr-1 rounded-full object-cover"
                                 loading="lazy"
+                                decoding="async"
                                 onError={(event) =>
                                   handleCardImageError(event, product.storeName || `store-${product.storeId}`)
                                 }
@@ -4758,6 +5223,7 @@ const UserDashboard = () => {
                               alt={store.name}
                               className="w-6 h-6 sm:w-8 sm:h-8 mr-1 sm:mr-2 rounded-full object-cover"
                               loading="lazy"
+                              decoding="async"
                               onError={(event) =>
                                 handleCardImageError(event, store.name || `store-${store.id}`)
                               }
@@ -4874,10 +5340,11 @@ const UserDashboard = () => {
             </div>
           </motion.div>
         )}
-      </motion.div>
+      </div>
     );
   }, [
     chatOpen,
+    cartItemCount,
     chatMessages,
     currentMessage,
     isTyping,
@@ -4889,6 +5356,7 @@ const UserDashboard = () => {
     showStoreDetails,
     showUserProfile,
     openAssistantChat,
+    closeAssistantChat,
     userPreferences,
     handleSendMessage,
     handleSuggestionClick,
@@ -4902,8 +5370,8 @@ const UserDashboard = () => {
     const tabs = [
       { id: "home", label: "Home", icon: <Home size={20} /> },
       { id: "stores", label: "Search", icon: <Search size={20} /> },
-      { id: "cart", label: "Cart", icon: <ShoppingCart size={20} /> },
       { id: "orders", label: "Orders", icon: <Package size={20} /> },
+      { id: "wallet", label: "Wallet", icon: <Wallet size={20} /> },
       { id: "profile", label: "Profile", icon: <User size={20} /> },
     ];
 
@@ -4914,14 +5382,10 @@ const UserDashboard = () => {
             <button
               key={tab.id}
               onClick={() => {
-                if (tab.id === "cart") {
-                  openCartSheet();
-                  return;
-                }
                 setActiveTab(tab.id);
               }}
               className={`relative flex flex-1 flex-col items-center rounded-2xl py-3 transition-all ${
-                activeTab === tab.id || (tab.id === "cart" && showCartSheet)
+                activeTab === tab.id
                   ? "text-[#6c5ce7]"
                   : "text-[#6f7291]"
               }`}
@@ -4938,7 +5402,7 @@ const UserDashboard = () => {
                 <span className="mt-1 text-[11px] font-medium">{tab.label}</span>
               </motion.div>
 
-              {(activeTab === tab.id || (tab.id === "cart" && showCartSheet)) && (
+              {activeTab === tab.id && (
                 <motion.div
                   layoutId="mobile-tab-indicator"
                   className="absolute bottom-0 left-1/4 right-1/4 h-1 bg-[#6c5ce7] rounded-full"
@@ -4948,7 +5412,7 @@ const UserDashboard = () => {
                 />
               )}
 
-              {(activeTab === tab.id || (tab.id === "cart" && showCartSheet)) && (
+              {activeTab === tab.id && (
                 <motion.div
                   layoutId="mobile-tab-highlight"
                   className="absolute inset-0 -z-10 rounded-2xl bg-[#f5f3ff]"
@@ -4962,7 +5426,7 @@ const UserDashboard = () => {
         </div>
       </div>
     );
-  }, [activeTab, openCartSheet, showCartSheet]);
+  }, [activeTab]);
 
   // User Profile Menu Component with enhanced animation and content
   const UserProfileMenu = useCallback(() => {
@@ -4985,7 +5449,7 @@ const UserDashboard = () => {
           onClick={(e) => e.stopPropagation()}
         >
           <div className="flex justify-between items-center mb-6">
-            <h2 className="text-xl font-semibold text-[#2b3939]">Profile</h2>
+            <h2 className="text-xl font-semibold text-[#2b3939]">{t("PROFILE", currentLanguageCode)}</h2>
             <button
               onClick={() => setShowUserProfile(false)}
               className="p-2 rounded-full transition-colors hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500"
@@ -5008,12 +5472,12 @@ const UserDashboard = () => {
               <div className="min-w-0 flex-1">
                 <div className="mb-2 flex flex-wrap items-center gap-2">
                   <Badge
-                    text="Active profile"
+                    text={t("ACTIVE_PROFILE", currentLanguageCode)}
                     variant="accent1"
                     icon={<CheckCircle size={12} />}
                   />
                   <span className="rounded-full bg-[#f1eeff] px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#6c5ce7]">
-                    Local account
+                    {t("LOCAL_ACCOUNT", currentLanguageCode)}
                   </span>
                 </div>
                 <h3 className="truncate text-xl font-semibold text-[#221814]">
@@ -5023,15 +5487,15 @@ const UserDashboard = () => {
                   {currentUserProfile.email}
                 </p>
                 <p className="mt-3 text-sm leading-6 text-[#564840]">
-                  Orders, addresses, and alerts are all kept here so checkout stays quick and local.
+                  {t("PROFILE_SUMMARY", currentLanguageCode)}
                 </p>
               </div>
             </div>
             <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
               {[
-                { label: "Orders", value: currentUserProfile.statistics.totalOrders },
-                { label: "Spent", value: currentUserProfile.statistics.totalSpent },
-                { label: "Status", value: currentUserProfile.statistics.lastActive },
+                { label: t("ORDERS", currentLanguageCode), value: currentUserProfile.statistics.totalOrders },
+                { label: t("SPENT", currentLanguageCode), value: currentUserProfile.statistics.totalSpent },
+                { label: t("STATUS", currentLanguageCode), value: currentUserProfile.statistics.lastActive },
               ].map((item) => (
                 <div
                   key={item.label}
@@ -5051,15 +5515,15 @@ const UserDashboard = () => {
           <Card className="mb-4 rounded-[24px] border border-[#6c5ce7]/10 bg-white/85 p-4 shadow-[0_14px_35px_rgba(27,20,15,0.05)]">
             <h4 className="mb-3 flex items-center text-sm font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
               <FileText size={16} className="mr-2 text-[#ba6a4c]" />
-              Account Information
+              {t("ACCOUNT_INFO", currentLanguageCode)}
             </h4>
             <div className="space-y-3 text-sm">
               {[
-                ["Phone", currentUserProfile.phone],
-                ["Joined", currentUserProfile.joinedDate],
-                ["Total orders", currentUserProfile.statistics.totalOrders],
-                ["Total spent", currentUserProfile.statistics.totalSpent],
-                ["Preferred store", currentUserProfile.statistics.favoriteStore],
+                [t("PHONE", currentLanguageCode), currentUserProfile.phone],
+                [t("JOINED", currentLanguageCode), currentUserProfile.joinedDate],
+                [t("TOTAL_ORDERS", currentLanguageCode), currentUserProfile.statistics.totalOrders],
+                [t("TOTAL_SPENT", currentLanguageCode), currentUserProfile.statistics.totalSpent],
+                [t("PREFERRED_STORE", currentLanguageCode), currentUserProfile.statistics.favoriteStore],
               ].map(([label, value]) => (
                 <div
                   key={label}
@@ -5077,7 +5541,7 @@ const UserDashboard = () => {
           <Card className="mb-4 rounded-[24px] border border-[#6c5ce7]/10 bg-white/85 p-4 shadow-[0_14px_35px_rgba(27,20,15,0.05)]">
             <h4 className="mb-3 flex items-center text-sm font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
               <Heart size={16} className="mr-2 text-[#ba6a4c]" />
-              Saved Locations
+              {t("SAVED_LOCATIONS", currentLanguageCode)}
             </h4>
             <div className="space-y-3 text-gray-700">
               {currentUserProfile.savedLocations.map((location, index) => (
@@ -5102,7 +5566,7 @@ const UserDashboard = () => {
                 onClick={handleAddSavedLocation}
               >
                 <PlusCircle size={14} className="mr-2" />
-                Add New Location
+                {t("ADD_NEW_LOCATION", currentLanguageCode)}
               </button>
             </div>
           </Card>
@@ -5110,25 +5574,45 @@ const UserDashboard = () => {
           <Card className="mb-4 rounded-[24px] border border-[#6c5ce7]/10 bg-white/85 p-4 shadow-[0_14px_35px_rgba(27,20,15,0.05)]">
             <h4 className="mb-3 flex items-center text-sm font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
               <Bell size={16} className="mr-2 text-[#ba6a4c]" />
-              Notifications
+              {t("PREFERENCES", currentLanguageCode)}
             </h4>
             <div className="space-y-2">
+              <label className="flex flex-col gap-2 rounded-2xl border border-[#6c5ce7]/10 bg-[#f7f5ff] px-3 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
+                <span className="font-medium text-gray-700">{t("LANGUAGE", currentLanguageCode)}</span>
+                <select
+                  value={currentLanguageCode}
+                  onChange={(event) => {
+                    const languageCode = event.target.value;
+                    localStorage.setItem("blipout_language", languageCode);
+                    setUserPreferences((prev) => ({ ...prev, languageCode }));
+                    updateSessionProfile({ preferredLanguage: languageCode }, "customer").catch(() => {});
+                    syncBackendData().catch(() => {});
+                  }}
+                  className="h-11 rounded-xl border border-[#6c5ce7]/10 bg-white px-3 text-[16px] text-[#221814] outline-none"
+                >
+                  {LANGUAGE_OPTIONS.map((option) => (
+                    <option key={option.code} value={option.code}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <div className="flex items-center justify-between text-sm">
-                <span className="text-gray-700">Order Updates</span>
+                <span className="text-gray-700">{t("ORDER_UPDATES", currentLanguageCode)}</span>
                 <label className="relative inline-flex items-center cursor-pointer">
                   <input type="checkbox" className="sr-only peer" defaultChecked />
                   <div className="w-9 h-5 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#2b3939]"></div>
                 </label>
               </div>
               <div className="flex items-center justify-between text-sm">
-                <span className="text-gray-700">Promotions & Deals</span>
+                <span className="text-gray-700">{t("PROMOTIONS_DEALS", currentLanguageCode)}</span>
                 <label className="relative inline-flex items-center cursor-pointer">
                   <input type="checkbox" className="sr-only peer" defaultChecked />
                   <div className="w-9 h-5 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#2b3939]"></div>
                 </label>
               </div>
               <div className="flex items-center justify-between text-sm">
-                <span className="text-gray-700">Store Recommendations</span>
+                <span className="text-gray-700">{t("STORE_RECOMMENDATIONS", currentLanguageCode)}</span>
                 <label className="relative inline-flex items-center cursor-pointer">
                   <input type="checkbox" className="sr-only peer" />
                   <div className="w-9 h-5 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#2b3939]"></div>
@@ -5148,6 +5632,16 @@ const UserDashboard = () => {
               Settings
             </Button>
             <Button
+              variant="secondary"
+              icon={isDataExportLoading ? <Loader2 size={16} className="animate-spin" /> : <FileText size={16} />}
+              fullWidth
+              className="py-3"
+              onClick={handleDownloadData}
+              disabled={isDataExportLoading}
+            >
+              Download My Data
+            </Button>
+            <Button
               variant="primary"
               icon={<X size={16} />}
               fullWidth
@@ -5162,10 +5656,13 @@ const UserDashboard = () => {
     );
   }, [
     showUserProfile,
+    currentLanguageCode,
     currentUserProfile,
     userProfileInitial,
     handleLogout,
     handleAddSavedLocation,
+    handleDownloadData,
+    isDataExportLoading,
     openProfileEditor,
     Card,
     Button,
@@ -5211,7 +5708,7 @@ const UserDashboard = () => {
             {[
               ["name", "Full Name", "Your full name"],
               ["email", "Email", "you@blipout.com"],
-              ["phone", "Phone", "+91 90000 00000"],
+              ["phone", "Phone", "Phone number"],
               ["preferredPayment", "Preferred Payment", "Wallet / UPI / Card"],
             ].map(([key, label, placeholder]) => (
               <label key={key} className="block">
@@ -5445,7 +5942,7 @@ const UserDashboard = () => {
             <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
             <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
           </svg>
-          <p className="mt-4 text-gray-600 animate-pulse">Finding nearby stores...</p>
+          <p className="mt-4 text-gray-600">Finding nearby stores...</p>
         </div>
       );
     }
@@ -5740,6 +6237,7 @@ const UserDashboard = () => {
                                     alt={product.name}
                                     className="h-full w-full object-cover"
                                     loading="lazy"
+                                    decoding="async"
                                     onError={(event) =>
                                       handleCardImageError(event, product.name || `product-${product.id}`)
                                     }
@@ -5822,10 +6320,6 @@ const UserDashboard = () => {
                 markerZoomAnimation={false}
                 fadeAnimation={false}
               >
-                <TileLayer
-                  url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                  attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-                />
                 <Marker
                   position={[userLocation.latitude, userLocation.longitude]}
                 >
@@ -5839,6 +6333,16 @@ const UserDashboard = () => {
                     fillOpacity: 0.1,
                     weight: 1,
                     color: "#5b4a40",
+                  }}
+                />
+                <Circle
+                  center={[userLocation.latitude, userLocation.longitude]}
+                  radius={Math.max(Number(userLocation.accuracy || 35), 25)}
+                  pathOptions={{
+                    fillColor: "#0ea5e9",
+                    fillOpacity: 0.16,
+                    weight: 1,
+                    color: "#0284c7",
                   }}
                 />
                 {nearbyStores.map((store) => (
@@ -6017,54 +6521,12 @@ const UserDashboard = () => {
           </div>
 
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-            {[
-              {
-                name: "Grocery",
-                icon: <ShoppingCart size={24} />,
-                color: "bg-[#bce5ff]",
-                type: "grocery",
-                accentIcon: <ShoppingBasket size={16} />
-              },
-              {
-                name: "Restaurant",
-                icon: <ShoppingBag size={24} />,
-                color: "bg-[#fdd6fd]",
-                type: "restaurant",
-                accentIcon: <Coffee size={16} />
-              },
-              {
-                name: "Electronics",
-                icon: <Zap size={24} />,
-                color: "bg-[#d1f5d3]",
-                type: "electronics",
-                accentIcon: <Smartphone size={16} />
-              },
-              {
-                name: "Fashion",
-                icon: <User size={24} />,
-                color: "bg-[#ffd6bc]",
-                type: "fashion",
-                accentIcon: <Shirt size={16} />
-              },
-              {
-                name: "Beauty",
-                icon: <User size={24} />,
-                color: "bg-[#e5c6ff]",
-                type: "beauty",
-                accentIcon: <Sparkles size={16} />
-              },
-              {
-                name: "Health",
-                icon: <Zap size={24} />,
-                color: "bg-[#c2f5e9]",
-                type: "health",
-                accentIcon: <HeartPulse size={16} />
-              },
-            ].map((category, index) => (
+            {BLIPOUT_CATEGORIES.map((category) => (
               <motion.div
-                key={index}
+                key={category.type}
                 className="group relative flex flex-col items-center justify-center rounded-[1.7rem] border border-[#171b1a]/8 bg-[linear-gradient(180deg,rgba(255,252,248,0.98),rgba(248,243,237,0.92))] p-5 shadow-[0_18px_42px_rgba(24,25,24,0.06)] transition-all hover:shadow-[0_24px_54px_rgba(24,25,24,0.08)] cursor-pointer"
                 onClick={() => {
+                  setCategoryFilter(category.type);
                   triggerAssistantPrompt(`Show me ${category.name.toLowerCase()} stores`);
                 }}
                 whileHover={{ y: -5 }}
@@ -6203,8 +6665,10 @@ const UserDashboard = () => {
       return;
     }
 
-    setNearbyStores([]);
-  }, [nearbyStores.length, resolvedStoreListings]);
+    if (resolvedStoreListings.length === 0) {
+      setNearbyStores([]);
+    }
+  }, [nearbyStores.length, resolvedStoreListings.length]);
 
   const unreadNotificationsCount = notificationItems.filter(
     (notification) => !notification.read
@@ -6330,7 +6794,7 @@ const UserDashboard = () => {
         return <MainContent />;
       case "stores":
         {
-        if (loading) {
+        if (loading || isStoresSearchLoading) {
           return (
             <div className="mt-4 space-y-3 px-4">
               {[1, 2, 3, 4].map((i) => (
@@ -6374,6 +6838,20 @@ const UserDashboard = () => {
             <h2 className="text-2xl font-semibold text-[#1e1633] mb-6">
               Search Nearby Stores
             </h2>
+            <div className="relative mb-5">
+              <label htmlFor="stores-search" className="sr-only">
+                Search nearby stores
+              </label>
+              <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-[#6f7291]" />
+              <input
+                id="stores-search"
+                type="search"
+                value={searchTerm}
+                onChange={(event) => handleSearch(event.target.value)}
+                placeholder="Search stores by name or description"
+                className="input-shell w-full rounded-2xl border border-[#1e1633]/10 bg-white py-3 pl-11 pr-4 text-sm text-[#1e1633] shadow-sm focus:border-[#6c5ce7] focus:outline-none focus:ring-4 focus:ring-[#6c5ce7]/15"
+              />
+            </div>
             {nearYouStores.length ? (
               <div className="mb-6 rounded-[28px] border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_100%)] p-4 shadow-[0_16px_36px_rgba(31,24,20,0.05)]">
                 <div className="mb-3 flex items-center justify-between gap-3">
@@ -6457,19 +6935,19 @@ const UserDashboard = () => {
                 <Filter size={14} className="mr-1" />
                 Filter
               </button>
-              {['grocery', 'restaurant', 'electronics', 'fashion', 'beauty', 'health'].map(category => (
+              {BLIPOUT_CATEGORIES.map(({ name, type }) => (
                 <button
-                  key={category}
+                  key={type}
                   className={`px-3 py-1.5 rounded-full text-sm whitespace-nowrap ${
-                    categoryFilter === category
+                    categoryFilter === type
                       ? "bg-[#2b3939] text-white"
                       : "bg-white border border-gray-200 text-[#2b3939]"
                   }`}
                   onClick={() =>
-                    setCategoryFilter((prev) => (prev === category ? null : category))
+                    setCategoryFilter((prev) => (prev === type ? null : type))
                   }
                 >
-                  {category.charAt(0).toUpperCase() + category.slice(1)}
+                  {name}
                 </button>
               ))}
             </div>
@@ -6484,23 +6962,33 @@ const UserDashboard = () => {
                 ))}
               </div>
             ) : (
-              <NotInArea
-                location={
-                  userLocation
-                    ? {
-                        lat: userLocation.latitude,
-                        lon: userLocation.longitude,
-                        display_name: locationLabel,
-                      }
-                    : null
-                }
-                onChangeLocation={() => {
-                  setActiveTab("profile");
-                  showToast("Open saved locations and update your delivery area.", "info");
-                }}
-                title="No active stores are showing for this location right now."
-                body="This is not a broken screen. It means the backend does not currently have a public, active store matched to your selected area. You can change your saved location, join the alert list, or check again after a store is approved."
-              />
+              searchTerm.trim() ? (
+                <div className="rounded-[28px] border border-[#1e1633]/8 bg-white px-6 py-12 text-center shadow-sm">
+                  <Store className="mx-auto size-10 text-[#6c5ce7]" />
+                  <h3 className="mt-4 text-xl font-semibold text-[#1e1633]">No stores found</h3>
+                  <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#6f7291]">
+                    Try a different search term or clear the search to browse nearby stores.
+                  </p>
+                </div>
+              ) : (
+                <NotInArea
+                  location={
+                    userLocation
+                      ? {
+                          lat: userLocation.latitude,
+                          lon: userLocation.longitude,
+                          display_name: locationLabel,
+                        }
+                      : null
+                  }
+                  onChangeLocation={() => {
+                    setActiveTab("profile");
+                    showToast("Open saved locations and update your delivery area.", "info");
+                  }}
+                  title="No stores nearby right now. Check back soon!"
+                  body="Check your selected location or try a nearby area. New stores appear here as soon as they are approved."
+                />
+              )
             )}
           </div>
         );
@@ -6597,6 +7085,7 @@ const UserDashboard = () => {
                   storeId={order.backendStoreId || order.storeId}
                   onSubmit={createReview}
                   onToast={showToast}
+                  languageCode={currentLanguageCode}
                 />
               </div>
             )}
@@ -6677,16 +7166,16 @@ const UserDashboard = () => {
               ) : (
                 <Card className="rounded-[28px] border border-dashed border-[#1d1714]/15 bg-white/80 p-8 text-center">
                   <Package size={34} className="mx-auto mb-3 text-[#ba6a4c]" />
-                  <h3 className="text-lg font-semibold text-[#1e1633]">No orders yet</h3>
+                  <h3 className="text-lg font-semibold text-[#1e1633]">{t("NO_ORDERS_TITLE", currentLanguageCode)}</h3>
                   <p className="mt-2 text-sm text-[#6f7291]">
-                    Start shopping and your completed orders will appear here.
+                    {t("NO_ORDERS_BODY", currentLanguageCode)}
                   </p>
                   <Button
                     variant="secondary"
                     className="mt-4"
                     onClick={() => setActiveTab("stores")}
                   >
-                    Shop Now
+                    {t("SHOP_NOW", currentLanguageCode)}
                   </Button>
                 </Card>
               )}
@@ -7070,25 +7559,26 @@ const UserDashboard = () => {
       case "wallet":
         return (
           <div>
-            <h2 className="text-2xl font-semibold text-[#1e1633] mb-2">Your Wallet</h2>
-            <p className="text-sm text-[#6f7291] mb-6">Manage your BlipOut balance and transactions</p>
+            <h2 className="text-2xl font-semibold text-[#1e1633] mb-2">{t("YOUR_WALLET", currentLanguageCode)}</h2>
+            <p className="text-sm text-[#6f7291] mb-6">{t("WALLET_BODY", currentLanguageCode)}</p>
 
             {/* Balance Card */}
             <div className="mb-6 rounded-[28px] bg-[linear-gradient(135deg,#6c5ce7_0%,#4936c4_100%)] p-6 shadow-[0_20px_55px_rgba(108,92,231,0.32)] text-white">
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/70 mb-1">Available Balance</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/70 mb-1">{t("AVAILABLE_BALANCE", currentLanguageCode)}</p>
               <p className="text-5xl font-bold tracking-tight mb-1">
                 ₹{walletBalance.toLocaleString("en-IN")}
               </p>
-              <p className="text-sm text-white/70">BlipOut Wallet</p>
+              <p className="text-sm text-white/70">{t("BLIPOUT_WALLET", currentLanguageCode)}</p>
               <div className="mt-5 flex flex-wrap gap-2">
                 {[100, 250, 500, 1000].map((amt) => (
                   <button
                     key={amt}
                     type="button"
                     onClick={() => handleRazorpayTopup(amt)}
-                    className="rounded-full bg-white/18 border border-white/30 px-4 py-1.5 text-sm font-semibold text-white hover:bg-white/28 transition-colors"
+                    disabled={Boolean(walletTopupLoadingAmount)}
+                    className="rounded-full bg-white/18 border border-white/30 px-4 py-1.5 text-sm font-semibold text-white hover:bg-white/28 transition-colors disabled:cursor-not-allowed disabled:opacity-70"
                   >
-                    +₹{amt}
+                    {walletTopupLoadingAmount === amt ? "Opening..." : `+₹${amt}`}
                   </button>
                 ))}
               </div>
@@ -7096,11 +7586,11 @@ const UserDashboard = () => {
 
             {/* Custom top-up */}
             <div className="mb-6 rounded-[24px] border border-[#6c5ce7]/10 bg-white p-5 shadow-sm">
-              <h3 className="mb-3 text-sm font-semibold text-[#1e1633]">Add custom amount</h3>
+              <h3 className="mb-3 text-sm font-semibold text-[#1e1633]">{t("ADD_CUSTOM_AMOUNT", currentLanguageCode)}</h3>
               <div className="flex gap-2">
                 <input
                   type="number"
-                  placeholder="Enter amount (₹)"
+                  placeholder={t("ENTER_AMOUNT", currentLanguageCode)}
                   value={walletCustomAmount}
                   onChange={(e) => setWalletCustomAmount(e.target.value)}
                   className="flex-1 rounded-2xl border border-[#1e1633]/10 px-4 py-2.5 text-sm focus:border-[#6c5ce7] focus:outline-none"
@@ -7112,9 +7602,10 @@ const UserDashboard = () => {
                     const v = Number(walletCustomAmount);
                     if (v > 0) handleRazorpayTopup(v);
                   }}
-                  className="rounded-2xl bg-[#6c5ce7] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#5b4bd6] transition-colors"
+                  disabled={Boolean(walletTopupLoadingAmount)}
+                  className="rounded-2xl bg-[#6c5ce7] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#5b4bd6] transition-colors disabled:cursor-not-allowed disabled:opacity-70"
                 >
-                  Add
+                  {walletTopupLoadingAmount ? "Opening..." : t("ADD", currentLanguageCode)}
                 </button>
               </div>
             </div>
@@ -7123,12 +7614,12 @@ const UserDashboard = () => {
             <div className="rounded-[28px] border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_100%)] p-5 shadow-[0_18px_45px_rgba(30,22,51,0.08)]">
               <div className="mb-4 flex items-center justify-between gap-3">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#8a8fab]">Transaction History</p>
-                  <h3 className="mt-1 text-lg font-semibold text-[#1e1633]">All activity</h3>
+                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#8a8fab]">{t("TRANSACTION_HISTORY", currentLanguageCode)}</p>
+                  <h3 className="mt-1 text-lg font-semibold text-[#1e1633]">{t("ALL_ACTIVITY", currentLanguageCode)}</h3>
                 </div>
                 <div className="flex items-center gap-1 rounded-full bg-[#f1eeff] px-3 py-1 text-xs font-medium text-[#6c5ce7]">
                   <Wallet size={12} />
-                  {walletTransactions.length} transactions
+                  {walletTransactions.length} {t("TRANSACTIONS", currentLanguageCode)}
                 </div>
               </div>
               <div className="flex flex-col gap-3">
@@ -7218,7 +7709,11 @@ const UserDashboard = () => {
     categoryFilter,
     sortOption,
     showFilters,
+    isStoresSearchLoading,
+    searchTerm,
+    handleSearch,
     orderViewFilter,
+    currentLanguageCode,
     currentUserProfile,
     walletBalance,
     walletTransactions,
@@ -7228,6 +7723,7 @@ const UserDashboard = () => {
     handleOpenOrderDetails,
     handleRazorpayTopup,
     walletCustomAmount,
+    walletTopupLoadingAmount,
     setCategoryFilter,
     setSortOption,
     setShowFilters,
@@ -7317,8 +7813,8 @@ const UserDashboard = () => {
     <div className="min-h-screen overflow-x-hidden bg-[linear-gradient(180deg,#f7f5ff_0%,#eef1ff_100%)] font-['Instrument_Sans',sans-serif] text-[#171b1a]">
       {/* Header with enhanced accessibility and mobile responsiveness */}
       <header className="sticky top-0 z-30 border-b border-[#1e1633]/8 bg-[rgba(245,246,250,0.94)] px-4 py-3 backdrop-blur-xl sm:px-6">
-        <div className="container mx-auto flex max-w-[1680px] flex-wrap items-center gap-3 xl:grid xl:grid-cols-[auto_minmax(0,1fr)_auto] xl:gap-6">
-          <div className="flex flex-shrink-0 items-center">
+        <div className="container mx-auto flex max-w-[1680px] flex-wrap items-center gap-3">
+          <div className="order-1 flex min-w-0 flex-shrink-0 items-center">
             <button
               className="mr-3 rounded-2xl p-2 transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2 md:hidden"
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
@@ -7352,27 +7848,23 @@ const UserDashboard = () => {
             </button>
           </div>
 
-          <div className="hidden min-w-0 flex-1 justify-center md:flex xl:justify-start">
-            <div className="flex items-center gap-3 rounded-[30px] border border-white/60 bg-white/68 px-4 py-2 shadow-[0_12px_28px_rgba(30,22,51,0.05)] backdrop-blur-sm xl:gap-4 xl:px-5">
-            {["home", "stores", "cart", "orders", "profile"].map((tab) => (
+          <div className="order-3 hidden w-full min-w-0 justify-center md:flex">
+            <div className="flex max-w-full min-w-0 items-center gap-1 overflow-x-auto rounded-[26px] border border-white/60 bg-white/68 px-2 py-1.5 shadow-[0_12px_28px_rgba(30,22,51,0.05)] backdrop-blur-sm">
+            {["home", "stores", "saved", "orders", "wallet", "profile"].map((tab) => (
               <div key={tab} className="relative">
                 <button
-                  className={`px-4 py-2.5 rounded-2xl text-[15px] transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2 xl:px-5 ${
-                    activeTab === tab || (tab === "cart" && showCartSheet)
+                  className={`whitespace-nowrap px-3 py-2 rounded-2xl text-sm leading-none transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2 lg:px-4 ${
+                    activeTab === tab
                       ? "text-[#1e1633] font-medium"
                       : "text-[#6f7291] hover:text-[#1e1633]"
                   }`}
                   onClick={() => {
-                    if (tab === "cart") {
-                      openCartSheet();
-                      return;
-                    }
                     setActiveTab(tab);
                   }}
                   aria-current={activeTab === tab ? "page" : undefined}
                 >
-                  {tab === "stores" ? "Search" : tab.charAt(0).toUpperCase() + tab.slice(1)}
-                  {(activeTab === tab || (tab === "cart" && showCartSheet)) && (
+                  {tab === "home" ? "Home" : tab === "stores" ? "Shop" : tab === "saved" ? "Saved" : tab === "orders" ? "Orders" : tab === "wallet" ? "Wallet" : "Account"}
+                  {activeTab === tab && (
                     <motion.div
                       layoutId="tab-indicator"
                       className="absolute bottom-0 left-0 right-0 mx-1 h-1 rounded-full bg-[#6c5ce7]"
@@ -7382,7 +7874,7 @@ const UserDashboard = () => {
                     />
                   )}
                 </button>
-                {(activeTab === tab || (tab === "cart" && showCartSheet)) && (
+                {activeTab === tab && (
                   <motion.div
                     layoutId="tab-background"
                     className="absolute inset-0 -z-10 rounded-2xl bg-[#ece8ff]"
@@ -7396,21 +7888,40 @@ const UserDashboard = () => {
             </div>
           </div>
 
-          <div className="flex min-w-0 items-center gap-2 md:flex-shrink-0 xl:justify-self-end">
+          <div className="order-2 ml-auto flex min-w-0 items-center gap-2 md:flex-shrink-0">
             <div className="hidden md:flex md:items-center md:gap-2">
-              <div className="relative md:w-[360px] lg:w-[460px] xl:w-[560px] 2xl:w-[620px]">
+              <div className="relative md:w-[min(42vw,520px)] lg:w-[min(46vw,620px)]">
                 <input
                   type="text"
-                  placeholder="Search products, stores, and local favourites..."
+                  placeholder="Search products or stores"
                   value={searchTerm}
                   onChange={(e) => handleSearch(e.target.value)}
-                  className="h-14 w-full rounded-[26px] border border-[#1e1633]/8 bg-white/98 py-3 pl-12 pr-12 text-[15px] shadow-[0_12px_28px_rgba(30,22,51,0.06)] transition-colors placeholder:text-[#9a9fbc] focus:border-[#6c5ce7] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7]/18"
+                  className="h-12 w-full rounded-[24px] border border-[#1e1633]/8 bg-white/98 py-3 pl-11 pr-20 text-[15px] shadow-[0_12px_28px_rgba(30,22,51,0.06)] transition-colors placeholder:text-[#9a9fbc] focus:border-[#6c5ce7] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7]/18"
                   aria-label="Search"
                 />
                 <Search
                   size={18}
                   className="absolute left-4 top-1/2 -translate-y-1/2 text-[#8a8fab]"
                 />
+                {speechRecognitionSupported ? (
+                  <button
+                    type="button"
+                    className={`absolute ${searchTerm ? "right-12" : "right-3"} top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full transition-colors ${
+                      voiceSearchState === "listening"
+                        ? "bg-red-50 text-red-500 ring-4 ring-red-100"
+                        : "text-[#8a8fab] hover:bg-[#f3f0ff] hover:text-[#1e1633]"
+                    }`}
+                    onClick={handleVoiceSearch}
+                    title={voiceSearchState === "listening" ? t("LISTENING", currentLanguageCode) : t("VOICE_SEARCH", currentLanguageCode)}
+                    aria-label={t("VOICE_SEARCH", currentLanguageCode)}
+                  >
+                    {voiceSearchState === "processing" ? (
+                      <Loader2 size={16} className="animate-spin" />
+                    ) : (
+                      <Mic size={16} className={voiceSearchState === "listening" ? "animate-pulse" : ""} />
+                    )}
+                  </button>
+                ) : null}
                 {searchTerm ? (
                   <button
                     type="button"
@@ -7511,7 +8022,7 @@ const UserDashboard = () => {
       {showPushPrompt ? (
         <div className="border-b border-[#6c5ce7]/10 bg-white/90 px-4 py-3 text-sm text-[#1e1633]">
         <div className="mx-auto flex max-w-[1600px] flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <p>Get live updates on your orders.</p>
+          <p>{t("PUSH_UPDATES", currentLanguageCode)}</p>
           <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
@@ -7526,7 +8037,7 @@ const UserDashboard = () => {
                 }}
                 className="rounded-full bg-[#6c5ce7] px-3 py-1.5 text-xs font-semibold text-white"
               >
-                Turn on notifications
+                {t("TURN_ON_NOTIFICATIONS", currentLanguageCode)}
               </button>
               <button
                 type="button"
@@ -7536,7 +8047,7 @@ const UserDashboard = () => {
                 }}
                 className="rounded-full border border-[#1e1633]/10 px-3 py-1.5 text-xs font-semibold text-[#6f7291]"
               >
-                Dismiss
+                {t("DISMISS", currentLanguageCode)}
               </button>
             </div>
           </div>
@@ -7549,7 +8060,7 @@ const UserDashboard = () => {
           <button
             type="button"
             onClick={() => setActiveTab("stores")}
-            className="inline-flex items-center gap-1 rounded-full border border-white/80 bg-white px-3 py-1.5 text-xs font-medium text-[#6f7291] shadow-sm"
+            className="inline-flex min-h-10 items-center gap-1 rounded-full border border-white/80 bg-white px-3 py-2 text-xs font-medium text-[#6f7291] shadow-sm"
           >
             <MapPin size={13} className="text-[#6c5ce7]" />
             {locationLabel}
@@ -7557,25 +8068,41 @@ const UserDashboard = () => {
           <button
             type="button"
             onClick={refreshCustomerDashboard}
-            className="inline-flex items-center gap-1 rounded-full border border-transparent bg-[#ece8ff] px-3 py-1.5 text-xs font-semibold text-[#5b4bd6]"
+            className="inline-flex min-h-10 items-center gap-1 rounded-full border border-transparent bg-[#ece8ff] px-3 py-2 text-xs font-semibold text-[#5b4bd6]"
           >
             <RefreshCw size={13} />
-            Refresh
+            {t("REFRESH", currentLanguageCode)}
           </button>
         </div>
         <div className="relative">
           <input
             type="text"
-            placeholder="Search products, stores, and local favourites..."
+            placeholder={t("SEARCH_PLACEHOLDER", currentLanguageCode)}
             value={searchTerm}
             onChange={(e) => handleSearch(e.target.value)}
-            className="h-12 w-full rounded-[22px] border border-[#1e1633]/10 bg-white/96 py-2 pl-10 pr-10 text-[15px] shadow-[0_10px_22px_rgba(30,22,51,0.05)] transition-colors focus:border-[#6c5ce7] focus:outline-none focus:ring-1 focus:ring-[#6c5ce7]"
+            className="h-12 w-full rounded-[22px] border border-[#1e1633]/10 bg-white/96 py-2 pl-10 pr-20 text-[16px] shadow-[0_10px_22px_rgba(30,22,51,0.05)] transition-colors focus:border-[#6c5ce7] focus:outline-none focus:ring-1 focus:ring-[#6c5ce7]"
             aria-label="Search mobile"
           />
           <Search
             size={18}
             className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"
           />
+          {speechRecognitionSupported ? (
+            <button
+              className={`absolute ${searchTerm ? "right-10" : "right-3"} top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full ${
+                voiceSearchState === "listening" ? "bg-red-50 text-red-500 ring-4 ring-red-100" : "text-gray-400 hover:bg-[#f3f0ff] hover:text-[#1e1633]"
+              }`}
+              onClick={handleVoiceSearch}
+              title={voiceSearchState === "listening" ? t("LISTENING", currentLanguageCode) : t("VOICE_SEARCH", currentLanguageCode)}
+              aria-label={t("VOICE_SEARCH", currentLanguageCode)}
+            >
+              {voiceSearchState === "processing" ? (
+                <Loader2 size={16} className="animate-spin" />
+              ) : (
+                <Mic size={16} className={voiceSearchState === "listening" ? "animate-pulse" : ""} />
+              )}
+            </button>
+          ) : null}
           {searchTerm && (
             <button
               className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-700"
@@ -7755,7 +8282,7 @@ const UserDashboard = () => {
                   </p>
                   <h1 className="mt-2 text-[2rem] font-bold tracking-[-0.04em] text-[#1e1633] sm:text-[2.5rem] lg:text-[2.9rem]">
                     {isLoadingProfile ? (
-                      <span className="inline-block h-8 w-40 animate-pulse rounded-full bg-white/50 align-middle" />
+                      <span className="inline-block h-8 w-40 rounded-full bg-white/50 align-middle" />
                     ) : (
                       <>Hi {username}, what do you need nearby?</>
                     )}
@@ -7812,7 +8339,7 @@ const UserDashboard = () => {
                   <button
                     type="button"
                     onClick={refreshCustomerDashboard}
-                    className="rounded-full px-3 py-1.5 text-xs font-semibold text-[#6f7291] transition-colors hover:bg-white/70 hover:text-[#1e1633]"
+                    className="min-h-10 rounded-full px-3 py-2 text-xs font-semibold text-[#6f7291] transition-colors hover:bg-white/70 hover:text-[#1e1633]"
                   >
                     Refresh
                   </button>
@@ -7853,7 +8380,6 @@ const UserDashboard = () => {
                       fadeAnimation={false}
                       scrollWheelZoom={false}
                     >
-                      <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
                       <Marker position={[userLocation.latitude, userLocation.longitude]}>
                         <Popup>Your location</Popup>
                       </Marker>
@@ -7865,6 +8391,16 @@ const UserDashboard = () => {
                           fillOpacity: 0.08,
                           weight: 1,
                           color: "#6c5ce7",
+                        }}
+                      />
+                      <Circle
+                        center={[userLocation.latitude, userLocation.longitude]}
+                        radius={Math.max(Number(userLocation.accuracy || 35), 25)}
+                        pathOptions={{
+                          fillColor: "#0ea5e9",
+                          fillOpacity: 0.16,
+                          weight: 1,
+                          color: "#0284c7",
                         }}
                       />
                       {nearbyStores.slice(0, 8).map((store) => (
@@ -8141,11 +8677,11 @@ const UserDashboard = () => {
                       key={amt}
                       onClick={() => {
                         handleRazorpayTopup(amt);
-                        setShowWalletSheet(false);
                       }}
-                      className="rounded-full border border-[#6c5ce7]/20 bg-[#f1eeff] px-5 py-2 text-sm font-semibold text-[#5b4bd6] hover:bg-[#6c5ce7] hover:text-white transition-colors"
+                      disabled={Boolean(walletTopupLoadingAmount)}
+                    className="rounded-full border border-[#6c5ce7]/20 bg-[#f1eeff] px-5 py-2 text-sm font-semibold text-[#5b4bd6] hover:bg-[#6c5ce7] hover:text-white transition-colors disabled:cursor-not-allowed disabled:opacity-70"
                     >
-                      +₹{amt}
+                      {walletTopupLoadingAmount === amt ? "Opening..." : `+₹${amt}`}
                     </button>
                   ))}
                 </div>
@@ -8162,12 +8698,12 @@ const UserDashboard = () => {
                       const v = Number(walletCustomAmount);
                       if (v > 0) {
                         handleRazorpayTopup(v);
-                        setShowWalletSheet(false);
                       }
                     }}
-                    className="rounded-2xl bg-[#6c5ce7] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#5b4bd6] transition-colors"
+                    disabled={Boolean(walletTopupLoadingAmount)}
+                    className="rounded-2xl bg-[#6c5ce7] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#5b4bd6] transition-colors disabled:cursor-not-allowed disabled:opacity-70"
                   >
-                    Add
+                    {walletTopupLoadingAmount ? "Opening..." : "Add"}
                   </button>
                 </div>
               </SheetContent>
@@ -8193,18 +8729,6 @@ const UserDashboard = () => {
       {/* Mobile Navigation */}
       <MobileNavigation />
 
-      {cartItemCount > 0 && !showCartSheet ? (
-        <motion.button
-          className="fixed bottom-24 right-4 z-30 flex items-center rounded-full bg-[#6c5ce7] px-4 py-3 text-sm font-medium text-white shadow-[0_16px_32px_rgba(108,92,231,0.28)] md:hidden"
-          onClick={openCartSheet}
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-        >
-          <ShoppingCart size={16} className="mr-2" />
-          Cart ({cartItemCount})
-        </motion.button>
-      ) : null}
-
       {/* Modals and Panels */}
       <AnimatePresence>
         {showUserProfile && <UserProfileMenu />}
@@ -8218,26 +8742,26 @@ const UserDashboard = () => {
         {showProfileEditor && <ProfileEditorModal />}
       </AnimatePresence>
 
-      <AnimatePresence>
+      <AnimatePresence initial={false}>
         {showProductModal && (
-          <ProductModal
-            product={selectedProduct}
-            onClose={() => {
+          ProductModal({
+            product: selectedProduct,
+            onClose: () => {
               setShowProductModal(false);
               setSelectedProduct(null);
-            }}
-          />
+            },
+          })
         )}
       </AnimatePresence>
 
-      <AnimatePresence>
+      <AnimatePresence initial={false}>
         {showStoreDetails && (
-          <StoreDetailsModal
-            onClose={() => {
+          StoreDetailsModal({
+            onClose: () => {
               setShowStoreDetails(false);
               setStoreDetailsId(null);
-            }}
-          />
+            },
+          })
         )}
       </AnimatePresence>
 
@@ -8339,73 +8863,102 @@ const UserDashboard = () => {
                     </div>
                   </div>
 
-                  {selectedCustomerOrder.status === "Out for Delivery" ? (
+                  {isOutForDeliveryStatus(selectedCustomerOrder.status) ? (
                     <div className="rounded-[24px] border border-[#6c5ce7]/10 bg-white/80 p-4">
-                      <h3 className="text-lg font-semibold text-[#221814]">Live rider route</h3>
-                      <p className="mt-1 text-sm text-[#6f7291]">
-                        {selectedCustomerOrder.deliveryPerson
-                          ? `${selectedCustomerOrder.deliveryPerson} is currently moving from the store to your delivery point.`
-                          : "Your assigned rider is currently moving from the store to your delivery point."}
-                      </p>
-                      <div className="mt-4 h-56 overflow-hidden rounded-2xl border border-[#6c5ce7]/10">
-                        <MapContainer
-                          center={
-                            userLocation
-                              ? [userLocation.latitude, userLocation.longitude]
-                              : [
-                                  storeListings.find((store) => store.id === selectedCustomerOrder.storeId)?.location
-                                    ?.latitude || 0,
-                                  storeListings.find((store) => store.id === selectedCustomerOrder.storeId)?.location
-                                    ?.longitude || 0,
-                                ]
-                          }
-                          zoom={13}
-                          className="h-full w-full"
-                          zoomAnimation={false}
-                          markerZoomAnimation={false}
-                          fadeAnimation={false}
-                          scrollWheelZoom={false}
-                          doubleClickZoom={false}
-                          touchZoom={false}
-                          dragging={false}
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                        <div>
+                          <h3 className="text-lg font-semibold text-[#221814]">Track Delivery</h3>
+                          <p className="mt-1 text-sm text-[#6f7291]">
+                            {selectedCustomerOrder.deliveryPerson
+                              ? `${selectedCustomerOrder.deliveryPerson} is currently moving from the store to your delivery point.`
+                              : "Your assigned rider is currently moving from the store to your delivery point."}
+                          </p>
+                        </div>
+                        <Button
+                          variant="secondary"
+                          className="py-2"
+                          icon={<MapPin size={14} />}
+                          onClick={() => openDirectionsToStore(selectedCustomerOrder)}
                         >
-                          <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
-                          {(() => {
-                            const store = storeListings.find(
-                              (entry) => entry.id === selectedCustomerOrder.storeId
-                            );
-                            const start = [
-                              store?.location?.latitude || 0,
-                              store?.location?.longitude || 0,
-                            ];
-                            const end = userLocation
-                              ? [userLocation.latitude, userLocation.longitude]
-                              : start;
-                            const riderPosition = [
-                              start[0] + (end[0] - start[0]) * liveRiderProgress,
-                              start[1] + (end[1] - start[1]) * liveRiderProgress,
-                            ];
-                            return (
-                              <>
-                                <Marker position={start}>
-                                  <Popup>{store?.name || "Store"}</Popup>
-                                </Marker>
-                                <Marker position={riderPosition} icon={riderLiveIcon}>
-                                  <Popup>
-                                    {selectedCustomerOrder.deliveryPerson || "Your rider"} is on the way
-                                  </Popup>
-                                </Marker>
-                                <Marker position={end}>
-                                  <Popup>Your location</Popup>
-                                </Marker>
-                                <Polyline positions={[start, end]} pathOptions={{ color: "#a8573f", weight: 4 }} />
-                              </>
-                            );
-                          })()}
-                        </MapContainer>
+                          Navigate to Store
+                        </Button>
                       </div>
+                      {selectedOrderRouteCoords ? (
+                        <div className="mt-4">
+                          <h4 className="text-sm font-semibold text-[#221814]">View Route</h4>
+                          <div className="mt-3 h-48 overflow-hidden rounded-xl border border-[#6c5ce7]/10">
+                            <MapContainer
+                              center={selectedOrderRouteCoords.origin}
+                              zoom={14}
+                              className="h-full w-full"
+                            >
+                              {routeResult ? (
+                                <DirectionsRenderer
+                                  directions={routeResult}
+                                  options={{
+                                    suppressMarkers: false,
+                                    polylineOptions: {
+                                      strokeColor: "#6c5ce7",
+                                      strokeWeight: 4,
+                                    },
+                                  }}
+                                />
+                              ) : (
+                                <>
+                                  <Marker position={selectedOrderRouteCoords.origin}>
+                                    <Popup>Store</Popup>
+                                  </Marker>
+                                  <Marker position={selectedOrderRouteCoords.destination}>
+                                    <Popup>Your location</Popup>
+                                  </Marker>
+                                  <Polyline
+                                    positions={[
+                                      selectedOrderRouteCoords.origin,
+                                      selectedOrderRouteCoords.destination,
+                                    ]}
+                                    color="#6c5ce7"
+                                  />
+                                </>
+                              )}
+                            </MapContainer>
+                          </div>
+                        </div>
+                      ) : null}
                       <div className="mt-3 rounded-2xl bg-[#f7f5ff] px-4 py-3 text-sm text-[#6f7291]">
                         Live rider progress: {Math.round(liveRiderProgress * 100)}% of the route completed.
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {customerOrderDetailState.proofs.length ? (
+                    <div className="rounded-[24px] border border-[#6c5ce7]/10 bg-white/80 p-4">
+                      <h3 className="text-lg font-semibold text-[#221814]">Proof photos</h3>
+                      <div className="mt-3 flex gap-3 overflow-x-auto pb-1">
+                        {customerOrderDetailState.proofs.map((proof) => (
+                          <a
+                            key={proof.id || proof.created_at}
+                            href={proof.file_url || proof.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="min-w-28"
+                          >
+                            <img
+                              src={proof.file_url || proof.url}
+                              alt=""
+                              className="h-24 w-28 rounded-xl object-cover"
+                              loading="lazy"
+                              decoding="async"
+                            />
+                            <p className="mt-1 text-[11px] font-medium text-[#6f7291]">
+                              {proof.proof_type?.includes("pickup")
+                                ? "Picked up"
+                                : proof.proof_type?.includes("handover")
+                                  ? "Delivered"
+                                  : "Proof"}{" "}
+                              {proof.created_at ? new Date(proof.created_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) : ""}
+                            </p>
+                          </a>
+                        ))}
                       </div>
                     </div>
                   ) : null}
@@ -8455,30 +9008,6 @@ const UserDashboard = () => {
                       >
                         {isSubmittingOrderComment ? "Sending..." : "Send note"}
                       </Button>
-                    </div>
-                  </div>
-
-                  <div className="rounded-[24px] border border-[#6c5ce7]/10 bg-white/85 p-4">
-                    <h3 className="text-base font-semibold text-[#221814]">Delivery proofs</h3>
-                    <div className="mt-3 grid grid-cols-1 gap-2">
-                      {customerOrderDetailState.proofs.length ? (
-                        customerOrderDetailState.proofs.map((proof) => (
-                          <a
-                            key={proof.id}
-                            href={proof.file_url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="flex items-center justify-between rounded-2xl bg-[#f7f5ff] px-3 py-3 text-sm text-[#221814] transition-colors hover:bg-white"
-                          >
-                            <span>{String(proof.proof_type || "Proof").replaceAll("_", " ")}</span>
-                            <span className="text-[#806d63]">{formatWalletTransactionTime(proof.created_at)}</span>
-                          </a>
-                        ))
-                      ) : (
-                        <p className="text-sm text-[#6f7291]">
-                          Proof photos will appear here when the store uploads pickup, package, or handover images.
-                        </p>
-                      )}
                     </div>
                   </div>
 
@@ -8534,7 +9063,20 @@ const UserDashboard = () => {
       </Dialog>
 
       <CartSheet />
-      <ChatWidget />
+      {ChatWidget()}
+      <button
+        type="button"
+        onClick={openCartSheet}
+        className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-[#6c5ce7] text-white shadow-[0_18px_42px_rgba(108,92,231,0.36)] md:hidden"
+        aria-label="Open cart"
+      >
+        <ShoppingCart size={22} />
+        {cartItemCount > 0 ? (
+          <span className="absolute -top-1 -right-1 flex h-6 min-w-6 items-center justify-center rounded-full bg-[#00b894] px-1 text-[11px] font-bold text-white">
+            {cartItemCount}
+          </span>
+        ) : null}
+      </button>
 
       {/* Enhanced Footer */}
       <footer className="mt-auto border-t border-[#6c5ce7]/10 bg-white/88 px-4 py-6 text-[#6f7291]">
@@ -8564,6 +9106,13 @@ const UserDashboard = () => {
               </button>
               <button
                 type="button"
+                onClick={() => navigate(ROUTES.COMMUNITY)}
+                className="text-gray-600 hover:text-[#2b3939] transition-colors focus:outline-none focus:underline"
+              >
+                Community
+              </button>
+              <button
+                type="button"
                 onClick={handleEmailSupport}
                 className="text-gray-600 hover:text-[#2b3939] transition-colors focus:outline-none focus:underline"
               >
@@ -8573,6 +9122,7 @@ const UserDashboard = () => {
           </div>
         </div>
       </footer>
+      <BackToTop />
     </div>
   );
 };

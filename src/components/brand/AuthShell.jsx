@@ -8,7 +8,6 @@ import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/lib/app-config";
 
 const fadeUp = {
-  hidden: { opacity: 0, y: 18 },
   visible: (delay = 0) => ({
     opacity: 1,
     y: 0,
@@ -26,14 +25,15 @@ export function AuthShell({
   panelTitle,
   panelBody,
   supportCards = [],
+  compactMobile = false,
   children,
 }) {
   return (
     <AmbientBackdrop className="min-h-screen bg-[#f5f6fa] text-[#1e1633]">
-      <div className="relative mx-auto flex min-h-screen max-w-7xl flex-col px-4 py-5 sm:px-6 lg:px-8 safe-area-inset-top safe-area-inset-bottom">
+      <div className="relative mx-auto flex min-h-screen max-w-7xl flex-col px-4 py-4 sm:px-6 sm:py-5 lg:px-8 safe-area-inset-top safe-area-inset-bottom">
         <MotionDiv
-          className="flex items-center justify-between gap-3"
-          initial="hidden"
+          className="flex min-w-0 items-center justify-between gap-3"
+          initial={false}
           animate="visible"
           variants={fadeUp}
         >
@@ -50,10 +50,10 @@ export function AuthShell({
           </Button>
         </MotionDiv>
 
-        <div className="grid flex-1 items-start gap-10 py-8 lg:grid-cols-[1.02fr_0.98fr] lg:gap-16 lg:py-14">
+        <div className={`grid min-w-0 flex-1 items-start gap-6 py-5 sm:gap-8 sm:py-8 lg:grid-cols-[minmax(0,1.02fr)_minmax(0,0.98fr)] lg:gap-16 lg:py-14 ${compactMobile ? "lg:items-start" : ""}`}>
           <MotionDiv
-            className="mx-auto w-full max-w-3xl lg:mx-0 lg:pt-8"
-            initial="hidden"
+            className={`mx-auto min-w-0 w-full max-w-3xl lg:mx-0 lg:pt-8 ${compactMobile ? "hidden lg:block" : ""}`}
+            initial={false}
             animate="visible"
             variants={fadeUp}
             custom={0.05}
@@ -65,23 +65,44 @@ export function AuthShell({
               {eyebrow}
             </Badge>
 
-            <h1 className="mt-6 max-w-4xl text-balance font-display text-[3.1rem] leading-[0.96] tracking-[-0.06em] text-[#1e1633] sm:text-[4.1rem] xl:text-[4.75rem]">
+            <h1 className="mt-6 max-w-4xl text-balance break-words font-display text-[2.55rem] font-semibold leading-[1.03] text-[#1e1633] sm:text-[3.65rem] xl:text-[4.35rem]">
               {title}
             </h1>
-            <p className="mt-6 max-w-2xl text-base leading-8 text-[#6f7291] sm:text-lg">
+            <p className="mt-6 max-w-full break-words text-base leading-8 text-[#6f7291] [overflow-wrap:anywhere] sm:max-w-2xl sm:text-lg">
               {description}
             </p>
 
             {supportCards.length ? (
               <div className="mt-10 grid gap-4 sm:grid-cols-2">
                 {supportCards.map((card) => (
-                  <div key={card.title} className="paper-panel px-5 py-5">
-                    <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
-                      {card.title}
+                  <div
+                    key={card.title}
+                    className={
+                      card.variant === "launch"
+                        ? "rounded-[1.65rem] border border-[#6c5ce7]/24 bg-[linear-gradient(135deg,#ffffff_0%,#f3efff_58%,#ffffff_100%)] px-5 py-5 shadow-[0_22px_54px_rgba(108,92,231,0.16)] ring-1 ring-white/80"
+                        : "paper-panel px-5 py-5"
+                    }
+                  >
+                    <p
+                      className={`text-xs font-semibold uppercase tracking-[0.18em] ${
+                        card.variant === "launch" ? "text-[#6c5ce7]" : "text-[#6f7291]"
+                      }`}
+                    >
+                      {card.kicker || card.title}
                     </p>
-                    <p className="mt-3 text-sm leading-7 text-[#6f7291]">
+                    {card.kicker ? (
+                      <p className="mt-2 text-lg font-black leading-6 text-[#1e1633]">
+                        {card.title}
+                      </p>
+                    ) : null}
+                    <p className="mt-3 text-sm font-semibold leading-7 text-[#6f7291]">
                       {card.body}
                     </p>
+                    {card.footer ? (
+                      <p className="mt-4 rounded-full bg-white px-3 py-2 text-center text-xs font-black text-[#1e1633] shadow-sm">
+                        {card.footer}
+                      </p>
+                    ) : null}
                   </div>
                 ))}
               </div>
@@ -89,30 +110,30 @@ export function AuthShell({
           </MotionDiv>
 
           <MotionDiv
-            initial="hidden"
+            initial={false}
             animate="visible"
             variants={fadeUp}
             custom={0.14}
-            className="relative mx-auto w-full max-w-2xl lg:mx-0"
+            className="relative mx-auto min-w-0 w-full max-w-2xl lg:mx-0"
           >
-            <div className="pulse-glow absolute inset-x-12 top-10 h-full rounded-[2rem] bg-[#6c5ce7]/14 blur-3xl" />
-            <div className="premium-panel relative overflow-hidden border-white/65 bg-[linear-gradient(180deg,rgba(255,255,255,0.96),rgba(245,246,250,0.92))] p-5 sm:p-7 lg:p-9">
+            <div className="pulse-glow pointer-events-none absolute inset-x-8 top-10 h-full rounded-[2rem] bg-[#6c5ce7]/14 blur-3xl sm:inset-x-12" />
+            <div className={`premium-panel relative overflow-hidden border-white/65 bg-[linear-gradient(180deg,rgba(255,255,255,0.96),rgba(245,246,250,0.92))] ${compactMobile ? "p-4 sm:p-6 lg:p-9" : "p-5 sm:p-7 lg:p-9"}`}>
               <div className="absolute inset-x-0 top-0 h-px bg-[linear-gradient(90deg,transparent,rgba(108,92,231,0.35),transparent)]" />
 
-              <div className="flex flex-wrap items-center gap-3">
+              <div className={`flex flex-wrap items-center gap-3 ${compactMobile ? "lg:flex" : ""}`}>
                 <Badge variant="secondary" className="rounded-full px-3 py-1">
                   {panelLabel}
                 </Badge>
               </div>
 
-              <h2 className="mt-5 text-balance text-[1.85rem] font-semibold tracking-[-0.05em] text-[#1e1633] sm:text-[2.25rem]">
+              <h2 className={`${compactMobile ? "mt-3 text-[1.35rem] sm:mt-5 sm:text-[1.7rem] lg:text-[2rem]" : "mt-5 text-[1.55rem] sm:text-[2rem]"} text-balance font-semibold leading-tight text-[#1e1633]`}>
                 {panelTitle}
               </h2>
-              <p className="mt-4 text-sm leading-7 text-[#6f7291] sm:text-base">
+              <p className={`${compactMobile ? "mt-2 text-sm leading-6 sm:mt-4 sm:leading-7" : "mt-4 text-sm leading-7 sm:text-base"} max-w-full break-words text-[#6f7291] [overflow-wrap:anywhere]`}>
                 {panelBody}
               </p>
 
-              <div className="mt-8">{children}</div>
+              <div className={compactMobile ? "mt-4 sm:mt-7 lg:mt-8" : "mt-8"}>{children}</div>
             </div>
           </MotionDiv>
         </div>

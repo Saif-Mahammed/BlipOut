@@ -176,6 +176,15 @@ As of `2026-04-13 11:52 IST`:
 - Customer disputes automatically open support tickets so care agents own follow-up while customer and store-owner dashboards keep their dispute visibility.
 - Trusted developers now get a backend-only portal for daily updates, incident tracking, health/readiness, and recent backend error monitoring. It is intentionally not linked from the customer frontend.
 
+## Functionality Addendum `2026-05-03`
+
+- Customer chat initialization and timer cleanup were tightened to avoid assistant-panel reload or transition loops.
+- Phone-based WhatsApp OTP login/signup endpoints are now available alongside existing email/password auth.
+- Payment-sensitive wallet crediting now uses Razorpay as the amount source of truth.
+- Nearby store reads now enforce the 10km launch radius on the backend.
+- Customer onboarding now performs auto GPS lookup on entry while preserving manual locality search as the fallback.
+- Signup now records explicit Terms and Privacy acceptance after account creation.
+
 ## Documentation Addendum `2026-04-21`
 
 Latest live-surface behavior clarification:
@@ -200,6 +209,21 @@ Latest live-surface behavior clarification:
   - migrations
   - systemd backend service installation
 - `infra/vps/update.sh` is the post-`git pull` update path for production VPS deployments
+
+## Functionality Addendum `2026-05-07`
+
+- Homepage content is now factual and workflow-oriented: no invented store names, ratings, testimonials, delivery-time promises, order counts, or dated community posts.
+- Delivery partners no longer have a public signup workflow. Rider cards and footer links point to delivery-partner login, and the signup page explains that credentials are issued by BlipOut operations.
+- WhatsApp OTP login/signup uses the backend provider path with fast OTP hashing, per-phone rate limiting, provider timeout/retry handling, and clear failure responses.
+- VPS backend deployment was verified through migrations, backend restart, public readiness, public admin response, invalid-phone validation, and delivery-partner self-signup rejection.
+
+## Functionality Addendum `2026-05-09`
+
+- Rider pickup, dropoff, and Proof of Provision uploads are now delivery-partner-only backend actions.
+- Small-vendor renewal checkout now sends the full Razorpay success payload and the backend verifies signature, paid order status, owner account, expected purpose, and configured amount before extending access.
+- Store onboarding and small-vendor renewal callbacks are idempotent, matching wallet top-up duplicate protection.
+- Razorpay webhook wallet crediting is limited to explicit wallet top-up payments, keeping onboarding and renewal payments out of customer/vendor wallet balances.
+- Customer checkout and wallet top-up use the backend-returned Razorpay public key, preserving the existing flows without requiring an extra frontend Razorpay env variable.
 
 ## Historical Notes Preserved
 

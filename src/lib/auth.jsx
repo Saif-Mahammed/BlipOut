@@ -1,11 +1,15 @@
 /* eslint-disable react-refresh/only-export-components */
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { STORAGE_KEYS, normalizeRole } from "@/lib/app-config";
-import { loginWithPassword, registerWithPassword } from "@/lib/api";
+import {
+  loginWithPassword,
+  logoutSession,
+  registerWithPassword,
+} from "@/lib/api";
 
 const AuthContext = createContext(null);
 
-function readSnapshot() {
+export function readAuthSnapshot() {
   if (typeof window === "undefined") {
     return null;
   }
@@ -18,12 +22,42 @@ function readSnapshot() {
   }
 }
 
+function isTokenExpired(token) {
+  if (!token) return true;
+  try {
+    const payload = JSON.parse(atob(token.split(".")[1]));
+    return payload.exp && payload.exp * 1000 < Date.now();
+  } catch {
+    return true;
+  }
+}
+
 function readToken() {
   if (typeof window === "undefined") {
     return null;
   }
 
-  return localStorage.getItem(STORAGE_KEYS.AUTH_TOKEN);
+  try {
+    return localStorage.getItem(STORAGE_KEYS.AUTH_TOKEN);
+  } catch {
+    return null;
+  }
+}
+
+function safeStorageSet(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Storage can be unavailable in restricted mobile webviews.
+  }
+}
+
+function safeStorageRemove(key) {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Storage can be unavailable in restricted mobile webviews.
+  }
 }
 
 function buildSnapshot(profile) {
@@ -36,6 +70,7 @@ function buildSnapshot(profile) {
     email: profile.email,
     fullName: profile.fullName,
     name: profile.fullName,
+    phone: profile.phone,
     publicMetadata: {
       role: profile.role,
     },
@@ -51,21 +86,21 @@ function persistSession({ token, profile }) {
   const snapshot = buildSnapshot(profile);
 
   if (!snapshot || !token) {
-    localStorage.removeItem(STORAGE_KEYS.AUTH_TOKEN);
-    localStorage.removeItem(STORAGE_KEYS.AUTH_SNAPSHOT);
+    safeStorageRemove(STORAGE_KEYS.AUTH_TOKEN);
+    safeStorageRemove(STORAGE_KEYS.AUTH_SNAPSHOT);
     return null;
   }
 
-  localStorage.setItem(STORAGE_KEYS.AUTH_TOKEN, token);
-  localStorage.setItem(STORAGE_KEYS.AUTH_SNAPSHOT, JSON.stringify(snapshot));
-  localStorage.setItem(STORAGE_KEYS.USER_ROLE, normalizeRole(profile.role));
-  localStorage.setItem(STORAGE_KEYS.ROLE_LOCK, normalizeRole(profile.role));
+  safeStorageSet(STORAGE_KEYS.AUTH_TOKEN, token);
+  safeStorageSet(STORAGE_KEYS.AUTH_SNAPSHOT, JSON.stringify(snapshot));
+  safeStorageSet(STORAGE_KEYS.USER_ROLE, normalizeRole(profile.role));
+  safeStorageSet(STORAGE_KEYS.ROLE_LOCK, normalizeRole(profile.role));
   return snapshot;
 }
 
 function clearSession() {
-  localStorage.removeItem(STORAGE_KEYS.AUTH_TOKEN);
-  localStorage.removeItem(STORAGE_KEYS.AUTH_SNAPSHOT);
+  safeStorageRemove(STORAGE_KEYS.AUTH_TOKEN);
+  safeStorageRemove(STORAGE_KEYS.AUTH_SNAPSHOT);
 }
 
 export function updateLocalAuthSnapshot(patch) {
@@ -73,12 +108,12 @@ export function updateLocalAuthSnapshot(patch) {
     return;
   }
 
-  const current = readSnapshot();
+  const current = readAuthSnapshot();
   if (!current) {
     return;
   }
 
-  localStorage.setItem(
+  safeStorageSet(
     STORAGE_KEYS.AUTH_SNAPSHOT,
     JSON.stringify({
       ...current,
@@ -89,13 +124,31 @@ export function updateLocalAuthSnapshot(patch) {
 }
 
 export function AuthProvider({ children }) {
-  const [snapshot, setSnapshot] = useState(() => readSnapshot());
-  const [token, setToken] = useState(() => readToken());
+  const [snapshot, setSnapshot] = useState(() => {
+    const initialToken = readToken();
+    if (isTokenExpired(initialToken)) {
+      clearSession();
+      return null;
+    }
+    return readAuthSnapshot();
+  });
+  const [token, setToken] = useState(() => {
+    const initialToken = readToken();
+    return isTokenExpired(initialToken) ? null : initialToken;
+  });
   const [isLoaded, setIsLoaded] = useState(false);
 
   useEffect(() => {
-    setSnapshot(readSnapshot());
-    setToken(readToken());
+    const nextToken = readToken();
+    if (isTokenExpired(nextToken)) {
+      clearSession();
+      setSnapshot(null);
+      setToken(null);
+      setIsLoaded(true);
+      return;
+    }
+    setSnapshot(readAuthSnapshot());
+    setToken(nextToken);
     setIsLoaded(true);
   }, []);
 
@@ -121,6 +174,7 @@ export function AuthProvider({ children }) {
           email: options.email,
           password: options.password,
           phone: options.phone,
+          otp: options.otp,
           role: options.role,
         });
         const nextSnapshot = persistSession(response.data);
@@ -129,10 +183,11 @@ export function AuthProvider({ children }) {
         return response;
       },
       async logout() {
+        await logoutSession().catch(() => {});
         clearSession();
         setToken(null);
         setSnapshot(null);
-        localStorage.removeItem(STORAGE_KEYS.ROLE_LOCK);
+        safeStorageRemove(STORAGE_KEYS.ROLE_LOCK);
         window.location.href = "/";
       },
     }),
