@@ -14,7 +14,7 @@
     "localdb:start": "node server/scripts/localdb-start.js",
     "localdb:stop": "node server/scripts/localdb-stop.js",
     "localdb:reset": "node server/scripts/localdb-reset.js",
-    "test": "node --experimental-vm-modules node_modules/.bin/jest",
+    "test": "node --no-warnings --no-experimental-webstorage --experimental-vm-modules node_modules/.bin/jest",
     "build": "vite build",
     "lint": "eslint . --max-warnings 0",
     "preview": "vite preview"

@@ -5,64 +5,69 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>BlipOut Admin</title>
   <style>
-    @import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=DM+Mono:wght@400;500&display=swap");
+    @import url("https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&family=Literata:opsz,wght@7..72,400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Mono:wght@400;700&display=swap");
     :root{
-      --bg:#080b12;
-      --bg-2:#0d111b;
-      --panel:#121826;
-      --panel-2:#182033;
-      --panel-3:#202a3f;
-      --ink:#f8fbff;
-      --muted:#aab6cc;
-      --soft:#e1e8f5;
-      --line:rgba(204,219,255,.16);
-      --line-strong:rgba(204,219,255,.28);
-      --accent:#38d9a9;
-      --accent-2:#60a5fa;
-      --danger:#ff6b7f;
+      --bg:#131313;
+      --bg-2:#1c1b1b;
+      --panel:#20201f;
+      --panel-2:#2a2a2a;
+      --panel-3:#353535;
+      --ink:#e5e2e1;
+      --muted:#cec5bc;
+      --soft:#eee3d9;
+      --line:#4c463f;
+      --line-strong:#978f87;
+      --accent:#d1c7bd;
+      --accent-2:#eee3d9;
+      --accent-info:#d8e6fe;
+      --accent-info-muted:#bccae2;
+      --danger:#ffb4ab;
       --warn:#facc15;
-      --good:#2dd4bf;
-      --shadow:0 28px 90px rgba(0,0,0,.36);
-      font-family:"Plus Jakarta Sans",ui-sans-serif,system-ui,sans-serif;
+      --good:#bacbba;
+      --shadow:0 0 24px rgba(0,0,0,.15);
+      --font-heading:"Literata",Georgia,serif;
+      --font-body:"Plus Jakarta Sans","Hanken Grotesk",ui-sans-serif,system-ui,sans-serif;
+      --font-mono:"Space Mono",ui-monospace,Menlo,Monaco,Consolas,monospace;
+      font-family:var(--font-body);
     }
     *{box-sizing:border-box}
     [hidden]{display:none!important}
     html{background:var(--bg)}
-    body{margin:0;background:linear-gradient(180deg,var(--bg),var(--bg-2) 58%,#070a10);color:var(--ink);letter-spacing:0}
+    body{margin:0;background:linear-gradient(180deg,var(--bg),var(--bg-2) 58%,#0e0e0e);color:var(--ink);letter-spacing:0}
     button,input,select,textarea{font:inherit}
     button{cursor:pointer}
     button:disabled{cursor:not-allowed;opacity:.46;filter:saturate(.4)}
     .login-wrap{min-height:100vh;display:grid;place-items:center;padding:24px}
-    .login-card{width:min(460px,100%);border:1px solid var(--line-strong);border-radius:8px;background:linear-gradient(180deg,rgba(18,22,34,.94),rgba(10,12,19,.96));padding:30px;box-shadow:var(--shadow)}
+    .login-card{width:min(460px,100%);border:1px solid var(--line);border-radius:8px;background:linear-gradient(180deg,rgba(32,32,31,.98),rgba(14,14,14,.98));padding:30px;box-shadow:var(--shadow)}
     .brand{display:flex;align-items:center;gap:12px;font-weight:850}
-    .brand-mark{width:40px;height:40px;border-radius:8px;display:grid;place-items:center;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#06111a;font-weight:900;box-shadow:0 0 28px rgba(56,189,248,.18)}
-    .eyebrow{margin:0 0 8px;color:var(--accent);font-size:11px;font-weight:800;letter-spacing:.16em;text-transform:uppercase}
-    h1{margin:0;font-family:"Plus Jakarta Sans",ui-sans-serif,system-ui,sans-serif;font-size:clamp(30px,4vw,48px);line-height:1;letter-spacing:0}
-    h2{margin:0;font-family:"Plus Jakarta Sans",ui-sans-serif,system-ui,sans-serif;font-size:22px;letter-spacing:0}
+    .brand-mark{width:40px;height:40px;border-radius:8px;display:grid;place-items:center;background:var(--accent);color:#352f29;font-weight:900;box-shadow:var(--shadow)}
+    .eyebrow{margin:0 0 8px;color:var(--accent);font-family:var(--font-mono);font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+    h1{margin:0;font-family:var(--font-heading);font-size:clamp(30px,4vw,48px);font-weight:600;line-height:1.1;letter-spacing:0}
+    h2{margin:0;font-family:var(--font-heading);font-size:24px;font-weight:500;letter-spacing:0}
     p{line-height:1.55}
     .muted{color:var(--muted)}
-    .field{width:100%;min-height:48px;border:1px solid var(--line);border-radius:8px;background:#0a0f19;padding:0 14px;color:var(--ink);outline:none}
-    .field::placeholder{color:#8290a8}
-    .field:focus{border-color:color-mix(in srgb,var(--accent) 78%,white 8%);box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 14%,transparent)}
-    textarea.field{min-height:220px;padding:14px 16px;font-family:"DM Mono",ui-monospace,Menlo,Monaco,Consolas,monospace;font-size:13px;line-height:1.5}
+    .field{width:100%;min-height:48px;border:1px solid var(--line);border-radius:4px;background:#1c1b1b;padding:0 14px;color:var(--ink);outline:none}
+    .field::placeholder{color:#978f87}
+    .field:focus{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 16%,transparent)}
+    textarea.field{min-height:220px;padding:14px 16px;font-family:var(--font-mono);font-size:13px;line-height:1.5}
     .stack{display:grid;gap:14px}
-    .btn{min-height:42px;border:0;border-radius:8px;padding:0 16px;font-weight:800;transition:.18s ease;display:inline-flex;align-items:center;justify-content:center;gap:8px}
-    .btn-primary{background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#05111d;box-shadow:0 14px 34px rgba(56,217,169,.16)}
-    .btn-primary:hover{filter:brightness(1.08);transform:translateY(-1px)}
-    .btn-ghost{background:#0a0f19;border:1px solid var(--line);color:var(--soft)}
+    .btn{min-height:42px;border:0;border-radius:4px;padding:0 16px;font-weight:800;transition:.18s ease;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+    .btn-primary{background:var(--accent);color:#352f29;box-shadow:none}
+    .btn-primary:hover{background:var(--accent-2);transform:translateY(-1px)}
+    .btn-ghost{background:#1c1b1b;border:1px solid var(--line);color:var(--soft)}
     .btn-ghost:hover{border-color:var(--accent);color:var(--ink)}
     .btn-danger{background:rgba(255,93,108,.1);border:1px solid rgba(255,93,108,.28);color:var(--danger)}
     .btn-success{background:color-mix(in srgb,var(--good) 14%,transparent);border:1px solid color-mix(in srgb,var(--good) 34%,transparent);color:var(--good)}
-    .layout{min-height:100vh;display:grid;grid-template-columns:260px minmax(0,1fr);background:linear-gradient(135deg,#070a10,#101827)}
-    .sidebar{position:sticky;top:0;height:100vh;min-height:0;padding:20px;border-right:1px solid var(--line);background:rgba(9,13,22,.94);backdrop-filter:blur(18px);display:flex;flex-direction:column;gap:18px}
+    .layout{min-height:100vh;display:grid;grid-template-columns:260px minmax(0,1fr);background:linear-gradient(135deg,#131313,#1c1b1b)}
+    .sidebar{position:sticky;top:0;height:100vh;min-height:0;padding:20px;border-right:1px solid var(--line);background:rgba(14,14,14,.94);backdrop-filter:blur(18px);display:flex;flex-direction:column;gap:18px}
     .sidebar-footer{margin-top:auto;border-top:1px solid var(--line);padding-top:14px;color:var(--muted);font-size:11px;font-weight:800;line-height:1.45;text-transform:uppercase;letter-spacing:.1em}
     .sidebar-footer strong{display:block;color:var(--soft);font-size:12px;letter-spacing:0;text-transform:none}
     .nav{display:grid;gap:6px;min-height:0;overflow-y:auto;padding-right:3px;scrollbar-width:thin}
-    .nav button{width:100%;border:1px solid transparent;border-radius:8px;background:transparent;padding:12px 12px;text-align:left;color:var(--muted);font-weight:800}
-    .nav button.active,.nav button:hover{background:color-mix(in srgb,var(--accent) 12%,transparent);border-color:color-mix(in srgb,var(--accent) 34%,transparent);color:var(--ink)}
+    .nav button{width:100%;border:1px solid transparent;border-left:3px solid transparent;border-radius:4px;background:transparent;padding:12px 12px;text-align:left;color:var(--muted);font-weight:800}
+    .nav button.active,.nav button:hover{background:color-mix(in srgb,var(--accent) 8%,transparent);border-color:var(--line);border-left-color:var(--accent);color:var(--ink)}
     .content{padding:28px;max-width:1560px;width:100%;min-width:0;margin:0 auto}
     .topbar{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;margin-bottom:22px;padding-bottom:18px;border-bottom:1px solid var(--line)}
-    .card{border:1px solid var(--line);border-radius:8px;background:linear-gradient(180deg,rgba(18,24,38,.98),rgba(11,16,26,.98));box-shadow:0 18px 50px rgba(0,0,0,.22)}
+    .card{border:1px solid var(--line);border-radius:8px;background:linear-gradient(180deg,rgba(32,32,31,.98),rgba(28,27,27,.98));box-shadow:none}
     .card-pad{padding:20px}
     .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
     .stat{padding:16px;min-height:104px}
@@ -71,16 +76,16 @@
     .toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:18px 0;flex-wrap:wrap}
     .actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap}
     .action-cluster{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-    .micro{font-size:12px;font-weight:800;color:var(--muted)}
+    .micro{font-family:var(--font-mono);font-size:12px;font-weight:700;color:var(--muted)}
     .quick-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:16px}
     .quick{padding:18px;min-height:136px;text-align:left;color:var(--ink)}
     .quick strong{display:block;margin-top:8px;font-size:16px;letter-spacing:-.02em}
-    .quick span{display:inline-flex;min-height:28px;align-items:center;border-radius:999px;background:color-mix(in srgb,var(--accent) 13%,transparent);color:var(--accent);padding:0 10px;font-size:12px;font-weight:850}
-    .quick:hover{border-color:color-mix(in srgb,var(--accent) 44%,transparent);transform:translateY(-1px)}
+    .quick span{display:inline-flex;min-height:28px;align-items:center;border-radius:999px;background:color-mix(in srgb,var(--accent-info) 12%,transparent);color:var(--accent-info);padding:0 10px;font-family:var(--font-mono);font-size:12px;font-weight:700}
+    .quick:hover{border-color:#444444;transform:translateY(-1px)}
     .command-grid{display:grid;grid-template-columns:1.3fr .7fr;gap:12px;margin:0 0 14px}
     .command-panel{padding:18px;display:grid;gap:12px}
     .command-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-    .command-tile{border:1px solid var(--line);border-radius:8px;background:#0a0f19;padding:14px;color:var(--soft)}
+    .command-tile{border:1px solid var(--line);border-radius:8px;background:#1c1b1b;padding:14px;color:var(--soft)}
     .command-tile strong{display:block;color:var(--ink);font-size:15px;margin-bottom:5px}
     .command-tile span{color:var(--muted);font-size:13px;line-height:1.4}
     .control-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:14px}
@@ -91,48 +96,48 @@
     .db-grid{display:grid;grid-template-columns:260px minmax(0,1fr);gap:14px;align-items:start}
     .db-main{min-width:0}
     .db-list{display:grid;gap:8px;max-height:72vh;overflow:auto;padding:8px}
-    .db-list button{border:1px solid transparent;border-radius:8px;background:transparent;padding:11px 12px;text-align:left;color:var(--muted);font-weight:800}
-    .db-list button.active,.db-list button:hover{background:color-mix(in srgb,var(--accent) 12%,transparent);border-color:color-mix(in srgb,var(--accent) 34%,transparent);color:var(--ink)}
+    .db-list button{border:1px solid transparent;border-left:3px solid transparent;border-radius:4px;background:transparent;padding:11px 12px;text-align:left;color:var(--muted);font-weight:800}
+    .db-list button.active,.db-list button:hover{background:color-mix(in srgb,var(--accent) 8%,transparent);border-color:var(--line);border-left-color:var(--accent);color:var(--ink)}
     .db-cell{max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .editor{margin-top:16px}
     .table-card{overflow:hidden;max-width:100%}
     .table-wrap{max-width:100%;overflow:auto;overscroll-behavior-x:contain}
     table{width:100%;border-collapse:collapse;min-width:860px}
-    th,td{padding:14px 15px;text-align:left;border-bottom:1px solid rgba(190,208,255,.08);vertical-align:middle}
-    th{font-size:11px;text-transform:uppercase;letter-spacing:.12em;color:#c1cae0;background:#111827}
+    th,td{padding:14px 15px;text-align:left;border-bottom:1px solid rgba(229,226,225,.08);vertical-align:middle}
+    th{font-family:var(--font-mono);font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);background:#1c1b1b}
     td{font-size:14px;color:var(--soft)}
     tr:hover td{background:color-mix(in srgb,var(--accent) 5%,transparent)}
-    .pill{display:inline-flex;align-items:center;border-radius:999px;padding:6px 10px;font-size:12px;font-weight:850;background:color-mix(in srgb,var(--accent) 13%,transparent);color:var(--accent)}
+    .pill{display:inline-flex;align-items:center;border-radius:999px;padding:6px 10px;font-family:var(--font-mono);font-size:12px;font-weight:700;background:color-mix(in srgb,var(--accent-info) 12%,transparent);color:var(--accent-info)}
     .pill.good{background:color-mix(in srgb,var(--good) 14%,transparent);color:var(--good)}
     .pill.warn{background:color-mix(in srgb,var(--warn) 14%,transparent);color:var(--warn)}
     .pill.danger{background:color-mix(in srgb,var(--danger) 14%,transparent);color:var(--danger)}
     .empty{padding:48px 24px;text-align:center;color:var(--muted)}
     .error{margin-top:12px;color:var(--danger);font-size:13px;font-weight:700}
     .form-panel{max-width:620px}
-    .admin-footer{margin-top:24px;border-top:1px solid var(--line);padding:18px 4px;color:var(--muted);font-size:12px;font-weight:800;text-align:center;text-transform:uppercase;letter-spacing:.1em}
+    .admin-footer{margin-top:24px;border-top:1px solid var(--line);padding:18px 4px;color:var(--muted);font-family:var(--font-mono);font-size:12px;font-weight:700;text-align:center;text-transform:uppercase;letter-spacing:.08em}
     .config-board{display:grid;gap:14px}
     .config-group{display:grid;gap:12px}
     .config-group-head{display:flex;align-items:end;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding-bottom:10px}
     .config-group-head h2{font-size:24px}
     .config-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
     .config-card{padding:16px;display:grid;gap:14px;min-height:230px}
-    .config-card.critical{border-color:color-mix(in srgb,var(--warn) 45%,transparent);background:linear-gradient(180deg,color-mix(in srgb,var(--warn) 7%,rgba(18,24,38,.98)),rgba(11,16,26,.98))}
-    .config-card.changed{border-color:rgba(34,197,94,.35)}
+    .config-card.critical{border-color:color-mix(in srgb,var(--warn) 45%,transparent);background:linear-gradient(180deg,color-mix(in srgb,var(--warn) 7%,rgba(32,32,31,.98)),rgba(28,27,27,.98))}
+    .config-card.changed{border-color:color-mix(in srgb,var(--good) 48%,transparent)}
     .config-title{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
     .config-title strong{font-size:16px;letter-spacing:-.02em}
-    .config-title span{font-size:12px;color:var(--muted);font-weight:800;text-transform:uppercase;letter-spacing:.08em}
+    .config-title span{font-family:var(--font-mono);font-size:12px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.08em}
     .config-help{margin:0;color:var(--muted);font-size:13px;line-height:1.45}
-    .config-guidance{border:1px solid rgba(204,219,255,.13);border-radius:8px;background:rgba(10,15,25,.74);padding:10px 11px;color:var(--soft);font-size:12px;line-height:1.45}
-    .config-guidance strong{display:block;margin-bottom:3px;color:var(--ink);font-size:11px;text-transform:uppercase;letter-spacing:.09em}
+    .config-guidance{border:1px solid var(--line);border-radius:8px;background:rgba(28,27,27,.8);padding:10px 11px;color:var(--soft);font-size:12px;line-height:1.45}
+    .config-guidance strong{display:block;margin-bottom:3px;color:var(--ink);font-family:var(--font-mono);font-size:11px;text-transform:uppercase;letter-spacing:.08em}
     .config-meta{font-size:12px;color:var(--muted);display:grid;gap:3px}
     .config-actions{display:flex;gap:8px;align-items:center;margin-top:auto}
-    .toggle{width:100%;min-height:46px;border:1px solid var(--line);border-radius:8px;background:#0a0f19;color:var(--soft);font-weight:850}
-    .toggle.on{background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 23%,transparent),color-mix(in srgb,var(--good) 16%,transparent));border-color:color-mix(in srgb,var(--accent) 52%,transparent);color:var(--ink)}
+    .toggle{width:100%;min-height:46px;border:1px solid var(--line);border-radius:4px;background:#1c1b1b;color:var(--soft);font-weight:850}
+    .toggle.on{background:color-mix(in srgb,var(--good) 18%,transparent);border-color:var(--good);color:var(--good)}
     .swatch-row{display:flex;align-items:center;gap:10px}
-    .color-field{width:58px;min-width:58px;height:46px;padding:4px;border:1px solid var(--line);border-radius:8px;background:#0a0f19}
-    .plain-value{min-height:46px;display:flex;align-items:center;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:#0a0f19;color:var(--soft);font-weight:800;overflow-wrap:anywhere}
+    .color-field{width:58px;min-width:58px;height:46px;padding:4px;border:1px solid var(--line);border-radius:4px;background:#1c1b1b}
+    .plain-value{min-height:46px;display:flex;align-items:center;padding:0 12px;border:1px solid var(--line);border-radius:4px;background:#1c1b1b;color:var(--soft);font-weight:800;overflow-wrap:anywhere}
     .pricing-panel{display:grid;grid-template-columns:minmax(280px,.75fr) minmax(0,1.25fr);gap:14px;align-items:start}
-    .preview-result{border:1px solid var(--line);border-radius:8px;background:#0a0f19;padding:14px;color:var(--soft)}
+    .preview-result{border:1px solid var(--line);border-radius:8px;background:#1c1b1b;padding:14px;color:var(--soft)}
     .chart-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:16px}
     .chart-card{padding:18px;min-height:330px}
     .chart-card.wide{grid-column:1/-1}
@@ -149,7 +154,7 @@
       <div>
         <p class="eyebrow">Control plane</p>
         <h1>BlipOut Admin</h1>
-        <p class="muted">One Ring to Rule Them All</p>
+        <p class="muted">Secure operations, finance, database, and vendor controls.</p>
       </div>
       <input class="field" name="username" placeholder="Username" autocomplete="username">
       <input class="field" name="password" type="password" placeholder="Password" autocomplete="current-password">
@@ -214,7 +219,7 @@
     }
     function renderAnalyticsCharts(data){
       if(!window.Chart)return;
-      const common={responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:"#c1cae0"}}},scales:{x:{ticks:{color:"#8b8fa8"},grid:{color:"rgba(204,219,255,.08)"}},y:{ticks:{color:"#8b8fa8"},grid:{color:"rgba(204,219,255,.08)"}}}};
+      const common={responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:"#cec5bc"}}},scales:{x:{ticks:{color:"#978f87"},grid:{color:"rgba(229,226,225,.08)"}},y:{ticks:{color:"#978f87"},grid:{color:"rgba(229,226,225,.08)"}}}};
       const make=(id,type,labels,datasets,options={})=>{
         const node=document.getElementById(id);
         if(!node)return;
@@ -225,11 +230,11 @@
       const statuses=data.statusBreakdown||[];
       const topStores=data.topStores||[];
       const signups=data.dailySignups||[];
-      make("ordersChart","line",dailyOrders.map((x)=>x.day),[{label:"Orders",data:dailyOrders.map((x)=>Number(x.orders||0)),borderColor:"#6c5ce7",backgroundColor:"rgba(108,92,231,.14)",fill:true,tension:.35}]);
-      make("revenueChart","bar",dailyRevenue.map((x)=>x.day),[{label:"Revenue",data:dailyRevenue.map((x)=>Number(x.revenue||0)),backgroundColor:"#00b894"}]);
-      make("statusChart","doughnut",statuses.map((x)=>titleize(x.status)),[{label:"Orders",data:statuses.map((x)=>Number(x.orders||0)),backgroundColor:["#6c5ce7","#00b894","#fdcb6e","#d63031","#60a5fa"]}],{scales:{}});
-      make("storesChart","bar",topStores.map((x)=>x.business_name),[{label:"Orders",data:topStores.map((x)=>Number(x.orders||0)),backgroundColor:"#6c5ce7"}],{indexAxis:"y"});
-      make("signupsChart","line",signups.map((x)=>x.day),[{label:"Signups",data:signups.map((x)=>Number(x.signups||0)),borderColor:"#60a5fa",backgroundColor:"rgba(96,165,250,.16)",fill:true,tension:.35}]);
+      make("ordersChart","line",dailyOrders.map((x)=>x.day),[{label:"Orders",data:dailyOrders.map((x)=>Number(x.orders||0)),borderColor:"#d1c7bd",backgroundColor:"rgba(209,199,189,.14)",fill:true,tension:.35}]);
+      make("revenueChart","bar",dailyRevenue.map((x)=>x.day),[{label:"Revenue",data:dailyRevenue.map((x)=>Number(x.revenue||0)),backgroundColor:"#bacbba"}]);
+      make("statusChart","doughnut",statuses.map((x)=>titleize(x.status)),[{label:"Orders",data:statuses.map((x)=>Number(x.orders||0)),backgroundColor:["#d1c7bd","#bacbba","#d8e6fe","#facc15","#ffb4ab"]}],{scales:{}});
+      make("storesChart","bar",topStores.map((x)=>x.business_name),[{label:"Orders",data:topStores.map((x)=>Number(x.orders||0)),backgroundColor:"#d1c7bd"}],{indexAxis:"y"});
+      make("signupsChart","line",signups.map((x)=>x.day),[{label:"Signups",data:signups.map((x)=>Number(x.signups||0)),borderColor:"#d8e6fe",backgroundColor:"rgba(216,230,254,.16)",fill:true,tension:.35}]);
     }
     function shortValue(value){
       if(value==null)return "";
@@ -389,7 +394,7 @@
         return `<button class="toggle ${String(configCurrent(row))==="true"?"on":""}" onclick="saveQuickConfig('${esc(row.key)}','${esc(row.value_type)}','${String(configCurrent(row))==="true"?"false":"true"}')">${String(configCurrent(row))==="true"?"On":"Off"}</button>`;
       }
       if(String(row.key).includes("_color")){
-        return `<div class="swatch-row"><input id="cfg-${esc(row.key)}" class="color-field" type="color" value="${value||"#22c55e"}"><button class="btn btn-primary" onclick="saveFieldConfig('${esc(row.key)}','${esc(row.value_type)}')">Save color</button></div>`;
+        return `<div class="swatch-row"><input id="cfg-${esc(row.key)}" class="color-field" type="color" value="${value||"#bacbba"}"><button class="btn btn-primary" onclick="saveFieldConfig('${esc(row.key)}','${esc(row.value_type)}')">Save color</button></div>`;
       }
       if(row.value_type==="number"){
         return `<div class="config-actions"><input id="cfg-${esc(row.key)}" class="field" type="number" step="0.01" value="${value}"><button class="btn btn-primary" onclick="saveFieldConfig('${esc(row.key)}','${esc(row.value_type)}')">Save</button></div>`;
@@ -578,10 +583,10 @@
     async function replyTicket(id){const message=prompt("Reply to customer on WhatsApp and ticket thread");if(!message)return;try{await api(`/support/${encodeURIComponent(id)}/reply`,{method:"POST",body:JSON.stringify({message})});render()}catch(err){alert(err.message)}}
     async function createCoupon(e){e.preventDefault();const msg=document.getElementById("couponMsg");try{await api("/coupons",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});msg.style.color="var(--good)";msg.textContent="Coupon created.";e.target.reset();render()}catch(err){msg.style.color="var(--danger)";msg.textContent=err.message;}}
     async function createCommunityPost(e){e.preventDefault();const data=Object.fromEntries(new FormData(e.target));data.isPublished=e.target.elements.isPublished.checked;const msg=document.getElementById("communityMsg");try{await api("/community/posts",{method:"POST",body:JSON.stringify(data)});msg.style.color="var(--good)";msg.textContent="Post saved.";e.target.reset();render()}catch(err){msg.style.color="var(--danger)";msg.textContent=err.message;}}
-    async function broadcast(e){e.preventDefault();const msg=document.getElementById("broadcastMsg");try{const data=await api("/notifications/broadcast",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});msg.style.color="#38bdf8";msg.textContent=`Sent to ${data.sent} recipients.`;e.target.reset();}catch(err){msg.textContent=err.message;}}
+    async function broadcast(e){e.preventDefault();const msg=document.getElementById("broadcastMsg");try{const data=await api("/notifications/broadcast",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});msg.style.color="var(--accent-info)";msg.textContent=`Sent to ${data.sent} recipients.`;e.target.reset();}catch(err){msg.textContent=err.message;}}
     async function suspendUser(id){try{await api(`/users/${encodeURIComponent(id)}/suspend`,{method:"PATCH"});render()}catch(err){alert(err.message)}}
     async function deleteUser(id,email){const ok=confirm(`Obliterate this user account?\\n\\n${email}\\n\\nThis permanently removes the profile and owned backend records. Active orders must be closed or cancelled first.`);if(!ok)return;try{const data=await api(`/users/${encodeURIComponent(id)}`,{method:"DELETE"});alert(`User removed. Orders removed: ${data.deletedOrders}. Stores removed: ${data.deletedStores}.`);render()}catch(err){alert(err.message)}}
-    async function createPartner(e){e.preventDefault();const body=Object.fromEntries(new FormData(e.target));try{await api("/delivery-partners",{method:"POST",body:JSON.stringify(body)});document.getElementById("partnerMsg").style.color="#38bdf8";document.getElementById("partnerMsg").textContent="Partner created.";e.target.reset();}catch(err){document.getElementById("partnerMsg").style.color="var(--danger)";document.getElementById("partnerMsg").textContent=err.message;}}
+    async function createPartner(e){e.preventDefault();const body=Object.fromEntries(new FormData(e.target));try{await api("/delivery-partners",{method:"POST",body:JSON.stringify(body)});document.getElementById("partnerMsg").style.color="var(--accent-info)";document.getElementById("partnerMsg").textContent="Partner created.";e.target.reset();}catch(err){document.getElementById("partnerMsg").style.color="var(--danger)";document.getElementById("partnerMsg").textContent=err.message;}}
     async function resetDeliveryPassword(id,name){const password=prompt(`New temporary password for ${name}`);if(!password)return;try{await api(`/delivery-partners/${encodeURIComponent(id)}/reset-credentials`,{method:"PATCH",body:JSON.stringify({password})});alert("Delivery partner password reset.");render()}catch(err){alert(err.message)}}
     async function renderStaff(){
       const staff=await api("/staff");
@@ -591,7 +596,7 @@
       shell("Employee access","Create, rotate, disable, and remove customer-care and developer employee logins from one admin-owned console.",`<div class="control-strip"><div class="card control-note"><strong>${esc(careCount)} active care agents</strong><span>Customer-care employees can manage tickets, customers, and disputes.</span></div><div class="card control-note"><strong>${esc(devCount)} active developers</strong><span>Developer employees receive admin dispatches and handle incidents.</span></div><div class="card control-note"><strong>Admin-owned access</strong><span>There is still only one Super Admin. Employee panels are limited work consoles, not admin tiers.</span></div></div><div class="command-grid"><form id="staffForm" class="card card-pad stack"><h2>Create employee login</h2><select class="field" name="panel"><option value="customer_care">Customer care</option><option value="developer">Developer</option></select><input class="field" name="displayName" placeholder="Employee display name"><input class="field" name="username" placeholder="Username"><input class="field" name="password" type="password" placeholder="Temporary password"><button class="btn btn-primary" type="submit">Create employee</button><p id="staffMsg" class="error"></p></form><section class="card card-pad"><h2>Access model</h2><p class="muted">Care desk and developer portal are employee consoles. They sign in with accounts created here. Disable removes access instantly; reset password rotates credentials without changing history.</p><div class="actions"><button class="btn btn-ghost" onclick="window.location.href='/customer-care'">Open care desk</button><button class="btn btn-ghost" onclick="window.location.href='/developer-portal'">Open developer portal</button></div></section></div>${table(["Employee","Panel","Status","Last Login","Controls"],rows)}`);
       document.getElementById("staffForm").onsubmit=createStaff;
     }
-    async function createStaff(e){e.preventDefault();const msg=document.getElementById("staffMsg");try{await api("/staff",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});msg.style.color="#38bdf8";msg.textContent="Employee created.";e.target.reset();await renderStaff();}catch(err){msg.style.color="var(--danger)";msg.textContent=err.message;}}
+    async function createStaff(e){e.preventDefault();const msg=document.getElementById("staffMsg");try{await api("/staff",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});msg.style.color="var(--accent-info)";msg.textContent="Employee created.";e.target.reset();await renderStaff();}catch(err){msg.style.color="var(--danger)";msg.textContent=err.message;}}
     async function toggleStaff(id,isActive){await api(`/staff/${encodeURIComponent(id)}`,{method:"PATCH",body:JSON.stringify({isActive})});renderStaff();}
     async function resetStaffPassword(id,username){const password=prompt(`New temporary password for ${username}`);if(!password)return;try{await api(`/staff/${encodeURIComponent(id)}`,{method:"PATCH",body:JSON.stringify({password})});alert("Password reset.");renderStaff()}catch(err){alert(err.message)}}
     async function removeStaff(id,username){if(!confirm(`Remove access for ${username}?\\n\\nThis disables the employee login immediately.`))return;try{await api(`/staff/${encodeURIComponent(id)}`,{method:"DELETE"});renderStaff()}catch(err){alert(err.message)}}
@@ -603,7 +608,7 @@
       shell("Developer dispatch","Issue daily work, fixes, and operational priorities to every developer or to one individual developer.",`<div class="command-grid"><form id="dispatchForm" class="card card-pad stack"><h2>Send developer work item</h2><input class="field" name="title" placeholder="Dispatch title"><select class="field" name="assignedStaffId">${devOptions}</select><select class="field" name="priority"><option>normal</option><option>high</option><option>critical</option><option>low</option></select><input class="field" name="dueDate" type="date"><textarea class="field" name="body" placeholder="What this developer needs to do, watch, or understand"></textarea><button class="btn btn-primary" type="submit">Send to developer portal</button><p id="dispatchMsg" class="error"></p></form><section class="card card-pad"><h2>Dispatch rules</h2><p class="muted">Individual assignments show only to that developer. Global dispatches show to all active developer accounts. Developers can mark work open, in progress, or done from their portal.</p><div class="control-strip"><div class="control-note card"><strong>${esc(developers.length)} developers</strong><span>Active recipients available right now.</span></div><div class="control-note card"><strong>${esc(updates.filter((u)=>u.status!=="done").length)} open items</strong><span>Visible work still not marked done.</span></div></div></section></div>${table(["Dispatch","Priority","Assigned","Due","Status","Sent"],rows)}`);
       document.getElementById("dispatchForm").onsubmit=createDispatch;
     }
-    async function createDispatch(e){e.preventDefault();const msg=document.getElementById("dispatchMsg");try{await api("/developer-updates",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});msg.style.color="#38bdf8";msg.textContent="Dispatch sent to developer portal.";e.target.reset();}catch(err){msg.style.color="var(--danger)";msg.textContent=err.message;}}
+    async function createDispatch(e){e.preventDefault();const msg=document.getElementById("dispatchMsg");try{await api("/developer-updates",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});msg.style.color="var(--accent-info)";msg.textContent="Dispatch sent to developer portal.";e.target.reset();}catch(err){msg.style.color="var(--danger)";msg.textContent=err.message;}}
     async function ensureDatabaseTables(){
       if(databaseTables.length)return databaseTables;
       databaseTables=await api("/database/tables");
@@ -645,7 +650,7 @@
         if(!row?.id)throw new Error("No row selected.");
         const fields=JSON.parse(document.getElementById("dbPatch").value);
         await api(`/database/${encodeURIComponent(databaseState.table)}/${encodeURIComponent(row.id)}`,{method:"PATCH",body:JSON.stringify({fields})});
-        msg.style.color="#38bdf8";
+        msg.style.color="var(--accent-info)";
         msg.textContent="Row saved.";
         await renderDatabase();
       }catch(err){

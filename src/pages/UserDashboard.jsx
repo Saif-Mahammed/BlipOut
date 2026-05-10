@@ -45,6 +45,7 @@ import BackToTop from "@/components/BackToTop";
 import { requestPushPermission } from "@/lib/push";
 import { getFriendlyErrorMessage } from "@/lib/error-utils";
 import { formatAddress } from "@/lib/utils";
+import { getDashboardGreeting } from "@/lib/greeting";
 import {
   Sheet,
   SheetContent,
@@ -8463,7 +8464,7 @@ const UserDashboard = () => {
                     {isLoadingProfile ? (
                       <span className="inline-block h-8 w-40 rounded-full bg-white/50 align-middle" />
                     ) : (
-                      <>Hi {username}, what do you need nearby?</>
+                      <>{getDashboardGreeting(username)}. What do you need nearby?</>
                     )}
                   </h1>
                   <p className="mt-2 max-w-2xl text-sm leading-6 text-[#6f7291] sm:text-base">

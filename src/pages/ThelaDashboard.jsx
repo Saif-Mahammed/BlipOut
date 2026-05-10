@@ -31,6 +31,7 @@ import { USER_ROLES } from "@/lib/app-config";
 import { useClerk, useUser } from "@/lib/auth";
 import { Circle, MapContainer, Marker, Popup } from "@/components/MapPrimitives";
 import BackToTop from "@/components/BackToTop";
+import { getDashboardGreeting } from "@/lib/greeting";
 
 const tabs = ["Go Live", "Stop Requests", "Inventory", "Earnings", "Access"];
 const LAUNCH_OFFER_ENDS_AT = Date.UTC(2026, 5, 15, 18, 29, 59, 999);
@@ -118,6 +119,7 @@ export default function ThelaDashboard() {
   const expiresAt = user?.subscription_expires_at || user?.publicMetadata?.subscriptionExpiresAt;
   const active = !expiresAt || new Date(expiresAt) > new Date();
   const freeMonthOfferActive = isFreeMonthOfferActive(platformConfig);
+  const vendorName = user?.fullName || user?.firstName || "Vendor";
 
   const load = useCallback(async () => {
     const [
@@ -326,7 +328,7 @@ export default function ThelaDashboard() {
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#6c5ce7]">Vendor dashboard</p>
               <h1 className="mt-2 text-3xl font-semibold sm:text-5xl">
-                {user?.fullName || "Vendor"}
+                {getDashboardGreeting(vendorName, "vendor")}
               </h1>
               <p className="mt-3 max-w-2xl text-sm leading-6 text-[#6f7291]">
                 Broadcast your location, handle stop requests, review wallet activity, and keep your mobile catalog tidy.

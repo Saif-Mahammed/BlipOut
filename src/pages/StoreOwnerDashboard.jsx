@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useUser, useClerk } from "@/lib/auth";
 import { normalizeStatusMedia } from "@/lib/status-media";
 import { formatAddress } from "@/lib/utils";
+import { getDashboardGreeting } from "@/lib/greeting";
 import { Circle, MapContainer, Marker, Polyline, Popup } from "@/components/MapPrimitives";
 import BackToTop from "@/components/BackToTop";
 
@@ -5831,11 +5832,11 @@ const StoreOwnerDashboard = () => {
                 <BlipOutWordmark className="scale-[0.68] origin-left sm:scale-[0.76]" />
                 <div className="min-w-0">
                     <h1 className="truncate text-base font-bold text-[#1e1633] sm:text-xl md:text-2xl">
-                      {storeName}
+                      {getDashboardGreeting(ownerDisplayName, "owner")}
                     </h1>
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="truncate text-xs font-medium text-[#6f7291] sm:text-sm">
-                      Store
+                      {storeName}
                     </p>
                     <span
                       className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${

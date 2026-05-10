@@ -9,6 +9,7 @@ import {
 import { useToast } from "@/components/toast-context";
 import { Skeleton } from "@/components/ui/skeleton";
 import BackToTop from "@/components/BackToTop";
+import { getDashboardGreeting } from "@/lib/greeting";
 
 export default function AdminDashboard() {
   const { showToast } = useToast();
@@ -75,8 +76,11 @@ export default function AdminDashboard() {
             Admin panel
           </p>
           <h1 className="mt-3 text-3xl font-semibold tracking-[-0.05em] text-[#1e1633]">
-            Overview
+            {getDashboardGreeting("Admin", "admin")}
           </h1>
+          <p className="mt-2 text-sm text-[#6f7291]">
+            Overview of stores, users, approvals, and platform health.
+          </p>
         </div>
 
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">

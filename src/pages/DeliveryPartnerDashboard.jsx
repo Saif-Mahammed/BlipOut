@@ -37,6 +37,7 @@ import { useClerk, useUser } from "@/lib/auth";
 import { ROUTES } from "@/lib/app-config";
 import { getFriendlyErrorMessage } from "@/lib/error-utils";
 import { formatAddress } from "@/lib/utils";
+import { getDashboardGreeting } from "@/lib/greeting";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -740,7 +741,7 @@ export default function DeliveryPartnerDashboard() {
                   Delivery Partner
                 </p>
                 <h1 className="text-xl font-semibold tracking-[-0.04em] text-[#1E1633]">
-                  {dashboardName}
+                  {getDashboardGreeting(dashboardName, "rider")}
                 </h1>
               </div>
             </div>
