@@ -25,7 +25,11 @@ const router = Router();
 const sessions = new Map();
 const loginAttempts = new Map();
 const ADMIN_SESSION_TTL_SECONDS = 8 * 3600;
-const { authenticator } = createRequire(import.meta.url)("otplib");
+const {
+  generateSecret: generateTotpSecret,
+  generateURI: generateTotpUri,
+  verifySync: verifyTotpToken,
+} = createRequire(import.meta.url)("otplib");
 
 function adminSessionKey(token) {
   return `${env.redisPrefix}:admin_session:${token}`;
@@ -204,7 +208,7 @@ function verifyAdminTotp(req) {
     return true;
   }
   const token = String(req.body?.totp || req.body?.code || "").replace(/\s+/g, "");
-  return Boolean(token && authenticator.check(token, env.adminTotpSecret));
+  return Boolean(token && verifyTotpToken({ token, secret: env.adminTotpSecret })?.valid);
 }
 
 async function createAdminSession(res) {
@@ -447,8 +451,12 @@ router.get("/analytics/overview", async (req, res) => {
 });
 
 router.get("/2fa/setup", async (req, res) => {
-  const secret = env.adminTotpSecret || authenticator.generateSecret();
-  const otpauth = authenticator.keyuri(env.adminPanelUsername, "BlipOut Admin", secret);
+  const secret = env.adminTotpSecret || generateTotpSecret();
+  const otpauth = generateTotpUri({
+    issuer: "BlipOut Admin",
+    label: env.adminPanelUsername,
+    secret,
+  });
   const qrDataUrl = await QRCode.toDataURL(otpauth);
   res.json({
     success: true,
