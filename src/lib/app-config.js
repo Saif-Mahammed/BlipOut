@@ -33,6 +33,8 @@ export const ROUTES = {
   LOGIN_PARTNER: "/login-partner",
   LOGIN_THELA: "/login-thela",
   SIGNUP: "/signup",
+  FORGOT_PASSWORD: "/forgot-password",
+  RESET_PASSWORD: "/reset-password",
   CUSTOMER_ONBOARDING: "/onboarding",
   STORE_OWNER_ONBOARDING: "/store-onboarding",
   THELA_ONBOARDING: "/thela-onboarding",
@@ -54,6 +56,8 @@ export const ROUTES = {
   PRIVACY: "/privacy",
   PRIVACY_POLICY: "/privacy-policy",
   DELETE_ACCOUNT: "/delete-account",
+  COMMUNITY: "/community",
+  NOT_FOUND: "*",
 };
 
 export function normalizeRole(role) {

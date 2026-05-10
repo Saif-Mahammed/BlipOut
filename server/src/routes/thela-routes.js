@@ -14,11 +14,48 @@ import {
   fetchPaidRazorpayOrder,
   verifyRazorpaySignature,
 } from "../services/razorpay-service.js";
+import {
+  getThelaPayoutSetup,
+  updateThelaPayoutSetup,
+} from "../services/vendor-payout-service.js";
 import { asyncHandler } from "../utils/async-handler.js";
+import { validate } from "../middleware/validate.js";
+import { payoutSetupSchema } from "../validators/store.js";
 
 const router = Router();
 router.use(requireAuth);
 router.use(requireRole(ROLES.THELA_VENDOR));
+
+router.get("/broadcast/status", asyncHandler(async (req, res) => {
+  const { rows } = await query(
+    `
+      select
+        is_broadcasting,
+        broadcast_lat,
+        broadcast_lon,
+        broadcast_started_at,
+        broadcast_at
+      from profiles
+      where id=$1
+      limit 1
+    `,
+    [req.auth.profile.id],
+  );
+  const profile = rows[0] || {};
+  const isFresh = profile.broadcast_started_at
+    ? new Date(profile.broadcast_started_at).getTime() > Date.now() - 4 * 60 * 60 * 1000
+    : false;
+  res.json({
+    success: true,
+    data: {
+      isBroadcasting: Boolean(profile.is_broadcasting && isFresh),
+      broadcastLat: profile.broadcast_lat == null ? null : Number(profile.broadcast_lat),
+      broadcastLon: profile.broadcast_lon == null ? null : Number(profile.broadcast_lon),
+      broadcastStartedAt: profile.broadcast_started_at || null,
+      lastBroadcastAt: profile.broadcast_at || null,
+    },
+  });
+}));
 
 router.post("/broadcast/start", asyncHandler(async (req, res) => {
   const { lat, lon } = req.body;
@@ -43,8 +80,8 @@ router.post("/broadcast/start", asyncHandler(async (req, res) => {
     lat,
     lng: lon,
   });
-  await query(
-    "update profiles set is_broadcasting=true, broadcast_lat=$1, broadcast_lon=$2, broadcast_started_at=now(), broadcast_at=now(), last_latitude=$1, last_longitude=$2, last_location_at=now() where id=$3",
+  const updated = await query(
+    "update profiles set is_broadcasting=true, broadcast_lat=$1, broadcast_lon=$2, broadcast_started_at=now(), broadcast_at=now(), last_latitude=$1, last_longitude=$2, last_location_at=now() where id=$3 returning broadcast_started_at",
     [lat, lon, req.auth.profile.id],
   );
   const { rows } = await query(
@@ -85,7 +122,16 @@ router.post("/broadcast/start", asyncHandler(async (req, res) => {
     thelaName: req.auth.profile.full_name || "Your Small Vendor profile",
     customerIds: rows.map((row) => row.customer_id),
   });
-  return res.json({ success: true, data: { notified: rows.length } });
+  return res.json({
+    success: true,
+    data: {
+      notified: rows.length,
+      isBroadcasting: true,
+      broadcastLat: Number(lat),
+      broadcastLon: Number(lon),
+      broadcastStartedAt: updated.rows?.[0]?.broadcast_started_at || new Date().toISOString(),
+    },
+  });
 }));
 
 router.post("/broadcast/stop", asyncHandler(async (req, res) => {
@@ -108,6 +154,27 @@ router.get("/stop-requests", asyncHandler(async (req, res) => {
   );
   res.json({ success: true, data: rows });
 }));
+
+router.get("/payout-setup", asyncHandler(async (req, res) => {
+  const data = await withTransaction((client) =>
+    getThelaPayoutSetup(client, { actor: req.auth })
+  );
+  res.json({ success: true, data });
+}));
+
+router.patch(
+  "/payout-setup",
+  validate({ body: payoutSetupSchema }),
+  asyncHandler(async (req, res) => {
+    const data = await withTransaction((client) =>
+      updateThelaPayoutSetup(client, {
+        actor: req.auth,
+        input: req.body,
+      })
+    );
+    res.json({ success: true, data });
+  }),
+);
 
 router.patch("/stop-requests/:id", asyncHandler(async (req, res) => {
   const { status } = req.body;

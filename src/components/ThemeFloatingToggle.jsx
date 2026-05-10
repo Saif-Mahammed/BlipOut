@@ -1,29 +1,61 @@
-import { Moon, Sun } from "lucide-react";
+import { useEffect } from "react";
 import { useTheme } from "next-themes";
-import { motion as Motion } from "framer-motion";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faDesktop, faMoon, faSun } from "@fortawesome/free-solid-svg-icons";
+
+const THEME_OPTIONS = [
+  { value: "system", label: "System", icon: faDesktop },
+  { value: "light", label: "Light", icon: faSun },
+  { value: "dark", label: "Dark", icon: faMoon },
+];
 
 export default function ThemeFloatingToggle() {
-  const { resolvedTheme, setTheme } = useTheme();
-  const isDark = resolvedTheme === "dark";
+  const { resolvedTheme, setTheme, theme } = useTheme();
+  const activeTheme = theme || "system";
+  const activeOption =
+    THEME_OPTIONS.find((option) => option.value === activeTheme) || THEME_OPTIONS[0];
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+
+    const isDark = resolvedTheme === "dark";
+    document.documentElement.style.colorScheme = isDark ? "dark" : "light";
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute("content", isDark ? "#14121b" : "#6c5ce7");
+  }, [resolvedTheme]);
 
   return (
-    <Motion.button
-      type="button"
-      whileTap={{ scale: 0.96 }}
-      whileHover={{ y: -2 }}
-      onClick={() => setTheme(isDark ? "light" : "dark")}
-      className="fixed bottom-20 right-4 z-[120] flex h-12 w-12 items-center justify-center rounded-full border border-[rgba(23,27,26,0.1)] bg-[rgba(255,252,247,0.92)] text-[#1a201e] shadow-[0_16px_40px_rgba(24,25,24,0.16)] backdrop-blur-xl transition-all duration-300 hover:shadow-[0_18px_42px_rgba(24,25,24,0.2)] sm:bottom-6 sm:right-6"
-      aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
-      title={isDark ? "Switch to light mode" : "Switch to dark mode"}
+    <div
+      className="theme-toggle-shell fixed right-3 top-20 z-[120] inline-flex rounded-full border p-1 shadow-[0_16px_40px_rgba(12,9,24,0.16)] backdrop-blur-xl print:hidden sm:right-5"
+      role="radiogroup"
+      aria-label={`Theme preference. Current theme is ${activeOption.label}.`}
     >
-      <Motion.div
-        key={resolvedTheme}
-        initial={{ rotate: -18, opacity: 0.2, scale: 0.8 }}
-        animate={{ rotate: 0, opacity: 1, scale: 1 }}
-        transition={{ duration: 0.24, ease: "easeOut" }}
+      {THEME_OPTIONS.map((option) => {
+        const selected = activeTheme === option.value;
+
+        return (
+          <button
+            key={option.value}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            onClick={() => setTheme(option.value)}
+            className="theme-toggle-option inline-flex min-h-9 min-w-9 items-center justify-center gap-2 rounded-full px-2.5 text-xs font-extrabold transition-colors duration-150 sm:min-h-10 sm:min-w-10 sm:px-3"
+            title={`Use ${option.label} theme`}
+          >
+            <FontAwesomeIcon icon={option.icon} className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className={selected ? "hidden md:inline" : "sr-only"}>{option.label}</span>
+          </button>
+        );
+      })}
+      <span
+        className="sr-only"
+        aria-live="polite"
+        aria-atomic="true"
       >
-        {isDark ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
-      </Motion.div>
-    </Motion.button>
+        {activeOption.label} theme selected
+      </span>
+    </div>
   );
 }

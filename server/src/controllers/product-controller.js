@@ -9,6 +9,22 @@ import {
   payProductListingFee,
   updateProductDetails,
 } from "../services/product-service.js";
+import {
+  createProductReservation,
+  listReservations,
+} from "../services/reservation-service.js";
+import { translateArray } from "../services/translation-service.js";
+import { sanitizeText } from "../lib/sanitize.js";
+
+function sanitizeProductInput(input) {
+  return {
+    ...input,
+    name: sanitizeText(input.name),
+    description: sanitizeText(input.description),
+    sku: sanitizeText(input.sku),
+    unit: sanitizeText(input.unit),
+  };
+}
 
 function buildProductPlaceholderImage(name = "BlipOut Product") {
   const safeName = String(name || "BlipOut Product").slice(0, 24);
@@ -57,20 +73,21 @@ async function fetchUnsplashProductImage(name) {
 }
 
 export async function createStoreProduct(req, res) {
-  let imageUrl = req.body.imageUrl || null;
-  if (!imageUrl && req.body.name) {
-    imageUrl = await fetchUnsplashProductImage(req.body.name);
+  const sanitizedBody = sanitizeProductInput(req.body);
+  let imageUrl = sanitizedBody.imageUrl || null;
+  if (!imageUrl && sanitizedBody.name) {
+    imageUrl = await fetchUnsplashProductImage(sanitizedBody.name);
   }
 
-  if (!imageUrl && req.body.name) {
-    imageUrl = buildProductPlaceholderImage(req.body.name);
+  if (!imageUrl && sanitizedBody.name) {
+    imageUrl = buildProductPlaceholderImage(sanitizedBody.name);
   }
 
   let data = await withTransaction((client) =>
     createProduct(client, {
       actor: req.auth,
       input: {
-        ...req.body,
+        ...sanitizedBody,
         imageUrl,
       },
     })
@@ -98,7 +115,7 @@ export async function createStoreProduct(req, res) {
 }
 
 export async function getPublicProducts(req, res) {
-  const cacheKey = `public-products:${req.query.storeId || "all"}:${req.query.categoryId || "all"}`;
+  const cacheKey = `public-products:${req.query.storeId || "all"}:${req.query.categoryId || "all"}:${req.query.page || 1}:${req.query.limit || 20}:${req.query.search || ""}:${req.lang || "en"}`;
   const cached = await getCachedJson(cacheKey);
 
   if (cached) {
@@ -110,12 +127,23 @@ export async function getPublicProducts(req, res) {
     listPublicProducts(client, {
       storeId: req.query.storeId,
       categoryId: req.query.categoryId,
+      page: req.query.page,
+      limit: req.query.limit,
+      search: req.query.search,
     })
   );
+  const localizedData = {
+    ...data,
+    data: await translateArray(data.data, req.lang, [
+      "name",
+      "description",
+      "category_name",
+    ]),
+  };
 
-  await setCachedJson(cacheKey, data);
+  await setCachedJson(cacheKey, localizedData);
 
-  res.json({ success: true, data, meta: { cache: "miss" } });
+  res.json({ success: true, data: localizedData, meta: { cache: "miss" } });
 }
 
 export async function getStoreProducts(req, res) {
@@ -157,11 +185,12 @@ export async function boostProduct(req, res) {
 }
 
 export async function updateStoreProduct(req, res) {
+  const sanitizedBody = sanitizeProductInput(req.body);
   const data = await withTransaction((client) =>
     updateProductDetails(client, {
       actor: req.auth,
       productId: req.params.productId,
-      input: req.body,
+      input: sanitizedBody,
     })
   );
 
@@ -173,6 +202,29 @@ export async function deleteStoreProduct(req, res) {
     deleteProduct(client, {
       actor: req.auth,
       productId: req.params.productId,
+    })
+  );
+
+  res.json({ success: true, data });
+}
+
+export async function reserveProduct(req, res) {
+  const data = await withTransaction((client) =>
+    createProductReservation(client, {
+      actor: req.auth,
+      productId: req.params.productId,
+      input: req.body,
+    })
+  );
+
+  res.status(201).json({ success: true, data });
+}
+
+export async function getProductReservations(req, res) {
+  const data = await withTransaction((client) =>
+    listReservations(client, {
+      actor: req.auth,
+      filters: req.query,
     })
   );
 

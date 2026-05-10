@@ -16,7 +16,21 @@ function normalizeRole(role) {
     return ROLES.LOCAL_MOBILITY_PROVIDER;
   }
 
+  if (role === ROLES.THELA_VENDOR) {
+    return ROLES.THELA_VENDOR;
+  }
+
   return ROLES.CUSTOMER;
+}
+
+function assertPublicRegistrationRole(role) {
+  if (role === ROLES.LOCAL_MOBILITY_PROVIDER) {
+    throw new AppError(
+      "Delivery partner accounts are issued by BlipOut operations. Please sign in with the credentials provided to you.",
+      403,
+      "DELIVERY_PARTNER_SELF_SIGNUP_DISABLED",
+    );
+  }
 }
 
 function buildAuthPayload(profile) {
@@ -49,6 +63,7 @@ async function enforceSingleRoleUser(client, profileId, role) {
 
 export async function registerWithLocalAuth(input) {
   const role = normalizeRole(input.role);
+  assertPublicRegistrationRole(role);
   const email = String(input.email).trim().toLowerCase();
   const passwordHash = await bcrypt.hash(input.password, 12);
 
@@ -58,34 +73,38 @@ export async function registerWithLocalAuth(input) {
         select id, default_role
         from profiles
         where email = $1
+          or phone = $2
         limit 1
       `,
-      [email],
+      [email, input.phone],
     );
 
     if (existing.rowCount) {
       throw new AppError(
-        "An account with this email already exists. One account can only belong to one role.",
+        "An account with this email or phone number already exists. One account can only belong to one role.",
         409,
-        "AUTH_EMAIL_IN_USE",
+        "AUTH_ACCOUNT_IN_USE",
       );
     }
 
-    const kindeUserId = `local:${crypto.randomUUID()}`;
+    const authSubject = `local:${crypto.randomUUID()}`;
     const inserted = await client.query(
       `
         insert into profiles (
-          kinde_user_id,
+          auth_subject,
           auth_provider,
           email,
           full_name,
+          phone,
           default_role,
-          password_hash
+          password_hash,
+          email_verified,
+          phone_verified
         )
-        values ($1, 'local', $2, $3, $4, $5)
+        values ($1, 'local', $2, $3, $4, $5, $6, false, true)
         returning *
       `,
-      [kindeUserId, email, input.fullName, role, passwordHash],
+      [authSubject, email, input.fullName, input.phone, role, passwordHash],
     );
 
     const profile = inserted.rows[0];
@@ -109,6 +128,7 @@ export async function loginWithLocalAuth(input) {
       from profiles
       where email = $1
         and deleted_at is null
+        and coalesce(is_active, true) = true
       limit 1
     `,
     [email],
@@ -135,4 +155,84 @@ export async function loginWithLocalAuth(input) {
   }
 
   return buildAuthPayload(profile);
+}
+
+export async function loginWithPhoneOtp({ phone }) {
+  const result = await query(
+    `
+      select *
+      from profiles
+      where phone = $1
+        and deleted_at is null
+        and coalesce(is_active, true) = true
+      order by created_at asc
+      limit 1
+    `,
+    [phone],
+  );
+
+  if (result.rowCount) {
+    return buildAuthPayload(result.rows[0]);
+  }
+
+  throw new AppError(
+    "No account with this number. Please sign up.",
+    404,
+    "PHONE_NOT_REGISTERED",
+  );
+}
+
+export async function registerWithPhoneOtp(input) {
+  const role = normalizeRole(input.role);
+  assertPublicRegistrationRole(role);
+  const phone = input.phone;
+
+  return withTransaction(async (client) => {
+    const existing = await client.query(
+      `
+        select id, default_role
+        from profiles
+        where phone = $1
+        limit 1
+      `,
+      [phone],
+    );
+
+    if (existing.rowCount) {
+      throw new AppError(
+        "An account with this phone number already exists.",
+        409,
+        "AUTH_PHONE_IN_USE",
+      );
+    }
+
+    const authSubject = `phone:${crypto.randomUUID()}`;
+    const inserted = await client.query(
+      `
+        insert into profiles (
+          auth_subject,
+          auth_provider,
+          full_name,
+          phone,
+          default_role,
+          email_verified,
+          phone_verified
+        )
+        values ($1, 'local', $2, $3, $4, true, true)
+        returning *
+      `,
+      [authSubject, input.fullName, phone, role],
+    );
+
+    const profile = inserted.rows[0];
+    await enforceSingleRoleUser(client, profile.id, role);
+
+    if (role === ROLES.LOCAL_MOBILITY_PROVIDER) {
+      await ensureDeliveryPartnerProfile(profile.id, {
+        phone,
+      });
+    }
+
+    return buildAuthPayload(profile);
+  });
 }

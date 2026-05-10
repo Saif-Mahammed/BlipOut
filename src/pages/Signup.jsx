@@ -291,6 +291,8 @@ export default function Signup() {
               >
                 <input
                   type="text"
+                  name="name"
+                  autoComplete="name"
                   placeholder="Full name"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
@@ -298,6 +300,10 @@ export default function Signup() {
                 />
                 <input
                   type="email"
+                  name="email"
+                  autoComplete="email"
+                  inputMode="email"
+                  spellCheck={false}
                   placeholder="Email address"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -306,6 +312,8 @@ export default function Signup() {
                 <div className="relative">
                   <input
                     type={showPassword ? "text" : "password"}
+                    name="new-password"
+                    autoComplete="new-password"
                     placeholder="Password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}

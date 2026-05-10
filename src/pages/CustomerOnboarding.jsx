@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { Compass, MapPin, Search } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Compass, LocateFixed, MapPin, Search } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import NotInArea from "@/components/NotInArea";
 import { useToast } from "@/components/toast-context";
@@ -32,6 +32,8 @@ export default function CustomerOnboarding() {
   const [location, setLocation] = useState(null);
   const [stores, setStores] = useState([]);
   const [loadingStores, setLoadingStores] = useState(false);
+  const [gpsStatus, setGpsStatus] = useState("idle");
+  const [showManualSearch, setShowManualSearch] = useState(true);
 
   const previewStores = useMemo(() => stores.slice(0, 4), [stores]);
 
@@ -51,7 +53,7 @@ export default function CustomerOnboarding() {
           radius: 5,
         });
         if (!ignore) {
-          setStores(response?.data || []);
+          setStores(Array.isArray(response?.data) ? response.data : response?.data?.data || []);
         }
       } catch (error) {
         if (!ignore) {
@@ -98,23 +100,30 @@ export default function CustomerOnboarding() {
     return () => window.clearTimeout(timeoutId);
   }, [searchTerm, showToast, step]);
 
-  const moveToStores = (nextLocation) => {
+  const moveToStores = useCallback((nextLocation) => {
     setLocation(nextLocation);
     localStorage.setItem(STORAGE_KEYS.USER_LOCATION, JSON.stringify(nextLocation));
     setStep(2);
-  };
+  }, []);
 
-  const requestLocation = () => {
+  const requestLocation = useCallback(({ quiet = false } = {}) => {
     if (!navigator.geolocation) {
-      showToast({
-        message: "Location services are not available on this device.",
-        type: "error",
-      });
+      setGpsStatus("unavailable");
+      localStorage.setItem("blipout_location_permission", "unavailable");
+      if (!quiet) {
+        showToast({
+          message: "Location services are not available on this device.",
+          type: "error",
+        });
+      }
       return;
     }
 
+    setGpsStatus("loading");
     navigator.geolocation.getCurrentPosition(
       (position) => {
+        localStorage.setItem("blipout_location_permission", "granted");
+        setGpsStatus("granted");
         moveToStores({
           lat: position.coords.latitude,
           lon: position.coords.longitude,
@@ -122,18 +131,45 @@ export default function CustomerOnboarding() {
         });
       },
       () => {
-        showToast({
-          message: "Location access was denied. You can search your area manually instead.",
-          type: "info",
-        });
+        localStorage.setItem("blipout_location_permission", "denied");
+        setGpsStatus("denied");
+        setShowManualSearch(true);
+        if (!quiet) {
+          showToast({
+            message: "Location access was denied. You can search your area manually instead.",
+            type: "info",
+          });
+        }
       },
       {
         enableHighAccuracy: true,
-        timeout: 10000,
+        timeout: 3000,
         maximumAge: 300000,
       }
     );
-  };
+  }, [moveToStores, showToast]);
+
+  useEffect(() => {
+    if (step !== 1) {
+      return undefined;
+    }
+
+    const permission = localStorage.getItem("blipout_location_permission");
+    if (permission === "denied" || permission === "unavailable") {
+      setGpsStatus(permission);
+      setShowManualSearch(true);
+      return undefined;
+    }
+
+    setShowManualSearch(false);
+    requestLocation({ quiet: true });
+
+    const manualFallbackTimer = window.setTimeout(() => {
+      setShowManualSearch(true);
+    }, 3000);
+
+    return () => window.clearTimeout(manualFallbackTimer);
+  }, [requestLocation, step]);
 
   const completeOnboarding = () => {
     localStorage.setItem(STORAGE_KEYS.ONBOARDING_DONE, "true");
@@ -145,6 +181,7 @@ export default function CustomerOnboarding() {
       <div className="mx-auto flex min-h-[calc(100vh-4rem)] max-w-5xl items-center justify-center">
         {step === 1 ? (
           <div className="w-full rounded-[36px] border border-[#1e1633]/8 bg-white/92 p-6 shadow-[0_28px_70px_rgba(30,22,51,0.08)] sm:p-8 lg:p-10">
+            <OnboardingProgress current={step} total={2} />
             <div className="mx-auto max-w-2xl text-center">
               <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-[24px] bg-[#f1eeff] text-[#6c5ce7]">
                 <Compass size={28} />
@@ -156,16 +193,41 @@ export default function CustomerOnboarding() {
                 BlipOut connects you to local stores in your area.
               </p>
 
+              <div className="mt-6 rounded-[28px] border border-[#6c5ce7]/10 bg-[#faf9ff] p-4">
+                <div className="flex items-center justify-center gap-3 text-[#1e1633]">
+                  <span className="relative flex h-10 w-10 items-center justify-center rounded-full bg-[#f1eeff] text-[#6c5ce7]">
+                    <LocateFixed size={18} className={gpsStatus === "loading" ? "animate-pulse" : ""} />
+                    {gpsStatus === "loading" ? (
+                      <span className="absolute inset-0 rounded-full border border-[#6c5ce7]/40 animate-ping" />
+                    ) : null}
+                  </span>
+                  <div className="text-left">
+                    <p className="text-sm font-semibold">
+                      {gpsStatus === "loading"
+                        ? "Finding your location..."
+                        : gpsStatus === "granted"
+                          ? "Location found"
+                          : "Choose your delivery area"}
+                    </p>
+                    <p className="text-xs leading-5 text-[#6f7291]">
+                      {gpsStatus === "loading"
+                        ? "If this takes more than a moment, search manually below."
+                        : "Search by locality, city, or pincode anytime."}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
               <button
                 type="button"
-                onClick={requestLocation}
+                onClick={() => requestLocation()}
                 className="mt-8 inline-flex w-full items-center justify-center gap-2 rounded-[24px] bg-[#6c5ce7] px-6 py-4 text-base font-semibold text-white transition-colors hover:bg-[#5b4bd6] sm:w-auto"
               >
                 <MapPin size={18} />
                 Allow Location Access
               </button>
 
-              <div className="mt-8 rounded-[28px] border border-[#6c5ce7]/10 bg-[#faf9ff] p-4 text-left">
+              <div className={`mt-8 rounded-[28px] border border-[#6c5ce7]/10 bg-[#faf9ff] p-4 text-left ${showManualSearch ? "" : "sr-only"}`}>
                 <label className="text-xs font-semibold uppercase tracking-[0.18em] text-[#8a8fab]">
                   Or search your area or pincode
                 </label>
@@ -204,6 +266,7 @@ export default function CustomerOnboarding() {
           </div>
         ) : (
           <div className="w-full rounded-[36px] border border-[#1e1633]/8 bg-white/92 p-6 shadow-[0_28px_70px_rgba(30,22,51,0.08)] sm:p-8 lg:p-10">
+            <OnboardingProgress current={step} total={2} />
             <div className="flex flex-col gap-6">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#8a8fab]">
@@ -220,7 +283,7 @@ export default function CustomerOnboarding() {
               {loadingStores ? (
                 <div className="grid gap-4 md:grid-cols-2">
                   {Array.from({ length: 4 }).map((_, index) => (
-                    <div key={index} className="h-40 animate-pulse rounded-[26px] bg-[#f5f6fa]" />
+                    <div key={index} className="h-40 rounded-[26px] bg-[#f5f6fa]" />
                   ))}
                 </div>
               ) : previewStores.length ? (
@@ -259,6 +322,23 @@ export default function CustomerOnboarding() {
             </div>
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+function OnboardingProgress({ current, total }) {
+  return (
+    <div className="mb-8">
+      <div className="mb-2 flex items-center justify-between text-xs font-semibold text-[#6f7291]">
+        <span>Step {current} of {total}</span>
+        <span>{Math.round((current / total) * 100)}% complete</span>
+      </div>
+      <div className="h-1.5 w-full rounded-full bg-[#e8e5f7]">
+        <div
+          className="h-full rounded-full bg-[#6c5ce7] transition-all duration-500"
+          style={{ width: `${(current / total) * 100}%` }}
+        />
       </div>
     </div>
   );

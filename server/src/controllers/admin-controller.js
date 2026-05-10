@@ -9,6 +9,7 @@ import {
 } from "../services/config-service.js";
 import { getAdminSummary } from "../services/report-service.js";
 import { updateStoreVisibility } from "../services/store-service.js";
+import { paginationEnvelope, parsePagination, sanitizeSearchTerm } from "../utils/pagination.js";
 
 export async function getBusinessConfiguration(req, res) {
   const config = await withTransaction((client) => loadBusinessConfig(client));
@@ -82,10 +83,32 @@ export async function setStoreVisibility(req, res) {
 }
 
 export async function listLocalities(req, res) {
-  const result = await query(
-    "select * from localities where deleted_at is null order by name asc"
-  );
-  res.json({ success: true, data: result.rows });
+  const { page, limit, offset } = parsePagination(req.query, { defaultLimit: 25, maxLimit: 50 });
+  const search = sanitizeSearchTerm(req.query.search);
+  const params = [search ? `%${search}%` : null, limit, offset];
+  const [result, totalResult] = await Promise.all([
+    query(
+      `
+        select *
+        from localities
+        where deleted_at is null
+          and ($1::text is null or name ilike $1 or city ilike $1 or state ilike $1)
+        order by name asc
+        limit $2 offset $3
+      `,
+      params,
+    ),
+    query(
+      `
+        select count(*)::int as total
+        from localities
+        where deleted_at is null
+          and ($1::text is null or name ilike $1 or city ilike $1 or state ilike $1)
+      `,
+      [params[0]],
+    ),
+  ]);
+  res.json({ success: true, data: paginationEnvelope({ data: result.rows, page, limit, total: Number(totalResult.rows[0]?.total || 0) }) });
 }
 
 export async function createLocality(req, res) {
@@ -112,30 +135,65 @@ export async function createLocality(req, res) {
 }
 
 export async function listPendingStores(req, res) {
-  const result = await query(
+  const { page, limit, offset } = parsePagination(req.query, { defaultLimit: 25, maxLimit: 50 });
+  const search = sanitizeSearchTerm(req.query.search);
+  const params = [search ? `%${search}%` : null, limit, offset];
+  const [result, totalResult] = await Promise.all([
+    query(
     `
       select id, business_name, city, state, locality, onboarding_status
       from stores
       where deleted_at is null
         and onboarding_status = 'pending'
+        and ($1::text is null or business_name ilike $1 or city ilike $1 or state ilike $1)
       order by created_at asc
-    `
-  );
+      limit $2 offset $3
+    `,
+      params,
+    ),
+    query(
+      `
+        select count(*)::int as total
+        from stores
+        where deleted_at is null
+          and onboarding_status = 'pending'
+          and ($1::text is null or business_name ilike $1 or city ilike $1 or state ilike $1)
+      `,
+      [params[0]],
+    ),
+  ]);
 
-  res.json({ success: true, data: result.rows });
+  res.json({ success: true, data: paginationEnvelope({ data: result.rows, page, limit, total: Number(totalResult.rows[0]?.total || 0) }) });
 }
 
 export async function listUsers(req, res) {
-  const result = await query(
+  const { page, limit, offset } = parsePagination(req.query, { defaultLimit: 25, maxLimit: 50 });
+  const search = sanitizeSearchTerm(req.query.search);
+  const params = [search ? `%${search}%` : null, limit, offset];
+  const [result, totalResult] = await Promise.all([
+    query(
     `
       select id, full_name, email, default_role
       from profiles
       where deleted_at is null
+        and ($1::text is null or full_name ilike $1 or email::text ilike $1 or default_role ilike $1)
       order by created_at desc
-    `
-  );
+      limit $2 offset $3
+    `,
+      params,
+    ),
+    query(
+      `
+        select count(*)::int as total
+        from profiles
+        where deleted_at is null
+          and ($1::text is null or full_name ilike $1 or email::text ilike $1 or default_role ilike $1)
+      `,
+      [params[0]],
+    ),
+  ]);
 
-  res.json({ success: true, data: result.rows });
+  res.json({ success: true, data: paginationEnvelope({ data: result.rows, page, limit, total: Number(totalResult.rows[0]?.total || 0) }) });
 }
 
 export async function updateStoreOnboarding(req, res) {

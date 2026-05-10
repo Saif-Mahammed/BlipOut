@@ -10,6 +10,7 @@ export default function DeleteAccount() {
   const { isLoaded, isSignedIn } = useAuth();
   const { user } = useUser();
   const [reason, setReason] = useState("");
+  const [emailConfirmation, setEmailConfirmation] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
@@ -21,10 +22,15 @@ export default function DeleteAccount() {
       localStorage.getItem(STORAGE_KEYS.USER_ROLE) ||
       USER_ROLES.CUSTOMER,
   );
+  const signedInEmail = user?.email || user?.primaryEmailAddress?.emailAddress || "";
 
   const submitRequest = async () => {
     if (!confirmed) {
       setError("Please confirm that you understand deletion is reviewed by BlipOut support.");
+      return;
+    }
+    if (signedInEmail && emailConfirmation.trim().toLowerCase() !== signedInEmail.toLowerCase()) {
+      setError("Please type your email address to confirm this deletion request.");
       return;
     }
 
@@ -53,6 +59,11 @@ export default function DeleteAccount() {
     <main className="min-h-screen bg-[#f5f6fa] px-4 py-6 text-[#36314f] sm:py-10">
       <section className="mx-auto grid max-w-5xl gap-5 lg:grid-cols-[1fr_0.9fr]">
         <article className="rounded-lg border border-[#e7e5f2] bg-white p-5 shadow-[0_18px_50px_rgba(27,20,51,0.08)] sm:p-8">
+          <nav aria-label="Breadcrumb" className="mb-6 flex items-center gap-2 text-sm text-[#6f7291]">
+            <Link to="/" className="hover:text-[#6c5ce7]">Home</Link>
+            <span>/</span>
+            <span className="font-semibold text-[#1e1633]">Delete Account</span>
+          </nav>
           <button
             className="min-h-12 rounded-full border border-[#dedbef] px-5 font-semibold text-[#1e1633] transition hover:border-[#6c5ce7] hover:text-[#6c5ce7]"
             onClick={() => navigate(-1)}
@@ -105,7 +116,7 @@ export default function DeleteAccount() {
                 Submit deletion request
               </h2>
               <p className="mt-2 text-sm leading-6 text-[#6f7291]">
-                Signed in as {user?.email || user?.primaryEmailAddress?.emailAddress || "your BlipOut account"}.
+                Signed in as {signedInEmail || "your BlipOut account"}.
               </p>
 
               <label className="mt-5 block">
@@ -118,6 +129,19 @@ export default function DeleteAccount() {
                   onChange={(event) => setReason(event.target.value)}
                   placeholder="Tell us anything support should know before processing deletion."
                   value={reason}
+                />
+              </label>
+
+              <label className="mt-4 block">
+                <span className="text-sm font-semibold text-[#4f5270]">
+                  Type your email to confirm
+                </span>
+                <input
+                  className="mt-2 h-12 w-full rounded-2xl border border-[#1e1633]/10 px-4 text-sm focus:border-[#6c5ce7] focus:outline-none"
+                  onChange={(event) => setEmailConfirmation(event.target.value)}
+                  placeholder={signedInEmail || "you@blipout.com"}
+                  type="email"
+                  value={emailConfirmation}
                 />
               </label>
 
@@ -151,7 +175,7 @@ export default function DeleteAccount() {
 
               <button
                 className="mt-5 min-h-12 w-full rounded-2xl bg-[#1e1633] px-5 font-bold text-white transition hover:bg-[#2a2147] disabled:cursor-not-allowed disabled:opacity-55"
-                disabled={loading || !confirmed}
+                disabled={loading || !confirmed || (signedInEmail && emailConfirmation.trim().toLowerCase() !== signedInEmail.toLowerCase())}
                 onClick={submitRequest}
                 type="button"
               >
@@ -169,7 +193,7 @@ export default function DeleteAccount() {
               <p className="mt-2 text-sm leading-6 text-[#6f7291]">
                 To protect your account, deletion requests must be submitted
                 from the signed-in BlipOut account. You can also email
-                privacy@blipout.com from the email or phone linked to your
+                contact@blipout.com from the email or phone linked to your
                 account.
               </p>
               <div className="mt-5 grid gap-3">
@@ -181,9 +205,9 @@ export default function DeleteAccount() {
                 </Link>
                 <a
                   className="inline-flex min-h-12 items-center justify-center rounded-2xl border border-[#dedbef] px-5 font-bold text-[#1e1633]"
-                  href="mailto:privacy@blipout.com?subject=BlipOut%20account%20deletion%20request"
+                  href="mailto:contact@blipout.com?subject=BlipOut%20account%20deletion%20request"
                 >
-                  Email privacy@blipout.com
+                  Email contact@blipout.com
                 </a>
               </div>
             </div>

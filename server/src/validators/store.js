@@ -3,6 +3,7 @@ import { z } from "zod";
 export const createStoreSchema = z.object({
   businessName: z.string().min(2),
   legalName: z.string().min(2),
+  vendorType: z.enum(["KIRANA", "BIG_STORE"]).default("KIRANA"),
   description: z.string().max(500).optional(),
   phone: z.string().min(8),
   email: z.string().email(),
@@ -26,4 +27,13 @@ export const updateStoreSchema = z.object({
   email: z.string().email().optional(),
   addressLine1: z.string().min(4).optional(),
   description: z.string().max(500).optional(),
+  visibilityActive: z.boolean().optional(),
+});
+
+export const payoutSetupSchema = z.object({
+  razorpayRouteAccountId: z.string().trim().regex(/^acc_[A-Za-z0-9]+$/).optional().or(z.literal("")),
+  payoutAccountName: z.string().trim().max(120).optional().or(z.literal("")),
+  payoutUpiId: z.string().trim().max(120).optional().or(z.literal("")),
+  bankAccountNumber: z.string().trim().max(32).optional().or(z.literal("")),
+  ifsc: z.string().trim().max(16).optional().or(z.literal("")),
 });

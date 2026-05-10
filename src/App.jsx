@@ -524,8 +524,8 @@ export default function App() {
               <div className="absolute right-[-6%] top-8 hidden h-[520px] w-[380px] rounded-l-[5rem] bg-[linear-gradient(135deg,#7c3aed,#3b0764)] lg:block" />
               <div className="relative grid gap-5 xl:grid-cols-[0.72fr_1fr] xl:items-end">
                 <FadeUp>
-                  <div className="hidden rounded-[2rem] bg-white/82 p-5 shadow-[0_24px_70px_rgba(30,22,51,0.12)] backdrop-blur xl:block">
-                    <div className="rounded-[1.5rem] bg-[linear-gradient(180deg,#f5f0ff,#fff)] p-5">
+                  <div className="home-mini-card hidden rounded-[2rem] bg-white/82 p-5 shadow-[0_24px_70px_rgba(30,22,51,0.12)] backdrop-blur xl:block">
+                    <div className="home-mini-card-inner rounded-[1.5rem] bg-[linear-gradient(180deg,#f5f0ff,#fff)] p-5">
                       <Store className="text-[#6c5ce7]" size={32} />
                       <h2 className="mt-5 text-2xl font-bold">Local stores first.</h2>
                       <p className="mt-2 text-sm font-semibold leading-6 text-[#6f7291]">Clean browsing, fast cart access, and order tracking without extra noise.</p>

@@ -1,11 +1,83 @@
 import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { randomUUID } from "crypto";
+import { createRequire } from "module";
+import QRCode from "qrcode";
 import { env } from "../config/env.js";
 import { query } from "../db/pool.js";
+import { ensureRedisConnection } from "../lib/redis.js";
+import { withTransaction } from "../db/transaction.js";
+import {
+  getPlatformConfigRows,
+  updatePlatformConfig,
+} from "../services/platform-config-service.js";
+import { previewPricing } from "../services/pricing-service.js";
+import {
+  blocklistEntity,
+  unblocklistEntity,
+} from "../services/blocklist-service.js";
+import { sendNotification } from "../services/notification-service.js";
+import { sendSupportReply } from "../services/whatsapp-service.js";
+import { AppError } from "../utils/app-error.js";
+import { auditLog } from "../middleware/audit-log.js";
 
 const router = Router();
 const sessions = new Map();
+const loginAttempts = new Map();
+const ADMIN_SESSION_TTL_SECONDS = 8 * 3600;
+const { authenticator } = createRequire(import.meta.url)("otplib");
+
+function adminSessionKey(token) {
+  return `${env.redisPrefix}:admin_session:${token}`;
+}
+
+async function setAdminSession(token, data) {
+  const redis = await ensureRedisConnection().catch(() => null);
+  if (redis) {
+    await redis.set(adminSessionKey(token), JSON.stringify(data), "EX", ADMIN_SESSION_TTL_SECONDS);
+    return;
+  }
+  sessions.set(token, { ...data, _exp: Date.now() + ADMIN_SESSION_TTL_SECONDS * 1000 });
+}
+
+async function getAdminSession(token) {
+  const redis = await ensureRedisConnection().catch(() => null);
+  if (redis) {
+    const raw = await redis.get(adminSessionKey(token));
+    return raw ? JSON.parse(raw) : null;
+  }
+  const session = sessions.get(token);
+  if (!session) return null;
+  if (session._exp <= Date.now()) {
+    sessions.delete(token);
+    return null;
+  }
+  return session;
+}
+
+async function deleteAdminSession(token) {
+  const redis = await ensureRedisConnection().catch(() => null);
+  if (redis) {
+    await redis.del(adminSessionKey(token));
+    return;
+  }
+  sessions.delete(token);
+}
+
+function wrapAdminHandler(handler) {
+  if (typeof handler !== "function" || handler.length === 4) {
+    return handler;
+  }
+
+  return function adminHandler(req, res, next) {
+    return Promise.resolve(handler(req, res, next)).catch(next);
+  };
+}
+
+for (const method of ["get", "post", "patch", "delete"]) {
+  const original = router[method].bind(router);
+  router[method] = (path, ...handlers) => original(path, ...handlers.map(wrapAdminHandler));
+}
 
 const DATABASE_TABLES = {
   profiles: "Profiles",
@@ -40,6 +112,14 @@ const DATABASE_TABLES = {
   thela_followers: "Small Vendor followers",
   thela_stop_requests: "Small Vendor stop requests",
   notification_log: "Notification log",
+  notifications: "Notifications",
+  platform_config: "Platform config",
+  config_audit_logs: "Config audit logs",
+  blocklist_entries: "Blocklist entries",
+  vendor_photos: "Vendor photos",
+  financial_ledger: "Financial ledger",
+  settlements: "Settlements",
+  admin_audit_log: "Admin audit log",
   push_subscriptions: "Push subscriptions",
   tnc_acceptances: "Terms acceptances",
   waitlist: "Waitlist",
@@ -105,13 +185,96 @@ function requireConfigured(req, res, next) {
 
 function requireSession(req, res, next) {
   const token = req.cookies?.blipout_admin || req.headers["x-admin-token"];
-  if (!token || !sessions.has(token)) {
-    if (!req.originalUrl.startsWith("/blipout-admin/api") && req.accepts("html")) {
-      return res.redirect("/blipout-admin/panel");
-    }
-    return res.status(401).json({ success: false, error: "Unauthorized" });
+  Promise.resolve(token ? getAdminSession(token) : null)
+    .then((session) => {
+      if (!session) {
+        if (!req.originalUrl.startsWith("/blipout-admin/api") && req.accepts("html")) {
+          return res.redirect("/blipout-admin/panel");
+        }
+        return res.status(401).json({ success: false, error: "Unauthorized" });
+      }
+      req.adminSession = session;
+      return next();
+    })
+    .catch(next);
+}
+
+function verifyAdminTotp(req) {
+  if (!env.adminTotpSecret) {
+    return true;
   }
-  return next();
+  const token = String(req.body?.totp || req.body?.code || "").replace(/\s+/g, "");
+  return Boolean(token && authenticator.check(token, env.adminTotpSecret));
+}
+
+async function createAdminSession(res) {
+  const token = randomUUID();
+  await setAdminSession(token, { at: Date.now(), username: env.adminPanelUsername });
+  res.cookie("blipout_admin", token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "strict",
+    maxAge: ADMIN_SESSION_TTL_SECONDS * 1000,
+  });
+  return token;
+}
+
+async function sendLoginSuccess(req, res) {
+  const token = await createAdminSession(res);
+  if (wantsHtml(req)) {
+    return res.redirect(303, "/blipout-admin/panel?signedIn=1");
+  }
+  return res.json({ success: true, token });
+}
+
+async function requireTotpEnrollment(req, res) {
+  if (env.adminTotpSecret && !verifyAdminTotp(req)) {
+    return res.status(401).json({
+      success: false,
+      error: "Two-factor authentication code required.",
+      requiresTotp: true,
+    });
+  }
+  return null;
+}
+
+function normalizeTags(tags) {
+  if (Array.isArray(tags)) return tags.map(String).map((tag) => tag.trim()).filter(Boolean);
+  return String(tags || "")
+    .split(",")
+    .map((tag) => tag.trim())
+    .filter(Boolean);
+}
+
+function couponPayload(body = {}) {
+  return {
+    code: String(body.code || "").trim().toUpperCase(),
+    discountType: body.discountType || body.discount_type || "fixed",
+    discountValue: Number(body.discountValue ?? body.discount_value ?? 0),
+    minOrderAmount: Number(body.minOrderAmount ?? body.min_order_amount ?? 0),
+    maxDiscountAmount:
+      body.maxDiscountAmount || body.max_discount_amount
+        ? Number(body.maxDiscountAmount ?? body.max_discount_amount)
+        : null,
+    maxUses: body.maxUses ?? body.max_uses ?? null,
+    validFrom: body.validFrom ?? body.valid_from ?? null,
+    validUntil: body.validUntil ?? body.valid_until ?? null,
+    applicableTo: body.applicableTo ?? body.applicable_to ?? "all",
+    storeId: body.storeId ?? body.store_id ?? null,
+    isActive: body.isActive ?? body.is_active ?? true,
+  };
+}
+
+function assertCouponPayload(payload, partial = false) {
+  if (!partial && !payload.code) {
+    throw new AppError("Coupon code is required.", 400, "COUPON_CODE_REQUIRED");
+  }
+  if (!partial && !["percentage", "fixed"].includes(payload.discountType)) {
+    throw new AppError("discountType must be percentage or fixed.", 400, "COUPON_TYPE_INVALID");
+  }
+  if (!partial && (!Number.isFinite(payload.discountValue) || payload.discountValue <= 0)) {
+    throw new AppError("discountValue must be greater than 0.", 400, "COUPON_VALUE_INVALID");
+  }
 }
 
 function wantsHtml(req) {
@@ -122,29 +285,43 @@ router.use(requireConfigured);
 
 router.post("/login", async (req, res) => {
   const { username, password } = req.body || {};
+  const ip = req.ip || req.socket?.remoteAddress || "unknown";
+  const attempt = loginAttempts.get(ip);
+  if (attempt?.lockedUntil && attempt.lockedUntil > Date.now()) {
+    return res.status(429).json({ success: false, error: "Too many attempts. Try again later." });
+  }
+  function recordFailedAttempt() {
+    const current = loginAttempts.get(ip) || { count: 0, firstAt: Date.now(), lockedUntil: 0 };
+    const withinWindow = Date.now() - current.firstAt < 15 * 60 * 1000;
+    const next = withinWindow
+      ? { ...current, count: current.count + 1 }
+      : { count: 1, firstAt: Date.now(), lockedUntil: 0 };
+    if (next.count >= 5) {
+      next.lockedUntil = Date.now() + 30 * 60 * 1000;
+    }
+    loginAttempts.set(ip, next);
+  }
   if (username !== env.adminPanelUsername) {
+    recordFailedAttempt();
     return res.status(401).json({ success: false, error: "Invalid credentials" });
   }
   const valid = await bcrypt.compare(String(password || ""), env.adminPanelPasswordHash);
   if (!valid) {
+    recordFailedAttempt();
     return res.status(401).json({ success: false, error: "Invalid credentials" });
   }
-  const token = randomUUID();
-  sessions.set(token, { at: Date.now() });
-  res.cookie("blipout_admin", token, {
-    httpOnly: true,
-    sameSite: "strict",
-    maxAge: 8 * 3600 * 1000,
-  });
-  if (wantsHtml(req)) {
-    return res.redirect(303, "/blipout-admin/panel?signedIn=1");
+  const totpGate = await requireTotpEnrollment(req, res);
+  if (totpGate) {
+    recordFailedAttempt();
+    return totpGate;
   }
-  return res.json({ success: true, token });
+  loginAttempts.delete(ip);
+  return sendLoginSuccess(req, res);
 });
 
-router.post("/logout", (req, res) => {
+router.post("/logout", async (req, res) => {
   const token = req.cookies?.blipout_admin;
-  if (token) sessions.delete(token);
+  if (token) await deleteAdminSession(token);
   res.clearCookie("blipout_admin");
   res.json({ success: true });
 });
@@ -204,6 +381,713 @@ router.get("/stats", async (req, res) => {
   });
 });
 
+router.get("/analytics/overview", async (req, res) => {
+  const days = Math.min(Math.max(Number(req.query.days || 30), 1), 90);
+  const [
+    dailyOrders,
+    dailyRevenue,
+    statusBreakdown,
+    topStores,
+    dailySignups,
+  ] = await Promise.all([
+    query(
+      `
+        select d::date as date, count(o.id)::int as orders
+        from generate_series(current_date - ($1::int - 1), current_date, interval '1 day') d
+        left join orders o on o.created_at::date=d::date
+        group by d
+        order by d
+      `,
+      [days],
+    ),
+    query(
+      `
+        select d::date as date, coalesce(sum(o.grand_total),0)::numeric as revenue
+        from generate_series(current_date - ($1::int - 1), current_date, interval '1 day') d
+        left join orders o on o.created_at::date=d::date and o.status!='cancelled'
+        group by d
+        order by d
+      `,
+      [days],
+    ),
+    query("select status, count(*)::int as count from orders where created_at::date=current_date group by status"),
+    query(
+      `
+        select s.business_name, count(o.id)::int as orders
+        from stores s
+        join orders o on o.store_id=s.id
+        where o.created_at >= now() - ($1::int || ' days')::interval
+        group by s.id, s.business_name
+        order by orders desc
+        limit 5
+      `,
+      [days],
+    ),
+    query(
+      `
+        select d::date as date, count(p.id)::int as signups
+        from generate_series(current_date - ($1::int - 1), current_date, interval '1 day') d
+        left join profiles p on p.created_at::date=d::date
+        group by d
+        order by d
+      `,
+      [days],
+    ),
+  ]);
+  res.json({
+    success: true,
+    data: {
+      dailyOrders: dailyOrders.rows,
+      dailyRevenue: dailyRevenue.rows,
+      statusBreakdown: statusBreakdown.rows,
+      topStores: topStores.rows,
+      dailySignups: dailySignups.rows,
+    },
+  });
+});
+
+router.get("/2fa/setup", async (req, res) => {
+  const secret = env.adminTotpSecret || authenticator.generateSecret();
+  const otpauth = authenticator.keyuri(env.adminPanelUsername, "BlipOut Admin", secret);
+  const qrDataUrl = await QRCode.toDataURL(otpauth);
+  res.json({
+    success: true,
+    data: {
+      enrolled: Boolean(env.adminTotpSecret),
+      secret: env.adminTotpSecret ? null : secret,
+      otpauth,
+      qrDataUrl,
+    },
+  });
+});
+
+router.post("/2fa/enroll", auditLog("create_2fa_enroll"), async (req, res) => {
+  if (!env.adminTotpSecret) {
+    return res.status(400).json({
+      success: false,
+      error: "Set ADMIN_TOTP_SECRET in server/.env, restart, then verify enrollment.",
+    });
+  }
+  if (!verifyAdminTotp(req)) {
+    return res.status(400).json({ success: false, error: "Invalid TOTP code." });
+  }
+  res.json({ success: true, data: { enrolled: true } });
+});
+
+router.get("/support/tickets", async (req, res) => {
+  const { rows } = await query(
+    `
+      select t.*, p.full_name as customer_name, p.phone as customer_phone
+      from support_tickets t
+      left join profiles p on p.id=t.user_id
+      where ($1::text is null or t.status=$1)
+      order by
+        case t.status when 'open' then 1 when 'in_progress' then 2 when 'waiting_customer' then 3 else 4 end,
+        t.created_at desc
+      limit 100
+    `,
+    [req.query.status || null],
+  );
+  res.json({ success: true, data: rows });
+});
+
+router.get("/support/:ticketId", async (req, res) => {
+  const [ticket, messages] = await Promise.all([
+    query(
+      "select t.*, p.full_name as customer_name, p.phone as customer_phone from support_tickets t left join profiles p on p.id=t.user_id where t.id=$1",
+      [req.params.ticketId],
+    ),
+    query("select * from support_ticket_messages where ticket_id=$1 order by created_at asc", [
+      req.params.ticketId,
+    ]),
+  ]);
+  res.json({ success: true, data: { ticket: ticket.rows[0] || null, messages: messages.rows } });
+});
+
+router.post("/support/:ticketId/reply", auditLog("create_support_ticketid_reply"), async (req, res) => {
+  const message = String(req.body?.message || "").trim();
+  if (!message) return res.status(400).json({ success: false, error: "message required" });
+  const ticketResult = await query(
+    "select t.*, p.phone as customer_phone from support_tickets t left join profiles p on p.id=t.user_id where t.id=$1",
+    [req.params.ticketId],
+  );
+  if (!ticketResult.rows.length) {
+    return res.status(404).json({ success: false, error: "Ticket not found" });
+  }
+  const { rows } = await query(
+    `
+      insert into support_ticket_messages (ticket_id, author_type, author_name, message, is_internal)
+      values ($1,'agent',$2,$3,false)
+      returning *
+    `,
+    [req.params.ticketId, env.adminPanelUsername, message],
+  );
+  await query(
+    "update support_tickets set status='waiting_customer', last_activity_at=now(), updated_at=now() where id=$1",
+    [req.params.ticketId],
+  );
+  await sendSupportReply({
+    phone: ticketResult.rows[0].customer_phone,
+    ticketId: req.params.ticketId,
+    message,
+  }).catch((error) => console.warn("[admin:support-whatsapp]", error.message));
+  res.status(201).json({ success: true, data: rows[0] });
+});
+
+router.patch("/support/:ticketId/status", auditLog("update_support_ticketid_status"), async (req, res) => {
+  const allowed = new Set(["open", "in_progress", "waiting_customer", "resolved", "closed"]);
+  const status = String(req.body?.status || "").trim().toLowerCase();
+  if (!allowed.has(status)) return res.status(400).json({ success: false, error: "Invalid status" });
+  const { rows } = await query(
+    "update support_tickets set status=$2, updated_at=now() where id=$1 returning *",
+    [req.params.ticketId, status],
+  );
+  res.json({ success: true, data: rows[0] || null });
+});
+
+router.get("/coupons", async (req, res) => {
+  const { rows } = await query("select * from coupons order by created_at desc limit 100");
+  res.json({ success: true, data: rows });
+});
+
+router.post("/coupons", auditLog("create_coupons"), async (req, res) => {
+  const payload = couponPayload(req.body);
+  assertCouponPayload(payload);
+  const { rows } = await query(
+    `
+      insert into coupons (
+        code, discount_type, discount_value, min_order_amount, max_discount_amount, max_uses,
+        valid_from, valid_until, applicable_to, store_id, is_active
+      )
+      values ($1,$2,$3,$4,$5,$6,coalesce($7::timestamptz, now()),coalesce($8::timestamptz, now() + interval '30 days'),$9,$10,$11)
+      returning *
+    `,
+    [
+      payload.code,
+      payload.discountType,
+      payload.discountValue,
+      payload.minOrderAmount,
+      payload.maxDiscountAmount,
+      payload.maxUses,
+      payload.validFrom,
+      payload.validUntil,
+      payload.applicableTo,
+      payload.storeId,
+      payload.isActive,
+    ],
+  );
+  res.status(201).json({ success: true, data: rows[0] });
+});
+
+router.patch("/coupons/:id", auditLog("update_coupons_id"), async (req, res) => {
+  const payload = couponPayload(req.body);
+  const { rows } = await query(
+    `
+      update coupons
+      set code=coalesce($2, code),
+          discount_type=coalesce($3, discount_type),
+          discount_value=coalesce($4, discount_value),
+          min_order_amount=coalesce($5, min_order_amount),
+          max_discount_amount=$6,
+          max_uses=$7,
+          valid_from=coalesce($8::timestamptz, valid_from),
+          valid_until=coalesce($9::timestamptz, valid_until),
+          applicable_to=coalesce($10, applicable_to),
+          store_id=$11,
+          is_active=coalesce($12, is_active),
+          updated_at=now()
+      where id=$1
+      returning *
+    `,
+    [
+      req.params.id,
+      payload.code || null,
+      payload.discountType || null,
+      Number.isFinite(payload.discountValue) && payload.discountValue > 0 ? payload.discountValue : null,
+      Number.isFinite(payload.minOrderAmount) ? payload.minOrderAmount : null,
+      Number.isFinite(payload.maxDiscountAmount) ? payload.maxDiscountAmount : null,
+      payload.maxUses,
+      payload.validFrom,
+      payload.validUntil,
+      payload.applicableTo || null,
+      payload.storeId,
+      payload.isActive,
+    ],
+  );
+  res.json({ success: true, data: rows[0] || null });
+});
+
+router.delete("/coupons/:id", auditLog("delete_coupons_id"), async (req, res) => {
+  const { rows } = await query(
+    "delete from coupons where id=$1 and coalesce(uses_count,0)=0 returning id",
+    [req.params.id],
+  );
+  if (!rows.length) {
+    throw new AppError(
+      "Coupons that have already been used can only be paused, not deleted.",
+      409,
+      "COUPON_ALREADY_USED",
+    );
+  }
+  res.json({ success: true });
+});
+
+router.get("/community/posts", async (req, res) => {
+  const { rows } = await query("select * from community_posts order by created_at desc limit 100");
+  res.json({ success: true, data: rows });
+});
+
+router.post("/community/posts", auditLog("create_community_posts"), async (req, res) => {
+  const { rows } = await query(
+    `
+      insert into community_posts (title, body, author_name, tags, image_url, is_published)
+      values ($1,$2,$3,$4::text[],$5,$6)
+      returning *
+    `,
+    [
+      req.body?.title,
+      req.body?.body,
+      req.body?.authorName || "BlipOut Team",
+      normalizeTags(req.body?.tags),
+      req.body?.imageUrl || null,
+      req.body?.isPublished === true,
+    ],
+  );
+  res.status(201).json({ success: true, data: rows[0] });
+});
+
+router.patch("/community/posts/:id", auditLog("update_community_posts_id"), async (req, res) => {
+  const { rows } = await query(
+    `
+      update community_posts
+      set title=coalesce($2,title),
+          body=coalesce($3,body),
+          author_name=coalesce($4,author_name),
+          tags=coalesce($5::text[],tags),
+          image_url=coalesce($6,image_url),
+          is_published=coalesce($7,is_published),
+          updated_at=now()
+      where id=$1
+      returning *
+    `,
+    [
+      req.params.id,
+      req.body?.title || null,
+      req.body?.body || null,
+      req.body?.authorName || null,
+      typeof req.body?.tags === "undefined" ? null : normalizeTags(req.body.tags),
+      req.body?.imageUrl || null,
+      typeof req.body?.isPublished === "undefined" ? null : req.body.isPublished === true,
+    ],
+  );
+  res.json({ success: true, data: rows[0] || null });
+});
+
+router.get("/config", async (req, res) => {
+  const data = await getPlatformConfigRows();
+  res.json({ success: true, data });
+});
+
+router.get("/config/:category", async (req, res) => {
+  const data = await getPlatformConfigRows(String(req.params.category || "").toUpperCase());
+  res.json({ success: true, data });
+});
+
+router.patch("/config/:key", auditLog("update_config_key"), async (req, res) => {
+  const data = await updatePlatformConfig({
+    key: req.params.key,
+    value: req.body?.value,
+    valueJson: req.body?.valueJson,
+    comment: req.body?.comment,
+  });
+  res.json({ success: true, data });
+});
+
+router.get("/pricing", async (req, res) => {
+  const rows = await getPlatformConfigRows("PRICING");
+  res.json({ success: true, data: rows });
+});
+
+router.patch("/pricing", auditLog("update_pricing"), async (req, res) => {
+  const updates = Object.entries(req.body || {});
+  const data = [];
+  for (const [key, value] of updates) {
+    data.push(await updatePlatformConfig({ key, value, comment: "Pricing control update" }));
+  }
+  res.json({ success: true, data });
+});
+
+router.post("/pricing/preview", async (req, res) => {
+  const data = await previewPricing(Number(req.body?.distanceMeters || 0));
+  res.json({ success: true, data });
+});
+
+router.get("/vendors", async (req, res) => {
+  const { rows } = await query(
+    `
+      select
+        s.*,
+        p.full_name as owner_name,
+        p.email as owner_email
+      from stores s
+      join profiles p on p.id=s.owner_user_id
+      where s.deleted_at is null
+      order by s.created_at desc
+      limit 50
+    `,
+  );
+  res.json({ success: true, data: rows });
+});
+
+router.get("/vendors/:id", async (req, res) => {
+  const { rows } = await query("select * from stores where id=$1", [req.params.id]);
+  res.json({ success: true, data: rows[0] || null });
+});
+
+router.patch("/vendors/:id", auditLog("update_vendors_id"), async (req, res) => {
+  const body = req.body || {};
+  const { rows } = await query(
+    `
+      update stores
+      set vendor_type=coalesce($2, vendor_type),
+          status=coalesce($3, status),
+          profile_complete=coalesce($4, profile_complete),
+          updated_at=now()
+      where id=$1
+      returning *
+    `,
+    [req.params.id, body.vendorType || null, body.status || null, body.profileComplete],
+  );
+  res.json({ success: true, data: rows[0] || null });
+});
+
+router.patch("/vendors/:id/approval", auditLog("update_vendors_id_approval"), async (req, res) => {
+  const approved = req.body?.approved === true || req.body?.status === "approved";
+  const { rows } = await query(
+    `
+      update stores
+      set onboarding_status=$2,
+          is_active=$3,
+          status=$4,
+          updated_at=now()
+      where id=$1
+      returning *
+    `,
+    [req.params.id, approved ? "approved" : "rejected", approved, approved ? "APPROVED" : "SUSPENDED"],
+  );
+  if (rows[0]?.owner_user_id) {
+    await sendNotification("VENDOR", rows[0].owner_user_id, {
+      title: approved ? "Vendor approved" : "Vendor rejected",
+      body: approved ? "Your BlipOut vendor profile is approved." : "Your BlipOut vendor profile needs review.",
+      type: approved ? "vendor_approved" : "vendor_rejected",
+      data: { event: approved ? "vendor_approved" : "vendor_rejected", vendorId: req.params.id },
+    });
+  }
+  res.json({ success: true, data: rows[0] || null });
+});
+
+router.patch("/vendors/:id/visibility", auditLog("update_vendors_id_visibility"), async (req, res) => {
+  const { rows } = await query(
+    "update stores set visibility_active=$2, updated_at=now() where id=$1 returning *",
+    [req.params.id, req.body?.visible === true],
+  );
+  res.json({ success: true, data: rows[0] || null });
+});
+
+router.patch("/vendors/:id/blocklist", auditLog("update_vendors_id_blocklist"), async (req, res) => {
+  const blocklisted = req.body?.blocklisted !== false;
+  let entry = null;
+  if (blocklisted) {
+    entry = await blocklistEntity({
+      entityType: "VENDOR",
+      entityId: req.params.id,
+      reason: req.body?.reason || "Admin blocklist",
+      internalNotes: req.body?.internalNotes,
+    });
+  }
+  const { rows } = await query(
+    "update stores set is_blocklisted=$2, status=case when $2 then 'BLOCKLISTED' else status end, updated_at=now() where id=$1 returning *",
+    [req.params.id, blocklisted],
+  );
+  res.json({ success: true, data: { vendor: rows[0] || null, blocklist: entry } });
+});
+
+router.get("/thela", async (req, res) => {
+  const { rows } = await query(
+    "select * from profiles where default_role='thela_vendor' order by created_at desc limit 50",
+  );
+  res.json({ success: true, data: rows });
+});
+
+router.patch("/thela/:id/first-working-month", auditLog("update_thela_id_first_working_month"), async (req, res) => {
+  const { rows } = await query(
+    "update profiles set subscription_status='active', subscription_expires_at=now() + interval '30 days' where id=$1 returning *",
+    [req.params.id],
+  );
+  res.json({ success: true, data: rows[0] || null });
+});
+
+router.patch("/thela/:id/visibility", auditLog("update_thela_id_visibility"), async (req, res) => {
+  const { rows } = await query(
+    "update profiles set is_broadcasting=$2 where id=$1 returning *",
+    [req.params.id, req.body?.visible === true],
+  );
+  res.json({ success: true, data: rows[0] || null });
+});
+
+router.get("/vendor-photos/pending", async (req, res) => {
+  const { rows } = await query(
+    "select vp.*, s.business_name from vendor_photos vp join stores s on s.id=vp.vendor_id where vp.status='PENDING' order by vp.uploaded_at asc limit 100",
+  );
+  res.json({ success: true, data: rows });
+});
+
+router.patch("/vendor-photos/:photoId/approve", auditLog("update_vendor_photos_photoid_approve"), async (req, res) => {
+  const { rows } = await query(
+    "update vendor_photos set status='APPROVED', reviewed_by='Saif', reviewed_at=now() where id=$1 returning *",
+    [req.params.photoId],
+  );
+  if (rows[0]?.vendor_id) {
+    await query("update stores set photos_approved=true, updated_at=now() where id=$1", [rows[0].vendor_id]);
+  }
+  res.json({ success: true, data: rows[0] || null });
+});
+
+router.patch("/vendor-photos/:photoId/reject", auditLog("update_vendor_photos_photoid_reject"), async (req, res) => {
+  const { rows } = await query(
+    "update vendor_photos set status='REJECTED', rejection_reason=$2, reviewed_by='Saif', reviewed_at=now() where id=$1 returning *",
+    [req.params.photoId, req.body?.reason || "Photo rejected by admin"],
+  );
+  if (rows[0]?.vendor_id) {
+    await query("update stores set photos_approved=false, status='SUSPENDED', updated_at=now() where id=$1", [rows[0].vendor_id]);
+  }
+  res.json({ success: true, data: rows[0] || null });
+});
+
+router.get("/blocklist", async (req, res) => {
+  const { rows } = await query("select * from blocklist_entries order by blocklisted_at desc limit 100");
+  res.json({ success: true, data: rows });
+});
+
+router.post("/blocklist", auditLog("create_blocklist"), async (req, res) => {
+  const data = await blocklistEntity({
+    entityType: req.body?.entityType,
+    entityId: req.body?.entityId,
+    reason: req.body?.reason || "Admin blocklist",
+    internalNotes: req.body?.internalNotes,
+  });
+  res.status(201).json({ success: true, data });
+});
+
+router.patch("/blocklist/:id/unblock", auditLog("update_blocklist_id_unblock"), async (req, res) => {
+  const data = await unblocklistEntity(req.params.id);
+  res.json({ success: true, data });
+});
+
+router.get("/finance/overview", async (req, res) => {
+  const [ledger, settlements] = await Promise.all([
+    query("select coalesce(sum(amount) filter (where direction='CREDIT'),0) as credits, coalesce(sum(amount) filter (where direction='DEBIT'),0) as debits from financial_ledger"),
+    query("select coalesce(sum(amount),0) as pending from settlements where status='PENDING'"),
+  ]);
+  res.json({
+    success: true,
+    data: {
+      credits: Number(ledger.rows[0]?.credits || 0),
+      debits: Number(ledger.rows[0]?.debits || 0),
+      pendingSettlements: Number(settlements.rows[0]?.pending || 0),
+    },
+  });
+});
+
+router.get("/finance/vendors/:vendorId", async (req, res) => {
+  const { rows } = await query(
+    "select * from financial_ledger where vendor_id=$1 order by created_at desc limit 100",
+    [req.params.vendorId],
+  );
+  res.json({ success: true, data: rows });
+});
+
+router.get("/finance/settlements", async (req, res) => {
+  const { rows } = await query(
+    "select st.*, s.business_name from settlements st join stores s on s.id=st.vendor_id order by st.created_at desc limit 100",
+  );
+  res.json({ success: true, data: rows });
+});
+
+router.patch("/finance/settlements/:id/paid", auditLog("update_finance_settlements_id_paid"), async (req, res) => {
+  const { rows } = await query(
+    "update settlements set status='PAID', paid_at=now(), notes=coalesce($2, notes) where id=$1 returning *",
+    [req.params.id, req.body?.notes || null],
+  );
+  res.json({ success: true, data: rows[0] || null });
+});
+
+router.patch("/disputes/:id/resolve", auditLog("update_disputes_id_resolve"), async (req, res) => {
+  if (!req.body?.reason) {
+    return res.status(400).json({ success: false, error: "Resolution reason required" });
+  }
+  const { rows } = await query(
+    `
+      update disputes
+      set status=$2,
+          admin_notes=$3,
+          resolution_type=$4,
+          refund_amount=coalesce($5, refund_amount),
+          resolved_at=now(),
+          updated_at=now()
+      where id=$1
+      returning *
+    `,
+    [
+      req.params.id,
+      req.body.status || "resolved_customer",
+      req.body.reason,
+      req.body.resolutionType || null,
+      req.body.refundAmount || null,
+    ],
+  );
+  res.json({ success: true, data: rows[0] || null });
+});
+
+router.get("/delivery-partners", async (req, res) => {
+  const { rows } = await query(
+    `
+      select dp.*, p.full_name, p.email
+      from delivery_partners dp
+      join profiles p on p.id=dp.user_id
+      order by dp.created_at desc
+      limit 100
+    `,
+  );
+  res.json({ success: true, data: rows });
+});
+
+router.patch("/delivery-partners/:id/reset-credentials", auditLog("update_delivery_partners_id_reset_credentials"), async (req, res) => {
+  const password = req.body?.password;
+  if (!password || String(password).length < 8) {
+    return res.status(400).json({ success: false, error: "Temporary password must be at least 8 characters" });
+  }
+  const hash = await bcrypt.hash(String(password), 12);
+  const { rows } = await query(
+    `
+      update profiles
+      set password_hash=$2,
+          updated_at=now()
+      where id=(select user_id from delivery_partners where id=$1)
+      returning id, full_name, email
+    `,
+    [req.params.id, hash],
+  );
+  if (!rows.length) {
+    return res.status(404).json({ success: false, error: "Delivery partner not found" });
+  }
+  await query("update delivery_partners set must_change_password=true where id=$1", [req.params.id]);
+  res.json({ success: true, data: rows[0] || null });
+});
+
+router.get("/locations", async (req, res) => {
+  const { rows } = await query("select * from approved_locations order by active desc, city asc");
+  res.json({ success: true, data: rows });
+});
+
+router.post("/locations", auditLog("create_locations"), async (req, res) => {
+  const body = req.body || {};
+  const id = body.id || `${String(body.city || "").toLowerCase().replace(/[^a-z0-9]+/g, "_")}_01`;
+  const { rows } = await query(
+    `
+      insert into approved_locations (id, city, state, country, center_lat, center_lng, radius_km, active)
+      values ($1,$2,$3,$4,$5,$6,$7,$8)
+      on conflict (id) do update
+      set city=excluded.city,
+          state=excluded.state,
+          country=excluded.country,
+          center_lat=excluded.center_lat,
+          center_lng=excluded.center_lng,
+          radius_km=excluded.radius_km,
+          active=excluded.active,
+          updated_at=now()
+      returning *
+    `,
+    [id, body.city, body.state, body.country || "India", body.centerLat, body.centerLng, body.radiusKm || 15, body.active !== false],
+  );
+  res.status(201).json({ success: true, data: rows[0] });
+});
+
+router.patch("/locations/:id", auditLog("update_locations_id"), async (req, res) => {
+  const { rows } = await query(
+    "update approved_locations set active=coalesce($2, active), radius_km=coalesce($3, radius_km), updated_at=now() where id=$1 returning *",
+    [req.params.id, req.body?.active, req.body?.radiusKm || null],
+  );
+  res.json({ success: true, data: rows[0] || null });
+});
+
+router.post("/locations/override", auditLog("create_locations_override"), async (req, res) => {
+  const { rows } = await query(
+    `
+      insert into location_overrides (entity_type, entity_id, reason)
+      values ($1,$2,$3)
+      on conflict (entity_type, entity_id) do update
+      set reason=excluded.reason,
+          granted_at=now()
+      returning *
+    `,
+    [req.body?.entityType, req.body?.entityId, req.body?.reason || "Admin override"],
+  );
+  res.status(201).json({ success: true, data: rows[0] });
+});
+
+router.get("/ai-scan/usage", async (req, res) => {
+  const { rows } = await query(
+    "select * from vendor_scan_log order by scanned_at desc limit 100",
+  );
+  res.json({ success: true, data: rows });
+});
+
+router.patch("/ai-scan/vendor-override/:vendorId", auditLog("update_ai_scan_vendor_override_vendorid"), async (req, res) => {
+  const { rows } = await query(
+    "update stores set ai_scan_override_json=$2::jsonb, updated_at=now() where id=$1 returning *",
+    [req.params.vendorId, JSON.stringify(req.body || {})],
+  );
+  res.json({ success: true, data: rows[0] || null });
+});
+
+router.get("/audit-log", async (req, res) => {
+  const { rows } = await query(
+    `
+      select action, 'admin_action' as entity_type, target_id as entity_id, admin_profile_id::text as actor_name, created_at from admin_audit_log
+      union all
+      select action, entity_type, entity_id, 'Saif' as actor_name, created_at from audit_logs
+      order by created_at desc
+      limit 100
+    `,
+  );
+  res.json({ success: true, data: rows });
+});
+
+router.post("/notifications/broadcast", auditLog("create_notifications_broadcast"), async (req, res) => {
+  const entityType = req.body?.entityType || "USER";
+  const title = req.body?.title;
+  if (!title) return res.status(400).json({ success: false, error: "title required" });
+  const roleByEntity = {
+    USER: "customer",
+    VENDOR: "store_owner",
+    DELIVERY_PARTNER: "local_mobility_provider",
+  };
+  const { rows } = await query(
+    "select id from profiles where default_role=$1 and deleted_at is null limit 500",
+    [roleByEntity[entityType] || "customer"],
+  );
+  for (const row of rows) {
+    await sendNotification(entityType, row.id, {
+      title,
+      body: req.body?.body || "",
+      type: "admin_broadcast",
+      data: { event: "admin_broadcast" },
+    });
+  }
+  res.status(201).json({ success: true, data: { sent: rows.length } });
+});
+
 router.get("/staff", async (req, res) => {
   const { rows } = await query(
     `select id, panel, username, display_name, is_active, last_login_at, created_at
@@ -213,7 +1097,7 @@ router.get("/staff", async (req, res) => {
   res.json({ success: true, data: rows });
 });
 
-router.post("/staff", async (req, res) => {
+router.post("/staff", auditLog("create_staff"), async (req, res) => {
   const { panel, username, displayName, password } = req.body || {};
   const normalizedPanel = String(panel || "").trim();
   const normalizedUsername = String(username || "").trim().toLowerCase();
@@ -243,7 +1127,7 @@ router.post("/staff", async (req, res) => {
   }
 });
 
-router.patch("/staff/:staffId", async (req, res) => {
+router.patch("/staff/:staffId", auditLog("update_staff_staffid"), async (req, res) => {
   const body = req.body || {};
   const fields = [];
   const values = [];
@@ -275,7 +1159,36 @@ router.patch("/staff/:staffId", async (req, res) => {
   res.json({ success: true, data: rows[0] });
 });
 
-router.post("/developer-updates", async (req, res) => {
+router.delete("/staff/:staffId", auditLog("delete_staff_staffid"), async (req, res) => {
+  const { rows } = await query(
+    `update portal_staff
+     set is_active=false,
+         updated_at=now()
+     where id=$1
+     returning id, panel, username, display_name, is_active, last_login_at, created_at`,
+    [req.params.staffId],
+  );
+  if (!rows.length) {
+    return res.status(404).json({ success: false, error: "Staff account not found" });
+  }
+  res.json({ success: true, data: rows[0] });
+});
+
+router.get("/developer-updates", async (req, res) => {
+  const { rows } = await query(
+    `select du.*, ps.display_name as assigned_display_name
+     from developer_updates du
+     left join portal_staff ps on ps.id=du.assigned_staff_id
+     order by
+       case du.status when 'open' then 1 when 'in_progress' then 2 when 'done' then 3 else 4 end,
+       du.due_date nulls last,
+       du.created_at desc
+     limit 100`,
+  );
+  res.json({ success: true, data: rows });
+});
+
+router.post("/developer-updates", auditLog("create_developer_updates"), async (req, res) => {
   const body = req.body || {};
   if (!body.title || !body.body) {
     return res.status(400).json({ success: false, error: "title and body required" });
@@ -283,11 +1196,39 @@ router.post("/developer-updates", async (req, res) => {
   const priority = ["low", "normal", "high", "critical"].includes(String(body.priority || "").toLowerCase())
     ? String(body.priority).toLowerCase()
     : "normal";
+  let assignedStaff = null;
+  if (body.assignedStaffId) {
+    const staff = await query(
+      "select id, username from portal_staff where id=$1 and panel='developer' and is_active=true",
+      [body.assignedStaffId],
+    );
+    if (!staff.rows.length) {
+      return res.status(400).json({ success: false, error: "Assigned developer is not active" });
+    }
+    assignedStaff = staff.rows[0];
+  }
   const { rows } = await query(
-    `insert into developer_updates (title, body, priority, published_by)
-     values ($1,$2,$3,$4)
+    `insert into developer_updates (
+       title,
+       body,
+       priority,
+       published_by,
+       assigned_staff_id,
+       assigned_username,
+       due_date,
+       status
+     )
+     values ($1,$2,$3,$4,$5,$6,$7,'open')
      returning *`,
-    [body.title, body.body, priority, body.publishedBy || "BlipOut Admin"],
+    [
+      body.title,
+      body.body,
+      priority,
+      body.publishedBy || "BlipOut Admin",
+      assignedStaff?.id || null,
+      assignedStaff?.username || null,
+      body.dueDate || null,
+    ],
   );
   res.status(201).json({ success: true, data: rows[0] });
 });
@@ -306,7 +1247,18 @@ router.get("/users", async (req, res) => {
   const where = conds.length ? `where ${conds.join(" and ")}` : "";
   params.push(50, (Number(req.query.page || 1) - 1) * 50);
   const { rows } = await query(
-    `select id,full_name,email,phone,default_role,email_verified,is_active,deleted_at,created_at,subscription_status,is_broadcasting
+    `select
+       id,
+       case when deleted_at is null then full_name else 'Deleted user' end as full_name,
+       case when deleted_at is null then email::text else 'deleted+' || id::text || '@deleted.blipout.local' end as email,
+       case when deleted_at is null then phone else null end as phone,
+       default_role,
+       email_verified,
+       is_active,
+       deleted_at,
+       created_at,
+       subscription_status,
+       is_broadcasting
      from profiles ${where}
      order by deleted_at nulls first, created_at desc
      limit $${params.length - 1} offset $${params.length}`,
@@ -327,7 +1279,7 @@ router.get("/stores", async (req, res) => {
   res.json({ success: true, data: rows });
 });
 
-router.patch("/stores/:storeId/status", async (req, res) => {
+router.patch("/stores/:storeId/status", auditLog("update_stores_storeid_status"), async (req, res) => {
   const { status } = req.body;
   await query("update stores set onboarding_status=$1, is_active=$2 where id=$3", [
     status,
@@ -368,7 +1320,7 @@ router.get("/transactions", async (req, res) => {
 
 router.get("/disputes", async (req, res) => {
   const { rows } = await query(
-    "select d.*,p.full_name as reporter_name,o.order_number from disputes d join profiles p on p.id=d.reporter_id join orders o on o.id=d.order_id order by d.created_at desc limit 100",
+    "select d.*,p.full_name as reporter_name,o.order_number from disputes d join profiles p on p.id=d.raised_by_user_id join orders o on o.id=d.order_id order by d.created_at desc limit 100",
   );
   res.json({ success: true, data: rows });
 });
@@ -429,7 +1381,7 @@ router.get("/database/:table", async (req, res) => {
   });
 });
 
-router.patch("/database/:table/:id", async (req, res) => {
+router.patch("/database/:table/:id", auditLog("update_database_table_id"), async (req, res) => {
   const table = getDatabaseTable(req.params.table);
   if (!table) {
     return res.status(404).json({ success: false, error: "Table is not available" });
@@ -463,10 +1415,10 @@ router.patch("/database/:table/:id", async (req, res) => {
   return res.json({ success: true, data: rows[0] });
 });
 
-router.post("/delivery-partners", async (req, res) => {
+router.post("/delivery-partners", auditLog("create_delivery_partners"), async (req, res) => {
   const { fullName, email, password, phone } = req.body || {};
-  if (!fullName || !email || !password) {
-    return res.status(400).json({ success: false, error: "fullName, email, password required" });
+  if (!fullName || !email || !password || !phone) {
+    return res.status(400).json({ success: false, error: "fullName, email, phone, password required" });
   }
   const exists = await query("select id from profiles where email=$1", [
     email.toLowerCase(),
@@ -475,14 +1427,35 @@ router.post("/delivery-partners", async (req, res) => {
     return res.status(409).json({ success: false, error: "Email already registered" });
   }
   const hash = await bcrypt.hash(password, 12);
-  const { rows } = await query(
-    "insert into profiles (full_name,email,password_hash,default_role,auth_provider,email_verified,phone) values ($1,$2,$3,'local_mobility_provider','local',true,$4) returning id,full_name,email,default_role",
-    [fullName, email.toLowerCase(), hash, phone || null],
-  );
-  return res.status(201).json({ success: true, data: rows[0] });
+  const data = await withTransaction(async (client) => {
+    const profile = await client.query(
+      "insert into profiles (full_name,email,password_hash,default_role,auth_provider,email_verified,phone,phone_verified) values ($1,$2,$3,'local_mobility_provider','local',true,$4,true) returning id,full_name,email,default_role,phone",
+      [fullName, email.toLowerCase(), hash, phone],
+    );
+    await client.query(
+      `
+        insert into user_roles (user_id, role_id)
+        select $1, roles.id
+        from roles
+        where roles.key='local_mobility_provider'
+        on conflict (user_id, role_id) do nothing
+      `,
+      [profile.rows[0].id],
+    );
+    const partner = await client.query(
+      `
+        insert into delivery_partners (user_id, phone, vehicle_type, status, payout_mode, payout_rate, is_available)
+        values ($1, $2, 'Scooter', 'approved', 'fixed', 35, true)
+        returning id, status, is_available
+      `,
+      [profile.rows[0].id, phone],
+    );
+    return { ...profile.rows[0], partnerId: partner.rows[0].id, partnerStatus: partner.rows[0].status };
+  });
+  return res.status(201).json({ success: true, data });
 });
 
-router.patch("/users/:userId/suspend", async (req, res) => {
+router.patch("/users/:userId/suspend", auditLog("update_users_userid_suspend"), async (req, res) => {
   const { rows } = await query(
     `update profiles
      set is_active=false, updated_at=now()
@@ -496,27 +1469,84 @@ router.patch("/users/:userId/suspend", async (req, res) => {
   res.json({ success: true, data: rows[0] });
 });
 
-router.delete("/users/:userId", async (req, res) => {
-  const { rows } = await query(
-    `update profiles
-     set
-       is_active=false,
-       wallet_enabled=false,
-       deleted_at=coalesce(deleted_at, now()),
-       updated_at=now(),
-       full_name='Deleted user',
-       email=('deleted+' || id::text || '@deleted.blipout.local')::citext,
-       phone=null,
-       avatar_url=null,
-       password_hash=null
-     where id=$1
-     returning id, full_name, email, default_role, is_active, deleted_at`,
-    [req.params.userId],
-  );
-  if (!rows.length) {
+router.delete("/users/:userId", auditLog("delete_users_userid"), async (req, res) => {
+  const data = await withTransaction(async (client) => {
+    const profile = await client.query(
+      "select id, email, full_name, default_role from profiles where id=$1 for update",
+      [req.params.userId],
+    );
+    if (!profile.rows.length) {
+      return null;
+    }
+
+    const stores = await client.query("select id from stores where owner_user_id=$1", [req.params.userId]);
+    const partners = await client.query("select id from delivery_partners where user_id=$1", [req.params.userId]);
+    const storeIds = stores.rows.map((row) => row.id);
+    const partnerIds = partners.rows.map((row) => row.id);
+
+    const activeOrders = await client.query(
+      `
+        select count(*)::int as n
+        from orders
+        where (
+          user_id=$1
+          or store_id=any($2::uuid[])
+          or delivery_partner_id=any($3::uuid[])
+        )
+          and lower(status) not in ('delivered','completed','cancelled','failed')
+          and deleted_at is null
+      `,
+      [req.params.userId, storeIds, partnerIds],
+    );
+
+    if (activeOrders.rows[0]?.n > 0) {
+      throw new AppError(
+        "User has active orders. Close or cancel those orders before obliterating the account.",
+        409,
+        "USER_HAS_ACTIVE_ORDERS",
+      );
+    }
+
+    const orders = await client.query(
+      `
+        select id
+        from orders
+        where user_id=$1
+           or store_id=any($2::uuid[])
+           or delivery_partner_id=any($3::uuid[])
+      `,
+      [req.params.userId, storeIds, partnerIds],
+    );
+    const orderIds = orders.rows.map((row) => row.id);
+
+    await client.query("delete from support_tickets where requester_user_id=$1 or order_id=any($2::uuid[]) or store_id=any($3::uuid[])", [req.params.userId, orderIds, storeIds]);
+    await client.query("delete from payments where user_id=$1 or order_id=any($2::uuid[]) or store_id=any($3::uuid[])", [req.params.userId, orderIds, storeIds]);
+    await client.query("delete from disputes where raised_by_user_id=$1 or order_id=any($2::uuid[]) or vendor_id=any($3::uuid[])", [req.params.userId, orderIds, storeIds]);
+    await client.query("delete from orders where id=any($1::uuid[])", [orderIds]);
+    await client.query("delete from thela_stop_requests where thela_user_id=$1 or customer_user_id=$1", [req.params.userId]);
+    await client.query("delete from thela_followers where thela_user_id=$1 or follower_user_id=$1", [req.params.userId]);
+    await client.query("delete from thela_subscriptions where user_id=$1", [req.params.userId]);
+    await client.query("delete from vendor_scan_log where vendor_id=any($1::uuid[])", [storeIds]);
+    await client.query("delete from notifications where entity_id=$1 or entity_id=any($2::uuid[]) or entity_id=any($3::uuid[])", [req.params.userId, storeIds, partnerIds]);
+    await client.query("delete from location_overrides where entity_id=$1 or entity_id=any($2::uuid[])", [req.params.userId, storeIds]);
+    await client.query("delete from blocklist_entries where entity_id=$1 or entity_id=any($2::uuid[]) or entity_id=any($3::uuid[])", [req.params.userId, storeIds, partnerIds]);
+    await client.query("delete from stores where id=any($1::uuid[])", [storeIds]);
+    await client.query("delete from profiles where id=$1", [req.params.userId]);
+
+    return {
+      id: profile.rows[0].id,
+      email: profile.rows[0].email,
+      defaultRole: profile.rows[0].default_role,
+      deletedOrders: orderIds.length,
+      deletedStores: storeIds.length,
+      deletedDeliveryPartners: partnerIds.length,
+    };
+  });
+
+  if (!data) {
     return res.status(404).json({ success: false, error: "User not found" });
   }
-  res.json({ success: true, data: rows[0] });
+  res.json({ success: true, data });
 });
 
 export default router;

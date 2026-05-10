@@ -10,7 +10,7 @@ import {
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const migrationsDir = path.resolve(__dirname, "../../supabase/migrations");
+const migrationsDir = path.resolve(__dirname, "../../db/migrations");
 
 async function main() {
   const pool = getPool();

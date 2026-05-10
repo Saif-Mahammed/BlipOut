@@ -6,6 +6,7 @@ import {
   getOrders,
   patchOrderStatus,
   postOrderComment,
+  previewOrderTotals,
   uploadOrderProof,
 } from "../controllers/order-controller.js";
 import { proofUpload, provisionUpload } from "../middleware/upload.js";
@@ -46,6 +47,12 @@ router.post("/validate-coupon", asyncHandler(async (req, res) => {
   });
   res.json({ success: true, data });
 }));
+router.post(
+  "/preview",
+  requireRole(ROLES.CUSTOMER, ROLES.ADMIN),
+  validate({ body: placeOrderSchema }),
+  asyncHandler(previewOrderTotals),
+);
 router.get("/:orderId", asyncHandler(getOrderDetails));
 router.get("/:orderId/tracking", asyncHandler(async (req, res) => {
   const { rows } = await query(

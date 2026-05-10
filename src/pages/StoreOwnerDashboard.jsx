@@ -111,12 +111,16 @@ import {
   getOrderDetails,
   getSessionBootstrap,
   getSessionProfile,
+  getProductReservations,
+  getStorePayoutSetup,
   getStoreProducts as getBackendStoreProducts,
   getWalletSummary,
   sendAssistantChat,
   resolveDispute,
   uploadOrderProof,
   updateStore as updateBackendStore,
+  updateStorePayoutSetup,
+  uploadVendorPhoto,
   updateStoreProduct as updateBackendStoreProduct,
   updateOrderStatus as updateBackendOrderStatus,
 } from "@/lib/api";
@@ -500,6 +504,10 @@ const StoreOwnerDashboard = () => {
   const [notification, setNotification] = useState(null);
   const [inventory, setInventory] = useState([]);
   const [availableProducts, setAvailableProducts] = useState(0);
+  const [ownerReservations, setOwnerReservations] = useState([]);
+  const [payoutSetup, setPayoutSetup] = useState(null);
+  const [isSavingPayoutSetup, setIsSavingPayoutSetup] = useState(false);
+  const [isSavingStoreVisibility, setIsSavingStoreVisibility] = useState(false);
 
   const syncOwnerBackendData = useCallback(async () => {
     if (ownerSyncInFlightRef.current) {
@@ -538,6 +546,11 @@ const StoreOwnerDashboard = () => {
             phone: ownerStore.phone || "",
             email: ownerStore.email || "",
             isOpen: ownerStore.visibility_active !== false,
+            requiredPhotosUploaded: ownerStore.required_photos_uploaded === true,
+            photosApproved: ownerStore.photos_approved === true,
+            profileComplete: ownerStore.profile_complete === true,
+            visibilityStartAt: ownerStore.visibility_start_at || null,
+            visibilityEndAt: ownerStore.visibility_end_at || null,
           }
         : {}),
     };
@@ -550,10 +563,19 @@ const StoreOwnerDashboard = () => {
     }
 
     if (ownerStore) {
-      const [backendOrdersResponse, backendProductsResponse] = await Promise.all([
+      const [
+        backendOrdersResponse,
+        backendProductsResponse,
+        payoutResponse,
+        reservationResponse,
+      ] = await Promise.all([
         getBackendOrders({ storeId: ownerStore.id }, "store_owner"),
         getBackendStoreProducts({ storeId: ownerStore.id }, "store_owner"),
+        getStorePayoutSetup(ownerStore.id, "store_owner"),
+        getProductReservations({ limit: 20 }, "store_owner"),
       ]);
+      setPayoutSetup(payoutResponse?.data || null);
+      setOwnerReservations(reservationResponse?.data || []);
       const backendOrdersList = Array.isArray(backendOrdersResponse?.data)
         ? backendOrdersResponse.data
         : backendOrdersResponse?.data?.data || [];
@@ -811,6 +833,7 @@ const StoreOwnerDashboard = () => {
   const [voiceCaptureTarget, setVoiceCaptureTarget] = useState("");
   const [addProductTab, setAddProductTab] = useState("basic");
   const productCameraInputRef = useRef(null);
+  const storePhotoInputRef = useRef(null);
 
   // Additional Analytics state
   const [analyticsTimeframe, setAnalyticsTimeframe] = useState("week");
@@ -824,6 +847,9 @@ const StoreOwnerDashboard = () => {
     deliveryRadius: 10,
     notifications: true,
     autoAccept: false,
+    requiredPhotosUploaded: false,
+    photosApproved: false,
+    profileComplete: false,
   }));
   const [storeStatusDraft, setStoreStatusDraft] = useState(() => {
     if (typeof window === "undefined") {
@@ -1052,17 +1078,41 @@ const StoreOwnerDashboard = () => {
   }, [completedOrdersList, orders]);
 
   const ownerOnboardingChecklist = useMemo(() => {
-    const hasPhoto = Boolean(storeSettings.logo || storeSettings.imageUrl || storeSettings.coverImageUrl);
+    const hasPhoto = Boolean(
+      storeSettings.requiredPhotosUploaded ||
+        storeSettings.photosApproved ||
+        storeSettings.logo ||
+        storeSettings.imageUrl ||
+        storeSettings.coverImageUrl
+    );
     const hasFiveProducts = inventory.length >= 5;
     const hasPhone = Boolean(storeSettings.phone || backendProfile?.phone);
-    const hasAcceptedOrder = [...orders, ...completedOrdersList].some((order) =>
-      ["Accepted", "Preparing", "Ready", "Completed", "Out for Delivery"].includes(order.status)
-    );
+    const isStoreOpen = storeSettings.isOpen !== false;
     const items = [
-      { label: "Add your store photo", done: hasPhoto },
-      { label: "Add at least 5 products", done: hasFiveProducts },
-      { label: "Verify your phone number", done: hasPhone },
-      { label: "Accept first order to go live", done: hasAcceptedOrder },
+      {
+        label: hasPhoto && !storeSettings.photosApproved ? "Store photo uploaded" : "Add your store photo",
+        done: hasPhoto,
+        action: "photo",
+        actionLabel: hasPhoto ? "Replace" : "Upload",
+      },
+      {
+        label: "Add at least 5 products",
+        done: hasFiveProducts,
+        action: "products",
+        actionLabel: hasFiveProducts ? "Manage" : "Add products",
+      },
+      {
+        label: "Add phone number",
+        done: hasPhone,
+        action: "phone",
+        actionLabel: hasPhone ? "Edit" : "Add",
+      },
+      {
+        label: "Open store for customers",
+        done: isStoreOpen,
+        action: "visibility",
+        actionLabel: isStoreOpen ? "Manage" : "Open",
+      },
     ];
     return {
       items,
@@ -1598,6 +1648,64 @@ const StoreOwnerDashboard = () => {
     reader.readAsDataURL(file);
   }, []);
 
+  const handleStorePhotoUpload = useCallback(
+    async (event) => {
+      const file = event.target.files?.[0];
+      if (!file) {
+        return;
+      }
+
+      if (!backendOnline || !backendStoreId) {
+        showNotificationMsg("Connect to your backend store before uploading a store photo.", "error");
+        event.target.value = "";
+        return;
+      }
+
+      const formData = new FormData();
+      formData.append("photo", file);
+      formData.append("photoType", "storefront");
+
+      try {
+        await uploadVendorPhoto(formData, "store_owner");
+        setStoreSettings((prev) => ({
+          ...prev,
+          requiredPhotosUploaded: true,
+        }));
+        await syncOwnerBackendData();
+        showNotificationMsg("Store photo uploaded for review.", "success");
+      } catch (error) {
+        showNotificationMsg(error?.message || "Could not upload the store photo right now.", "error");
+      } finally {
+        event.target.value = "";
+      }
+    },
+    [backendOnline, backendStoreId, showNotificationMsg, syncOwnerBackendData]
+  );
+
+  const handleChecklistAction = useCallback(
+    (action) => {
+      switch (action) {
+        case "photo":
+          storePhotoInputRef.current?.click();
+          break;
+        case "products":
+          setActiveTab("inventory");
+          setShowAddProductModal(true);
+          break;
+        case "phone":
+          setActiveTab("settings");
+          window.setTimeout(() => document.getElementById("phone")?.focus(), 120);
+          break;
+        case "visibility":
+          setActiveTab("settings");
+          break;
+        default:
+          break;
+      }
+    },
+    []
+  );
+
   const startVoiceCapture = useCallback(
     (target = "aiPrompt") => {
       const Recognition =
@@ -2116,6 +2224,34 @@ const StoreOwnerDashboard = () => {
 
     persist();
   };
+
+  const handleSavePayoutSetup = useCallback(async () => {
+    if (!backendStoreId || !backendOnline) {
+      showNotificationMsg("Connect to your backend store before saving payout setup.", "error");
+      return;
+    }
+
+    setIsSavingPayoutSetup(true);
+    try {
+      const response = await updateStorePayoutSetup(
+        backendStoreId,
+        {
+          razorpayRouteAccountId: storeSettings.razorpayRouteAccountId || "",
+          payoutAccountName: storeSettings.accountName || "",
+          payoutUpiId: storeSettings.upiId || "",
+          bankAccountNumber: storeSettings.bankAccountNumber || "",
+          ifsc: storeSettings.ifsc || "",
+        },
+        "store_owner",
+      );
+      setPayoutSetup(response?.data || null);
+      showNotificationMsg("Razorpay seller payout setup saved.", "success");
+    } catch (error) {
+      showNotificationMsg(error?.message || "Could not save payout setup.", "error");
+    } finally {
+      setIsSavingPayoutSetup(false);
+    }
+  }, [backendOnline, backendStoreId, showNotificationMsg, storeSettings]);
 
   const handleOwnerAssistantSend = useCallback(async (event) => {
     if (event) {
@@ -2668,6 +2804,13 @@ const StoreOwnerDashboard = () => {
         </div>
 
         <Card className="border border-[#6c5ce7]/10 bg-white p-5 shadow-[0_18px_42px_rgba(30,22,51,0.06)]">
+          <input
+            ref={storePhotoInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={handleStorePhotoUpload}
+          />
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
@@ -2686,19 +2829,26 @@ const StoreOwnerDashboard = () => {
           </div>
           <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {ownerOnboardingChecklist.items.map((item) => (
-              <div
+              <button
+                type="button"
                 key={item.label}
-                className="flex items-center gap-3 rounded-2xl border border-[#6c5ce7]/10 bg-[#faf9ff] px-4 py-3"
+                onClick={() => handleChecklistAction(item.action)}
+                className="flex min-h-[86px] items-center gap-3 rounded-2xl border border-[#6c5ce7]/10 bg-[#faf9ff] px-4 py-3 text-left transition-all hover:-translate-y-0.5 hover:border-[#6c5ce7]/30 hover:bg-[#f4f1ff] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2"
               >
                 <span
-                  className={`flex h-8 w-8 items-center justify-center rounded-full ${
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
                     item.done ? "bg-[#e9f8ef] text-[#1f8f4f]" : "bg-[#fff7e8] text-[#b66b07]"
                   }`}
                 >
                   {item.done ? <CheckCircle size={16} /> : <AlertTriangle size={16} />}
                 </span>
-                <span className="text-sm font-semibold text-[#1e1633]">{item.label}</span>
-              </div>
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold text-[#1e1633]">{item.label}</span>
+                  <span className="mt-1 block text-xs font-semibold text-[#6c5ce7]">
+                    {item.actionLabel}
+                  </span>
+                </span>
+              </button>
             ))}
           </div>
         </Card>
@@ -4757,21 +4907,34 @@ const StoreOwnerDashboard = () => {
             <p className="font-semibold text-[#1e1633]">Store visibility</p>
             <p className="mt-0.5 text-sm text-[#6f7291]">
               {storeSettings.isOpen !== false
-                ? "Your store is visible to customers"
+                ? storeSettings.photosApproved === false && storeSettings.requiredPhotosUploaded === true
+                  ? "Your store is open, and customer discovery starts after photo approval"
+                  : "Your store is open for customers"
                 : "Your store is hidden from customers"}
             </p>
           </div>
           <button
             onClick={async () => {
+              if (!backendOnline || !backendStoreId || isSavingStoreVisibility) {
+                return;
+              }
               const next = storeSettings.isOpen === false ? true : false;
               const prev = storeSettings.isOpen;
               setStoreSettings((s) => ({ ...s, isOpen: next }));
+              setIsSavingStoreVisibility(true);
               try {
-                await updateBackendStore(
+                const response = await updateBackendStore(
                   backendStoreId,
                   { visibilityActive: next },
                   "store_owner"
                 );
+                const updatedStore = response?.data;
+                setStoreSettings((s) => ({
+                  ...s,
+                  isOpen: updatedStore?.visibility_active ?? next,
+                  visibilityStartAt: updatedStore?.visibility_start_at || s.visibilityStartAt,
+                  visibilityEndAt: updatedStore?.visibility_end_at || s.visibilityEndAt,
+                }));
                 showToast(
                   next ? "Store is now visible to customers." : "Store is now hidden.",
                   "success"
@@ -4779,9 +4942,11 @@ const StoreOwnerDashboard = () => {
               } catch (e) {
                 setStoreSettings((s) => ({ ...s, isOpen: prev }));
                 showToast("Could not update store visibility.", "error");
+              } finally {
+                setIsSavingStoreVisibility(false);
               }
             }}
-            disabled={!backendOnline || !backendStoreId}
+            disabled={!backendOnline || !backendStoreId || isSavingStoreVisibility}
             className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2 ${
               storeSettings.isOpen !== false ? "bg-[#6c5ce7]" : "bg-[#d1d5db]"
             } disabled:cursor-not-allowed disabled:opacity-50`}
@@ -4995,10 +5160,29 @@ const StoreOwnerDashboard = () => {
         <div className="mt-4 rounded-2xl border border-[#6c5ce7]/10 bg-white p-5">
           <p className="font-semibold text-[#1e1633]">Payout details</p>
           <p className="mt-1 text-sm text-[#6f7291]">
-            BlipOut transfers your store earnings (after 10% platform fee)
-            to this UPI ID every settlement cycle.
+            Customer Razorpay payments use your Razorpay Route linked account. Complete this setup before accepting direct seller payments.
           </p>
+          <div className="mt-3 inline-flex rounded-full bg-[#f1eeff] px-3 py-1 text-xs font-semibold text-[#5b4bd6]">
+            {payoutSetup?.payoutSetupStatus === "active" ? "Route payout active" : "Route payout setup needed"}
+          </div>
           <div className="mt-4 space-y-3">
+            <div>
+              <label className="text-xs font-semibold uppercase tracking-[0.14em] text-[#6f7291]">
+                Razorpay linked account id
+              </label>
+              <input
+                type="text"
+                placeholder="acc_xxxxxxxxxxxxx"
+                value={storeSettings.razorpayRouteAccountId || payoutSetup?.razorpayRouteAccountId || ""}
+                onChange={(e) =>
+                  setStoreSettings((prev) => ({
+                    ...prev,
+                    razorpayRouteAccountId: e.target.value,
+                  }))
+                }
+                className="mt-1 w-full rounded-xl border border-[#1e1633]/10 px-4 py-2.5 text-sm focus:border-[#6c5ce7] focus:outline-none"
+              />
+            </div>
             <div>
               <label className="text-xs font-semibold uppercase tracking-[0.14em] text-[#6f7291]">
                 UPI ID
@@ -5033,12 +5217,75 @@ const StoreOwnerDashboard = () => {
                 className="mt-1 w-full rounded-xl border border-[#1e1633]/10 px-4 py-2.5 text-sm focus:border-[#6c5ce7] focus:outline-none"
               />
             </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="text-xs font-semibold uppercase tracking-[0.14em] text-[#6f7291]">
+                  Bank account number
+                </label>
+                <input
+                  type="text"
+                  placeholder={payoutSetup?.payoutBankAccountLast4 ? `Saved ending ${payoutSetup.payoutBankAccountLast4}` : "Account number"}
+                  value={storeSettings.bankAccountNumber || ""}
+                  onChange={(e) =>
+                    setStoreSettings((prev) => ({
+                      ...prev,
+                      bankAccountNumber: e.target.value,
+                    }))
+                  }
+                  className="mt-1 w-full rounded-xl border border-[#1e1633]/10 px-4 py-2.5 text-sm focus:border-[#6c5ce7] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold uppercase tracking-[0.14em] text-[#6f7291]">
+                  IFSC
+                </label>
+                <input
+                  type="text"
+                  placeholder={payoutSetup?.payoutIfscLast4 ? `Saved ending ${payoutSetup.payoutIfscLast4}` : "IFSC"}
+                  value={storeSettings.ifsc || ""}
+                  onChange={(e) =>
+                    setStoreSettings((prev) => ({
+                      ...prev,
+                      ifsc: e.target.value,
+                    }))
+                  }
+                  className="mt-1 w-full rounded-xl border border-[#1e1633]/10 px-4 py-2.5 text-sm focus:border-[#6c5ce7] focus:outline-none"
+                />
+              </div>
+            </div>
           </div>
           <div className="mt-4 rounded-xl bg-[#f1eeff] px-4 py-3">
             <p className="text-xs font-medium text-[#5b4bd6]">
-              Platform commission: 10% of each order subtotal
-              (already deducted from your payout amount shown on the dashboard)
+              The linked account id must come from Razorpay Route. Customer order checkout is blocked until this is active.
             </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleSavePayoutSetup}
+            disabled={isSavingPayoutSetup}
+            className="mt-4 rounded-2xl bg-[#6c5ce7] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#5b4bd6] disabled:cursor-not-allowed disabled:opacity-70"
+          >
+            {isSavingPayoutSetup ? "Saving..." : "Save payout setup"}
+          </button>
+        </div>
+        <div className="mt-4 rounded-2xl border border-[#6c5ce7]/10 bg-white p-5">
+          <p className="font-semibold text-[#1e1633]">Reservation requests</p>
+          <p className="mt-1 text-sm text-[#6f7291]">
+            Customers can reserve low-stock or sold-out items so your team can keep them aside.
+          </p>
+          <div className="mt-4 space-y-3">
+            {ownerReservations.length ? ownerReservations.map((reservation) => (
+              <div key={reservation.id} className="rounded-xl border border-[#1e1633]/10 px-4 py-3">
+                <p className="font-semibold text-[#1e1633]">{reservation.product_name}</p>
+                <p className="mt-1 text-sm text-[#6f7291]">
+                  {reservation.customer_name || "Customer"} reserved {reservation.quantity} · stock now {reservation.product_stock_qty}
+                </p>
+              </div>
+            )) : (
+              <p className="rounded-xl bg-[#f5f6fa] px-4 py-3 text-sm text-[#6f7291]">
+                No reservation requests yet.
+              </p>
+            )}
           </div>
         </div>
         <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3">

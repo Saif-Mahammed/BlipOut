@@ -1,11 +1,42 @@
+import { createHash } from "crypto";
 import { resolveAuthClaims } from "../auth/resolve-auth.js";
 import { AppError } from "../utils/app-error.js";
 import { ensureProfileFromClaims } from "../services/profile-service.js";
+import { ensureRedisConnection } from "../lib/redis.js";
+
+function getBearerToken(req) {
+  const authHeader = req.headers.authorization || "";
+  return authHeader.startsWith("Bearer ")
+    ? authHeader.replace("Bearer ", "")
+    : null;
+}
+
+function getTokenDenylistId(claims, token) {
+  return claims?.jti || createHash("sha256").update(token).digest("hex");
+}
+
+async function assertTokenNotRevoked(req, claims) {
+  const token = getBearerToken(req);
+  if (!token) return;
+
+  const redis = await ensureRedisConnection();
+  if (!redis) return;
+
+  const tokenId = getTokenDenylistId(claims, token);
+  const isRevoked = await redis.get(`denylist:token:${tokenId}`);
+  if (isRevoked) {
+    throw new AppError("Session expired. Please log in again.", 401, "AUTH_SESSION_REVOKED");
+  }
+}
 
 export async function requireAuth(req, res, next) {
   try {
     const claims = await resolveAuthClaims(req);
+    await assertTokenNotRevoked(req, claims);
     const profile = await ensureProfileFromClaims(claims);
+    if (profile.deleted_at || profile.is_active === false) {
+      throw new AppError("This account is not active.", 403, "AUTH_ACCOUNT_INACTIVE");
+    }
     req.auth = { claims, profile };
     next();
   } catch (error) {

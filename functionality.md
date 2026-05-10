@@ -224,6 +224,9 @@ Latest live-surface behavior clarification:
 - Store onboarding and small-vendor renewal callbacks are idempotent, matching wallet top-up duplicate protection.
 - Razorpay webhook wallet crediting is limited to explicit wallet top-up payments, keeping onboarding and renewal payments out of customer/vendor wallet balances.
 - Customer checkout and wallet top-up use the backend-returned Razorpay public key, preserving the existing flows without requiring an extra frontend Razorpay env variable.
+- Seller checkout now requires store/vendor Razorpay Route payout setup. Direct customer order payments create Route transfers to the seller linked account instead of first crediting the customer wallet.
+- Store owners and Small vendors can save payout setup details and see product reservation requests.
+- Customers can reserve low-stock products so vendors can keep items aside before sell-out.
 
 ## Historical Notes Preserved
 

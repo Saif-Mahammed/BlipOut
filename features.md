@@ -7,7 +7,7 @@
 - homepage and auth shell
 - GoDaddy-friendly SPA build output with `.htaccess`
 - backend API on Express
-- Supabase-backed schema and services
+- VPS PostgreSQL-backed schema and services
 - local email/password auth plus local dev bypass for backend-backedlocal-devs when intentionally enabled
 - provider-abstracted backend auth boundary for future OIDC/auth-provider swaps
 - Redis-backed cache / rate-limit / queue primitives
@@ -49,8 +49,8 @@
 ### Customer Checkout (Razorpay)
 
 - Razorpay is the primary payment method (live key)
-- cart checkout: opens Razorpay → credits wallet on success → places backend order
-- quick-buy: same flow for single product
+- direct seller checkout: opens Razorpay Route order → transfers to the seller linked account → places backend order
+- wallet top-up remains available as a separate customer wallet funding flow
 - wallet top-up with quick tiles (₹100, ₹200, ₹500) and custom amount
 
 ## Still Worth Future Work

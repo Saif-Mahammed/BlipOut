@@ -1,17 +1,40 @@
-import { GoogleMap as GMap, Marker, useJsApiLoader } from "@react-google-maps/api";
+import {
+  Circle,
+  GoogleMap as GMap,
+  InfoWindow,
+  MarkerF,
+  Polyline,
+  useJsApiLoader,
+} from "@react-google-maps/api";
+import { useState } from "react";
 
 const LIBRARIES = ["places"];
+const DEFAULT_MAP_OPTIONS = {
+  disableDefaultUI: true,
+  zoomControl: true,
+  gestureHandling: "cooperative",
+  clickableIcons: false,
+  styles: [
+    { featureType: "poi", elementType: "labels", stylers: [{ visibility: "off" }] },
+    { featureType: "transit", stylers: [{ visibility: "off" }] },
+  ],
+};
 
 export default function GoogleMap({
   center,
+  children,
+  circles = [],
   markers = [],
+  polylines = [],
   draggableMarker = false,
   onMarkerDrag,
   zoom = 15,
   className = "w-full h-64 rounded-2xl",
 }) {
+  const [activeMarkerIndex, setActiveMarkerIndex] = useState(null);
+  const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "";
   const { isLoaded } = useJsApiLoader({
-    googleMapsApiKey: import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "",
+    googleMapsApiKey: apiKey,
     libraries: LIBRARIES,
   });
 
@@ -19,8 +42,20 @@ export default function GoogleMap({
     return <div className={`grid place-items-center bg-gray-100 text-sm text-gray-500 ${className}`}>Map unavailable</div>;
   }
 
+  if (!apiKey) {
+    return (
+      <div className={`grid place-items-center bg-[#f7f5ff] px-4 text-center text-sm text-[#6f7291] ${className}`}>
+        <span>Map key missing. Location: {center.lat.toFixed(5)}, {center.lng.toFixed(5)}</span>
+      </div>
+    );
+  }
+
   if (!isLoaded) {
-    return <div className={`bg-gray-100 animate-pulse ${className}`} />;
+    return (
+      <div className={`grid place-items-center bg-[#f7f5ff] text-sm font-semibold text-[#6f7291] ${className}`}>
+        Loading map...
+      </div>
+    );
   }
 
   return (
@@ -28,20 +63,16 @@ export default function GoogleMap({
       mapContainerClassName={className}
       center={center}
       zoom={zoom}
-      options={{
-        zoomControl: true,
-        streetViewControl: false,
-        mapTypeControl: false,
-        fullscreenControl: false,
-        styles: [{ featureType: "poi", stylers: [{ visibility: "off" }] }],
-      }}
+      options={DEFAULT_MAP_OPTIONS}
     >
       {markers.map((marker, index) => (
-        <Marker
+        <MarkerF
           key={`${marker.position.lat}-${marker.position.lng}-${index}`}
           position={marker.position}
           label={marker.label}
           draggable={draggableMarker && index === 0}
+          title={marker.title || marker.popup || marker.label}
+          onClick={() => setActiveMarkerIndex(index)}
           onDragEnd={
             draggableMarker && index === 0 && onMarkerDrag
               ? (event) =>
@@ -51,8 +82,44 @@ export default function GoogleMap({
                   })
               : undefined
           }
+        >
+          {activeMarkerIndex === index && (marker.popup || marker.title) ? (
+            <InfoWindow onCloseClick={() => setActiveMarkerIndex(null)}>
+              <div className="max-w-[220px] text-sm text-[#1e1633]">
+                {marker.popup || marker.title}
+              </div>
+            </InfoWindow>
+          ) : null}
+        </MarkerF>
+      ))}
+      {circles.map((circle, index) => (
+        <Circle
+          key={`${circle.center.lat}-${circle.center.lng}-${circle.radius}-${index}`}
+          center={circle.center}
+          radius={circle.radius}
+          options={{
+            fillColor: circle.pathOptions?.fillColor || "#6c5ce7",
+            fillOpacity: circle.pathOptions?.fillOpacity ?? 0.08,
+            strokeColor: circle.pathOptions?.color || "#6c5ce7",
+            strokeOpacity: 0.65,
+            strokeWeight: circle.pathOptions?.weight || 1,
+          }}
         />
       ))}
+      {polylines.map((polyline, index) => (
+        <Polyline
+          key={`${polyline.path.map((point) => `${point.lat},${point.lng}`).join("|")}-${index}`}
+          path={polyline.path}
+          options={{
+            strokeColor: polyline.pathOptions?.color || "#6c5ce7",
+            strokeOpacity: polyline.pathOptions?.opacity ?? 0.9,
+            strokeWeight: polyline.pathOptions?.weight || 3,
+            clickable: false,
+            geodesic: true,
+          }}
+        />
+      ))}
+      {children}
     </GMap>
   );
 }

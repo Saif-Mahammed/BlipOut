@@ -212,3 +212,19 @@ Latest backend-aligned clarification:
 - Razorpay webhooks are mounted with raw JSON body parsing before the global JSON parser so provider signatures are checked against the exact delivered payload.
 - Backend CSP now explicitly allows the admin Chart.js CDN, Razorpay checkout surfaces, and configured external product/map image hosts required by the shipped UI.
 - The browser payment permissions policy now allows Razorpay checkout frame origins instead of restricting payment APIs to same-origin frames only.
+
+## Backend Addendum `2026-05-09` — Route Payouts
+
+- Customer product/cart Razorpay checkout now has a separate seller-payment path from wallet top-up:
+  - wallet top-up remains `wallet_topup`
+  - store order checkout uses Razorpay Route `transfers` with `purpose=store_order`
+- Store owners and Small vendors now have backend payout setup fields for Razorpay Route linked account ids plus masked bank/IFSC metadata.
+- Store order placement verifies the Razorpay signature again inside `placeOrder()` before recording a gateway-paid order, so the order API cannot be marked paid with arbitrary gateway ids.
+- Product reservations now exist in `product_reservations`; customers can reserve low-stock/sold-out items and vendors can view those reservation requests.
+
+## Backend Addendum `2026-05-10`
+
+- Store-order Razorpay Route order creation now requires the backend order preview payload and recomputes both the customer payable amount and seller transfer amount server-side before creating the Razorpay order.
+- Public small-vendor discovery now exposes fresh live broadcasts through `/api/v1/public/thela/nearby` with distance and catalog count.
+- Customers can create stop requests for currently broadcasting small vendors through `/api/v1/public/thela/:thelaUserId/stop-request`.
+- Small vendors can read their current broadcast state through `/api/v1/thela/broadcast/status`, preventing dashboard refreshes from losing live-state visibility.

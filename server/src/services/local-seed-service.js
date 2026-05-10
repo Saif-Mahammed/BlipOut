@@ -9,7 +9,7 @@ const LOCAL_SEED_LOCALITY = {
 };
 
 const LOCAL_SEED_CUSTOMER = {
-  kindeUserId: "local-customer",
+  authSubject: "local-customer",
   email: "customer@blipout.local",
   fullName: "BlipOut Customer",
   defaultRole: "customer",
@@ -17,7 +17,7 @@ const LOCAL_SEED_CUSTOMER = {
 };
 
 const LOCAL_SEED_STORE_OWNER = {
-  kindeUserId: "local-store_owner",
+  authSubject: "local-store_owner",
   email: "owner@blipout.local",
   fullName: "BlipOut Store Owner",
   defaultRole: "store_owner",
@@ -25,7 +25,7 @@ const LOCAL_SEED_STORE_OWNER = {
 };
 
 const LOCAL_SEED_DELIVERY_PARTNER = {
-  kindeUserId: "local-delivery_partner",
+  authSubject: "local-delivery_partner",
   email: "partner@blipout.local",
   fullName: "BlipOut Rider",
   defaultRole: "local_mobility_provider",
@@ -43,8 +43,8 @@ const LOCAL_SEED_STORE = {
   city: "Tirupati",
   state: "Andhra Pradesh",
   pincode: "517501",
-  latitude: 13.0827,
-  longitude: 80.2707,
+  latitude: 13.6288,
+  longitude: 79.4192,
   billingAddress: "42 Market Street, Tirupati, Andhra Pradesh 517501",
 };
 
@@ -56,8 +56,8 @@ const LOCAL_SEED_ADDRESS = {
   city: "Tirupati",
   state: "Andhra Pradesh",
   pincode: "517501",
-  latitude: 13.0827,
-  longitude: 80.2707,
+  latitude: 13.6288,
+  longitude: 79.4192,
 };
 
 const LOCAL_SEED_PRODUCTS = [
@@ -120,14 +120,14 @@ async function ensureProfile(data) {
   const result = await query(
     `
       insert into profiles (
-        kinde_user_id,
+        auth_subject,
         email,
         full_name,
         default_role,
         phone
       )
       values ($1, $2, $3, $4, $5)
-      on conflict (kinde_user_id)
+      on conflict (auth_subject)
       do update set
         email = excluded.email,
         full_name = excluded.full_name,
@@ -137,7 +137,7 @@ async function ensureProfile(data) {
       returning *
     `,
     [
-      data.kindeUserId,
+      data.authSubject,
       data.email,
       data.fullName,
       data.defaultRole,
@@ -335,12 +335,15 @@ async function ensureStore(ownerId, localityId) {
           visibility_active,
           visibility_start_at,
           visibility_end_at,
-          onboarding_status
+          onboarding_status,
+          required_photos_uploaded,
+          photos_approved,
+          profile_complete
         )
         values (
           $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
           $11, $12, $13, $14, $15, true, true, now(),
-          now() + interval '30 day', 'approved'
+          now() + interval '30 day', 'approved', true, true, true
         )
         returning *
       `,
@@ -372,6 +375,9 @@ async function ensureStore(ownerId, localityId) {
           is_active = true,
           visibility_active = true,
           onboarding_status = 'approved',
+          required_photos_uploaded = true,
+          photos_approved = true,
+          profile_complete = true,
           visibility_start_at = coalesce(visibility_start_at, now()),
           visibility_end_at = coalesce(visibility_end_at, now() + interval '30 day'),
           updated_at = now()

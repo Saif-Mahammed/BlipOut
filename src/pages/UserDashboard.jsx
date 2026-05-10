@@ -18,12 +18,17 @@ import {
   getPublicProducts,
   getPublicConfig,
   getPublicStores,
+  getNearbyThelaBroadcasts,
+  createThelaStopRequest,
+  reserveProduct,
   getReviews,
   getSessionProfile,
   getSessionBootstrap,
+  getWalletTransactions,
   getNotifications,
   markNotificationsRead,
   applyCoupon,
+  previewOrder,
   createFavorite,
   createDispute,
   createOrder as createBackendOrder,
@@ -126,6 +131,8 @@ function getRazorpayKeyFromOrder(order) {
   ).trim();
   return /^rzp_(test|live)_[A-Za-z0-9]+$/.test(key) ? key : "";
 }
+
+const WALLET_TRANSACTION_PAGE_SIZE = 20;
 
 const BLIPOUT_CATEGORIES = [
   {
@@ -586,7 +593,10 @@ const UserDashboard = () => {
   const [walletBalance, setWalletBalanceState] = useState(0);
   const [walletLoading, setWalletLoading] = useState(true);
   const [walletTransactions, setWalletTransactions] = useState([]);
+  const [walletTransactionsTotal, setWalletTransactionsTotal] = useState(null);
+  const [walletTransactionsLoading, setWalletTransactionsLoading] = useState(false);
   const [showWalletSheet, setShowWalletSheet] = useState(false);
+  const [reservationLoadingProductId, setReservationLoadingProductId] = useState(null);
   const [scheduledOrdersState, setScheduledOrdersState] = useState([]);
   const [pastOrdersState, setPastOrdersState] = useState([]);
   const [favoriteStoreIds, setFavoriteStoreIds] = useState(() =>
@@ -700,6 +710,7 @@ const UserDashboard = () => {
           category: product.category_name || "General",
           image: product.image_url || buildEmojiPlaceholderImage(product.name || "Product"),
           description: product.description,
+          stockQty: Number(product.stock_qty || 0),
           storeId: store.id,
         }));
 
@@ -946,6 +957,9 @@ const UserDashboard = () => {
 
     setWalletBalanceState(nextWalletBalance);
     setWalletTransactions(bootstrapWallet?.transactions || []);
+    setWalletTransactionsTotal(
+      Number.isFinite(Number(bootstrapWallet?.total)) ? Number(bootstrapWallet.total) : null
+    );
     setWalletLoading(false);
 
     const backendAddresses = bootstrapResponse?.data?.addresses || [];
@@ -1083,6 +1097,7 @@ const UserDashboard = () => {
   const userLocationRef = useRef(null);
   const lastLocationBackendSyncRef = useRef(0);
   const [nearbyStores, setNearbyStores] = useState([]);
+  const [nearbyThelaBroadcasts, setNearbyThelaBroadcasts] = useState([]);
   const [selectedStore, setSelectedStore] = useState(null);
   const [loading, setLoading] = useState(true);
   const isLoadingProfile = loading && !backendProfile;
@@ -2169,6 +2184,7 @@ const UserDashboard = () => {
   useEffect(() => {
     if (!userLocation) {
       setNearbyStores([]);
+      setNearbyThelaBroadcasts([]);
       setLoading(false);
       return;
     }
@@ -2194,6 +2210,79 @@ const UserDashboard = () => {
     ));
     setLoading(false);
   }, [resolvedStoreListings, userLocation]);
+
+  useEffect(() => {
+    if (!userLocation) {
+      setNearbyThelaBroadcasts([]);
+      return undefined;
+    }
+
+    let alive = true;
+    const loadNearbyThelas = async () => {
+      try {
+        const response = await getNearbyThelaBroadcasts({
+          lat: userLocation.latitude,
+          lon: userLocation.longitude,
+          radiusKm: 3,
+        });
+        const broadcasts = (response?.data || []).map((vendor) => ({
+          id: vendor.id,
+          name: vendor.fullName || "Small vendor",
+          latitude: Number(vendor.broadcastLat),
+          longitude: Number(vendor.broadcastLon),
+          distance: (Number(vendor.distanceMeters || 0) / 1000).toFixed(1),
+          itemCount: Number(vendor.itemCount || 0),
+          broadcastStartedAt: vendor.broadcastStartedAt,
+        })).filter((vendor) =>
+          Number.isFinite(vendor.latitude) &&
+          Number.isFinite(vendor.longitude)
+        );
+        if (alive) {
+          setNearbyThelaBroadcasts(broadcasts);
+        }
+      } catch {
+        if (alive) {
+          setNearbyThelaBroadcasts([]);
+        }
+      }
+    };
+
+    loadNearbyThelas();
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        loadNearbyThelas();
+      }
+    }, 30000);
+
+    return () => {
+      alive = false;
+      window.clearInterval(intervalId);
+    };
+  }, [userLocation]);
+
+  const requestThelaStop = useCallback(
+    async (vendor) => {
+      if (!vendor || !userLocation) {
+        showToast("Share your location before requesting a stop.", "error");
+        return;
+      }
+
+      try {
+        await createThelaStopRequest(
+          vendor.id,
+          {
+            lat: userLocation.latitude,
+            lon: userLocation.longitude,
+          },
+          "customer",
+        );
+        showToast(`${vendor.name} received your stop request.`, "success");
+      } catch (error) {
+        showToast(error?.message || "Could not send stop request right now.", "error");
+      }
+    },
+    [showToast, userLocation]
+  );
 
   useEffect(() => {
     if (!userLocation) return;
@@ -2896,21 +2985,61 @@ const UserDashboard = () => {
     toCatalogKey,
   ]);
 
-  // Razorpay-powered cart checkout: pay via Razorpay → credit wallet → place order
+  // Razorpay Route cart checkout: pay the seller linked account, then place the backend order.
   const placeCartOrderWithRazorpay = useCallback(async () => {
     if (!cartItems.length || cartPayableTotal <= 0) {
       showToast("Your cart is empty.", "error");
       return;
     }
 
+    if (cartGroups.length !== 1) {
+      showToast("Direct seller payments are one store at a time. Please checkout one store group first.", "error");
+      return;
+    }
+
+    const group = cartGroups[0];
+    const backendItems = group.items
+      .map((item) => {
+        const backendProduct = backendCatalog.productsByKey[toCatalogKey(item.storeName, item.name)];
+        return backendProduct
+          ? { productId: backendProduct.productId, quantity: item.quantity, storeId: backendProduct.storeId }
+          : null;
+      })
+      .filter(Boolean);
+
+    if (
+      !backendOnline ||
+      !backendCatalog.addressId ||
+      backendItems.length !== group.items.length ||
+      !backendItems.every((item) => item.storeId === backendItems[0].storeId)
+    ) {
+      showToast("Cart checkout depends on the backend right now. Please try again in a moment.", "error");
+      return;
+    }
+
     try {
-      const paymentAmount = Math.max(
-        1,
-        Math.ceil(walletBalance < cartPayableTotal ? cartPayableTotal - walletBalance : cartPayableTotal),
-      );
+      const previewPayload = {
+        storeId: backendItems[0].storeId,
+        addressId: backendCatalog.addressId,
+        paymentMethod: "gateway",
+        walletAmount: 0,
+        discountTotal: cartDiscount,
+        couponId: cartCouponResult?.couponId || undefined,
+        distanceKm: Number(group.storeDistance || 1.4),
+        items: backendItems.map(({ productId, quantity }) => ({ productId, quantity })),
+      };
+      const orderPreview = await previewOrder(previewPayload, "customer");
+      const previewTotals = orderPreview?.data || {};
+      const paymentAmount = Math.max(1, Number(previewTotals.gatewayAmount || previewTotals.grandTotal || cartPayableTotal));
+      const transferAmount = Math.max(0.01, Number(previewTotals.storePayoutAmount || cartPayableTotal));
       const orderData = await apiRequest("/api/v1/payments/razorpay/create-order", {
         method: "POST",
-        body: { amount: paymentAmount },
+        body: {
+          ...previewPayload,
+          amount: paymentAmount,
+          transferAmount,
+          storeId: backendItems[0].storeId,
+        },
         role: "customer",
       });
       if (!orderData.success) throw new Error("Razorpay order creation failed");
@@ -2935,23 +3064,38 @@ const UserDashboard = () => {
         order_id: orderData.data.id,
         handler: async (response) => {
           try {
-            // Verify payment and credit wallet
-            const verifyData = await apiRequest("/api/v1/payments/razorpay/verify", {
+            const verifyData = await apiRequest("/api/v1/payments/razorpay/verify-store-order", {
               method: "POST",
-              body: response,
+              body: { ...response, storeId: backendItems[0].storeId },
               role: "customer",
             });
             if (!verifyData.success) throw new Error("Verification failed");
 
+            await createBackendOrder(
+              {
+                storeId: backendItems[0].storeId,
+                addressId: backendCatalog.addressId,
+                paymentMethod: "gateway",
+                gatewayOrderId: response.razorpay_order_id,
+                gatewayPaymentId: response.razorpay_payment_id,
+                gatewaySignature: response.razorpay_signature,
+                gatewayTransferId: verifyData?.data?.transferId || orderData.data.routeTransferId || undefined,
+                gatewayTransferStatus: verifyData?.data?.transferStatus || undefined,
+                discountTotal: cartDiscount,
+                couponId: cartCouponResult?.couponId || undefined,
+                distanceKm: Number(group.storeDistance || 1.4),
+                items: backendItems.map(({ productId, quantity }) => ({ productId, quantity })),
+              },
+              "customer"
+            );
             await syncBackendData();
-            const fundedWalletBalance =
-              walletBalance + Number(verifyData?.data?.credited || paymentAmount);
-            const placed = await placeCartOrder(fundedWalletBalance);
-            if (!placed) {
-              showToast("Payment received! Your wallet has been credited. Please retry order placement.", "success");
-            }
+            setCartItems([]);
+            setCartCouponCode("");
+            setCartCouponResult(null);
+            setShowCartSheet(false);
+            showToast("Payment captured and sent to the seller account.");
           } catch {
-            showToast("Payment received. Your wallet was credited, but order placement needs one retry.", "error");
+            showToast("Payment received, but backend order placement needs support review.", "error");
             await syncBackendData();
           }
         },
@@ -2979,12 +3123,16 @@ const UserDashboard = () => {
     cartGroups,
     cartItems,
     cartPayableTotal,
+    backendCatalog.addressId,
+    backendCatalog.productsByKey,
+    backendOnline,
+    cartCouponResult,
+    cartDiscount,
     currentUserProfile,
     loadRazorpayCheckout,
-    placeCartOrder,
     showToast,
     syncBackendData,
-    walletBalance,
+    toCatalogKey,
   ]);
 
   // Razorpay-powered quick-buy for single product
@@ -2997,13 +3145,32 @@ const UserDashboard = () => {
     }
 
     try {
-      const paymentAmount = Math.max(
-        1,
-        Math.ceil(walletBalance < amount ? amount - walletBalance : amount),
-      );
+      const backendProduct =
+        backendCatalog.productsByKey[toCatalogKey(product.storeName, product.name)];
+      if (!backendOnline || !backendCatalog.addressId || !backendProduct) {
+        showToast("Order placement depends on the backend right now. Please try again in a moment.", "error");
+        return;
+      }
+      const previewPayload = {
+        storeId: backendProduct.storeId,
+        addressId: backendCatalog.addressId,
+        paymentMethod: "gateway",
+        walletAmount: 0,
+        distanceKm: Number(product.storeDistance || 1.4),
+        items: [{ productId: backendProduct.productId, quantity }],
+      };
+      const orderPreview = await previewOrder(previewPayload, "customer");
+      const previewTotals = orderPreview?.data || {};
+      const paymentAmount = Math.max(1, Number(previewTotals.gatewayAmount || previewTotals.grandTotal || amount));
+      const transferAmount = Math.max(0.01, Number(previewTotals.storePayoutAmount || amount));
       const orderData = await apiRequest("/api/v1/payments/razorpay/create-order", {
         method: "POST",
-        body: { amount: paymentAmount },
+        body: {
+          ...previewPayload,
+          amount: paymentAmount,
+          transferAmount,
+          storeId: backendProduct.storeId,
+        },
         role: "customer",
       });
       if (!orderData.success) throw new Error("Razorpay order failed");
@@ -3031,18 +3198,33 @@ const UserDashboard = () => {
         order_id: orderData.data.id,
         handler: async (response) => {
           try {
-            const verifyData = await apiRequest("/api/v1/payments/razorpay/verify", {
+            const verifyData = await apiRequest("/api/v1/payments/razorpay/verify-store-order", {
               method: "POST",
-              body: response,
+              body: { ...response, storeId: backendProduct.storeId },
               role: "customer",
             });
             if (!verifyData.success) throw new Error("Verification failed");
+            await createBackendOrder(
+              {
+                storeId: backendProduct.storeId,
+                addressId: backendCatalog.addressId,
+                paymentMethod: "gateway",
+                gatewayOrderId: response.razorpay_order_id,
+                gatewayPaymentId: response.razorpay_payment_id,
+                gatewaySignature: response.razorpay_signature,
+                gatewayTransferId: verifyData?.data?.transferId || orderData.data.routeTransferId || undefined,
+                gatewayTransferStatus: verifyData?.data?.transferStatus || undefined,
+                distanceKm: Number(product.storeDistance || 1.4),
+                items: [{ productId: backendProduct.productId, quantity }],
+              },
+              "customer"
+            );
             await syncBackendData();
-            const fundedWalletBalance =
-              walletBalance + Number(verifyData?.data?.credited || paymentAmount);
-            await placeWalletOrder(product, quantity, fundedWalletBalance);
+            setShowProductModal(false);
+            setSelectedProduct(null);
+            showToast("Payment captured and sent to the seller account.");
           } catch {
-            showToast("Payment received. Wallet credited. Please retry the order.", "error");
+            showToast("Payment received, but backend order placement needs support review.", "error");
             await syncBackendData();
           }
         },
@@ -3066,14 +3248,43 @@ const UserDashboard = () => {
       );
     }
   }, [
+    backendCatalog.addressId,
+    backendCatalog.productsByKey,
+    backendOnline,
+    createBackendOrder,
     currentUserProfile,
     loadRazorpayCheckout,
     parsePriceString,
-    placeWalletOrder,
     showToast,
     syncBackendData,
-    walletBalance,
+    toCatalogKey,
   ]);
+
+  const handleReserveProduct = useCallback(async (product, quantity = 1) => {
+    const backendProduct =
+      backendCatalog.productsByKey[toCatalogKey(product.storeName, product.name)];
+    if (!backendProduct) {
+      showToast("Reservation depends on the backend catalog. Please refresh and try again.", "error");
+      return;
+    }
+
+    setReservationLoadingProductId(product.id);
+    try {
+      await reserveProduct(
+        backendProduct.productId,
+        {
+          quantity,
+          note: `${product.name} reservation from customer dashboard`,
+        },
+        "customer",
+      );
+      showToast("Reservation sent to the seller. They can keep this item aside when stock is tight.");
+    } catch (error) {
+      showToast(getFriendlyErrorMessage(error, "Could not reserve this item."), "error");
+    } finally {
+      setReservationLoadingProductId(null);
+    }
+  }, [backendCatalog.productsByKey, showToast, toCatalogKey]);
 
   // Product details view handler
   const viewProductDetails = useCallback((product) => {
@@ -4004,6 +4215,18 @@ const UserDashboard = () => {
                   </button>
                 </div>
 
+                {Number(product.stockQty || 0) <= 3 ? (
+                  <button
+                    type="button"
+                    className="flex items-center justify-center gap-1.5 rounded-2xl border border-[#0f766e]/20 bg-[#ecfdf5] px-3 py-2.5 text-sm font-semibold text-[#0f766e] transition-colors hover:bg-[#d1fae5] disabled:cursor-not-allowed disabled:opacity-70"
+                    onClick={() => handleReserveProduct(product, quantity)}
+                    disabled={reservationLoadingProductId === product.id}
+                  >
+                    <Bookmark size={15} />
+                    {reservationLoadingProductId === product.id ? "Reserving..." : "Reserve with seller"}
+                  </button>
+                ) : null}
+
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
@@ -4043,6 +4266,8 @@ const UserDashboard = () => {
     placeProductOrderWithRazorpay,
     placeWalletOrder,
     productModalQuantity,
+    handleReserveProduct,
+    reservationLoadingProductId,
     storeListings,
     triggerAssistantPrompt,
     viewStoreDetails,
@@ -4383,6 +4608,30 @@ const UserDashboard = () => {
       setWalletTopupLoadingAmount(null);
     }
   }, [currentUserProfile, loadRazorpayCheckout, showToast, syncBackendData, walletTopupLoadingAmount]);
+
+  const handleLoadMoreWalletTransactions = useCallback(async () => {
+    if (walletTransactionsLoading) return;
+
+    setWalletTransactionsLoading(true);
+    try {
+      const response = await getWalletTransactions(
+        {
+          limit: WALLET_TRANSACTION_PAGE_SIZE,
+          offset: walletTransactions.length,
+        },
+        "customer",
+      );
+      const nextTransactions = response?.data?.transactions || [];
+      setWalletTransactions((current) => [...current, ...nextTransactions]);
+      setWalletTransactionsTotal(
+        Number.isFinite(Number(response?.data?.total)) ? Number(response.data.total) : null
+      );
+    } catch (error) {
+      showToast(getFriendlyErrorMessage(error, "Could not load more wallet activity."), "error");
+    } finally {
+      setWalletTransactionsLoading(false);
+    }
+  }, [showToast, walletTransactions.length, walletTransactionsLoading]);
 
   async function loadRazorpayCheckout() {
     if (typeof window === "undefined") {
@@ -6349,6 +6598,7 @@ const UserDashboard = () => {
                   <Marker
                     key={store.id}
                     position={[store.location.latitude, store.location.longitude]}
+                    label="S"
                     icon={createStoreIcon(store.storeType)}
                     eventHandlers={{
                       click: () => {
@@ -6374,6 +6624,19 @@ const UserDashboard = () => {
                         <MapPin size={14} />
                         Get Directions
                       </button>
+                    </Popup>
+                  </Marker>
+                ))}
+                {nearbyThelaBroadcasts.map((vendor) => (
+                  <Marker
+                    key={`stores-map-thela-${vendor.id}`}
+                    position={[vendor.latitude, vendor.longitude]}
+                    label="V"
+                  >
+                    <Popup>
+                      <div className="font-medium text-sm sm:text-base">{vendor.name}</div>
+                      <div className="text-xs sm:text-sm">{vendor.distance} km away</div>
+                      <div className="text-xs sm:text-sm">Live small vendor broadcast</div>
                     </Popup>
                   </Marker>
                 ))}
@@ -6629,6 +6892,7 @@ const UserDashboard = () => {
     searchTerm,
     userLocation,
     nearbyStores,
+    nearbyThelaBroadcasts,
     pastOrdersState,
     getFilteredResults,
     showFilters,
@@ -6639,6 +6903,7 @@ const UserDashboard = () => {
     triggerAssistantPrompt,
     viewStoreDetails,
     viewProductDetails,
+    requestThelaStop,
     setCategoryFilter,
     setSortOption,
     setShowFilters,
@@ -7691,6 +7956,20 @@ const UserDashboard = () => {
                   </Button>
                 </div>
               )}
+              {walletTransactions.length >= WALLET_TRANSACTION_PAGE_SIZE &&
+                (walletTransactionsTotal === null || walletTransactions.length < walletTransactionsTotal) ? (
+                <div className="mt-4 text-center">
+                  <Button
+                    variant="secondary"
+                    className="mt-2"
+                    icon={walletTransactionsLoading ? <Loader2 size={16} className="animate-spin" /> : <ChevronDown size={16} />}
+                    onClick={handleLoadMoreWalletTransactions}
+                    disabled={walletTransactionsLoading}
+                  >
+                    {walletTransactionsLoading ? "Loading..." : "Load more"}
+                  </Button>
+                </div>
+              ) : null}
             </div>
           </div>
         );
@@ -7717,11 +7996,14 @@ const UserDashboard = () => {
     currentUserProfile,
     walletBalance,
     walletTransactions,
+    walletTransactionsTotal,
+    walletTransactionsLoading,
     showWalletSheet,
     viewStoreDetails,
     handleLogout,
     handleOpenOrderDetails,
     handleRazorpayTopup,
+    handleLoadMoreWalletTransactions,
     walletCustomAmount,
     walletTopupLoadingAmount,
     setCategoryFilter,
@@ -8354,7 +8636,7 @@ const UserDashboard = () => {
                     </p>
                     <p className="mt-1 text-sm font-medium text-[#1e1633]">
                       {userLocation
-                        ? `${nearbyStores.length} stores around ${locationLabel.toLowerCase()}`
+                        ? `${nearbyStores.length} stores and ${nearbyThelaBroadcasts.length} live vendors around ${locationLabel.toLowerCase()}`
                         : "Enable location to see stores near you"}
                     </p>
                   </div>
@@ -8407,12 +8689,25 @@ const UserDashboard = () => {
                         <Marker
                           key={`home-map-${store.id}`}
                           position={[store.location.latitude, store.location.longitude]}
+                          label="S"
                           icon={createStoreIcon(store.storeType)}
                           eventHandlers={{ click: () => viewStoreDetails(store.id) }}
                         >
                           <Popup>
                             <div className="font-medium text-sm">{store.name}</div>
                             <div className="text-xs">{store.distance} km away</div>
+                          </Popup>
+                        </Marker>
+                      ))}
+                      {nearbyThelaBroadcasts.slice(0, 8).map((vendor) => (
+                        <Marker
+                          key={`home-map-thela-${vendor.id}`}
+                          position={[vendor.latitude, vendor.longitude]}
+                          label="V"
+                        >
+                          <Popup>
+                            <div className="font-medium text-sm">{vendor.name}</div>
+                            <div className="text-xs">{vendor.distance} km away · live small vendor</div>
                           </Popup>
                         </Marker>
                       ))}
@@ -8436,6 +8731,32 @@ const UserDashboard = () => {
                     </div>
                   </div>
                 )}
+                {userLocation && nearbyThelaBroadcasts.length ? (
+                  <div className="mt-3 grid gap-2">
+                    {nearbyThelaBroadcasts.slice(0, 3).map((vendor) => (
+                      <div
+                        key={`thela-live-card-${vendor.id}`}
+                        className="flex items-center justify-between gap-3 rounded-2xl border border-[#6c5ce7]/10 bg-white px-3 py-3"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-[#1e1633]">
+                            {vendor.name}
+                          </p>
+                          <p className="text-xs text-[#6f7291]">
+                            Live small vendor · {vendor.distance} km · {vendor.itemCount} item{vendor.itemCount === 1 ? "" : "s"}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => requestThelaStop(vendor)}
+                          className="min-h-10 shrink-0 rounded-full bg-[#6c5ce7] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#5b4bd6]"
+                        >
+                          Stop here
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
               </div>
             </div>
           </div>

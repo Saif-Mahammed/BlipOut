@@ -9,20 +9,24 @@ const imageUrlSchema = z
   );
 
 export const createProductSchema = z.object({
-  storeId: z.string().uuid(),
+  storeId: z.string().uuid().optional(),
   categoryId: z.string().uuid().optional(),
   name: z.string().min(2),
   description: z.string().max(1000).optional(),
   sku: z.string().optional(),
   price: z.number().nonnegative(),
   comparePrice: z.number().nonnegative().optional(),
-  stockQty: z.number().int().nonnegative(),
-  unit: z.string().min(1),
+  stockQty: z.number().int().nonnegative().optional(),
+  stock_qty: z.number().int().nonnegative().optional(),
+  unit: z.string().min(1).default("unit"),
   imageUrl: imageUrlSchema.optional(),
   isActive: z.boolean().default(true),
   gstRate: z.number().min(0).max(100).default(0),
   gstMode: z.enum(["no_gst", "gst_included", "gst_extra"]).default("no_gst"),
-});
+}).transform((value) => ({
+  ...value,
+  stockQty: value.stockQty ?? value.stock_qty ?? 0,
+}));
 
 export const updateProductSchema = z.object({
   categoryId: z.string().uuid().optional(),
@@ -32,9 +36,18 @@ export const updateProductSchema = z.object({
   price: z.number().nonnegative().optional(),
   comparePrice: z.number().nonnegative().optional(),
   stockQty: z.number().int().nonnegative().optional(),
+  stock_qty: z.number().int().nonnegative().optional(),
   unit: z.string().min(1).optional(),
   imageUrl: imageUrlSchema.optional().or(z.literal("")),
   isActive: z.boolean().optional(),
   gstRate: z.number().min(0).max(100).optional(),
   gstMode: z.enum(["no_gst", "gst_included", "gst_extra"]).optional(),
+}).transform((value) => ({
+  ...value,
+  stockQty: value.stockQty ?? value.stock_qty,
+}));
+
+export const productReservationSchema = z.object({
+  quantity: z.number().int().positive().max(10).default(1),
+  note: z.string().max(300).optional(),
 });

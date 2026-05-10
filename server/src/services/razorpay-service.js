@@ -27,6 +27,11 @@ export function getRazorpayInstance() {
   });
 }
 
+export async function createRazorpayOrder(payload) {
+  const razorpay = getRazorpayInstance();
+  return razorpay.orders.create(payload);
+}
+
 export function calculateInclusiveGstPaise(amountPaise, gstRate = 18) {
   const totalPaise = Number(amountPaise);
   const rate = Number(gstRate);

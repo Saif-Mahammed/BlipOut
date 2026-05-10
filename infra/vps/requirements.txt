@@ -29,12 +29,9 @@ Minimum backend env values
 - `DATABASE_URL=...`
 - `REDIS_URL=redis://127.0.0.1:6379/0`
 - `ENABLE_DEV_AUTH_BYPASS=false`
-- `AUTH_PROVIDER=kinde`
-- `AUTH_ISSUER_URL=...`
-- `AUTH_AUDIENCE=...`
-- `AUTH_JWKS_URL=...`
-- `SUPABASE_URL=...`
-- `SUPABASE_SERVICE_ROLE_KEY=...`
+- `AUTH_PROVIDER=local`
+- `LOCAL_AUTH_JWT_SECRET=...`
+- `LOCAL_AUTH_JWT_EXPIRES_IN=14d`
 - `GEMINI_API_KEY=...`
 - `GROQ_API_KEY=...`
 - `RAZORPAY_KEY_ID=...`

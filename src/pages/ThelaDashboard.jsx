@@ -14,7 +14,10 @@ import {
   createRazorpayOrder,
   createThelaProduct,
   deleteThelaProduct,
+  getProductReservations,
   getPublicConfig,
+  getThelaBroadcastStatus,
+  getThelaPayoutSetup,
   getThelaProducts,
   getThelaFollowers,
   getThelaStopRequests,
@@ -22,6 +25,7 @@ import {
   renewThelaSubscription,
   startThelaBroadcast,
   stopThelaBroadcast,
+  updateThelaPayoutSetup,
   updateThelaStopRequest,
 } from "@/lib/api";
 import { USER_ROLES } from "@/lib/app-config";
@@ -100,6 +104,17 @@ export default function ThelaDashboard() {
   const [errorMsg, setErrorMsg] = useState("");
   const [items, setItems] = useState([]);
   const [newItem, setNewItem] = useState({ name: "", price: "", stock: "" });
+  const [reservations, setReservations] = useState([]);
+  const [payoutSetup, setPayoutSetup] = useState(null);
+  const [payoutDraft, setPayoutDraft] = useState({
+    razorpayRouteAccountId: "",
+    payoutAccountName: "",
+    payoutUpiId: "",
+    bankAccountNumber: "",
+    ifsc: "",
+  });
+  const [payoutSaving, setPayoutSaving] = useState(false);
+  const [broadcastSaving, setBroadcastSaving] = useState(false);
   const [broadcastLocation, setBroadcastLocation] = useState(null);
   const [platformConfig, setPlatformConfig] = useState({});
   const expiresAt = user?.subscription_expires_at || user?.publicMetadata?.subscriptionExpiresAt;
@@ -107,11 +122,22 @@ export default function ThelaDashboard() {
   const freeMonthOfferActive = isFreeMonthOfferActive(platformConfig);
 
   const load = useCallback(async () => {
-    const [followerResult, requestResult, walletResult, productResult] = await Promise.allSettled([
+    const [
+      followerResult,
+      requestResult,
+      walletResult,
+      productResult,
+      reservationResult,
+      payoutResult,
+      broadcastResult,
+    ] = await Promise.allSettled([
       getThelaFollowers(),
       getThelaStopRequests(),
       getWalletSummary(USER_ROLES.THELA_VENDOR),
       getThelaProducts(USER_ROLES.THELA_VENDOR),
+      getProductReservations({ limit: 20 }, USER_ROLES.THELA_VENDOR),
+      getThelaPayoutSetup(USER_ROLES.THELA_VENDOR),
+      getThelaBroadcastStatus(USER_ROLES.THELA_VENDOR),
     ]);
     if (followerResult.status === "fulfilled") setFollowers(followerResult.value?.data || []);
     if (requestResult.status === "fulfilled") setRequests(requestResult.value?.data || []);
@@ -124,6 +150,28 @@ export default function ThelaDashboard() {
         stock: Number(item.stock_qty),
         backendId: item.id,
       })));
+    }
+    if (reservationResult.status === "fulfilled") setReservations(reservationResult.value?.data || []);
+    if (payoutResult.status === "fulfilled") {
+      const setup = payoutResult.value?.data || null;
+      setPayoutSetup(setup);
+      setPayoutDraft((current) => ({
+        ...current,
+        razorpayRouteAccountId: setup?.razorpayRouteAccountId || current.razorpayRouteAccountId,
+        payoutAccountName: setup?.payoutAccountName || current.payoutAccountName,
+        payoutUpiId: setup?.payoutUpiId || current.payoutUpiId,
+      }));
+    }
+    if (broadcastResult.status === "fulfilled") {
+      const status = broadcastResult.value?.data || {};
+      setIsLive(Boolean(status.isBroadcasting));
+      setBroadcastLocation(
+        status.isBroadcasting &&
+          Number.isFinite(Number(status.broadcastLat)) &&
+          Number.isFinite(Number(status.broadcastLon))
+          ? { lat: Number(status.broadcastLat), lon: Number(status.broadcastLon) }
+          : null
+      );
     }
   }, []);
 
@@ -156,34 +204,50 @@ export default function ThelaDashboard() {
   }, [activeTab, load]);
 
   const goLive = () => {
+    if (broadcastSaving) {
+      return;
+    }
     if (!navigator.geolocation) {
       setErrorMsg("Location is not available on this device.");
       return;
     }
+    setBroadcastSaving(true);
     navigator.geolocation.getCurrentPosition(
       async (position) => {
         try {
-          await startThelaBroadcast({
+          const response = await startThelaBroadcast({
             lat: position.coords.latitude,
             lon: position.coords.longitude,
           });
+          const broadcast = response?.data || {};
           setBroadcastLocation({
-            lat: position.coords.latitude,
-            lon: position.coords.longitude,
+            lat: Number(broadcast.broadcastLat ?? position.coords.latitude),
+            lon: Number(broadcast.broadcastLon ?? position.coords.longitude),
           });
           setIsLive(true);
           setErrorMsg("");
-          setSuccessMsg("You are live. Nearby customers can now see your location.");
+          setSuccessMsg(
+            `You are live. ${Number(broadcast.notified || 0).toLocaleString("en-IN")} nearby customer${Number(broadcast.notified || 0) === 1 ? "" : "s"} notified.`
+          );
         } catch (err) {
           setSuccessMsg("");
           setErrorMsg(err.message || "Could not start broadcast. Please try again.");
+        } finally {
+          setBroadcastSaving(false);
         }
       },
-      () => setErrorMsg("Location permission is required before going live.")
+      () => {
+        setBroadcastSaving(false);
+        setErrorMsg("Location permission is required before going live.");
+      }
     );
   };
 
   const stopLive = async () => {
+    if (broadcastSaving) {
+      return;
+    }
+    setBroadcastSaving(true);
     try {
       await stopThelaBroadcast();
       setIsLive(false);
@@ -193,6 +257,8 @@ export default function ThelaDashboard() {
     } catch (err) {
       setSuccessMsg("");
       setErrorMsg(err.message || "Could not stop broadcast. Try again.");
+    } finally {
+      setBroadcastSaving(false);
     }
   };
 
@@ -264,10 +330,25 @@ export default function ThelaDashboard() {
     }
   };
 
+  const savePayoutSetup = async () => {
+    setPayoutSaving(true);
+    try {
+      const response = await updateThelaPayoutSetup(payoutDraft, USER_ROLES.THELA_VENDOR);
+      setPayoutSetup(response?.data || null);
+      setSuccessMsg("Razorpay seller payout setup saved.");
+      setErrorMsg("");
+    } catch (err) {
+      setSuccessMsg("");
+      setErrorMsg(err.message || "Could not save payout setup.");
+    } finally {
+      setPayoutSaving(false);
+    }
+  };
+
   const stats = [
     { label: "Followers", value: followers.length, icon: Activity },
     { label: "Pending stops", value: requests.length, icon: Clock },
-    { label: "Wallet", value: currency(earnings.total), icon: Wallet },
+    { label: "Seller payout", value: payoutSetup?.payoutSetupStatus === "active" ? "Ready" : "Setup needed", icon: Wallet },
   ];
 
   return (
@@ -337,12 +418,12 @@ export default function ThelaDashboard() {
                 </p>
                 <div className="mt-7">
                   {isLive ? (
-                    <button className="inline-flex min-h-14 items-center rounded-full bg-[#dc2626] px-7 text-base font-semibold text-white" onClick={stopLive}>
-                      <Radio className="mr-2 size-5" /> Stop broadcast
+                    <button className="inline-flex min-h-14 items-center rounded-full bg-[#dc2626] px-7 text-base font-semibold text-white disabled:opacity-60" onClick={stopLive} disabled={broadcastSaving}>
+                      <Radio className="mr-2 size-5" /> {broadcastSaving ? "Stopping..." : "Stop broadcast"}
                     </button>
                   ) : (
-                    <button disabled={!active} className="inline-flex min-h-14 items-center rounded-full bg-[#0f766e] px-7 text-base font-semibold text-white disabled:opacity-50" onClick={goLive}>
-                      <MapPin className="mr-2 size-5" /> Go live
+                    <button disabled={!active || broadcastSaving} className="inline-flex min-h-14 items-center rounded-full bg-[#0f766e] px-7 text-base font-semibold text-white disabled:opacity-50" onClick={goLive}>
+                      <MapPin className="mr-2 size-5" /> {broadcastSaving ? "Going live..." : "Go live"}
                     </button>
                   )}
                 </div>
@@ -446,15 +527,69 @@ export default function ThelaDashboard() {
                   </div>
                 )) : <EmptyState title="No catalog items yet" body="Add the first item when your real catalog is ready. Empty catalogs stay private and clean." />}
               </div>
+              <div className="mt-6 rounded-[24px] border border-[#1e1633]/10 p-4">
+                <p className="font-semibold">Reservation requests</p>
+                <p className="mt-1 text-sm text-[#6f7291]">Customers can pre-book low-stock or sold-out items from your mobile catalog.</p>
+                <div className="mt-4 grid gap-3">
+                  {reservations.length ? reservations.map((reservation) => (
+                    <div key={reservation.id} className="rounded-2xl bg-[#faf9ff] px-4 py-3">
+                      <p className="font-semibold">{reservation.product_name}</p>
+                      <p className="text-sm text-[#6f7291]">
+                        {reservation.customer_name || "Customer"} reserved {reservation.quantity} · stock {reservation.product_stock_qty}
+                      </p>
+                    </div>
+                  )) : (
+                    <p className="rounded-2xl bg-[#faf9ff] px-4 py-3 text-sm text-[#6f7291]">No reservations yet.</p>
+                  )}
+                </div>
+              </div>
             </div>
           ) : null}
 
           {activeTab === "Earnings" ? (
-            <div className="max-w-md rounded-[24px] border border-[#1e1633]/10 p-5">
-              <Wallet className="mb-4 text-[#6c5ce7]" />
-              <p className="text-sm text-[#6f7291]">Wallet balance</p>
-              <p className="mt-1 text-2xl font-semibold">{currency(earnings.total)}</p>
-              <p className="mt-3 text-sm text-[#6f7291]">Detailed period breakdown coming soon.</p>
+            <div className="grid gap-4 lg:grid-cols-[0.8fr_1.2fr]">
+              <div className="rounded-[24px] border border-[#1e1633]/10 p-5">
+                <Wallet className="mb-4 text-[#6c5ce7]" />
+                <p className="text-sm text-[#6f7291]">Legacy wallet balance</p>
+                <p className="mt-1 text-2xl font-semibold">{currency(earnings.total)}</p>
+                <p className="mt-3 text-sm text-[#6f7291]">New customer payments require Razorpay Route payout setup.</p>
+              </div>
+              <div className="rounded-[24px] border border-[#1e1633]/10 p-5">
+                <p className="font-semibold">Razorpay seller payout setup</p>
+                <p className="mt-1 text-sm text-[#6f7291]">
+                  Add your Route linked account id so customer payments can transfer to your seller account.
+                </p>
+                <div className="mt-3 inline-flex rounded-full bg-[#f1eeff] px-3 py-1 text-xs font-semibold text-[#5b4bd6]">
+                  {payoutSetup?.payoutSetupStatus === "active" ? "Route payout active" : "Route payout setup needed"}
+                </div>
+                <div className="mt-4 grid gap-3">
+                  {[
+                    ["razorpayRouteAccountId", "Razorpay linked account id", "acc_xxxxxxxxxxxxx"],
+                    ["payoutAccountName", "Account holder name", "Full name as per bank"],
+                    ["payoutUpiId", "UPI ID", "yourname@upi"],
+                    ["bankAccountNumber", "Bank account number", payoutSetup?.payoutBankAccountLast4 ? `Saved ending ${payoutSetup.payoutBankAccountLast4}` : "Account number"],
+                    ["ifsc", "IFSC", payoutSetup?.payoutIfscLast4 ? `Saved ending ${payoutSetup.payoutIfscLast4}` : "IFSC"],
+                  ].map(([key, label, placeholder]) => (
+                    <label key={key} className="text-xs font-semibold uppercase tracking-[0.14em] text-[#6f7291]">
+                      {label}
+                      <input
+                        className="mt-1 w-full rounded-2xl border border-[#1e1633]/10 px-4 py-3 text-sm normal-case tracking-normal focus:border-[#6c5ce7] focus:outline-none"
+                        value={payoutDraft[key] || ""}
+                        placeholder={placeholder}
+                        onChange={(event) => setPayoutDraft((current) => ({ ...current, [key]: event.target.value }))}
+                      />
+                    </label>
+                  ))}
+                </div>
+                <button
+                  className="mt-4 min-h-12 rounded-full bg-[#6c5ce7] px-6 text-sm font-semibold text-white disabled:opacity-60"
+                  type="button"
+                  disabled={payoutSaving}
+                  onClick={savePayoutSetup}
+                >
+                  {payoutSaving ? "Saving..." : "Save payout setup"}
+                </button>
+              </div>
             </div>
           ) : null}
 

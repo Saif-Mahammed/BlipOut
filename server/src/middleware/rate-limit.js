@@ -7,7 +7,9 @@ const memoryStore = new Map();
 function buildRateLimitKey({ prefix, req, keyBy }) {
   const userId = req.auth?.profile?.id;
   const ipAddress = req.ip || req.headers["x-forwarded-for"] || "unknown";
-  const suffix = keyBy === "ip" || !userId ? ipAddress : userId;
+  const customKey =
+    typeof keyBy === "function" ? keyBy(req) : null;
+  const suffix = customKey || (keyBy === "ip" || !userId ? ipAddress : userId);
   return `${env.redisPrefix}:ratelimit:${prefix}:${suffix}`;
 }
 
@@ -55,6 +57,8 @@ export function createRateLimiter({
   windowMs = env.rateLimitWindowMs,
   max = env.rateLimitMax,
   keyBy = "user",
+  keyGenerator = null,
+  message = "Too many requests. Please slow down and try again shortly.",
   skip = null,
 }) {
   return async function rateLimitMiddleware(req, res, next) {
@@ -64,7 +68,7 @@ export function createRateLimiter({
         return;
       }
 
-      const key = buildRateLimitKey({ prefix, req, keyBy });
+      const key = buildRateLimitKey({ prefix, req, keyBy: keyGenerator || keyBy });
       const { totalHits, expiresAt } = await incrementWithRedis(key, windowMs);
       const remaining = Math.max(0, max - totalHits);
 
@@ -74,7 +78,7 @@ export function createRateLimiter({
 
       if (totalHits > max) {
         throw new AppError(
-          "Too many requests. Please slow down and try again shortly.",
+          message,
           429,
           "RATE_LIMITED",
           {

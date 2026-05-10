@@ -6,7 +6,14 @@ export const placeOrderSchema = z.object({
   paymentMethod: z.enum(["wallet", "gateway", "cash_on_delivery"]),
   walletAmount: z.number().nonnegative().optional(),
   discountTotal: z.number().nonnegative().optional(),
+  couponId: z.string().uuid().optional(),
   distanceKm: z.number().nonnegative().optional(),
+  distanceMeters: z.number().nonnegative().optional(),
+  gatewayOrderId: z.string().min(3).optional(),
+  gatewayPaymentId: z.string().min(3).optional(),
+  gatewaySignature: z.string().min(16).optional(),
+  gatewayTransferId: z.string().min(3).nullable().optional(),
+  gatewayTransferStatus: z.string().max(64).nullable().optional(),
   items: z
     .array(
       z.object({
@@ -23,8 +30,12 @@ export const updateOrderStatusSchema = z.object({
     "confirmed",
     "preparing",
     "ready_for_pickup",
+    "assigned_to_partner",
+    "picked_up",
     "out_for_delivery",
+    "in_transit",
     "delivered",
+    "failed",
     "cancelled",
     "disputed",
   ]),

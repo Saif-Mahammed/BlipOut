@@ -10,6 +10,7 @@ import { calculateOperationalFee, canStoreBePublic } from "./fee-service.js";
 import { createPaymentRecord } from "./payment-service.js";
 import { writeAuditLog } from "../utils/audit-log.js";
 import { AppError } from "../utils/app-error.js";
+import { paginationEnvelope, parsePagination, sanitizeSearchTerm } from "../utils/pagination.js";
 
 export async function createStore(client, { actor, input }) {
   const businessConfig = await loadBusinessConfig(client);
@@ -38,6 +39,7 @@ export async function createStore(client, { actor, input }) {
         gst_registered,
         gstin,
         billing_address,
+        vendor_type,
         is_active,
         visibility_active,
         onboarding_status
@@ -45,7 +47,7 @@ export async function createStore(client, { actor, input }) {
       values (
         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
         $11, $12, $13, $14, $15, $16, $17, $18,
-        true, false, $19
+        $19, true, false, $20
       )
       returning *
     `,
@@ -68,6 +70,7 @@ export async function createStore(client, { actor, input }) {
       input.gstRegistered,
       input.gstin ?? null,
       input.billingAddress,
+      input.vendorType || "KIRANA",
       autoApproval ? "approved" : "pending",
     ]
   );
@@ -130,20 +133,82 @@ export async function createStore(client, { actor, input }) {
 
 export async function listPublicStores(client, filters = {}) {
   const businessConfig = await loadBusinessConfig(client);
-  const result = await client.query(
-    `
-      select s.*
-      from stores s
+  const lat = filters.lat == null ? null : Number(filters.lat);
+  const lon = filters.lon == null ? null : Number(filters.lon);
+  const radiusKm = Math.min(Number(filters.radiusKm || 10), 10);
+  const radiusMeters = radiusKm * 1000;
+  const { page, limit, offset } = parsePagination(filters, { defaultLimit: 20, maxLimit: 50 });
+  const search = sanitizeSearchTerm(filters.search);
+  const params = [
+    filters.localityId ?? null,
+    Number.isFinite(lat) ? lat : null,
+    Number.isFinite(lon) ? lon : null,
+    radiusMeters,
+    search ? `%${search}%` : null,
+    limit,
+    offset,
+  ];
+  const whereClause = `
       where s.deleted_at is null
       and ($1::uuid is null or s.locality_id = $1)
+      and ($5::text is null or s.business_name ilike $5 or s.description ilike $5)
+      and (
+        $2::numeric is null
+        or $3::numeric is null
+        or (
+          6371000 * 2 * asin(
+            sqrt(
+              power(sin(radians((s.latitude::numeric - $2::numeric) / 2)), 2) +
+              cos(radians($2::numeric)) *
+              cos(radians(s.latitude::numeric)) *
+              power(sin(radians((s.longitude::numeric - $3::numeric) / 2)), 2)
+            )
+          )
+        ) <= $4::numeric
+      )
+  `;
+  const [result, totalResult] = await Promise.all([
+    client.query(
+    `
+      select
+        s.*,
+        case
+          when $2::numeric is null or $3::numeric is null or s.latitude is null or s.longitude is null
+          then null
+          else (
+            6371000 * 2 * asin(
+              sqrt(
+                power(sin(radians((s.latitude::numeric - $2::numeric) / 2)), 2) +
+                cos(radians($2::numeric)) *
+                cos(radians(s.latitude::numeric)) *
+                power(sin(radians((s.longitude::numeric - $3::numeric) / 2)), 2)
+              )
+            )
+          )
+        end as distance_meters
+      from stores s
+      ${whereClause}
       order by s.created_at desc
+      limit $6 offset $7
     `,
-    [filters.localityId ?? null]
-  );
+      params,
+    ),
+    client.query(`select count(*)::int as total from stores s ${whereClause}`, params.slice(0, 5)),
+  ]);
 
-  return result.rows.filter((store) =>
+  const data = result.rows.filter((store) =>
     canStoreBePublic({ businessConfig, store })
-  );
+  ).map((store) => ({
+    ...store,
+    approximate_area: store.locality_name || store.city,
+  }));
+
+  return paginationEnvelope({
+    data,
+    page,
+    limit,
+    total: Number(totalResult.rows[0]?.total || 0),
+  });
 }
 
 export async function updateStoreVisibility(client, { actor, storeId, visibilityActive, startsAt, endsAt }) {
@@ -225,6 +290,25 @@ export async function updateStoreDetails(client, { actor, storeId, input }) {
   }
 
   const currentStore = existing.rows[0];
+  const businessConfig = await loadBusinessConfig(client);
+  const visibilityDurationDays = Number(
+    businessConfig.appSettings[APP_SETTINGS.STORE_VISIBILITY_DURATION_DAYS] || 30
+  );
+  const requestedVisibility =
+    input.visibilityActive === undefined ? null : Boolean(input.visibilityActive);
+  const currentVisibilityEnd = currentStore.visibility_end_at
+    ? new Date(currentStore.visibility_end_at)
+    : null;
+  const nextVisibilityStart =
+    requestedVisibility === true
+      ? currentStore.visibility_start_at || new Date()
+      : currentStore.visibility_start_at;
+  const nextVisibilityEnd =
+    requestedVisibility === true
+      ? currentVisibilityEnd && currentVisibilityEnd > new Date()
+        ? currentStore.visibility_end_at
+        : new Date(Date.now() + visibilityDurationDays * 86400000)
+      : currentStore.visibility_end_at;
 
   if (
     actor.profile.default_role !== ROLES.ADMIN &&
@@ -242,6 +326,9 @@ export async function updateStoreDetails(client, { actor, storeId, input }) {
         email = coalesce($4, email),
         address_line_1 = coalesce($5, address_line_1),
         description = coalesce($6, description),
+        visibility_active = coalesce($7, visibility_active),
+        visibility_start_at = coalesce($8, visibility_start_at),
+        visibility_end_at = coalesce($9, visibility_end_at),
         updated_at = now()
       where id = $1
       returning *
@@ -253,6 +340,9 @@ export async function updateStoreDetails(client, { actor, storeId, input }) {
       input.email ?? null,
       input.addressLine1 ?? null,
       input.description ?? null,
+      requestedVisibility,
+      nextVisibilityStart,
+      nextVisibilityEnd,
     ]
   );
 

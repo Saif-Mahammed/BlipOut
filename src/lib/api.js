@@ -1,5 +1,8 @@
 import { env } from "@/lib/env";
-import { STORAGE_KEYS, USER_ROLES, normalizeRole } from "@/lib/app-config";
+import { ROUTES, STORAGE_KEYS, USER_ROLES, normalizeRole } from "@/lib/app-config";
+import { readAuthSnapshot } from "@/lib/auth";
+import { getFriendlyErrorMessage } from "@/lib/error-utils";
+import { reportFrontendError } from "@/lib/error-reporting";
 
 export function isLocalApiUrl() {
   const localHost = ["local", "host"].join("");
@@ -11,19 +14,6 @@ export function isLocalApiUrl() {
   );
 }
 
-function readSnapshot() {
-  if (typeof window === "undefined") {
-    return null;
-  }
-
-  try {
-    const raw = localStorage.getItem(STORAGE_KEYS.AUTH_SNAPSHOT);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-}
-
 function readAuthToken() {
   if (typeof window === "undefined") {
     return null;
@@ -32,8 +22,61 @@ function readAuthToken() {
   return localStorage.getItem(STORAGE_KEYS.AUTH_TOKEN);
 }
 
+function clearStoredAuthSession() {
+  if (typeof window === "undefined") return;
+  localStorage.removeItem(STORAGE_KEYS.AUTH_TOKEN);
+  localStorage.removeItem(STORAGE_KEYS.AUTH_SNAPSHOT);
+}
+
+function isProtectedApiPath(path) {
+  return path.startsWith("/api/v1/") && !path.startsWith("/api/v1/public/");
+}
+
+function getLoginRouteForStoredRole() {
+  const role = normalizeRole(localStorage.getItem(STORAGE_KEYS.USER_ROLE));
+  if (role === USER_ROLES.STORE_OWNER) return ROUTES.LOGIN_STORE;
+  if (role === USER_ROLES.LOCAL_MOBILITY_PROVIDER) return ROUTES.LOGIN_PARTNER;
+  if (role === USER_ROLES.THELA_VENDOR) return ROUTES.LOGIN_THELA;
+  return ROUTES.LOGIN_CUSTOMER;
+}
+
+function recoverFromUnauthorizedApi(path) {
+  if (typeof window === "undefined" || !isProtectedApiPath(path)) return;
+  clearStoredAuthSession();
+  const loginRoute = getLoginRouteForStoredRole();
+  if (window.location.pathname !== loginRoute) {
+    window.location.assign(loginRoute);
+  }
+}
+
+function readLanguagePreference() {
+  if (typeof window === "undefined") return "en";
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.USER_PREFERENCES);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed.languageCode || parsed.language || localStorage.getItem("blipout_language") || "en";
+  } catch {
+    return localStorage.getItem("blipout_language") || "en";
+  }
+}
+
+function extractApiError(payload, status) {
+  const error = payload?.error;
+  const message =
+    (typeof error === "object" && error?.message) ||
+    (typeof error === "string" && error) ||
+    payload?.message ||
+    `Request failed with status ${status}`;
+  const apiError = new Error(getFriendlyErrorMessage({ ...payload, message, status }));
+  apiError.status = status;
+  apiError.code = typeof error === "object" ? error?.code : payload?.code;
+  apiError.requestId = typeof error === "object" ? error?.requestId : payload?.requestId;
+  apiError.details = typeof error === "object" ? error?.details : payload?.details;
+  return apiError;
+}
+
 function buildDevAuthHeaders(roleOverride) {
-  const snapshot = readSnapshot();
+  const snapshot = readAuthSnapshot();
   const role =
     roleOverride ||
     normalizeRole(localStorage.getItem(STORAGE_KEYS.USER_ROLE)) ||
@@ -90,6 +133,7 @@ export async function apiRequest(path, { method = "GET", headers = {}, body, rol
     cache: "no-store",
     headers: {
       Accept: "application/json",
+      "Accept-Language": readLanguagePreference(),
       ...(useDevBypass ? buildDevAuthHeaders(requestRole) : {}),
       ...(!useDevBypass && readAuthToken()
         ? { Authorization: `Bearer ${readAuthToken()}` }
@@ -102,14 +146,48 @@ export async function apiRequest(path, { method = "GET", headers = {}, body, rol
 
   if (!response.ok) {
     const raw = await response.text();
+    let parsed = null;
 
     try {
-      const parsed = JSON.parse(raw);
-      throw new Error(
-        parsed?.error?.message || `Request failed with status ${response.status}`,
-      );
+      parsed = JSON.parse(raw);
     } catch {
-      throw new Error(raw || `Request failed with status ${response.status}`);
+      parsed = null;
+    }
+
+    if (parsed) {
+      const apiError = extractApiError(parsed, response.status);
+      if (response.status === 401) {
+        recoverFromUnauthorizedApi(path);
+      }
+      if (response.status >= 500) {
+        reportFrontendError(apiError, {
+          source: "api_error",
+          route: path,
+          status: response.status,
+          requestId: apiError.requestId,
+          severity: "high",
+        });
+      }
+      throw apiError;
+    }
+
+    {
+      const apiError = new Error(
+        getFriendlyErrorMessage(raw || `Request failed with status ${response.status}`),
+      );
+      apiError.status = response.status;
+      if (response.status === 401) {
+        recoverFromUnauthorizedApi(path);
+      }
+      if (response.status >= 500) {
+        reportFrontendError(apiError, {
+          source: "api_error",
+          route: path,
+          status: response.status,
+          severity: "high",
+        });
+      }
+      throw apiError;
     }
   }
 
@@ -134,6 +212,54 @@ export function loginWithPassword(payload) {
   });
 }
 
+export function forgotPassword(email) {
+  return apiRequest("/api/v1/public/auth/forgot-password", {
+    method: "POST",
+    body: { email },
+  });
+}
+
+export function resetPassword(token, newPassword) {
+  return apiRequest("/api/v1/public/auth/reset-password", {
+    method: "POST",
+    body: { token, newPassword },
+  });
+}
+
+export function logoutSession() {
+  return apiRequest("/api/v1/auth/logout", {
+    method: "POST",
+  });
+}
+
+export function sendPhoneOtp(payload) {
+  return apiRequest("/api/v1/public/auth/otp/phone/send", {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export function verifyPhoneOtp(payload) {
+  return apiRequest("/api/v1/public/auth/otp/phone/verify", {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export function loginWithPhoneOtp(payload) {
+  return apiRequest("/api/v1/public/auth/login/phone", {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export function registerWithPhoneOtp(payload) {
+  return apiRequest("/api/v1/public/auth/register/phone", {
+    method: "POST",
+    body: payload,
+  });
+}
+
 export function getSessionProfile(role) {
   return apiRequest("/api/v1/profile/me", { role });
 }
@@ -150,12 +276,37 @@ export function getSessionBootstrap(role) {
   return apiRequest("/api/v1/profile/bootstrap", { role });
 }
 
+export async function downloadProfileExport(role) {
+  const response = await fetch(`${env.apiUrl}/api/v1/profile/export`, {
+    method: "GET",
+    cache: "no-store",
+    headers: {
+      Accept: "application/json",
+      "Accept-Language": readLanguagePreference(),
+      ...(env.enableDevAuthBypass && isLocalApiUrl() ? buildDevAuthHeaders(role) : {}),
+      ...(!(env.enableDevAuthBypass && isLocalApiUrl()) && readAuthToken()
+        ? { Authorization: `Bearer ${readAuthToken()}` }
+        : {}),
+    },
+  });
+
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null);
+    throw extractApiError(payload || {}, response.status);
+  }
+
+  return response.blob();
+}
+
 export function getPublicStores(params = {}) {
   const search = new URLSearchParams();
   if (params.lat != null) search.set("lat", params.lat);
   if (params.lon != null) search.set("lon", params.lon);
   if (params.radius != null) search.set("radius", params.radius);
   if (params.localityId) search.set("localityId", params.localityId);
+  if (params.page) search.set("page", params.page);
+  if (params.limit) search.set("limit", params.limit);
+  if (params.search) search.set("search", params.search);
 
   return apiRequest(
     `/api/v1/public/stores${search.toString() ? `?${search.toString()}` : ""}`
@@ -170,6 +321,9 @@ export function getPublicProducts(params = {}) {
   if (params.categoryId) {
     search.set("categoryId", params.categoryId);
   }
+  if (params.page) search.set("page", params.page);
+  if (params.limit) search.set("limit", params.limit);
+  if (params.search) search.set("search", params.search);
 
   return apiRequest(
     `/api/v1/public/products${search.toString() ? `?${search.toString()}` : ""}`
@@ -178,6 +332,22 @@ export function getPublicProducts(params = {}) {
 
 export function getPublicConfig() {
   return apiRequest("/api/v1/public/config");
+}
+
+export function getNearbyThelaBroadcasts(params = {}) {
+  const search = new URLSearchParams();
+  if (params.lat != null) search.set("lat", params.lat);
+  if (params.lon != null) search.set("lon", params.lon);
+  if (params.radiusKm != null) search.set("radiusKm", params.radiusKm);
+  return apiRequest(`/api/v1/public/thela/nearby?${search.toString()}`);
+}
+
+export function createThelaStopRequest(thelaUserId, payload, role = USER_ROLES.CUSTOMER) {
+  return apiRequest(`/api/v1/public/thela/${thelaUserId}/stop-request`, {
+    method: "POST",
+    body: payload,
+    role,
+  });
 }
 
 export function searchGeocoding(query, limit = 5) {
@@ -205,8 +375,31 @@ export function getStoreProducts(params = {}, role) {
   });
 }
 
+export function getProductReservations(params = {}, role) {
+  const search = new URLSearchParams();
+  if (params.limit) search.set("limit", String(params.limit));
+  return apiRequest(`/api/v1/products/reservations${search.toString() ? `?${search.toString()}` : ""}`, {
+    role,
+  });
+}
+
+export function reserveProduct(productId, payload, role = USER_ROLES.CUSTOMER) {
+  return apiRequest(`/api/v1/products/${productId}/reservations`, {
+    method: "POST",
+    body: payload,
+    role,
+  });
+}
+
 export function getWalletSummary(role) {
   return apiRequest("/api/v1/wallet", { role });
+}
+
+export function getWalletTransactions({ limit = 20, offset = 0 } = {}, role) {
+  const search = new URLSearchParams();
+  search.set("limit", String(limit));
+  search.set("offset", String(offset));
+  return apiRequest(`/api/v1/wallet/transactions?${search.toString()}`, { role });
 }
 
 export function topupWallet(payload, role) {
@@ -248,9 +441,11 @@ export function getReviews(params = {}, role) {
 }
 
 export function createReview(payload, role) {
+  const isFormData = typeof FormData !== "undefined" && payload instanceof FormData;
   return apiRequest("/api/v1/engagement/reviews", {
     method: "POST",
     body: payload,
+    headers: isFormData ? {} : undefined,
     role,
   });
 }
@@ -269,6 +464,12 @@ export function getOrders(params = {}, role) {
   if (params.userId) {
     search.set("userId", params.userId);
   }
+  if (params.page) {
+    search.set("page", params.page);
+  }
+  if (params.limit) {
+    search.set("limit", params.limit);
+  }
 
   return apiRequest(`/api/v1/orders${search.toString() ? `?${search.toString()}` : ""}`, {
     role,
@@ -277,6 +478,14 @@ export function getOrders(params = {}, role) {
 
 export function createOrder(payload, role) {
   return apiRequest("/api/v1/orders", {
+    method: "POST",
+    body: payload,
+    role,
+  });
+}
+
+export function applyCoupon(payload, role) {
+  return apiRequest("/api/v1/orders/apply-coupon", {
     method: "POST",
     body: payload,
     role,
@@ -319,6 +528,14 @@ export function updateStore(storeId, payload, role) {
   });
 }
 
+export function uploadVendorPhoto(payload, role = USER_ROLES.STORE_OWNER) {
+  return apiRequest("/api/v1/vendor/photos/upload", {
+    method: "POST",
+    body: payload,
+    role,
+  });
+}
+
 export function getAdminStats(role) {
   return apiRequest("/api/v1/admin/stats", { role });
 }
@@ -352,6 +569,22 @@ export function deleteStoreProduct(productId, role) {
     method: "DELETE",
     role,
   });
+}
+
+export function getThelaProducts(role) {
+  return apiRequest("/api/v1/products", { role });
+}
+
+export function createThelaProduct(payload, role) {
+  return apiRequest("/api/v1/products", { method: "POST", body: payload, role });
+}
+
+export function updateThelaProduct(productId, payload, role) {
+  return apiRequest(`/api/v1/products/${productId}`, { method: "PATCH", body: payload, role });
+}
+
+export function deleteThelaProduct(productId, role) {
+  return apiRequest(`/api/v1/products/${productId}`, { method: "DELETE", role });
 }
 
 export function sendAssistantChat(payload, role) {
@@ -422,12 +655,32 @@ export function uploadDropoffPhoto(orderId, formData, role) {
   });
 }
 
+export function sendPartnerLocationPing(payload, role = USER_ROLES.LOCAL_MOBILITY_PROVIDER) {
+  return apiRequest("/api/v1/partner/location-ping", {
+    method: "POST",
+    body: payload,
+    role,
+  });
+}
+
+export function updatePartnerAvailability(payload, role = USER_ROLES.LOCAL_MOBILITY_PROVIDER) {
+  return apiRequest("/api/v1/partner/availability", {
+    method: "POST",
+    body: payload,
+    role,
+  });
+}
+
 export function startThelaBroadcast(payload, role = USER_ROLES.THELA_VENDOR) {
   return apiRequest("/api/v1/thela/broadcast/start", {
     method: "POST",
     body: payload,
     role,
   });
+}
+
+export function getThelaBroadcastStatus(role = USER_ROLES.THELA_VENDOR) {
+  return apiRequest("/api/v1/thela/broadcast/status", { role });
 }
 
 export function stopThelaBroadcast(role = USER_ROLES.THELA_VENDOR) {
@@ -469,6 +722,38 @@ export function createRazorpayOrder(payload, role) {
   });
 }
 
+export function verifyStoreOrderPayment(payload, role = USER_ROLES.CUSTOMER) {
+  return apiRequest("/api/v1/payments/razorpay/verify-store-order", {
+    method: "POST",
+    body: payload,
+    role,
+  });
+}
+
+export function getStorePayoutSetup(storeId, role = USER_ROLES.STORE_OWNER) {
+  return apiRequest(`/api/v1/stores/${storeId}/payout-setup`, { role });
+}
+
+export function updateStorePayoutSetup(storeId, payload, role = USER_ROLES.STORE_OWNER) {
+  return apiRequest(`/api/v1/stores/${storeId}/payout-setup`, {
+    method: "PATCH",
+    body: payload,
+    role,
+  });
+}
+
+export function getThelaPayoutSetup(role = USER_ROLES.THELA_VENDOR) {
+  return apiRequest("/api/v1/thela/payout-setup", { role });
+}
+
+export function updateThelaPayoutSetup(payload, role = USER_ROLES.THELA_VENDOR) {
+  return apiRequest("/api/v1/thela/payout-setup", {
+    method: "PATCH",
+    body: payload,
+    role,
+  });
+}
+
 export function verifyStoreOnboarding(payload, role = USER_ROLES.STORE_OWNER) {
   return apiRequest("/api/v1/payments/razorpay/verify-onboarding", {
     method: "POST",
@@ -477,15 +762,8 @@ export function verifyStoreOnboarding(payload, role = USER_ROLES.STORE_OWNER) {
   });
 }
 
-export function sendOtp(payload) {
-  return apiRequest("/api/v1/public/auth/otp/send", {
-    method: "POST",
-    body: payload,
-  });
-}
-
-export function verifyOtp(payload) {
-  return apiRequest("/api/v1/public/auth/otp/verify", {
+export function acceptTnc(payload) {
+  return apiRequest("/api/v1/public/auth/tnc/accept", {
     method: "POST",
     body: payload,
   });
@@ -525,6 +803,29 @@ export function resolveDispute(disputeId, payload, role) {
 
 export function getSupportTickets(role) {
   return apiRequest("/api/v1/support/tickets", { role });
+}
+
+export function getNotifications(role) {
+  return apiRequest("/api/v1/notifications", { role });
+}
+
+export function markNotificationsRead(role) {
+  return apiRequest("/api/v1/notifications/read-all", {
+    method: "PATCH",
+    role,
+  });
+}
+
+export function getCommunityPosts(params = {}) {
+  const search = new URLSearchParams();
+  if (params.page) search.set("page", params.page);
+  if (params.limit) search.set("limit", params.limit);
+  if (params.tag) search.set("tag", params.tag);
+  return apiRequest(`/api/v1/public/community/posts${search.toString() ? `?${search.toString()}` : ""}`);
+}
+
+export function getCommunityPost(postId) {
+  return apiRequest(`/api/v1/public/community/posts/${postId}`);
 }
 
 export function createSupportTicket(payload, role) {

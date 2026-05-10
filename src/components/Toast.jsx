@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo, useState } from "react";
 import { AlertCircle, CheckCircle2, Info } from "lucide-react";
 import { ToastContext } from "@/components/toast-context";
+import { getFriendlyErrorMessage } from "@/lib/error-utils";
 
 function iconForType(type) {
   if (type === "success") return CheckCircle2;
@@ -29,8 +30,11 @@ export function ToastProvider({ children }) {
 
   const showToast = useCallback(({ message, type = "info" }) => {
     const id = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-    setToasts((current) => [...current, { id, message, type }]);
-    window.setTimeout(() => dismissToast(id), 3000);
+    setToasts((current) => [
+      ...current,
+      { id, message: getFriendlyErrorMessage(message, "Please try again."), type },
+    ]);
+    window.setTimeout(() => dismissToast(id), 4000);
   }, [dismissToast]);
 
   const value = useMemo(() => ({ showToast, dismissToast }), [dismissToast, showToast]);
@@ -45,7 +49,7 @@ export function ToastProvider({ children }) {
 
 function ToastContainer({ toasts, onDismiss }) {
   return (
-    <div className="pointer-events-none fixed right-4 top-4 z-[120] flex w-[min(360px,calc(100vw-2rem))] flex-col gap-3">
+    <div className="pointer-events-none fixed left-1/2 top-4 z-[120] flex w-[min(360px,calc(100vw-2rem))] -translate-x-1/2 flex-col gap-3 sm:bottom-4 sm:left-auto sm:right-4 sm:top-auto sm:translate-x-0">
       {toasts.map((toast) => {
         const Icon = iconForType(toast.type);
         return (

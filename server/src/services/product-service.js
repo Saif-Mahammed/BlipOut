@@ -12,8 +12,10 @@ import {
   canStoreBePublic,
 } from "./fee-service.js";
 import { createPaymentRecord } from "./payment-service.js";
+import { assertNotBlocklisted } from "./blocklist-service.js";
 import { writeAuditLog } from "../utils/audit-log.js";
 import { AppError } from "../utils/app-error.js";
+import { paginationEnvelope, parsePagination, sanitizeSearchTerm } from "../utils/pagination.js";
 
 function slugify(value) {
   return value
@@ -50,6 +52,86 @@ async function buildUniqueProductSlug(client, storeId, name) {
   }
 
   return `${baseSlug}-${suffix}`;
+}
+
+async function resolveProductStore(client, { actor, storeId }) {
+  if (storeId) {
+    const existingStore = await client.query("select * from stores where id = $1 and deleted_at is null", [storeId]);
+    if (!existingStore.rowCount) {
+      throw new AppError("Store not found.", 404, "STORE_NOT_FOUND");
+    }
+    return existingStore.rows[0];
+  }
+
+  if (actor.profile.default_role !== ROLES.THELA_VENDOR) {
+    throw new AppError("Store not found.", 404, "STORE_NOT_FOUND");
+  }
+
+  const existingThelaStore = await client.query(
+    `
+      select *
+      from stores
+      where owner_user_id = $1
+        and deleted_at is null
+      order by created_at asc
+      limit 1
+    `,
+    [actor.profile.id]
+  );
+
+  if (existingThelaStore.rowCount) {
+    return existingThelaStore.rows[0];
+  }
+
+  const profileName = actor.profile.full_name || "Vendor";
+  const profileEmail = actor.profile.email || `${actor.profile.id}@blipout.local`;
+  const profilePhone = actor.profile.phone || "0000000000";
+  const createdStore = await client.query(
+    `
+      insert into stores (
+        owner_user_id,
+        business_name,
+        legal_name,
+        description,
+        phone,
+        email,
+        address_line_1,
+        locality_name,
+        city,
+        state,
+        pincode,
+        billing_address,
+        is_active,
+        visibility_active,
+        onboarding_status
+      )
+      values ($1,$2,$2,$3,$4,$5,$6,$7,$8,$9,$10,$6,true,false,'approved')
+      returning *
+    `,
+    [
+      actor.profile.id,
+      `${profileName} Catalog`,
+      "Mobile vendor catalog",
+      profilePhone,
+      profileEmail,
+      "Mobile vendor route",
+      "Local area",
+      "Local city",
+      "Local state",
+      "000000",
+    ]
+  );
+
+  await client.query(
+    `
+      insert into store_memberships (store_id, user_id, membership_role)
+      values ($1, $2, 'owner')
+      on conflict do nothing
+    `,
+    [createdStore.rows[0].id, actor.profile.id]
+  );
+
+  return createdStore.rows[0];
 }
 
 const PRODUCT_IMAGE_OVERRIDES = {
@@ -90,12 +172,20 @@ export async function createProduct(client, { actor, input }) {
   const listingFeePaid = !businessConfig.featureFlags.product_listing_fee_enabled;
   const visibilityStatus = listingFeePaid ? "active" : "hidden";
 
-  const existingStore = await client.query("select * from stores where id = $1", [input.storeId]);
-  if (!existingStore.rowCount) {
-    throw new AppError("Store not found.", 404, "STORE_NOT_FOUND");
+  const store = await resolveProductStore(client, { actor, storeId: input.storeId });
+  await assertNotBlocklisted("VENDOR", store.id);
+  if (
+    actor.profile.default_role !== ROLES.ADMIN &&
+    String(store.owner_user_id) !== String(actor.profile.id)
+  ) {
+    throw new AppError(
+      "You do not have access to this store inventory.",
+      403,
+      "STORE_FORBIDDEN"
+    );
   }
 
-  const uniqueSlug = await buildUniqueProductSlug(client, input.storeId, input.name);
+  const uniqueSlug = await buildUniqueProductSlug(client, store.id, input.name);
 
   let result;
   try {
@@ -127,7 +217,7 @@ export async function createProduct(client, { actor, input }) {
         returning *
       `,
       [
-        input.storeId,
+        store.id,
         input.categoryId ?? null,
         input.name,
         uniqueSlug,
@@ -168,7 +258,7 @@ export async function createProduct(client, { actor, input }) {
 
     payment = await createPaymentRecord(client, {
       userId: actor.profile.id,
-      storeId: input.storeId,
+      storeId: store.id,
       paymentPurpose: PAYMENT_PURPOSE.PRODUCT_LISTING_FEE,
       gatewayProvider: "manual",
       amount,
@@ -193,21 +283,7 @@ export async function createProduct(client, { actor, input }) {
 }
 
 export async function listStoreProducts(client, { actor, storeId }) {
-  const storeResult = await client.query(
-    `
-      select s.*
-      from stores s
-      where s.id = $1
-        and s.deleted_at is null
-    `,
-    [storeId]
-  );
-
-  if (!storeResult.rowCount) {
-    throw new AppError("Store not found.", 404, "STORE_NOT_FOUND");
-  }
-
-  const store = storeResult.rows[0];
+  const store = await resolveProductStore(client, { actor, storeId });
   if (
     actor.profile.default_role !== ROLES.ADMIN &&
     String(store.owner_user_id) !== String(actor.profile.id)
@@ -254,6 +330,7 @@ export async function updateProductDetails(client, { actor, productId, input }) 
   }
 
   const currentProduct = existing.rows[0];
+  await assertNotBlocklisted("VENDOR", currentProduct.store_id);
   if (
     actor.profile.default_role !== ROLES.ADMIN &&
     String(currentProduct.owner_user_id) !== String(actor.profile.id)
@@ -449,7 +526,24 @@ export async function activateProductBoost(client, { actor, productId }) {
 
 export async function listPublicProducts(client, filters = {}) {
   const businessConfig = await loadBusinessConfig(client);
-  const result = await client.query(
+  const { page, limit, offset } = parsePagination(filters, { defaultLimit: 20, maxLimit: 50 });
+  const search = sanitizeSearchTerm(filters.search);
+  const params = [
+    filters.storeId ?? null,
+    filters.categoryId ?? null,
+    search ? `%${search}%` : null,
+    limit,
+    offset,
+  ];
+  const whereClause = `
+      where p.deleted_at is null
+        and s.deleted_at is null
+        and ($1::uuid is null or p.store_id = $1)
+        and ($2::uuid is null or p.category_id = $2)
+        and ($3::text is null or p.name ilike $3 or p.description ilike $3)
+  `;
+  const [result, totalResult] = await Promise.all([
+    client.query(
     `
       select
         p.*,
@@ -461,16 +555,16 @@ export async function listPublicProducts(client, filters = {}) {
         s.deleted_at as store_deleted_at
       from products p
       join stores s on s.id = p.store_id
-      where p.deleted_at is null
-        and s.deleted_at is null
-        and ($1::uuid is null or p.store_id = $1)
-        and ($2::uuid is null or p.category_id = $2)
+      ${whereClause}
       order by p.created_at desc
+      limit $4 offset $5
     `,
-    [filters.storeId ?? null, filters.categoryId ?? null]
-  );
+      params,
+    ),
+    client.query(`select count(*)::int as total from products p join stores s on s.id = p.store_id ${whereClause}`, params.slice(0, 3)),
+  ]);
 
-  return result.rows
+  const data = result.rows
     .filter((row) =>
       canProductBePublic({
         businessConfig,
@@ -482,4 +576,11 @@ export async function listPublicProducts(client, filters = {}) {
       ...row,
       image_url: resolveProductImage(row),
     }));
+
+  return paginationEnvelope({
+    data,
+    page,
+    limit,
+    total: Number(totalResult.rows[0]?.total || 0),
+  });
 }

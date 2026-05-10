@@ -7,14 +7,12 @@ export function getPool() {
   if (!pool) {
     pool = new Pool({
       connectionString: env.databaseUrl,
-      max: 10,
+      max: 20,
       idleTimeoutMillis: 30000,
-      connectionTimeoutMillis: 10000,
-      ssl: env.databaseUrl.includes("supabase.co")
-        ? { rejectUnauthorized: false }
-        : env.nodeEnv === "production"
-          ? { rejectUnauthorized: false }
-          : false,
+      connectionTimeoutMillis: 5000,
+      statement_timeout: 30000,
+      query_timeout: 30000,
+      ssl: env.nodeEnv === "production" ? { rejectUnauthorized: false } : false,
     });
 
     pool.on("error", (error) => {

@@ -27,6 +27,7 @@ export function errorHandler(error, req, res, next) {
         statusCode,
         code,
         message: error.message,
+        details: error instanceof AppError ? error.details : null,
         stack: error.stack,
       }),
     );
@@ -37,16 +38,18 @@ export function errorHandler(error, req, res, next) {
     ).catch(() => {});
   }
 
+  const message =
+    error instanceof AppError && String(code || "").startsWith("WHATSAPP_")
+      ? error.message
+      : statusCode >= 500
+        ? "Something went wrong while processing the request."
+        : error.message;
+
   return res.status(statusCode).json({
     success: false,
-    error: {
-      code,
-      requestId,
-      message:
-        statusCode >= 500
-          ? "Something went wrong while processing the request."
-          : error.message,
-      details,
-    },
+    error: message,
+    code,
+    requestId,
+    ...(details ? { details } : {}),
   });
 }

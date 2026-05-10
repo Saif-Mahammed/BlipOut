@@ -2,6 +2,7 @@ import { Router } from "express";
 import { asyncHandler } from "../utils/async-handler.js";
 import { requireRole } from "../middleware/require-role.js";
 import { validate } from "../middleware/validate.js";
+import { auditLog } from "../middleware/audit-log.js";
 import {
   createLocality,
   getBusinessConfiguration,
@@ -35,25 +36,29 @@ router.get("/config", asyncHandler(getBusinessConfiguration));
 router.get("/stats", asyncHandler(getStats));
 router.get("/users", asyncHandler(listUsers));
 router.get("/stores/pending", asyncHandler(listPendingStores));
-router.patch("/stores/:storeId/onboarding", asyncHandler(updateStoreOnboarding));
+router.patch("/stores/:storeId/onboarding", auditLog("update_store_onboarding"), asyncHandler(updateStoreOnboarding));
 router.patch(
   "/feature-flags",
   validate({ body: updateFeatureFlagsSchema }),
+  auditLog("update_feature_flags"),
   asyncHandler(patchFeatureFlags)
 );
 router.patch(
   "/settings",
   validate({ body: updateAppSettingsSchema }),
+  auditLog("update_app_settings"),
   asyncHandler(patchAppSettings)
 );
 router.patch(
   "/fees",
   validate({ body: updateFeeConfigurationsSchema }),
+  auditLog("update_fee_configurations"),
   asyncHandler(patchFeeConfigurations)
 );
 router.patch(
   "/taxes",
   validate({ body: updateTaxConfigurationsSchema }),
+  auditLog("update_tax_configurations"),
   asyncHandler(patchTaxConfigurations)
 );
 router.get("/reports/summary", asyncHandler(getSummary));
@@ -61,11 +66,13 @@ router.get("/localities", asyncHandler(listLocalities));
 router.post(
   "/localities",
   validate({ body: createLocalitySchema }),
+  auditLog("create_locality"),
   asyncHandler(createLocality)
 );
 router.patch(
   "/stores/:storeId/visibility",
   validate({ body: updateStoreVisibilitySchema }),
+  auditLog("set_store_visibility"),
   asyncHandler(setStoreVisibility)
 );
 

@@ -14,6 +14,19 @@ export default function CookieConsentBanner() {
     setIsVisible(!localStorage.getItem(CONSENT_KEY));
   }, []);
 
+  useEffect(() => {
+    if (!isVisible || typeof document === "undefined") return undefined;
+
+    const previousPadding = document.body.style.paddingBottom;
+    document.body.style.paddingBottom = previousPadding
+      ? `calc(${previousPadding} + 72px)`
+      : "72px";
+
+    return () => {
+      document.body.style.paddingBottom = previousPadding;
+    };
+  }, [isVisible]);
+
   function accept(value) {
     localStorage.setItem(CONSENT_KEY, value);
     setIsVisible(false);

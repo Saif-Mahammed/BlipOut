@@ -46,20 +46,9 @@ export const env = {
     (process.env.NODE_ENV === "production"
       ? ""
       : process.env.LOCAL_DATABASE_URL || DEFAULT_LOCAL_DATABASE_URL),
-  kindeIssuerUrl: process.env.KINDE_ISSUER_URL || "",
-  kindeApiAudience: process.env.KINDE_API_AUDIENCE || "",
-  authProvider: process.env.AUTH_PROVIDER || "kinde",
-  authIssuerUrl:
-    process.env.AUTH_ISSUER_URL || process.env.KINDE_ISSUER_URL || "",
-  authAudience:
-    process.env.AUTH_AUDIENCE || process.env.KINDE_API_AUDIENCE || "",
-  authJwksUrl:
-    process.env.AUTH_JWKS_URL ||
-    (process.env.KINDE_ISSUER_URL
-      ? `${process.env.KINDE_ISSUER_URL}/.well-known/jwks.json`
-      : ""),
+  authProvider: process.env.AUTH_PROVIDER || "local",
   localAuthJwtSecret: process.env.LOCAL_AUTH_JWT_SECRET || "",
-  localAuthJwtExpiresIn: process.env.LOCAL_AUTH_JWT_EXPIRES_IN || "7d",
+  localAuthJwtExpiresIn: process.env.LOCAL_AUTH_JWT_EXPIRES_IN || "14d",
   enableDevAuthBypass: process.env.ENABLE_DEV_AUTH_BYPASS === "true",
   redisUrl: process.env.REDIS_URL || "",
   redisPrefix: process.env.REDIS_PREFIX || "blipout",
@@ -67,24 +56,25 @@ export const env = {
   cacheTtlSeconds: Number(process.env.CACHE_TTL_SECONDS || 30),
   rateLimitWindowMs: Number(process.env.RATE_LIMIT_WINDOW_MS || 60000),
   rateLimitMax: Number(process.env.RATE_LIMIT_MAX || 120),
+  rateLimitApiMax: Number(process.env.RATE_LIMIT_API_MAX || 600),
   rateLimitAuthMax: Number(process.env.RATE_LIMIT_AUTH_MAX || 10),
   rateLimitAiMax: Number(process.env.RATE_LIMIT_AI_MAX || 20),
   rateLimitPaymentMax: Number(process.env.RATE_LIMIT_PAYMENT_MAX || 5),
   rateLimitWalletMax: Number(process.env.RATE_LIMIT_WALLET_MAX || 20),
   shutdownGraceMs: Number(process.env.SHUTDOWN_GRACE_MS || 10000),
-  supabaseUrl: process.env.SUPABASE_URL || "",
-  supabaseServiceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY || "",
   geminiApiKey: process.env.GEMINI_API_KEY || "",
   geminiModel: process.env.GEMINI_MODEL || "gemini-2.0-flash",
   groqApiKey: process.env.GROQ_API_KEY || "",
   groqModel: process.env.GROQ_MODEL || "llama-3.1-8b-instant",
+  openaiApiKey: process.env.OPENAI_API_KEY || "",
+  googleTranslateApiKey: process.env.GOOGLE_TRANSLATE_API_KEY || "",
   vapidPublicKey: process.env.VAPID_PUBLIC_KEY || "",
   vapidPrivateKey: process.env.VAPID_PRIVATE_KEY || "",
   vapidEmail: process.env.VAPID_EMAIL || "mailto:hello@blipout.com",
   nominatimBaseUrl: process.env.NOMINATIM_BASE_URL || "https://nominatim.openstreetmap.org",
   nominatimUserAgent:
     process.env.NOMINATIM_USER_AGENT || "BlipOut/1.0 (https://blipout.com)",
-  maxProofFileSizeMb: Number(process.env.MAX_PROOF_FILE_SIZE_MB || 8),
+  maxProofFileSizeMb: Number(process.env.MAX_PROOF_FILE_SIZE_MB || 5),
   googleMapsApiKey: process.env.GOOGLE_MAPS_API_KEY || "",
   smtpHost: process.env.SMTP_HOST || "smtp.gmail.com",
   smtpPort: Number(process.env.SMTP_PORT || 587),
@@ -94,6 +84,7 @@ export const env = {
   otpExpiryMinutes: Number(process.env.OTP_EXPIRY_MINUTES || 10),
   adminPanelUsername: process.env.ADMIN_PANEL_USERNAME || "blipout",
   adminPanelPasswordHash: process.env.ADMIN_PANEL_PASSWORD_HASH || "",
+  adminTotpSecret: process.env.ADMIN_TOTP_SECRET || "",
   customerCareUsername: process.env.CUSTOMER_CARE_USERNAME || "care",
   customerCarePasswordHash: process.env.CUSTOMER_CARE_PASSWORD_HASH || "",
   customerCarePhone: process.env.CUSTOMER_CARE_PHONE || "7989228853",
@@ -105,7 +96,38 @@ export const env = {
   storeOnboardingAmountPaise: Number(
     process.env.STORE_ONBOARDING_AMOUNT_PAISE || 49900,
   ),
+  msg91AuthKey: process.env.MSG91_AUTH_KEY || "",
+  msg91WhatsAppSender: process.env.MSG91_WHATSAPP_SENDER || "",
+  msg91OtpTemplateName: process.env.MSG91_OTP_TEMPLATE_NAME || "blipout_otp",
+  msg91WhatsAppOtpTemplateId: process.env.MSG91_WHATSAPP_OTP_TEMPLATE_ID || "",
+  msg91WhatsAppOrderConfirmedTemplateId:
+    process.env.MSG91_WHATSAPP_ORDER_CONFIRMED_TEMPLATE_ID || "",
+  msg91WhatsAppOrderStatusTemplateId:
+    process.env.MSG91_WHATSAPP_ORDER_STATUS_TEMPLATE_ID || "",
+  msg91WhatsAppInvoiceTemplateId:
+    process.env.MSG91_WHATSAPP_INVOICE_TEMPLATE_ID || "",
+  msg91WhatsAppWalletTopupTemplateId:
+    process.env.MSG91_WHATSAPP_WALLET_TOPUP_TEMPLATE_ID || "",
+  msg91WhatsAppNamespace: process.env.MSG91_WHATSAPP_NAMESPACE || "",
+  msg91WhatsAppBaseUrl:
+    process.env.MSG91_WHATSAPP_BASE_URL ||
+    "https://api.msg91.com/api/v5/whatsapp/whatsapp-outbound-message/bulk/",
+  msg91WhatsAppTimeoutMs: Number(process.env.MSG91_WHATSAPP_TIMEOUT_MS || 3500),
+  msg91WhatsAppRetries: Number(process.env.MSG91_WHATSAPP_RETRIES || 1),
+  razorpayWebhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || "",
+  razorpayKeyId: process.env.RAZORPAY_KEY_ID || "",
+  razorpayKeySecret: process.env.RAZORPAY_KEY_SECRET || "",
 };
+
+if (env.enableDevAuthBypass) {
+  console.warn(
+    `[startup-warning] ENABLE_DEV_AUTH_BYPASS=true in NODE_ENV=${env.nodeEnv}. Use this only for intentional local development.`,
+  );
+}
+
+if (env.enableDevAuthBypass && env.nodeEnv === "production") {
+  throw new Error("ENABLE_DEV_AUTH_BYPASS must be false in production.");
+}
 
 export function assertServerEnv() {
   if (!env.databaseUrl) {
@@ -125,15 +147,35 @@ export function assertServerEnv() {
     );
   }
 
-  if (
-    env.nodeEnv === "production" &&
-    !env.enableDevAuthBypass &&
-    env.authProvider !== "placeholder" &&
-    env.authProvider !== "local" &&
-    (!env.authIssuerUrl || !env.authJwksUrl)
-  ) {
+  if (env.nodeEnv === "production" && env.authProvider !== "local") {
     throw new Error(
-      "Auth provider configuration is incomplete. Set AUTH_PROVIDER / AUTH_ISSUER_URL / AUTH_JWKS_URL (or the Kinde equivalents) before starting production.",
+      "AUTH_PROVIDER must be local in production. BlipOut production auth is issued by the VPS backend only.",
     );
+  }
+}
+
+const REQUIRED_IN_PRODUCTION = [
+  "DATABASE_URL",
+  "REDIS_URL",
+  "LOCAL_AUTH_JWT_SECRET",
+  "MSG91_AUTH_KEY",
+  "MSG91_WHATSAPP_SENDER",
+  "RAZORPAY_KEY_ID",
+  "RAZORPAY_KEY_SECRET",
+  "VAPID_PUBLIC_KEY",
+  "VAPID_PRIVATE_KEY",
+];
+
+if (env.nodeEnv === "production") {
+  if (!env.razorpayWebhookSecret) {
+    console.warn(
+      "[startup] RAZORPAY_WEBHOOK_SECRET is not set — wallet webhook credits will fail.",
+    );
+  }
+
+  const missing = REQUIRED_IN_PRODUCTION.filter((key) => !process.env[key]);
+  if (missing.length > 0) {
+    console.error(`[STARTUP] Missing required environment variables: ${missing.join(", ")}`);
+    process.exit(1);
   }
 }

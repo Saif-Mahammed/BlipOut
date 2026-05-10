@@ -14,6 +14,7 @@ export const reviewSchema = z.object({
   storeId: z.string().uuid().optional(),
   productId: z.string().uuid().optional(),
   deliveryPartnerId: z.string().uuid().optional(),
-  rating: z.number().int().min(1).max(5),
-  comment: z.string().max(1000).optional(),
+  vendorUserId: z.string().uuid().optional(),
+  rating: z.coerce.number().int().min(1).max(5),
+  comment: z.string().max(250).optional(),
 });

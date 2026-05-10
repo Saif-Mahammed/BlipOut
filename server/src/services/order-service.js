@@ -8,8 +8,6 @@ import {
 } from "../config/constants.js";
 import { loadBusinessConfig } from "./config-service.js";
 import {
-  CONVENIENCE_FEE_TOTAL,
-  calculateDeliveryFeeByDistance,
   calculateDeliveryPartnerPayout,
   calculatePlatformFee,
   canProductBePublic,
@@ -19,14 +17,41 @@ import { createPaymentRecord } from "./payment-service.js";
 import { validateDeliveryCompletion } from "./proof-service.js";
 import { calculateProductTax, calculateServiceTax } from "./tax-service.js";
 import { creditWallet, debitWallet } from "./wallet-service.js";
+import { recordCouponUse, validateCouponById } from "./coupon-service.js";
+import {
+  calculateConvenienceFee,
+  calculateDeliveryFee,
+} from "./pricing-service.js";
+import { assertNotBlocklisted } from "./blocklist-service.js";
+import {
+  calculateVendorEarnings,
+  getCommissionRateForVendor,
+  normalizeVendorTypeForSnapshot,
+} from "./vendor-service.js";
 import { ROLES } from "../config/constants.js";
+import { ensureRedisConnection } from "../lib/redis.js";
 import { writeAuditLog } from "../utils/audit-log.js";
 import { AppError, assertCondition } from "../utils/app-error.js";
+import { paginationEnvelope, parsePagination } from "../utils/pagination.js";
 import {
   notifyOrderPlaced,
   notifyOrderStatus,
   notifyRiderAvailable,
 } from "./notification-service.js";
+import {
+  assertRazorpayOrderContext,
+  fetchPaidRazorpayOrder,
+  verifyRazorpaySignature,
+} from "./razorpay-service.js";
+import {
+  sendOrderConfirmation,
+  sendOrderStatusUpdate,
+  notifyOrderConfirmed as notifyWhatsAppOrderConfirmed,
+  notifyOutForDelivery as notifyWhatsAppOutForDelivery,
+  notifyOrderDelivered as notifyWhatsAppOrderDelivered,
+  notifyOrderCancelled as notifyWhatsAppOrderCancelled,
+  sendReviewRequest,
+} from "./whatsapp-service.js";
 
 function roundMoney(amount) {
   return Math.round((Number(amount) + Number.EPSILON) * 100) / 100;
@@ -36,12 +61,47 @@ function buildOrderNumber() {
   return `BO-${Date.now()}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
 }
 
+async function enqueueReviewRequest({ phone, customerName, orderId, orderNumber }) {
+  if (!phone) return;
+  const payload = {
+    type: "review_request",
+    phone,
+    customerName: customerName || "there",
+    orderId,
+    orderNumber,
+    deliveryDate: new Date().toLocaleDateString("en-IN"),
+    runAt: Date.now() + 30 * 60 * 1000,
+  };
+
+  const redis = await ensureRedisConnection().catch(() => null);
+  if (redis) {
+    await redis.zadd("blipout:jobs:whatsapp_review_requests", payload.runAt, JSON.stringify(payload));
+    return;
+  }
+
+  setTimeout(() => {
+    void sendReviewRequest(payload).catch((error) => {
+      console.warn("[whatsapp] delayed review request failed", error?.message || error);
+    });
+  }, 30 * 60 * 1000).unref?.();
+}
+
 function hashToUnit(value = "") {
   const hash = crypto.createHash("sha1").update(String(value)).digest("hex");
   return Number.parseInt(hash.slice(0, 8), 16) / 0xffffffff;
 }
 
 function buildPartnerCoordinates(partner, store) {
+  if (
+    Number.isFinite(Number(partner?.last_latitude)) &&
+    Number.isFinite(Number(partner?.last_longitude))
+  ) {
+    return {
+      latitude: Number(partner.last_latitude),
+      longitude: Number(partner.last_longitude),
+    };
+  }
+
   const baseLat = Number(store?.latitude || 0);
   const baseLng = Number(store?.longitude || 0);
   const latJitter = (hashToUnit(`${partner.id}:lat`) - 0.5) * 0.04;
@@ -75,13 +135,22 @@ async function assignNearestAvailablePartner(client, order) {
         dp.*,
         p.full_name,
         p.phone as profile_phone,
-        p.kinde_user_id,
-        case when p.kinde_user_id = 'local-delivery_partner' then true else false end as is_local_dev_partner
+        p.auth_subject,
+        case when p.auth_subject = 'local-delivery_partner' then true else false end as is_local_dev_partner
       from delivery_partners dp
       join profiles p on p.id = dp.user_id
       where dp.is_available = true
         and dp.status = 'approved'
+        and coalesce(dp.is_blocklisted, false) = false
+        and not exists (
+          select 1
+          from orders active_orders
+          where active_orders.delivery_partner_id = dp.id
+            and active_orders.deleted_at is null
+            and active_orders.status in ('ready_for_pickup', 'out_for_delivery', 'picked_up', 'in_transit')
+        )
       order by dp.rating_avg desc, dp.updated_at asc
+      for update of dp skip locked
     `
   );
 
@@ -153,9 +222,179 @@ async function loadProductsForCheckout(client, items) {
   return result.rows;
 }
 
+async function loadProductsForPreview(client, items) {
+  const productIds = items.map((item) => item.productId);
+  const result = await client.query(
+    `
+      select *
+      from products
+      where id = any($1::uuid[])
+        and deleted_at is null
+    `,
+    [productIds],
+  );
+
+  return result.rows;
+}
+
+export async function previewOrder(client, { actor, input }) {
+  const businessConfig = await loadBusinessConfig(client);
+  const store = await loadStore(client, input.storeId);
+  await assertNotBlocklisted("USER", actor.profile.id);
+  await assertNotBlocklisted("VENDOR", store.id);
+  const mergedItems = Array.from(
+    input.items
+      .reduce((accumulator, item) => {
+        const current = accumulator.get(item.productId) || {
+          productId: item.productId,
+          quantity: 0,
+        };
+        current.quantity += Number(item.quantity);
+        accumulator.set(item.productId, current);
+        return accumulator;
+      }, new Map())
+      .values(),
+  );
+  const products = await loadProductsForPreview(client, mergedItems);
+  const storeVisible = canStoreBePublic({ businessConfig, store });
+
+  assertCondition(
+    storeVisible,
+    "This store is not currently available for ordering.",
+    409,
+    "STORE_NOT_VISIBLE",
+  );
+
+  const productMap = new Map(products.map((product) => [product.id, product]));
+
+  let subtotal = 0;
+  let productTaxTotal = 0;
+
+  for (const item of mergedItems) {
+    const product = productMap.get(item.productId);
+
+    if (!product) {
+      throw new AppError(
+        `Product ${item.productId} not found.`,
+        404,
+        "PRODUCT_NOT_FOUND",
+      );
+    }
+
+    assertCondition(
+      canProductBePublic({ businessConfig, storeVisible, product }),
+      `${product.name} is not available for checkout.`,
+      409,
+      "PRODUCT_NOT_AVAILABLE",
+    );
+
+    assertCondition(
+      Number(product.stock_qty) >= Number(item.quantity),
+      `Insufficient stock for ${product.name}.`,
+      409,
+      "OUT_OF_STOCK",
+    );
+
+    const taxBreakdown = calculateProductTax({
+      storeGstRegistered: store.gst_registered,
+      unitPrice: product.price,
+      quantity: item.quantity,
+      gstRate: product.gst_rate,
+      gstMode: product.gst_mode,
+    });
+
+    const lineSubtotal = roundMoney(
+      Number(product.price) * Number(item.quantity),
+    );
+    subtotal = roundMoney(subtotal + lineSubtotal);
+    productTaxTotal = roundMoney(productTaxTotal + taxBreakdown.taxAmount);
+  }
+
+  const effectiveDistanceMeters = Number(input.distanceMeters ?? Number(input.distanceKm ?? 0) * 1000);
+  const deliveryQuote = await calculateDeliveryFee(effectiveDistanceMeters);
+  const deliveryFee = deliveryQuote.finalDeliveryFee;
+  const convenienceFee = await calculateConvenienceFee();
+  const deliveryPartnerPayout = calculateDeliveryPartnerPayout({
+    businessConfig,
+    deliveryFee,
+  });
+  const platformFee = calculatePlatformFee({
+    businessConfig,
+    subtotal,
+  });
+  const platformFeeTax = calculateServiceTax({
+    amount: platformFee,
+    isEnabled: businessConfig.featureFlags[FEATURE_FLAGS.GST_ON_PLATFORM_FEES],
+    rate: businessConfig.taxConfigurations.platform_fee_gst?.rate ?? 0,
+  }).taxAmount;
+
+  let discountTotal = 0;
+  if (input.couponId) {
+    const couponValidation = await validateCouponById(client, {
+      couponId: input.couponId,
+      cartTotal: subtotal,
+      storeId: input.storeId,
+      userId: actor.profile.id,
+    });
+    if (!couponValidation.valid) {
+      throw new AppError(
+        couponValidation.reason || "Coupon is no longer valid.",
+        409,
+        "COUPON_INVALID",
+      );
+    }
+    discountTotal = roundMoney(couponValidation.discountAmount || 0);
+  }
+  const vendorTypeSnapshot = normalizeVendorTypeForSnapshot(store);
+  const commissionRateSnapshot = await getCommissionRateForVendor(store);
+  const vendorEarnings = calculateVendorEarnings({
+    itemsTotal: subtotal,
+    commissionRate: commissionRateSnapshot,
+  });
+  const grandTotal = roundMoney(
+    subtotal +
+      productTaxTotal +
+      deliveryFee +
+      convenienceFee +
+      platformFee +
+      platformFeeTax -
+      discountTotal,
+  );
+  const walletAmount = roundMoney(
+    Math.min(Number(input.walletAmount || 0), grandTotal),
+  );
+  const gatewayAmount = roundMoney(grandTotal - walletAmount);
+  const platformRevenueAmount = roundMoney(convenienceFee + vendorEarnings.commission);
+  const storePayoutAmount = roundMoney(vendorEarnings.vendorNet + productTaxTotal);
+
+  return {
+    subtotal,
+    productTaxTotal,
+    deliveryFee,
+    platformFee,
+    platformFeeTax,
+    discountTotal,
+    grandTotal,
+    walletAmount,
+    gatewayAmount,
+    storePayoutAmount,
+    deliveryPartnerPayoutAmount: deliveryPartnerPayout,
+    platformRevenueAmount,
+    convenienceFee,
+    itemsTotal: subtotal,
+    deliveryQuote,
+    commissionRateSnapshot,
+    vendorCommission: vendorEarnings.commission,
+    vendorNetEarning: vendorEarnings.vendorNet,
+    vendorTypeSnapshot,
+  };
+}
+
 export async function placeOrder(client, { actor, input }) {
   const businessConfig = await loadBusinessConfig(client);
   const store = await loadStore(client, input.storeId);
+  await assertNotBlocklisted("USER", actor.profile.id);
+  await assertNotBlocklisted("VENDOR", store.id);
   const mergedItems = Array.from(
     input.items
       .reduce((accumulator, item) => {
@@ -232,11 +471,10 @@ export async function placeOrder(client, { actor, input }) {
     });
   }
 
-  const effectiveDistanceKm = Number(input.distanceKm ?? 0);
-  const deliveryFee = calculateDeliveryFeeByDistance({
-    distanceMeters: input.distanceMeters || effectiveDistanceKm * 1000,
-  });
-  const convenienceFee = CONVENIENCE_FEE_TOTAL;
+  const effectiveDistanceMeters = Number(input.distanceMeters ?? Number(input.distanceKm ?? 0) * 1000);
+  const deliveryQuote = await calculateDeliveryFee(effectiveDistanceMeters);
+  const deliveryFee = deliveryQuote.finalDeliveryFee;
+  const convenienceFee = await calculateConvenienceFee();
   const deliveryPartnerPayout = calculateDeliveryPartnerPayout({
     businessConfig,
     deliveryFee,
@@ -251,10 +489,33 @@ export async function placeOrder(client, { actor, input }) {
     rate: businessConfig.taxConfigurations.platform_fee_gst?.rate ?? 0,
   }).taxAmount;
 
-  const discountTotal = roundMoney(input.discountTotal ?? 0);
+  let discountTotal = 0;
+  if (input.couponId) {
+    const couponValidation = await validateCouponById(client, {
+      couponId: input.couponId,
+      cartTotal: subtotal,
+      storeId: input.storeId,
+      userId: actor.profile.id,
+    });
+    if (!couponValidation.valid) {
+      throw new AppError(
+        couponValidation.reason || "Coupon is no longer valid.",
+        409,
+        "COUPON_INVALID",
+      );
+    }
+    discountTotal = roundMoney(couponValidation.discountAmount || 0);
+  }
+  const vendorTypeSnapshot = normalizeVendorTypeForSnapshot(store);
+  const commissionRateSnapshot = await getCommissionRateForVendor(store);
+  const vendorEarnings = calculateVendorEarnings({
+    itemsTotal: subtotal,
+    commissionRate: commissionRateSnapshot,
+  });
   const grandTotal = roundMoney(
     subtotal +
       productTaxTotal +
+      deliveryFee +
       convenienceFee +
       platformFee +
       platformFeeTax -
@@ -269,14 +530,66 @@ export async function placeOrder(client, { actor, input }) {
   }
 
   const gatewayAmount = roundMoney(grandTotal - walletAmount);
-  const platformDeliveryMargin = roundMoney(
-    deliveryFee - deliveryPartnerPayout,
+  const hasVerifiedGatewayPayment = Boolean(
+    input.gatewayOrderId && input.gatewayPaymentId && input.gatewaySignature,
   );
-  const platformRevenueAmount = roundMoney(
-    platformFee + platformDeliveryMargin,
-  );
-  const storePayoutAmount = roundMoney(subtotal + productTaxTotal - deliveryFee);
+  const platformRevenueAmount = roundMoney(convenienceFee + vendorEarnings.commission);
+  const storePayoutAmount = roundMoney(vendorEarnings.vendorNet + productTaxTotal);
+  if (gatewayAmount > 0) {
+    assertCondition(
+      hasVerifiedGatewayPayment,
+      "A verified gateway payment is required before placing this order.",
+      402,
+      "GATEWAY_PAYMENT_REQUIRED",
+    );
 
+    verifyRazorpaySignature({
+      razorpayOrderId: input.gatewayOrderId,
+      razorpayPaymentId: input.gatewayPaymentId,
+      razorpaySignature: input.gatewaySignature,
+    });
+    const razorpayOrder = await fetchPaidRazorpayOrder(input.gatewayOrderId);
+    assertRazorpayOrderContext(razorpayOrder, {
+      userId: actor.profile.id,
+      purpose: "store_order",
+    });
+    assertCondition(
+      razorpayOrder.notes?.storeId === input.storeId,
+      "Payment store mismatch.",
+      400,
+      "PAYMENT_STORE_MISMATCH",
+    );
+    assertCondition(
+      Number(razorpayOrder.amount) >= Math.round(gatewayAmount * 100),
+      "Payment amount is less than the order total.",
+      400,
+      "PAYMENT_AMOUNT_MISMATCH",
+    );
+    const transferAmountPaise = Number(razorpayOrder.transfers?.[0]?.amount || 0);
+    assertCondition(
+      transferAmountPaise === Math.round(storePayoutAmount * 100),
+      "Seller transfer amount does not match the order payout.",
+      400,
+      "PAYMENT_TRANSFER_AMOUNT_MISMATCH",
+    );
+
+    const duplicateGatewayPayment = await client.query(
+      `
+        select id
+        from payments
+        where gateway_provider = 'razorpay'
+          and gateway_txn_id = $1
+        limit 1
+      `,
+      [input.gatewayPaymentId],
+    );
+    assertCondition(
+      !duplicateGatewayPayment.rowCount,
+      "This gateway payment has already been used.",
+      409,
+      "GATEWAY_PAYMENT_ALREADY_USED",
+    );
+  }
   const orderResult = await client.query(
     `
       insert into orders (
@@ -300,11 +613,32 @@ export async function placeOrder(client, { actor, input }) {
         delivery_partner_payout_amount,
         platform_revenue_amount,
         convenience_fee,
+        items_total,
+        delivery_distance_meters,
+        delivery_unit_meters_snapshot,
+        delivery_unit_price_snapshot,
+        delivery_fee_raw,
+        delivery_fee_final,
+        delivery_fee_cap_snapshot,
+        commission_rate_snapshot,
+        vendor_commission,
+        vendor_net_earning,
+        platform_earning,
+        vendor_type_snapshot,
+        payment_flow,
+        gateway_order_id,
+        gateway_payment_id,
+        gateway_transfer_id,
+        gateway_transfer_status,
+        gateway_verified_at,
+        gateway_metadata_json,
         placed_at
       )
       values (
         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
-        $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, now()
+        $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
+        $21, $22, $23, $24, $25, $26, $27, $28, $29, $30,
+        $31, $32, $33, $34, $35, $36, $37, $38, $39, now()
       )
       returning *
     `,
@@ -321,7 +655,7 @@ export async function placeOrder(client, { actor, input }) {
       platformFeeTax,
       discountTotal,
       grandTotal,
-      gatewayAmount > 0 ? PAYMENT_STATUS.PENDING : PAYMENT_STATUS.PAID,
+      gatewayAmount > 0 && !hasVerifiedGatewayPayment ? PAYMENT_STATUS.PENDING : PAYMENT_STATUS.PAID,
       input.paymentMethod,
       walletAmount,
       gatewayAmount,
@@ -329,10 +663,36 @@ export async function placeOrder(client, { actor, input }) {
       deliveryPartnerPayout,
       platformRevenueAmount,
       convenienceFee,
+      subtotal,
+      deliveryQuote.distanceMeters,
+      deliveryQuote.deliveryUnitMeters,
+      deliveryQuote.deliveryUnitPrice,
+      deliveryQuote.rawDeliveryFee,
+      deliveryQuote.finalDeliveryFee,
+      deliveryQuote.deliveryFeeCapAmount,
+      commissionRateSnapshot,
+      vendorEarnings.commission,
+      vendorEarnings.vendorNet,
+      platformRevenueAmount,
+      vendorTypeSnapshot,
+      hasVerifiedGatewayPayment ? "razorpay_route" : "wallet_ledger",
+      input.gatewayOrderId ?? null,
+      input.gatewayPaymentId ?? null,
+      input.gatewayTransferId ?? null,
+      input.gatewayTransferStatus ?? null,
+      hasVerifiedGatewayPayment ? new Date() : null,
+      hasVerifiedGatewayPayment
+        ? {
+            source: "razorpay_route",
+            transferId: input.gatewayTransferId ?? null,
+            transferStatus: input.gatewayTransferStatus ?? null,
+          }
+        : {},
     ],
   );
 
   const order = orderResult.rows[0];
+  await recordCouponUse(client, input.couponId);
 
   for (const item of orderItems) {
     await client.query(
@@ -428,14 +788,21 @@ export async function placeOrder(client, { actor, input }) {
       userId: actor.profile.id,
       storeId: input.storeId,
       paymentPurpose: PAYMENT_PURPOSE.ORDER_PAYMENT,
-      gatewayProvider: input.paymentMethod,
+      gatewayProvider: hasVerifiedGatewayPayment ? "razorpay" : input.paymentMethod,
+      gatewayTxnId: input.gatewayPaymentId ?? null,
       amount: gatewayAmount,
       taxAmount: 0,
       totalAmount: gatewayAmount,
-      status: PAYMENT_STATUS.PENDING,
+      status: hasVerifiedGatewayPayment ? PAYMENT_STATUS.PAID : PAYMENT_STATUS.PENDING,
+      paidAt: hasVerifiedGatewayPayment ? new Date() : null,
       referenceType: "order",
       referenceId: order.id,
-      metadataJson: { source: "gateway" },
+      metadataJson: {
+        source: hasVerifiedGatewayPayment ? "razorpay_route" : "gateway",
+        gatewayOrderId: input.gatewayOrderId ?? null,
+        gatewayTransferId: input.gatewayTransferId ?? null,
+        gatewayTransferStatus: input.gatewayTransferStatus ?? null,
+      },
     });
   }
 
@@ -449,11 +816,26 @@ export async function placeOrder(client, { actor, input }) {
   });
 
   await notifyOrderPlaced({ order, storeOwnerId: store.owner_user_id || store.owner_id });
+  if (actor.profile.phone) {
+    void sendOrderConfirmation({
+      phone: actor.profile.phone,
+      order,
+      items: orderItems.map((item) => ({
+        name: item.product.name,
+        quantity: item.quantity,
+        price: item.product.price,
+      })),
+      storeName: store.business_name,
+    }).catch((error) => {
+      console.warn("[whatsapp] order confirmation failed", error?.message || error);
+    });
+  }
 
   return order;
 }
 
 export async function listOrders(client, { filters = {} }) {
+  const { page, limit, offset } = parsePagination(filters, { defaultLimit: 20, maxLimit: 50 });
   if (filters.deliveryPartnerUserId) {
     const scope = filters.scope || "available";
     let queryText = "";
@@ -478,8 +860,10 @@ export async function listOrders(client, { filters = {} }) {
         where o.deleted_at is null
           and o.status = any($2::text[])
         order by o.created_at desc
+        limit $3 offset $4
       `;
       queryParams.push([ORDER_STATUS.READY_FOR_PICKUP, ORDER_STATUS.OUT_FOR_DELIVERY]);
+      queryParams.push(limit, offset);
     } else if (scope === "completed") {
       queryText = `
         with rider as (
@@ -499,8 +883,10 @@ export async function listOrders(client, { filters = {} }) {
         where o.deleted_at is null
           and o.status = $2
         order by o.delivered_at desc nulls last, o.created_at desc
+        limit $3 offset $4
       `;
       queryParams.push(ORDER_STATUS.DELIVERED);
+      queryParams.push(limit, offset);
     } else {
       queryText = `
         select
@@ -514,16 +900,63 @@ export async function listOrders(client, { filters = {} }) {
           and o.delivery_partner_id is null
           and o.status = $1
         order by o.created_at desc
+        limit $2 offset $3
       `;
-      queryParams = [ORDER_STATUS.READY_FOR_PICKUP];
+      queryParams = [ORDER_STATUS.READY_FOR_PICKUP, limit, offset];
     }
 
-    const result = await client.query(queryText, queryParams);
+    const [result, totalResult] = await Promise.all([
+      client.query(queryText, queryParams),
+      scope === "assigned"
+        ? client.query(
+            `
+              with rider as (
+                select id from delivery_partners where user_id = $1 limit 1
+              )
+              select count(*)::int as total
+              from orders o
+              join rider r on o.delivery_partner_id = r.id
+              where o.deleted_at is null
+                and o.status = any($2::text[])
+            `,
+            [filters.deliveryPartnerUserId, [ORDER_STATUS.READY_FOR_PICKUP, ORDER_STATUS.OUT_FOR_DELIVERY]],
+          )
+        : scope === "completed"
+          ? client.query(
+              `
+                with rider as (
+                  select id from delivery_partners where user_id = $1 limit 1
+                )
+                select count(*)::int as total
+                from orders o
+                join rider r on o.delivery_partner_id = r.id
+                where o.deleted_at is null
+                  and o.status = $2
+              `,
+              [filters.deliveryPartnerUserId, ORDER_STATUS.DELIVERED],
+            )
+          : client.query(
+              `
+                select count(*)::int as total
+                from orders o
+                where o.deleted_at is null
+                  and o.delivery_partner_id is null
+                  and o.status = $1
+              `,
+              [ORDER_STATUS.READY_FOR_PICKUP],
+            ),
+    ]);
 
-    return result.rows;
+    return paginationEnvelope({
+      data: result.rows,
+      page,
+      limit,
+      total: Number(totalResult.rows[0]?.total || 0),
+    });
   }
 
-  const result = await client.query(
+  const [result, totalResult] = await Promise.all([
+    client.query(
     `
       select
         o.*,
@@ -541,11 +974,29 @@ export async function listOrders(client, { filters = {} }) {
         and ($2::uuid is null or o.store_id = $2)
         and ($3::text is null or o.status = $3)
       order by o.created_at desc
+      limit $4 offset $5
     `,
-    [filters.userId ?? null, filters.storeId ?? null, filters.status ?? null],
-  );
+      [filters.userId ?? null, filters.storeId ?? null, filters.status ?? null, limit, offset],
+    ),
+    client.query(
+      `
+        select count(*)::int as total
+        from orders o
+        where o.deleted_at is null
+          and ($1::uuid is null or o.user_id = $1)
+          and ($2::uuid is null or o.store_id = $2)
+          and ($3::text is null or o.status = $3)
+      `,
+      [filters.userId ?? null, filters.storeId ?? null, filters.status ?? null],
+    ),
+  ]);
 
-  return result.rows;
+  return paginationEnvelope({
+    data: result.rows,
+    page,
+    limit,
+    total: Number(totalResult.rows[0]?.total || 0),
+  });
 }
 
 export async function addOrderComment(client, { actor, orderId, message }) {
@@ -565,15 +1016,47 @@ export async function updateOrderStatus(
   client,
   { actor, orderId, status, note },
 ) {
-  if (status === ORDER_STATUS.DELIVERED) {
-    await validateDeliveryCompletion(client, orderId);
-  }
-
-  const existing = await client.query("select * from orders where id = $1", [
-    orderId,
-  ]);
+  const existing = await client.query(
+    `
+      select
+        o.*,
+        customer_profile.phone as customer_phone,
+        customer_profile.full_name as customer_name,
+        s.business_name as store_name
+      from orders o
+      left join profiles customer_profile on customer_profile.id = o.user_id
+      left join stores s on s.id = o.store_id
+      where o.id = $1
+      for update
+    `,
+    [orderId],
+  );
   if (!existing.rowCount) {
     throw new AppError("Order not found.", 404, "ORDER_NOT_FOUND");
+  }
+  const currentOrder = existing.rows[0];
+
+  if (
+    [ORDER_STATUS.OUT_FOR_DELIVERY, "picked_up", "in_transit"].includes(status) &&
+    !currentOrder.pickup_proof_url &&
+    !currentOrder.pickup_photo_url
+  ) {
+    throw new AppError(
+      "You must upload the Proof of Provision before confirming pickup.",
+      400,
+      "PICKUP_PROOF_REQUIRED",
+    );
+  }
+
+  if (status === ORDER_STATUS.DELIVERED) {
+    if (!currentOrder.delivery_proof_url && !currentOrder.dropoff_photo_url) {
+      throw new AppError(
+        "You must upload the Proof of Provision before confirming delivery.",
+        400,
+        "DELIVERY_PROOF_REQUIRED",
+      );
+    }
+    await validateDeliveryCompletion(client, orderId);
   }
 
   let deliveryPartnerId = existing.rows[0].delivery_partner_id;
@@ -592,6 +1075,26 @@ export async function updateOrderStatus(
       [actor.profile.id, actor.profile.phone || "+91 9876500003"]
     );
     deliveryPartnerId = partnerResult.rows[0]?.id || deliveryPartnerId;
+    await assertNotBlocklisted("DELIVERY_PARTNER", deliveryPartnerId);
+    if (currentOrder.delivery_partner_id && currentOrder.delivery_partner_id !== deliveryPartnerId) {
+      throw new AppError(
+        "This order is assigned to another delivery partner.",
+        403,
+        "ORDER_ASSIGNED_TO_ANOTHER_PARTNER",
+      );
+    }
+    if (!currentOrder.delivery_partner_id) {
+      const canClaimReadyPickup =
+        currentOrder.status === ORDER_STATUS.READY_FOR_PICKUP &&
+        status === ORDER_STATUS.OUT_FOR_DELIVERY;
+      if (!canClaimReadyPickup) {
+        throw new AppError(
+          "This order is not assigned to this delivery partner.",
+          403,
+          "ORDER_NOT_ASSIGNED",
+        );
+      }
+    }
   }
 
   if (
@@ -636,6 +1139,57 @@ export async function updateOrderStatus(
     customerId: result.rows[0].user_id,
     status,
   });
+
+  if (currentOrder.customer_phone) {
+    const customerName = currentOrder.customer_name?.split(" ")[0] || "there";
+    const orderNumber = result.rows[0].order_number;
+    const statusNotification =
+      status === ORDER_STATUS.CONFIRMED
+        ? notifyWhatsAppOrderConfirmed({
+            phone: currentOrder.customer_phone,
+            customerName,
+            orderNumber,
+          })
+        : status === ORDER_STATUS.OUT_FOR_DELIVERY
+          ? notifyWhatsAppOutForDelivery({
+              phone: currentOrder.customer_phone,
+              orderNumber,
+              eta: "soon",
+            })
+          : status === ORDER_STATUS.DELIVERED
+            ? notifyWhatsAppOrderDelivered({
+                phone: currentOrder.customer_phone,
+                customerName,
+                orderNumber,
+              })
+            : status === ORDER_STATUS.CANCELLED
+              ? notifyWhatsAppOrderCancelled({
+                  phone: currentOrder.customer_phone,
+                  customerName,
+                  orderNumber,
+                })
+              : sendOrderStatusUpdate({
+                  phone: currentOrder.customer_phone,
+                  orderNumber,
+                  status,
+                  storeName: currentOrder.store_name || "BlipOut Store",
+                });
+
+    void statusNotification.catch((error) => {
+      console.warn("[whatsapp] order status update failed", error?.message || error);
+    });
+
+    if (status === ORDER_STATUS.DELIVERED) {
+      void enqueueReviewRequest({
+        phone: currentOrder.customer_phone,
+        customerName,
+        orderId,
+        orderNumber,
+      }).catch((error) => {
+        console.warn("[whatsapp] review request enqueue failed", error?.message || error);
+      });
+    }
+  }
 
   if (status === ORDER_STATUS.READY_FOR_PICKUP && deliveryPartnerId) {
     const riderResult = await client.query(

@@ -15,15 +15,20 @@ import {
   assertRazorpayConfigured,
   assertRazorpayOrderContext,
   calculateInclusiveGstPaise,
+  createRazorpayOrder,
   fetchPaidRazorpayOrder,
   getRazorpayInstance,
   verifyRazorpaySignature,
 } from "../services/razorpay-service.js";
+import { requireStoreRouteAccount } from "../services/vendor-payout-service.js";
+import { previewOrder } from "../services/order-service.js";
 import { asyncHandler } from "../utils/async-handler.js";
 import { AppError } from "../utils/app-error.js";
 
 const router = Router();
+const DEFAULT_WALLET_MIN_TOPUP = 10;
 const DEFAULT_WALLET_MAX_TOPUP = 10000;
+const WALLET_BALANCE_CAP = 10000;
 
 async function getWalletTopupMax() {
   const { rows } = await query(
@@ -36,6 +41,17 @@ async function getWalletTopupMax() {
     : DEFAULT_WALLET_MAX_TOPUP;
 }
 
+async function getWalletTopupMin() {
+  const { rows } = await query(
+    "select value from app_settings where key=$1 limit 1",
+    [APP_SETTINGS.WALLET_MIN_TOPUP],
+  );
+  const configuredMin = Number(rows[0]?.value);
+  return Number.isFinite(configuredMin) && configuredMin > 0
+    ? configuredMin
+    : DEFAULT_WALLET_MIN_TOPUP;
+}
+
 router.post(
   "/create-order",
   requireRole(ROLES.CUSTOMER, ROLES.STORE_OWNER, ROLES.THELA_VENDOR, ROLES.ADMIN),
@@ -46,7 +62,7 @@ router.post(
     keyBy: "user",
   }),
   asyncHandler(async (req, res) => {
-    const { amount, type } = req.body;
+    const { amount, type, storeId } = req.body;
     const configuredAmounts = {
       thela: env.thelaSubscriptionAmountPaise,
       store: env.storeOnboardingAmountPaise,
@@ -89,12 +105,122 @@ router.post(
     if (!Number.isFinite(topupAmount) || topupAmount < 1) {
       throw new AppError("Invalid amount.", 400, "INVALID_AMOUNT");
     }
+
+    if (storeId) {
+      if (![ROLES.CUSTOMER, ROLES.ADMIN].includes(req.auth.profile.default_role)) {
+        throw new AppError("Store order payments require a customer account.", 403, "FORBIDDEN");
+      }
+
+      if (!Array.isArray(req.body.items) || !req.body.items.length || !req.body.addressId) {
+        throw new AppError(
+          "Store order payments require a backend order preview payload.",
+          400,
+          "STORE_PAYMENT_PREVIEW_REQUIRED",
+        );
+      }
+
+      const preview = await withTransaction((client) =>
+        previewOrder(client, {
+          actor: req.auth,
+          input: {
+            storeId,
+            addressId: req.body.addressId,
+            paymentMethod: "gateway",
+            walletAmount: Number(req.body.walletAmount || 0),
+            couponId: req.body.couponId || undefined,
+            distanceKm: req.body.distanceKm,
+            distanceMeters: req.body.distanceMeters,
+            items: req.body.items,
+          },
+        }),
+      );
+      const amountRupees = Number(preview.gatewayAmount || preview.grandTotal || 0);
+      const transferAmountRupees = Number(preview.storePayoutAmount || 0);
+
+      const amountPaise = Math.round(amountRupees * 100);
+      const transferAmountPaise = Math.round(transferAmountRupees * 100);
+      if (
+        !Number.isFinite(amountRupees) ||
+        !Number.isFinite(transferAmountRupees) ||
+        amountPaise < 100 ||
+        transferAmountPaise < 1 ||
+        transferAmountPaise > amountPaise
+      ) {
+        throw new AppError("Invalid seller payment amount.", 400, "INVALID_STORE_PAYMENT_AMOUNT");
+      }
+
+      const seller = await requireStoreRouteAccount({ query }, storeId);
+      const order = await createRazorpayOrder({
+        amount: amountPaise,
+        currency: "INR",
+        receipt: `so_${req.auth.profile.id.slice(0, 8)}_${Date.now()}`,
+        partial_payment: false,
+        notes: {
+          userId: req.auth.profile.id,
+          purpose: "store_order",
+          storeId,
+        },
+        transfers: [
+          {
+            account: seller.razorpay_route_account_id,
+            amount: transferAmountPaise,
+            currency: "INR",
+            notes: {
+              storeId,
+              sellerName: seller.business_name,
+            },
+            linked_account_notes: ["storeId"],
+            on_hold: false,
+          },
+        ],
+      });
+
+      res.json({
+        success: true,
+        data: {
+          ...order,
+          orderId: order.id,
+          amountPaise: order.amount,
+          keyId: process.env.RAZORPAY_KEY_ID,
+          routeAccountId: seller.razorpay_route_account_id,
+          routeTransferId: order.transfers?.[0]?.id || null,
+          verifiedAmount: amountRupees,
+          verifiedTransferAmount: transferAmountRupees,
+        },
+      });
+      return;
+    }
+
     const walletTopupMax = await getWalletTopupMax();
     if (topupAmount > walletTopupMax) {
       throw new AppError(
         `Wallet top-up cannot exceed ₹${walletTopupMax}.`,
         400,
         "WALLET_TOPUP_LIMIT_EXCEEDED",
+      );
+    }
+    const walletTopupMin = await getWalletTopupMin();
+    if (topupAmount < walletTopupMin) {
+      throw new AppError(
+        `Wallet top-up must be at least ₹${walletTopupMin}.`,
+        400,
+        "WALLET_TOPUP_MIN_NOT_MET",
+      );
+    }
+
+    const walletRow = await query(
+      "select current_balance from wallets where user_id = $1",
+      [req.auth.profile.id],
+    );
+    const currentBalance = Number(walletRow.rows[0]?.current_balance || 0);
+    if (currentBalance + topupAmount > WALLET_BALANCE_CAP) {
+      const allowable = Math.max(0, WALLET_BALANCE_CAP - currentBalance);
+      throw new AppError(
+        allowable > 0
+          ? `You can only add ₹${allowable} more. Wallet balance cannot exceed ₹${WALLET_BALANCE_CAP}.`
+          : `Your wallet is at the maximum balance of ₹${WALLET_BALANCE_CAP}.`,
+        400,
+        "WALLET_BALANCE_CAP_EXCEEDED",
       );
     }
 
@@ -104,7 +230,7 @@ router.post(
     const order = await razorpay.orders.create({
       amount: topupAmount * 100,
       currency: "INR",
-      receipt: `wallet_topup_${Date.now()}`,
+      receipt: `wt_${req.auth.profile.id.slice(0, 8)}_${Date.now()}`,
       notes: { userId: req.auth.profile.id, purpose: "wallet_topup" },
     });
 
@@ -118,6 +244,47 @@ router.post(
       },
     });
   })
+);
+
+router.post(
+  "/verify-store-order",
+  requireRole(ROLES.CUSTOMER, ROLES.ADMIN),
+  createRateLimiter({
+    prefix: "payments-verify-store-order",
+    max: env.rateLimitPaymentMax,
+    windowMs: 60 * 1000,
+    keyBy: "user",
+  }),
+  asyncHandler(async (req, res) => {
+    const { razorpay_order_id, razorpay_payment_id, razorpay_signature, storeId } = req.body;
+
+    verifyRazorpaySignature({
+      razorpayOrderId: razorpay_order_id,
+      razorpayPaymentId: razorpay_payment_id,
+      razorpaySignature: razorpay_signature,
+    });
+    const razorpayOrder = await fetchPaidRazorpayOrder(razorpay_order_id);
+    assertRazorpayOrderContext(razorpayOrder, {
+      userId: req.auth.profile.id,
+      purpose: "store_order",
+    });
+
+    if (storeId && razorpayOrder.notes?.storeId !== storeId) {
+      throw new AppError("Payment store mismatch.", 400, "PAYMENT_STORE_MISMATCH");
+    }
+
+    res.json({
+      success: true,
+      data: {
+        gatewayOrderId: razorpay_order_id,
+        gatewayPaymentId: razorpay_payment_id,
+        amount: Math.round(Number(razorpayOrder.amount || 0)) / 100,
+        storeId: razorpayOrder.notes?.storeId || null,
+        transferId: razorpayOrder.transfers?.[0]?.id || null,
+        transferStatus: razorpayOrder.transfers?.[0]?.status || null,
+      },
+    });
+  }),
 );
 
 router.post(
@@ -170,9 +337,10 @@ router.post(
         `insert into stores (
           business_name, legal_name, description, owner_user_id, onboarding_status,
           is_active, visibility_active, address_line_1, locality_name, city, state,
-          pincode, latitude, longitude, phone, email, billing_address, gst_registered
+          pincode, latitude, longitude, phone, email, billing_address, gst_registered,
+          vendor_type
         )
-        values ($1,$2,$3,$4,'approved',true,true,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,false)
+        values ($1,$2,$3,$4,'approved',true,true,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,false,$15)
         returning *`,
         [
           storeData.businessName,
@@ -189,7 +357,26 @@ router.post(
           storeData.phone || null,
           storeData.email || req.auth.profile.email || "owner@blipout.com",
           storeData.address || "",
+          storeData.vendorType === "BIG_STORE" ? "BIG_STORE" : "KIRANA",
         ],
+      );
+      await client.query(
+        `
+          insert into store_memberships (store_id, user_id, membership_role)
+          values ($1, $2, 'owner')
+          on conflict (store_id, user_id) do nothing
+        `,
+        [storeResult.rows[0].id, req.auth.profile.id],
+      );
+      await client.query(
+        `
+          insert into user_roles (user_id, role_id)
+          select $1, roles.id
+          from roles
+          where roles.key = $2
+          on conflict (user_id, role_id) do nothing
+        `,
+        [req.auth.profile.id, ROLES.STORE_OWNER],
       );
       await client.query(
         "insert into store_onboarding_payments (store_id,user_id,razorpay_payment_id,amount_paise,gst_paise,status) values ($1,$2,$3,$4,$5,'paid') on conflict (razorpay_payment_id) do nothing",
