@@ -561,3 +561,32 @@ select {
     transition-duration: 0.01ms !important;
   }
 }
+
+.dark .store-owner-dashboard [class*="bg-white"],
+.dark .store-owner-dashboard [class*="bg-[#ffffff]"] {
+  background-color: #171225 !important;
+}
+
+.dark .store-owner-dashboard [class*="bg-[#f7f5ff]"],
+.dark .store-owner-dashboard [class*="bg-[#eef1ff]"],
+.dark .store-owner-dashboard [class*="bg-[#f5f6fa]"],
+.dark .store-owner-dashboard [class*="bg-[#fbfbff]"] {
+  background-color: #120e20 !important;
+}
+
+.dark .store-owner-dashboard [class*="text-[#1e1633]"],
+.dark .store-owner-dashboard [class*="text-[#171b1a]"],
+.dark .store-owner-dashboard [class*="text-[#2b3939]"] {
+  color: #eee9ff !important;
+}
+
+.dark .store-owner-dashboard [class*="text-[#6f7291]"],
+.dark .store-owner-dashboard [class*="text-[#8a8fab]"] {
+  color: #c9c1df !important;
+}
+
+.dark .store-owner-dashboard [class*="border-[#1e1633]"],
+.dark .store-owner-dashboard [class*="border-[#6c5ce7]/10"],
+.dark .store-owner-dashboard [class*="border-[#6c5ce7]/14"] {
+  border-color: rgba(255, 255, 255, 0.1) !important;
+}

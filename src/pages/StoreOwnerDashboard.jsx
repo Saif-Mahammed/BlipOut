@@ -739,6 +739,7 @@ const StoreOwnerDashboard = () => {
   const notificationTimerRef = useRef(null);
   const [isMobile, setIsMobile] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const [isStoreVisibilitySaving, setIsStoreVisibilitySaving] = useState(false);
 
   // Modal states
   const [showOrderDetails, setShowOrderDetails] = useState(false);
@@ -2283,23 +2284,67 @@ const StoreOwnerDashboard = () => {
     setShowPasswordModal(false);
   };
 
-  // Theme colors (light theme only with specific color palette)
+  // Theme colors follow the global light/dark class applied by next-themes.
   const theme = {
     primary: "bg-[#6c5ce7] hover:bg-[#5b4ed0]",
-    secondary: "bg-[#ede9ff] hover:bg-[#e3ddff]",
-    accent: "bg-[#f3f0ff] hover:bg-[#e8e3ff]",
-    warning: "bg-[#fff1df] hover:bg-[#ffe7ca]",
-    background: "bg-[#f5f6fa]",
-    text: "text-[#1e1633]",
-    muted: "text-[#6f7291]",
-    card: "bg-white",
-    border: "border-[#1e1633]/8",
-    input: "bg-white border-[#1e1633]/10",
+    secondary: "bg-[#ede9ff] hover:bg-[#e3ddff] dark:bg-[#2b2440] dark:hover:bg-[#352d52]",
+    accent: "bg-[#f3f0ff] hover:bg-[#e8e3ff] dark:bg-[#211a35] dark:hover:bg-[#2b2440]",
+    warning: "bg-[#fff1df] hover:bg-[#ffe7ca] dark:bg-[#3a2a16] dark:hover:bg-[#46331c]",
+    background: "bg-[#f5f6fa] dark:bg-[#0d0b18]",
+    text: "text-[#1e1633] dark:text-[#eee9ff]",
+    muted: "text-[#6f7291] dark:text-[#c9c1df]",
+    card: "bg-white dark:bg-[#171225]",
+    border: "border-[#1e1633]/8 dark:border-white/10",
+    input: "bg-white border-[#1e1633]/10 dark:bg-[#120e20] dark:border-white/10",
     primaryText: "text-[#6c5ce7]",
     secondaryText: "text-[#6c5ce7]",
-    accentText: "text-[#4b4484]",
-    warningText: "text-[#9a6400]",
+    accentText: "text-[#4b4484] dark:text-[#d8d0ff]",
+    warningText: "text-[#9a6400] dark:text-[#f8d89b]",
   };
+
+  const handleStoreVisibilityToggle = useCallback(
+    async (nextVisibility) => {
+      if (!backendOnline || !backendStoreId || isStoreVisibilitySaving) {
+        showToast("Store status needs the live backend connection first.", "error");
+        return false;
+      }
+
+      const prev = storeSettings.isOpen;
+      setIsStoreVisibilitySaving(true);
+      setStoreSettings((s) => ({ ...s, isOpen: nextVisibility }));
+
+      try {
+        await updateBackendStore(
+          backendStoreId,
+          { visibilityActive: nextVisibility },
+          "store_owner"
+        );
+        showToast(
+          nextVisibility
+            ? "Store is open and visible to customers."
+            : "Store is closed and hidden from customers.",
+          "success"
+        );
+        await syncOwnerBackendData();
+        return true;
+      } catch (e) {
+        console.error("Could not update store visibility.", e);
+        setStoreSettings((s) => ({ ...s, isOpen: prev }));
+        showToast("Could not update store visibility.", "error");
+        return false;
+      } finally {
+        setIsStoreVisibilitySaving(false);
+      }
+    },
+    [
+      backendOnline,
+      backendStoreId,
+      isStoreVisibilitySaving,
+      showToast,
+      storeSettings.isOpen,
+      syncOwnerBackendData,
+    ]
+  );
 
   // Notification badge colors
   const getNotificationBadgeColor = (priority) => {
@@ -4796,36 +4841,18 @@ const StoreOwnerDashboard = () => {
   const renderSettingsContent = () => {
     return (
       <div className="space-y-6">
-        <div className="mb-6 flex items-center justify-between rounded-2xl border border-[#6c5ce7]/10 bg-white px-5 py-4">
+        <div className="mb-6 flex items-center justify-between rounded-2xl border border-[#6c5ce7]/10 bg-white px-5 py-4 dark:border-white/10 dark:bg-[#171225]">
           <div>
-            <p className="font-semibold text-[#1e1633]">Store visibility</p>
-            <p className="mt-0.5 text-sm text-[#6f7291]">
+            <p className="font-semibold text-[#1e1633] dark:text-[#eee9ff]">Store visibility</p>
+            <p className="mt-0.5 text-sm text-[#6f7291] dark:text-[#c9c1df]">
               {storeSettings.isOpen !== false
                 ? "Your store is visible to customers"
                 : "Your store is hidden from customers"}
             </p>
           </div>
           <button
-            onClick={async () => {
-              const next = storeSettings.isOpen === false ? true : false;
-              const prev = storeSettings.isOpen;
-              setStoreSettings((s) => ({ ...s, isOpen: next }));
-              try {
-                await updateBackendStore(
-                  backendStoreId,
-                  { visibilityActive: next },
-                  "store_owner"
-                );
-                showToast(
-                  next ? "Store is now visible to customers." : "Store is now hidden.",
-                  "success"
-                );
-              } catch (e) {
-                setStoreSettings((s) => ({ ...s, isOpen: prev }));
-                showToast("Could not update store visibility.", "error");
-              }
-            }}
-            disabled={!backendOnline || !backendStoreId}
+            onClick={() => handleStoreVisibilityToggle(storeSettings.isOpen === false)}
+            disabled={!backendOnline || !backendStoreId || isStoreVisibilitySaving}
             className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2 ${
               storeSettings.isOpen !== false ? "bg-[#6c5ce7]" : "bg-[#d1d5db]"
             } disabled:cursor-not-allowed disabled:opacity-50`}
@@ -4839,11 +4866,11 @@ const StoreOwnerDashboard = () => {
             />
           </button>
         </div>
-        <div className="rounded-2xl border border-[#6c5ce7]/10 bg-white p-5">
+        <div className="rounded-2xl border border-[#6c5ce7]/10 bg-white p-5 dark:border-white/10 dark:bg-[#171225]">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <p className="font-semibold text-[#1e1633]">Neighbourhood status update</p>
-              <p className="mt-1 text-sm text-[#6f7291]">
+              <p className="font-semibold text-[#1e1633] dark:text-[#eee9ff]">Neighbourhood status update</p>
+              <p className="mt-1 text-sm text-[#6f7291] dark:text-[#c9c1df]">
                 Publish a short Street Status story that customers can open from the home feed.
               </p>
             </div>
@@ -5610,17 +5637,19 @@ const StoreOwnerDashboard = () => {
     return (
       <div className="space-y-6 p-4 sm:p-6">
         {storeSettings.isOpen === false && (
-          <div className="mx-4 mt-4 flex items-center gap-3 rounded-2xl border border-[#fbbf24]/30 bg-[#fef3c7] px-4 py-3">
+          <div className="mx-0 mt-2 flex flex-col gap-3 rounded-2xl border border-[#fbbf24]/30 bg-[#fef3c7] px-4 py-3 dark:border-[#f8d89b]/25 dark:bg-[#3a2a16] sm:mx-4 sm:flex-row sm:items-center">
             <AlertTriangle size={16} className="shrink-0 text-[#92400e]" />
-            <p className="text-sm font-medium text-[#92400e]">
+            <p className="text-sm font-medium text-[#92400e] dark:text-[#f8d89b]">
               Your store is currently closed. Customers cannot place orders.
-              <button
-                onClick={() => setActiveTab("settings")}
-                className="ml-2 font-semibold underline"
-              >
-                Open store
-              </button>
             </p>
+            <button
+              type="button"
+              onClick={() => handleStoreVisibilityToggle(true)}
+              disabled={!backendOnline || !backendStoreId || isStoreVisibilitySaving}
+              className="inline-flex min-h-10 items-center justify-center rounded-full bg-[#6c5ce7] px-4 text-sm font-bold text-white shadow-sm transition hover:bg-[#5b4ed0] disabled:cursor-not-allowed disabled:opacity-55 sm:ml-auto"
+            >
+              {isStoreVisibilitySaving ? "Opening..." : "Open store"}
+            </button>
           </div>
         )}
         {ownerLoading ? (
@@ -5796,15 +5825,15 @@ const StoreOwnerDashboard = () => {
   };
 
   return (
-    <div className="min-h-screen max-w-[100vw] overflow-x-hidden bg-[linear-gradient(180deg,#f7f5ff_0%,#eef1ff_100%)] font-['Instrument_Sans',sans-serif] text-[#171b1a] safe-area-inset-bottom touch-manipulation">
+    <div className="store-owner-dashboard min-h-screen max-w-[100vw] overflow-x-hidden bg-[linear-gradient(180deg,#f7f5ff_0%,#eef1ff_100%)] font-['Instrument_Sans',sans-serif] text-[#171b1a] safe-area-inset-bottom touch-manipulation dark:bg-[linear-gradient(180deg,#0d0b18_0%,#171225_100%)] dark:text-[#eee9ff]">
       {/* Header - Mobile Optimized */}
-      <header className="safe-area-inset-top sticky top-0 z-40 border-b border-[#1e1633]/8 bg-[rgba(245,246,250,0.92)] px-3 py-2 shadow-[0_18px_45px_rgba(30,22,51,0.08)] backdrop-blur-xl sm:p-4">
+      <header className="safe-area-inset-top sticky top-0 z-40 border-b border-[#1e1633]/8 bg-[rgba(245,246,250,0.92)] px-3 py-2 shadow-[0_18px_45px_rgba(30,22,51,0.08)] backdrop-blur-xl dark:border-white/10 dark:bg-[rgba(13,11,24,0.92)] sm:p-4">
         <div className="mx-auto flex max-w-[1680px] flex-wrap items-center justify-between gap-3">
           <div className="min-w-0 flex flex-1 items-center">
             <Button
               variant="ghost"
               size="icon"
-              className="mr-2 flex h-12 w-12 items-center justify-center touch-manipulation transition-colors active:bg-[#ece8ff]"
+              className="mr-2 flex h-12 w-12 items-center justify-center touch-manipulation transition-colors active:bg-[#ece8ff] dark:text-[#eee9ff] dark:active:bg-white/10"
               onClick={() => setIsSidebarOpen(!isSidebarOpen)}
               aria-label="Toggle sidebar"
             >
@@ -5825,24 +5854,24 @@ const StoreOwnerDashboard = () => {
             </Button>
             <button
               onClick={() => setActiveTab("dashboard")}
-              className="flex min-w-0 items-center truncate rounded-xl px-2 py-1 transition-colors hover:bg-[#f1eeff] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2"
+              className="flex min-w-0 items-center truncate rounded-xl px-2 py-1 transition-colors hover:bg-[#f1eeff] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2 dark:hover:bg-white/10"
               aria-label="Go to store dashboard"
             >
               <div className="flex min-w-0 items-center gap-4">
                 <BlipOutWordmark className="scale-[0.68] origin-left sm:scale-[0.76]" />
                 <div className="min-w-0">
-                    <h1 className="truncate text-base font-bold text-[#1e1633] sm:text-xl md:text-2xl">
+                    <h1 className="truncate text-base font-bold text-[#1e1633] dark:text-[#eee9ff] sm:text-xl md:text-2xl">
                       {getDashboardGreeting(ownerDisplayName, "owner")}
                     </h1>
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="truncate text-xs font-medium text-[#6f7291] sm:text-sm">
+                    <p className="truncate text-xs font-medium text-[#6f7291] dark:text-[#c9c1df] sm:text-sm">
                       {storeName}
                     </p>
                     <span
                       className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                         backendOnline
-                          ? "bg-[#ece8ff] text-[#5b4bd6]"
-                          : "bg-[#fff1ef] text-[#c04b3e]"
+                          ? "bg-[#ece8ff] text-[#5b4bd6] dark:bg-[#2b2440] dark:text-[#d8d0ff]"
+                          : "bg-[#fff1ef] text-[#c04b3e] dark:bg-[#3a1c1a] dark:text-[#ffb4ab]"
                       }`}
                     >
                       {ownerBackendStatusLabel}
@@ -5850,8 +5879,8 @@ const StoreOwnerDashboard = () => {
                     <span
                       className={`cursor-pointer rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                         storeSettings.isOpen !== false
-                          ? "bg-[#edf9f1] text-[#1f8f4f]"
-                          : "bg-[#fef3c7] text-[#92400e]"
+                          ? "bg-[#edf9f1] text-[#1f8f4f] dark:bg-[#173323] dark:text-[#9ef0b9]"
+                          : "bg-[#fef3c7] text-[#92400e] dark:bg-[#3a2a16] dark:text-[#f8d89b]"
                       }`}
                       onClick={() => setActiveTab("settings")}
                     >
@@ -5869,7 +5898,7 @@ const StoreOwnerDashboard = () => {
             <Button
               variant="ghost"
               onClick={refreshOwnerDashboard}
-              className="hidden rounded-full border border-[#6c5ce7]/14 bg-white px-3 py-2 text-xs font-semibold text-[#5b4bd6] shadow-sm hover:bg-[#f4f1ff] sm:flex"
+              className="hidden rounded-full border border-[#6c5ce7]/14 bg-white px-3 py-2 text-xs font-semibold text-[#5b4bd6] shadow-sm hover:bg-[#f4f1ff] dark:border-white/10 dark:bg-[#171225] dark:text-[#d8d0ff] dark:hover:bg-white/10 sm:flex"
             >
               Refresh
             </Button>
@@ -5877,7 +5906,7 @@ const StoreOwnerDashboard = () => {
               variant="ghost"
               size="icon"
               onClick={() => setOwnerChatOpen(true)}
-              className="relative flex h-12 w-12 items-center justify-center touch-manipulation transition-colors active:bg-[#ece8ff]"
+              className="relative flex h-12 w-12 items-center justify-center touch-manipulation transition-colors active:bg-[#ece8ff] dark:text-[#eee9ff] dark:active:bg-white/10"
               aria-label="Open assistant"
             >
               <MessageSquare className="h-5 w-5 sm:h-6 sm:w-6" />
@@ -5887,7 +5916,7 @@ const StoreOwnerDashboard = () => {
                 variant="ghost"
                 size="icon"
                 onClick={() => setShowNotificationPanel(!showNotificationPanel)}
-                className="relative flex h-12 w-12 items-center justify-center touch-manipulation transition-colors active:bg-[#ece8ff]"
+                className="relative flex h-12 w-12 items-center justify-center touch-manipulation transition-colors active:bg-[#ece8ff] dark:text-[#eee9ff] dark:active:bg-white/10"
                 aria-label="Notifications"
               >
                 <svg
@@ -5994,7 +6023,7 @@ const StoreOwnerDashboard = () => {
               )}
             </div>
             <div className="flex items-center space-x-1 sm:space-x-2">
-                <Avatar className="h-10 w-10 border-2 border-[#eadfd1] shadow-sm sm:h-12 sm:w-12">
+                <Avatar className="h-10 w-10 border-2 border-[#eadfd1] shadow-sm dark:border-white/15 sm:h-12 sm:w-12">
                 <AvatarImage src="" />
                 <AvatarFallback className="bg-[#6c5ce7] text-base font-bold text-white sm:text-lg">
                   {ownerInitial}
@@ -6004,7 +6033,7 @@ const StoreOwnerDashboard = () => {
                 <p className="text-sm sm:text-base font-medium">
                   {ownerDisplayName}
                 </p>
-                <p className="text-xs sm:text-sm text-muted-foreground">Store</p>
+                <p className="text-xs text-[#6f7291] dark:text-[#c9c1df] sm:text-sm">Store</p>
               </div>
             </div>
           </div>
@@ -6017,7 +6046,7 @@ const StoreOwnerDashboard = () => {
           <button
             type="button"
             aria-label="Close sidebar"
-            className="fixed inset-0 z-30 bg-[#1e1633]/20 backdrop-blur-[1px] md:hidden"
+            className="fixed inset-0 z-30 bg-[#1e1633]/30 backdrop-blur-sm md:hidden"
             onClick={() => setIsSidebarOpen(false)}
           />
         ) : null}
@@ -6029,7 +6058,7 @@ const StoreOwnerDashboard = () => {
             isMobile
               ? "fixed left-0 top-[73px] z-40 h-[calc(100vh-73px)]"
               : "min-h-[calc(100vh-56px)] sm:min-h-[calc(100vh-64px)]"
-          } bg-[linear-gradient(180deg,#f7f5ff_0%,#eef1ff_100%)] shadow-[18px_0_45px_rgba(30,22,51,0.05)] transition-all duration-300 ${
+          } bg-[linear-gradient(180deg,#f7f5ff_0%,#eef1ff_100%)] shadow-[18px_0_45px_rgba(30,22,51,0.05)] transition-all duration-300 dark:bg-[linear-gradient(180deg,#120e20_0%,#171225_100%)] dark:text-[#eee9ff] ${
             isMobile && !isSidebarOpen ? "hidden" : ""
           }`}
         >
@@ -6168,7 +6197,7 @@ const StoreOwnerDashboard = () => {
         </div>
         
         {/* Mobile Navigation */}
-        <div className="safe-area-inset-bottom fixed bottom-0 left-0 right-0 z-40 border-t border-[#6c5ce7]/10 bg-[rgba(255,255,255,0.94)] shadow-[0_-14px_36px_rgba(30,22,51,0.08)] backdrop-blur-xl md:hidden">
+        <div className="safe-area-inset-bottom fixed bottom-0 left-0 right-0 z-40 border-t border-[#6c5ce7]/10 bg-[rgba(255,255,255,0.94)] shadow-[0_-14px_36px_rgba(30,22,51,0.08)] backdrop-blur-xl dark:border-white/10 dark:bg-[rgba(13,11,24,0.94)] md:hidden">
           <div className="flex justify-around">
             {[
               {
@@ -6211,9 +6240,12 @@ const StoreOwnerDashboard = () => {
             ].map((tab) => (
               <button
                 key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => {
+                  setActiveTab(tab.id);
+                  setIsSidebarOpen(false);
+                }}
                 className={`relative flex w-1/4 flex-col items-center py-3 px-2 transition-all ${
-                  activeTab === tab.id ? "text-[#1e1633]" : "text-[#6f7291]"
+                  activeTab === tab.id ? "text-[#1e1633] dark:text-[#eee9ff]" : "text-[#6f7291] dark:text-[#c9c1df]"
                 }`}
                 aria-current={activeTab === tab.id ? "page" : undefined}
               >
@@ -6222,7 +6254,7 @@ const StoreOwnerDashboard = () => {
                   <span className="mt-1 text-[11px] font-medium">{tab.label}</span>
                 </div>
                 {activeTab === tab.id && (
-                  <div className="absolute inset-x-1 top-1 bottom-1 -z-10 rounded-xl bg-[#f1eeff]" />
+                  <div className="absolute inset-x-1 top-1 bottom-1 -z-10 rounded-xl bg-[#f1eeff] dark:bg-white/10" />
                 )}
                 {activeTab === tab.id && (
                   <div className="absolute bottom-0 left-1/4 right-1/4 h-1 rounded-full bg-[#6c5ce7]" />

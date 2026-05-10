@@ -15,7 +15,7 @@ export default function ThemeFloatingToggle() {
     <Motion.div
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
-      className="fixed bottom-24 right-4 z-[120] flex items-center gap-1 rounded-full border border-[var(--color-border)] bg-[color-mix(in_srgb,var(--color-surface)_92%,transparent)] p-1 text-[var(--color-text)] shadow-[0_16px_40px_rgba(24,25,24,0.14)] backdrop-blur-xl sm:bottom-6 sm:right-6"
+      className="fixed right-3 top-[calc(env(safe-area-inset-top)+5.25rem)] z-[120] flex items-center gap-1 rounded-full border border-[var(--color-border)] bg-[color-mix(in_srgb,var(--color-surface)_92%,transparent)] p-1 text-[var(--color-text)] shadow-[0_16px_40px_rgba(24,25,24,0.14)] backdrop-blur-xl sm:bottom-6 sm:right-6 sm:top-auto"
       role="group"
       aria-label={`Theme selector. Current theme is ${theme}; resolved theme is ${resolvedTheme || "system"}.`}
     >

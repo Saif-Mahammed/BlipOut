@@ -307,6 +307,7 @@ export async function updateStoreDetails(client, { actor, storeId, input }) {
         email = coalesce($4, email),
         address_line_1 = coalesce($5, address_line_1),
         description = coalesce($6, description),
+        visibility_active = coalesce($7, visibility_active),
         updated_at = now()
       where id = $1
       returning *
@@ -318,6 +319,7 @@ export async function updateStoreDetails(client, { actor, storeId, input }) {
       input.email ?? null,
       input.addressLine1 ?? null,
       input.description ?? null,
+      typeof input.visibilityActive === "boolean" ? input.visibilityActive : null,
     ]
   );
 
