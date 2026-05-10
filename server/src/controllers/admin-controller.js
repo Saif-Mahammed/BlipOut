@@ -207,9 +207,17 @@ export async function updateStoreOnboarding(req, res) {
     `
       update stores
       set onboarding_status = $2,
+          is_active = case when $2 = 'approved' then true else is_active end,
+          required_photos_uploaded = case when $2 = 'approved' then true else required_photos_uploaded end,
+          photos_approved = case when $2 = 'approved' then true else photos_approved end,
+          status = case
+            when $2 = 'approved' and visibility_active = true then 'LIVE'
+            when $2 = 'approved' then 'APPROVED'
+            else status
+          end,
           updated_at = now()
       where id = $1
-      returning id, business_name, onboarding_status
+      returning id, business_name, onboarding_status, is_active, photos_approved, visibility_active, status
     `,
     [req.params.storeId, status]
   );

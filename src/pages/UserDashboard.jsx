@@ -326,6 +326,29 @@ const getSeededPlaceholderImage = (seed, width = 900, height = 700) =>
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><defs><linearGradient id="g" x1="0%" x2="100%" y1="0%" y2="100%"><stop offset="0%" stop-color="#ffffff"/><stop offset="100%" stop-color="#eef1ff"/></linearGradient></defs><rect width="${width}" height="${height}" rx="36" fill="url(#g)"/><text x="50%" y="48%" dominant-baseline="middle" text-anchor="middle" font-size="72" fill="#1e1633" font-family="Sora, Manrope, Arial, sans-serif">${String(seed || "BlipOut").slice(0, 18)}</text><text x="50%" y="62%" dominant-baseline="middle" text-anchor="middle" font-size="34" fill="#6c5ce7" font-family="Manrope, Arial, sans-serif">BlipOut local</text></svg>`
   )}`;
 
+const PRODUCT_IMAGE_OVERRIDES = {
+  lemon:
+    "https://images.unsplash.com/photo-1587496679742-bad502958fbf?auto=format&fit=crop&w=900&q=80",
+  orange:
+    "https://images.unsplash.com/photo-1582979512210-99b6a53386f9?auto=format&fit=crop&w=900&q=80",
+  banana:
+    "https://images.unsplash.com/photo-1571771894821-ce9b6c11b08e?auto=format&fit=crop&w=900&q=80",
+  apples:
+    "https://images.unsplash.com/photo-1560806887-1e4cd0b6cbd6?auto=format&fit=crop&w=900&q=80",
+  apple:
+    "https://images.unsplash.com/photo-1560806887-1e4cd0b6cbd6?auto=format&fit=crop&w=900&q=80",
+  tomato:
+    "https://images.unsplash.com/photo-1592924357228-91a4daadcfea?auto=format&fit=crop&w=900&q=80",
+};
+
+const BROKEN_PRODUCT_IMAGE_HINTS = [
+  "data:image/svg+xml",
+  "package",
+  "%F0%9F%93%A6",
+  "📦",
+  "BlipOut%20local",
+];
+
 const KNOWN_BROKEN_UNSPLASH_IDS = [
   "photo-1515543904379-3d757afe72e1",
   "photo-1610725663727-08072dd87688",
@@ -354,6 +377,21 @@ const withUnsplashParams = (url, seed = "BlipOut") => {
   }
 
   return normalizedUrl;
+};
+
+const resolveProductDisplayImage = (product) => {
+  const name = String(product?.name || "").trim().toLowerCase();
+  const override = PRODUCT_IMAGE_OVERRIDES[name];
+  const rawImage = String(product?.image || product?.image_url || "").trim();
+
+  if (
+    override &&
+    (!rawImage || BROKEN_PRODUCT_IMAGE_HINTS.some((hint) => rawImage.includes(hint)))
+  ) {
+    return override;
+  }
+
+  return rawImage || override || getSeededPlaceholderImage(product?.name || "Product");
 };
 
 const handleCardImageError = (event, seed) => {
@@ -536,6 +574,14 @@ const notifications = [];
 const scheduledOrders = [];
 const pastOrders = [];
 
+function getMeaningfulProfileValue(value, fallback = "") {
+  const cleaned = String(value || "").trim();
+  if (!cleaned || cleaned.toLowerCase() === "customer") {
+    return fallback;
+  }
+  return cleaned;
+}
+
 // Enhanced UI Component with Performance Optimizations
 const UserDashboard = () => {
   const { signOut } = useClerk();
@@ -573,6 +619,7 @@ const UserDashboard = () => {
   const [backendCatalog, setBackendCatalog] = useState({
     addressId: null,
     storesByName: {},
+    productsById: {},
     productsByKey: {},
     publicStores: [],
     publicProducts: [],
@@ -621,13 +668,13 @@ const UserDashboard = () => {
       ...userProfileData,
       ...profileOverrides,
       name:
-        profileOverrides?.name ||
+        getMeaningfulProfileValue(profileOverrides?.name) ||
         backendProfile?.full_name ||
         user?.fullName ||
         user?.firstName ||
         userProfileData.name,
       email:
-        profileOverrides?.email ||
+        getMeaningfulProfileValue(profileOverrides?.email) ||
         backendProfile?.email ||
         user?.primaryEmailAddress?.emailAddress ||
         userProfileData.email,
@@ -704,13 +751,15 @@ const UserDashboard = () => {
         .filter((product) => String(product.store_id) === String(store.id))
         .map((product) => ({
           id: `${product.id}`,
+          backendProductId: product.id,
           name: product.name,
           price: `₹${Number(product.price || 0).toLocaleString("en-IN")}`,
           category: product.category_name || "General",
-          image: product.image_url || buildEmojiPlaceholderImage(product.name || "Product"),
+          image: resolveProductDisplayImage(product),
           description: product.description,
           stockQty: Number(product.stock_qty || 0),
           storeId: store.id,
+          backendStoreId: store.id,
         }));
 
       return {
@@ -924,14 +973,17 @@ const UserDashboard = () => {
     );
 
     const productsByKey = {};
+    const productsById = {};
     const backendProducts = Array.isArray(productsResponse?.data)
       ? productsResponse.data
       : productsResponse?.data?.data || [];
     backendProducts.forEach((product) => {
-      productsByKey[toCatalogKey(product.store_name, product.name)] = {
+      const normalizedProduct = {
         productId: product.id,
         storeId: product.store_id,
       };
+      productsById[String(product.id)] = normalizedProduct;
+      productsByKey[toCatalogKey(product.store_name, product.name)] = normalizedProduct;
     });
 
     const backendWalletBalance = Number(
@@ -949,6 +1001,7 @@ const UserDashboard = () => {
       storesByName: Object.fromEntries(
         backendStores.map((store) => [store.business_name, store.id])
       ),
+      productsById,
       productsByKey,
       publicStores: backendStores,
       publicProducts: backendProducts,
@@ -1096,6 +1149,7 @@ const UserDashboard = () => {
   const userLocationRef = useRef(null);
   const lastLocationBackendSyncRef = useRef(0);
   const [nearbyStores, setNearbyStores] = useState([]);
+  const visibleStores = nearbyStores.length > 0 ? nearbyStores : resolvedStoreListings;
   const [selectedStore, setSelectedStore] = useState(null);
   const [loading, setLoading] = useState(true);
   const isLoadingProfile = loading && !backendProfile;
@@ -2181,7 +2235,7 @@ const UserDashboard = () => {
 
   useEffect(() => {
     if (!userLocation) {
-      setNearbyStores([]);
+      setNearbyStores((prev) => (prev.length === 0 ? prev : []));
       setLoading(false);
       return;
     }
@@ -2199,11 +2253,13 @@ const UserDashboard = () => {
       .filter((store) => parseFloat(store.distance) <= 10)
       .sort((a, b) => parseFloat(a.distance) - parseFloat(b.distance));
 
+    const nextStores = filteredStores.length > 0 ? filteredStores : resolvedStoreListings;
+
     setNearbyStores((prev) => (
       JSON.stringify(prev.map((store) => [store.id, store.distance])) ===
-      JSON.stringify(filteredStores.map((store) => [store.id, store.distance]))
+      JSON.stringify(nextStores.map((store) => [store.id, store.distance]))
         ? prev
-        : filteredStores
+        : nextStores
     ));
     setLoading(false);
   }, [resolvedStoreListings, userLocation]);
@@ -2285,6 +2341,7 @@ const UserDashboard = () => {
     }
 
     setIsSearching(true);
+    setActiveTab("home");
 
     // Track search in user preferences
     if (term.trim().length > 2) {
@@ -2309,9 +2366,9 @@ const UserDashboard = () => {
     resolvedStoreListings.forEach((store) => {
       if (store.products) {
         // Check store matches
-        const storeNameMatches = store.name.toLowerCase().includes(term.toLowerCase());
-        const storeTypeMatches = store.storeType.toLowerCase().includes(term.toLowerCase()) ||
-                               store.specialization.toLowerCase().includes(term.toLowerCase());
+        const storeNameMatches = String(store.name || "").toLowerCase().includes(term.toLowerCase());
+        const storeTypeMatches = String(store.storeType || "").toLowerCase().includes(term.toLowerCase()) ||
+                               String(store.specialization || "").toLowerCase().includes(term.toLowerCase());
 
         // Track matching products for this store
         const matchingProducts = [];
@@ -2321,26 +2378,26 @@ const UserDashboard = () => {
           let relevanceScore = 0;
 
           // Exact product name match (highest relevance)
-          if (product.name.toLowerCase() === term.toLowerCase()) {
+          if (String(product.name || "").toLowerCase() === term.toLowerCase()) {
             relevanceScore += 30;
           }
           // Product name contains search term
-          else if (product.name.toLowerCase().includes(term.toLowerCase())) {
+          else if (String(product.name || "").toLowerCase().includes(term.toLowerCase())) {
             relevanceScore += 20;
           }
 
           // Category match
-          if (product.category.toLowerCase().includes(term.toLowerCase())) {
+          if (String(product.category || "").toLowerCase().includes(term.toLowerCase())) {
             relevanceScore += 15;
           }
 
           // Word-by-word matching for multi-word searches
           const searchWords = term.toLowerCase().split(/\s+/).filter(w => w.length > 2);
           searchWords.forEach(word => {
-            if (product.name.toLowerCase().includes(word)) {
+            if (String(product.name || "").toLowerCase().includes(word)) {
               relevanceScore += 5;
             }
-            if (product.category.toLowerCase().includes(word)) {
+            if (String(product.category || "").toLowerCase().includes(word)) {
               relevanceScore += 3;
             }
           });
@@ -2368,7 +2425,7 @@ const UserDashboard = () => {
         });
 
         // If this store has matching products, add it to our Map
-        if (matchingProducts.length > 0) {
+        if (matchingProducts.length > 0 || storeNameMatches || storeTypeMatches) {
           // Calculate store's overall relevance based on best product match
           const storeRelevanceScore = Math.max(
             storeNameMatches ? 25 : 0,
@@ -2396,7 +2453,7 @@ const UserDashboard = () => {
     };
 
     setFilteredProducts(groupedResults);
-  }, []);
+  }, [resolvedStoreListings]);
 
   const handleVoiceSearch = useCallback(() => {
     const Recognition = typeof window !== "undefined"
@@ -2462,6 +2519,18 @@ const UserDashboard = () => {
           storesByName: Object.fromEntries(
             publicStores.map((store) => [store.business_name, store.id])
           ),
+          productsById: Object.fromEntries(
+            publicProducts.map((product) => [
+              String(product.id),
+              { productId: product.id, storeId: product.store_id },
+            ])
+          ),
+          productsByKey: Object.fromEntries(
+            publicProducts.map((product) => [
+              toCatalogKey(product.store_name, product.name),
+              { productId: product.id, storeId: product.store_id },
+            ])
+          ),
           publicStores,
           publicProducts,
         }));
@@ -2473,7 +2542,7 @@ const UserDashboard = () => {
     }, 300);
 
     return () => window.clearTimeout(timer);
-  }, [searchTerm, showToast]);
+  }, [searchTerm, showToast, toCatalogKey]);
 
   // Filter search results by category
   const getFilteredResults = useCallback(() => {
@@ -2653,6 +2722,51 @@ const UserDashboard = () => {
     return Array.from(groups.values());
   }, [cartItems]);
 
+  const getBackendProductForUiProduct = useCallback(
+    (product) =>
+      backendCatalog.productsById[String(product?.backendProductId || product?.productId || product?.id || "")] ||
+      backendCatalog.productsByKey[toCatalogKey(product?.storeName, product?.name)] ||
+      null,
+    [backendCatalog.productsById, backendCatalog.productsByKey, toCatalogKey]
+  );
+
+  const ensureCheckoutAddressId = useCallback(async () => {
+    if (backendCatalog.addressId) {
+      return backendCatalog.addressId;
+    }
+
+    const addressText =
+      formatAddress(currentUserProfile?.address, "") ||
+      formatAddress(currentUserProfile?.savedLocations?.[0], "") ||
+      locationLabel ||
+      "Current location";
+
+    await updateSessionProfile(
+      {
+        address: addressText,
+        savedLocations: [
+          {
+            name: locationLabel || "Current location",
+            address: addressText,
+          },
+        ],
+      },
+      "customer"
+    );
+
+    const bootstrap = await getSessionBootstrap("customer");
+    const nextAddressId = bootstrap?.data?.addresses?.find((address) => address.is_default)?.id ||
+      bootstrap?.data?.addresses?.[0]?.id ||
+      null;
+
+    if (!nextAddressId) {
+      throw new Error("Add a delivery address before checkout.");
+    }
+
+    setBackendCatalog((current) => ({ ...current, addressId: nextAddressId }));
+    return nextAddressId;
+  }, [backendCatalog.addressId, currentUserProfile, locationLabel]);
+
   const addToCart = useCallback((product, quantity = 1) => {
     if (!product?.storeId) {
       showToast("This product cannot be added to cart right now.", "error");
@@ -2755,11 +2869,11 @@ const UserDashboard = () => {
       return false;
     }
 
-    const backendProduct =
-      backendCatalog.productsByKey[toCatalogKey(product.storeName, product.name)];
+    const backendProduct = getBackendProductForUiProduct(product);
 
-    if (backendOnline && backendCatalog.addressId && backendProduct) {
+    if (backendOnline && backendProduct) {
       try {
+        const addressId = await ensureCheckoutAddressId();
         const optimisticWalletBalance = Math.max(0, availableWalletBalance - orderTotal);
         setWalletBalanceState(optimisticWalletBalance);
         setShowProductModal(false);
@@ -2767,7 +2881,7 @@ const UserDashboard = () => {
         await createBackendOrder(
           {
             storeId: backendProduct.storeId,
-            addressId: backendCatalog.addressId,
+            addressId,
             paymentMethod: "wallet",
             walletAmount: WALLET_ORDER_MAX_AMOUNT,
             distanceKm: Number(product.storeDistance || 1.4),
@@ -2795,14 +2909,13 @@ const UserDashboard = () => {
     );
     return false;
   }, [
-    backendCatalog.addressId,
-    backendCatalog.productsByKey,
     backendOnline,
+    ensureCheckoutAddressId,
+    getBackendProductForUiProduct,
     walletBalance,
     parsePriceString,
     showToast,
     syncBackendData,
-    toCatalogKey,
   ]);
 
   const placeCartOrder = useCallback(async (availableWalletBalance = walletBalance) => {
@@ -2828,8 +2941,7 @@ const UserDashboard = () => {
       ...group,
       backendItems: group.items
         .map((item) => {
-          const backendProduct =
-            backendCatalog.productsByKey[toCatalogKey(item.storeName, item.name)];
+          const backendProduct = getBackendProductForUiProduct(item);
 
           return backendProduct
             ? {
@@ -2844,7 +2956,6 @@ const UserDashboard = () => {
 
     if (
       backendOnline &&
-      backendCatalog.addressId &&
       backendCartGroups.every(
         (group) =>
           group.backendItems.length === group.items.length &&
@@ -2852,6 +2963,7 @@ const UserDashboard = () => {
       )
     ) {
       try {
+        const addressId = await ensureCheckoutAddressId();
         const optimisticWalletBalance = Math.max(0, availableWalletBalance - cartPayableTotal);
         setWalletBalanceState(optimisticWalletBalance);
         for (const group of backendCartGroups) {
@@ -2861,7 +2973,7 @@ const UserDashboard = () => {
           await createBackendOrder(
             {
               storeId: group.backendItems[0].storeId,
-              addressId: backendCatalog.addressId,
+              addressId,
               paymentMethod: "wallet",
               walletAmount: WALLET_ORDER_MAX_AMOUNT,
               discountTotal: groupDiscount,
@@ -2894,8 +3006,6 @@ const UserDashboard = () => {
     showToast("Cart checkout depends on the backend right now. Please try again in a moment.", "error");
     return false;
   }, [
-    backendCatalog.addressId,
-    backendCatalog.productsByKey,
     backendOnline,
     cartGroups,
     cartCouponResult,
@@ -2906,7 +3016,8 @@ const UserDashboard = () => {
     walletBalance,
     showToast,
     syncBackendData,
-    toCatalogKey,
+    ensureCheckoutAddressId,
+    getBackendProductForUiProduct,
   ]);
 
   // Razorpay Route cart checkout: pay the seller linked account, then place the backend order.
@@ -2924,7 +3035,7 @@ const UserDashboard = () => {
     const group = cartGroups[0];
     const backendItems = group.items
       .map((item) => {
-        const backendProduct = backendCatalog.productsByKey[toCatalogKey(item.storeName, item.name)];
+        const backendProduct = getBackendProductForUiProduct(item);
         return backendProduct
           ? { productId: backendProduct.productId, quantity: item.quantity, storeId: backendProduct.storeId }
           : null;
@@ -2933,7 +3044,6 @@ const UserDashboard = () => {
 
     if (
       !backendOnline ||
-      !backendCatalog.addressId ||
       backendItems.length !== group.items.length ||
       !backendItems.every((item) => item.storeId === backendItems[0].storeId)
     ) {
@@ -2942,9 +3052,10 @@ const UserDashboard = () => {
     }
 
     try {
+      const addressId = await ensureCheckoutAddressId();
       const previewPayload = {
         storeId: backendItems[0].storeId,
-        addressId: backendCatalog.addressId,
+        addressId,
         paymentMethod: "gateway",
         walletAmount: 0,
         discountTotal: cartDiscount,
@@ -2993,7 +3104,7 @@ const UserDashboard = () => {
             await createBackendOrder(
               {
                 storeId: backendItems[0].storeId,
-                addressId: backendCatalog.addressId,
+                addressId,
                 paymentMethod: "gateway",
                 gatewayOrderId: response.razorpay_order_id,
                 gatewayPaymentId: response.razorpay_payment_id,
@@ -3042,8 +3153,6 @@ const UserDashboard = () => {
     cartGroups,
     cartItems,
     cartPayableTotal,
-    backendCatalog.addressId,
-    backendCatalog.productsByKey,
     backendOnline,
     cartCouponResult,
     cartDiscount,
@@ -3051,7 +3160,8 @@ const UserDashboard = () => {
     loadRazorpayCheckout,
     showToast,
     syncBackendData,
-    toCatalogKey,
+    ensureCheckoutAddressId,
+    getBackendProductForUiProduct,
   ]);
 
   // Razorpay-powered quick-buy for single product
@@ -3064,15 +3174,15 @@ const UserDashboard = () => {
     }
 
     try {
-      const backendProduct =
-        backendCatalog.productsByKey[toCatalogKey(product.storeName, product.name)];
-      if (!backendOnline || !backendCatalog.addressId || !backendProduct) {
+      const backendProduct = getBackendProductForUiProduct(product);
+      if (!backendOnline || !backendProduct) {
         showToast("Order placement depends on the backend right now. Please try again in a moment.", "error");
         return;
       }
+      const addressId = await ensureCheckoutAddressId();
       const previewPayload = {
         storeId: backendProduct.storeId,
-        addressId: backendCatalog.addressId,
+        addressId,
         paymentMethod: "gateway",
         walletAmount: 0,
         distanceKm: Number(product.storeDistance || 1.4),
@@ -3121,7 +3231,7 @@ const UserDashboard = () => {
             await createBackendOrder(
               {
                 storeId: backendProduct.storeId,
-                addressId: backendCatalog.addressId,
+                addressId,
                 paymentMethod: "gateway",
                 gatewayOrderId: response.razorpay_order_id,
                 gatewayPaymentId: response.razorpay_payment_id,
@@ -3162,8 +3272,6 @@ const UserDashboard = () => {
       );
     }
   }, [
-    backendCatalog.addressId,
-    backendCatalog.productsByKey,
     backendOnline,
     createBackendOrder,
     currentUserProfile,
@@ -3171,12 +3279,12 @@ const UserDashboard = () => {
     parsePriceString,
     showToast,
     syncBackendData,
-    toCatalogKey,
+    ensureCheckoutAddressId,
+    getBackendProductForUiProduct,
   ]);
 
   const handleReserveProduct = useCallback(async (product, quantity = 1) => {
-    const backendProduct =
-      backendCatalog.productsByKey[toCatalogKey(product.storeName, product.name)];
+    const backendProduct = getBackendProductForUiProduct(product);
     if (!backendProduct) {
       showToast("Reservation depends on the backend catalog. Please refresh and try again.", "error");
       return;
@@ -3198,7 +3306,7 @@ const UserDashboard = () => {
     } finally {
       setReservationLoadingProductId(null);
     }
-  }, [backendCatalog.productsByKey, showToast, toCatalogKey]);
+  }, [getBackendProductForUiProduct, showToast]);
 
   // Product details view handler
   const viewProductDetails = useCallback((product) => {
@@ -3376,7 +3484,7 @@ const UserDashboard = () => {
             storeName: currentStoreName,
             userName: currentUserProfile?.name,
             walletBalance,
-            nearbyStoreCount: nearbyStores.length,
+            nearbyStoreCount: visibleStores.length,
             cartItemCount: cartItems.reduce((sum, i) => sum + i.qty, 0),
             cartTotal: cartTotal > 0 ? cartTotal : undefined,
             scheduledOrderCount: scheduledOrdersState.length,
@@ -3384,7 +3492,7 @@ const UserDashboard = () => {
             activeOrderCount: scheduledOrdersState.filter((o) =>
               !["Delivered", "Completed", "Cancelled", "delivered", "completed", "cancelled"].includes(o.status)
             ).length,
-            nearbyStoreNames: nearbyStores.slice(0, 5).map((s) => s.name).join(", "),
+            nearbyStoreNames: visibleStores.slice(0, 5).map((s) => s.name).join(", "),
             recentOrderName: recentOrder?.storeName ?? recentOrder?.name ?? undefined,
             recentOrderTotal: recentOrder?.total ?? recentOrder?.orderTotal ?? undefined,
             recentOrderStatus: recentOrder?.status ?? undefined,
@@ -3416,7 +3524,7 @@ const UserDashboard = () => {
           text: buildCustomerAssistantFallbackReply({
             activeTab,
             walletBalance,
-            nearbyStoreCount: nearbyStores.length,
+            nearbyStoreCount: visibleStores.length,
             cartItemCount: cartItems.reduce((sum, i) => sum + i.qty, 0),
             recentOrderStore: recentOrder?.storeName ?? recentOrder?.store ?? "",
           }),
@@ -3719,7 +3827,7 @@ const UserDashboard = () => {
                     >
                       <div className="h-24 w-24 rounded-xl bg-[#f5f3ff] flex items-center justify-center overflow-hidden">
                         <img
-                          src={withUnsplashParams(product.image)}
+                          src={withUnsplashParams(resolveProductDisplayImage(product), product.name)}
                           alt={product.name}
                           className="h-full w-full object-cover"
                           loading="lazy"
@@ -3804,7 +3912,7 @@ const UserDashboard = () => {
         >
         <div className="group h-48 overflow-hidden relative">
           <img
-            src={withUnsplashParams(product.image)}
+            src={withUnsplashParams(resolveProductDisplayImage(product), product.name)}
             alt={product.name}
             className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
             loading="lazy"
@@ -3907,7 +4015,7 @@ const UserDashboard = () => {
 
           <div className="h-64 md:h-80 overflow-hidden relative">
             <img
-              src={withUnsplashParams(product.image)}
+              src={withUnsplashParams(resolveProductDisplayImage(product), product.name)}
               alt={product.name}
               className="w-full h-full object-cover"
               decoding="async"
@@ -4051,7 +4159,7 @@ const UserDashboard = () => {
                       >
                         <div className="h-24 overflow-hidden">
                           <img
-                            src={withUnsplashParams(p.image)}
+                            src={withUnsplashParams(resolveProductDisplayImage(p), p.name)}
                             alt={p.name}
                             className="w-full h-full object-cover"
                             loading="lazy"
@@ -5338,7 +5446,7 @@ const UserDashboard = () => {
                           >
                             <div className="h-20 sm:h-24 w-full rounded-lg overflow-hidden mb-2">
                               <img
-                                src={withUnsplashParams(product.image)}
+                                src={withUnsplashParams(resolveProductDisplayImage(product), product.name)}
                                 alt={product.name}
                                 className="h-full w-full object-cover"
                                 loading="lazy"
@@ -6396,7 +6504,7 @@ const UserDashboard = () => {
                               >
                                 <div className="h-24 w-full rounded-lg bg-[#f5f3ff] flex items-center justify-center overflow-hidden">
                                   <img
-                                    src={withUnsplashParams(product.image)}
+                                    src={withUnsplashParams(resolveProductDisplayImage(product), product.name)}
                                     alt={product.name}
                                     className="h-full w-full object-cover"
                                     loading="lazy"
@@ -6508,7 +6616,7 @@ const UserDashboard = () => {
                     color: "#0284c7",
                   }}
                 />
-                {nearbyStores.map((store) => (
+                {visibleStores.map((store) => (
                   <Marker
                     key={store.id}
                     position={[store.location.latitude, store.location.longitude]}
@@ -6553,7 +6661,7 @@ const UserDashboard = () => {
               Nearby stores
             </h3>
             <p className="relative mb-1 text-3xl font-bold text-[#2b3939]">
-              {nearbyStores.length}
+              {visibleStores.length}
             </p>
             <p className="relative mb-3 text-gray-600">
               Stores currently visible within your local shopping radius.
@@ -6638,27 +6746,27 @@ const UserDashboard = () => {
           </div>
 
           <div className="mb-8 flex flex-col space-y-4 md:hidden">
-            {nearbyStores.slice(0, 3).map((store) => (
+            {visibleStores.slice(0, 3).map((store) => (
               <StoreCard
                 key={store.id}
                 store={store}
                 onViewDetails={viewStoreDetails}
               />
             ))}
-            {nearbyStores.length > 3 && (
+            {visibleStores.length > 3 && (
               <Button
                 variant="secondary"
                 className="py-3"
                 icon={<ArrowRight size={18} />}
                 onClick={() => setActiveTab("stores")}
               >
-                See All {nearbyStores.length} Stores
+                See All {visibleStores.length} Stores
               </Button>
             )}
           </div>
 
           <div className="hidden md:grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {nearbyStores.map((store) => (
+            {visibleStores.map((store) => (
               <StoreCard
                 key={store.id}
                 store={store}
@@ -6966,14 +7074,14 @@ const UserDashboard = () => {
             </div>
           );
         }
-        const visibleStores = categoryFilter
-          ? nearbyStores.filter(
+        const storesForBrowse = categoryFilter
+          ? visibleStores.filter(
               (store) =>
                 String(store.storeType || "").toLowerCase() ===
                 String(categoryFilter).toLowerCase()
             )
-          : nearbyStores;
-        const sortedVisibleStores = [...visibleStores].sort((a, b) => {
+          : visibleStores;
+        const sortedVisibleStores = [...storesForBrowse].sort((a, b) => {
           if (sortOption === "rating") {
             return Number(b.rating || 0) - Number(a.rating || 0);
           }
@@ -7990,7 +8098,7 @@ const UserDashboard = () => {
   }, [activeTab, isSearching]);
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-[linear-gradient(180deg,#f7f5ff_0%,#eef1ff_100%)] font-['Instrument_Sans',sans-serif] text-[#171b1a]">
+    <div className="user-dashboard min-h-screen overflow-x-hidden bg-[linear-gradient(180deg,#f7f5ff_0%,#eef1ff_100%)] font-['Instrument_Sans',sans-serif] text-[#171b1a] dark:bg-[linear-gradient(180deg,#0d0b18_0%,#171225_100%)] dark:text-[#eee9ff]">
       {/* Header with enhanced accessibility and mobile responsiveness */}
       <header className="sticky top-0 z-30 border-b border-[#1e1633]/8 bg-[rgba(245,246,250,0.94)] px-4 py-3 backdrop-blur-xl sm:px-6">
         <div className="container mx-auto flex max-w-[1680px] flex-wrap items-center gap-3">
@@ -8534,7 +8642,7 @@ const UserDashboard = () => {
                     </p>
                     <p className="mt-1 text-sm font-medium text-[#1e1633]">
                       {userLocation
-                        ? `${nearbyStores.length} stores around ${locationLabel.toLowerCase()}`
+                        ? `${visibleStores.length} stores around ${locationLabel.toLowerCase()}`
                         : "Enable location to see stores near you"}
                     </p>
                   </div>
@@ -8583,7 +8691,7 @@ const UserDashboard = () => {
                           color: "#0284c7",
                         }}
                       />
-                      {nearbyStores.slice(0, 8).map((store) => (
+                      {visibleStores.slice(0, 8).map((store) => (
                         <Marker
                           key={`home-map-${store.id}`}
                           position={[store.location.latitude, store.location.longitude]}
@@ -8649,7 +8757,7 @@ const UserDashboard = () => {
           })()}
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {[
-              ["Stores", nearbyStores.length, openStoresHub],
+              ["Stores", visibleStores.length, openStoresHub],
               ["Orders", activeScheduledCount, openOrdersHub],
               ["Cart", cartItemCount, openCartSheet],
               walletEnabled
@@ -8693,9 +8801,9 @@ const UserDashboard = () => {
                   View all stores
                 </button>
               </div>
-              {nearbyStores.length ? (
+              {visibleStores.length ? (
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-                  {nearbyStores.slice(0, 3).map((store) => (
+                  {visibleStores.slice(0, 3).map((store) => (
                     <StoreCard
                       key={`home-store-${store.id}`}
                       store={store}

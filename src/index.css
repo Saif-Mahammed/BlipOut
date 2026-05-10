@@ -590,3 +590,65 @@ select {
 .dark .store-owner-dashboard [class*="border-[#6c5ce7]/14"] {
   border-color: rgba(255, 255, 255, 0.1) !important;
 }
+
+@media (max-width: 767px) {
+  .theme-floating-toggle {
+    transform: scale(0.92);
+    transform-origin: bottom right;
+  }
+
+  .store-owner-dashboard main {
+    padding-bottom: calc(env(safe-area-inset-bottom) + 6.75rem) !important;
+  }
+
+  .store-owner-dashboard [role="dialog"] {
+    max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 1rem) !important;
+  }
+}
+
+.store-owner-dashboard .text-\[\#6f7291\],
+.store-owner-dashboard .text-\[\#8a8fab\] {
+  color: #5f627d !important;
+}
+
+.store-owner-dashboard [class*="bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_100%)]"] {
+  background: linear-gradient(180deg, #ffffff 0%, #fbfbff 100%) !important;
+}
+
+.dark .store-owner-dashboard [class*="bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_100%)]"] {
+  background: linear-gradient(180deg, #1d1730 0%, #151124 100%) !important;
+}
+
+.dark .user-dashboard [class*="bg-white"],
+.dark .user-dashboard [class*="bg-[#ffffff]"] {
+  background-color: #171225 !important;
+}
+
+.dark .user-dashboard [class*="bg-[#f7f5ff]"],
+.dark .user-dashboard [class*="bg-[#eef1ff]"],
+.dark .user-dashboard [class*="bg-[#f5f6fa]"],
+.dark .user-dashboard [class*="bg-[#fbfbff]"],
+.dark .user-dashboard [class*="bg-[#fcfbff]"] {
+  background-color: #120e20 !important;
+}
+
+.dark .user-dashboard [class*="text-[#1e1633]"],
+.dark .user-dashboard [class*="text-[#171b1a]"],
+.dark .user-dashboard [class*="text-[#2b3939]"],
+.dark .user-dashboard [class*="text-[#221814]"],
+.dark .user-dashboard [class*="text-[#1E1633]"] {
+  color: #eee9ff !important;
+}
+
+.dark .user-dashboard [class*="text-[#6f7291]"],
+.dark .user-dashboard [class*="text-[#8a8fab]"],
+.dark .user-dashboard [class*="text-[#69574e]"],
+.dark .user-dashboard [class*="text-[#806d63]"] {
+  color: #c9c1df !important;
+}
+
+.dark .user-dashboard [class*="border-[#1e1633]"],
+.dark .user-dashboard [class*="border-[#6c5ce7]/10"],
+.dark .user-dashboard [class*="border-white"] {
+  border-color: rgba(255, 255, 255, 0.1) !important;
+}

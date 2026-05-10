@@ -1289,11 +1289,28 @@ router.get("/stores", async (req, res) => {
 
 router.patch("/stores/:storeId/status", auditLog("update_stores_storeid_status"), async (req, res) => {
   const { status } = req.body;
-  await query("update stores set onboarding_status=$1, is_active=$2 where id=$3", [
+  await query(
+    `
+      update stores
+      set
+        onboarding_status = $1,
+        is_active = $2,
+        required_photos_uploaded = case when $1 = 'approved' then true else required_photos_uploaded end,
+        photos_approved = case when $1 = 'approved' then true else photos_approved end,
+        status = case
+          when $1 = 'approved' and visibility_active = true then 'LIVE'
+          when $1 = 'approved' then 'APPROVED'
+          else status
+        end,
+        updated_at = now()
+      where id = $3
+    `,
+    [
     status,
     status === "approved",
     req.params.storeId,
-  ]);
+    ],
+  );
   res.json({ success: true });
 });
 
