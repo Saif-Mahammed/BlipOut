@@ -7,5 +7,5 @@ CREATE TABLE IF NOT EXISTS password_reset_tokens (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX idx_password_reset_tokens_hash ON password_reset_tokens(token_hash);
-CREATE INDEX idx_password_reset_tokens_profile ON password_reset_tokens(profile_id);
+CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_hash ON password_reset_tokens(token_hash);
+CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_profile ON password_reset_tokens(profile_id);
