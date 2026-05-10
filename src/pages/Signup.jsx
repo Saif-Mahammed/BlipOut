@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { CheckCircle2, Eye, EyeOff, FileText, Gift, ShieldCheck, ShoppingBag, ShoppingCart, Store } from "lucide-react";
@@ -24,6 +24,39 @@ const LAUNCH_OFFER = {
   vendorPrice: "₹99/month",
 };
 
+const SIGNUP_TERMS_BY_ROLE = {
+  [USER_ROLES.CUSTOMER]: [
+    "This is the Customer account flow. Customer accounts can browse stores, place orders, use wallet features, create reviews, raise disputes, and receive delivery or support updates.",
+    "Customers are responsible for accurate delivery details, lawful orders, real reviews, honest disputes, and authorized payments. Refund or cancellation eligibility depends on order status, proof, seller actions, delivery status, and platform review.",
+    "BlipOut is not the seller of listed goods. Product quality, pricing, stock, taxes, packaging, and fulfilment remain the responsibility of the approved seller.",
+    "Misuse, fake disputes, payment abuse, harassment, scraping, or attempts to bypass platform controls may restrict ordering, wallet, promotions, checkout, and support access.",
+    "By accepting as a Customer, you agree to customer-specific checkout, wallet, delivery, refund, dispute, notification, and platform safety rules.",
+  ],
+  [USER_ROLES.STORE_OWNER]: [
+    "This is the Store Owner account flow for fixed-location kirana stores and larger local stores. Store accounts are subject to onboarding, admin approval, required photos, serviceability, and visibility controls.",
+    "Store owners are responsible for product accuracy, stock, pricing, GST/tax settings, licences, safe products, packaging, fulfilment, order acceptance, and truthful communication.",
+    "Vendor self-delivery is not allowed unless BlipOut explicitly enables it. BlipOut-managed delivery, proof, payout, commission, settlement, and refund rules apply.",
+    "Stores may be hidden, rejected, suspended, blocklisted, or removed for fake photos, unsafe goods, repeated disputes, non-fulfilment, abuse, fraud, legal risk, or policy breach.",
+    "By accepting as a Store Owner, you agree to store-specific photo verification, commission, payout, order management, visibility, dispute, and compliance rules.",
+  ],
+  [USER_ROLES.THELA_VENDOR]: [
+    "This is the Small Vendor account flow for thela, push-cart, mobile, and small local vendors. This is separate from the fixed store dashboard and store-owner terms.",
+    "Small vendors may need subscription access, admin approval, verification photos, payout setup, and active platform controls before going live or being shown to nearby customers.",
+    "The Go Live feature may broadcast your GPS location to nearby customers. You can stop broadcasting at any time. Stop requests are customer requests, not a legal obligation to wait, sell, or deliver.",
+    "You are responsible for vending, food-safety, municipal, tax, product accuracy, and lawful selling compliance. False listings, unsafe products, fake photos, or harassment may lead to restriction.",
+    "By accepting as a Small Vendor, you agree to small-vendor-specific broadcast, stop-request, subscription, verification, payout, and compliance rules.",
+  ],
+};
+
+function legalStorageKey(baseKey, role) {
+  return `${baseKey}_${normalizeRole(role)}`;
+}
+
+function readLegalAcceptance(baseKey, role) {
+  if (typeof window === "undefined") return false;
+  return window.localStorage.getItem(legalStorageKey(baseKey, role)) === "true";
+}
+
 export default function Signup() {
   const { isSignedIn } = useAuth();
   const { register } = useHostedAuthActions();
@@ -47,26 +80,20 @@ export default function Signup() {
   const acceptedLegal = acceptedTerms && acceptedPrivacy;
   const phoneOtpValue = phoneOtp.join("");
 
-  const legalCopy = {
+  const legalCopy = useMemo(() => ({
     terms: {
       title: "Terms & Conditions",
       Icon: FileText,
-      storageKey: STORAGE_KEYS.TNC_ACCEPTED,
-      body: [
-        "BlipOut connects customers, local stores, small vendors, and delivery partners for nearby commerce and handoff coordination.",
-        "Orders, wallet activity, reviews, disputes, and delivery proofs must reflect real activity. Misuse, fraud, impersonation, abusive conduct, or attempts to bypass platform safety checks may lead to account restriction.",
-        "Customers are responsible for accurate delivery details and payment authorization. Store owners and vendors are responsible for accurate product, price, tax, stock, GST, and availability information.",
-        "Payments, wallet credits, payouts, refunds, and onboarding fees are governed by BlipOut platform settings and verified payment-provider records. Launch-free offers apply only while enabled by BlipOut.",
-        "Delivery partners must follow pickup and delivery proof requirements. Proof photos must be real, relevant, and captured for the assigned order.",
-        "By accepting, you agree to use BlipOut lawfully, keep your account secure, and follow operational instructions shown in the app.",
-      ],
+      storageKey: legalStorageKey(STORAGE_KEYS.TNC_ACCEPTED, selectedRole),
+      body: SIGNUP_TERMS_BY_ROLE[selectedRole] || SIGNUP_TERMS_BY_ROLE[USER_ROLES.CUSTOMER],
     },
     privacy: {
       title: "Privacy Policy",
       Icon: ShieldCheck,
-      storageKey: STORAGE_KEYS.PRIVACY_ACCEPTED,
+      storageKey: legalStorageKey(STORAGE_KEYS.PRIVACY_ACCEPTED, selectedRole),
       body: [
         "BlipOut collects account details, phone/email, role, addresses, approximate location, order records, wallet activity, support messages, proof images, and device/browser metadata needed to run the service.",
+        `Your selected account type is ${selectedRole === USER_ROLES.STORE_OWNER ? "Store Owner" : selectedRole === USER_ROLES.THELA_VENDOR ? "Small Vendor" : "Customer"}. Data use, dashboard access, notifications, and operational records are limited to that role's workflow.`,
         "Location is used to show nearby stores, route deliveries, support vendor broadcasts, and improve service availability. You can deny location access and search manually where supported.",
         "Payment details are handled through payment providers such as Razorpay. BlipOut stores references required for reconciliation, receipts, refunds, support, and fraud prevention, not sensitive card or UPI credentials.",
         "WhatsApp and push notifications may be used for OTP, order updates, wallet updates, invoices, support, and operational messages.",
@@ -74,7 +101,7 @@ export default function Signup() {
         "By accepting, you consent to this processing for operating BlipOut and keeping the local commerce workflow reliable.",
       ],
     },
-  };
+  }), [selectedRole]);
 
   useEffect(() => {
     if (!isSignedIn) {
@@ -98,6 +125,13 @@ export default function Signup() {
 
     return () => window.clearTimeout(timer);
   }, [isSignedIn, navigate]);
+
+  useEffect(() => {
+    setAcceptedTerms(readLegalAcceptance(STORAGE_KEYS.TNC_ACCEPTED, selectedRole));
+    setAcceptedPrivacy(readLegalAcceptance(STORAGE_KEYS.PRIVACY_ACCEPTED, selectedRole));
+    setLegalModal(null);
+    setLegalScrolledToBottom(false);
+  }, [selectedRole]);
 
   useEffect(() => {
     if (resendTimer <= 0) return undefined;

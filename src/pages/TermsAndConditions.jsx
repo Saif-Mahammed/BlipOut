@@ -1,8 +1,8 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, CheckCircle2, FileText, ShieldCheck } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { apiRequest } from "@/lib/api";
-import { ROUTES, STORAGE_KEYS, USER_ROLES, getDashboardRoute } from "@/lib/app-config";
+import { ROUTES, STORAGE_KEYS, USER_ROLES, getDashboardRoute, normalizeRole } from "@/lib/app-config";
 import { useUser } from "@/lib/auth";
 
 const TERMS = {
@@ -149,6 +149,15 @@ function titleForRole(role) {
   }[role] || "Terms";
 }
 
+function termsRouteForRole(role) {
+  return {
+    [USER_ROLES.CUSTOMER]: ROUTES.TERMS_CUSTOMER,
+    [USER_ROLES.STORE_OWNER]: ROUTES.TERMS_STORE,
+    [USER_ROLES.LOCAL_MOBILITY_PROVIDER]: ROUTES.TERMS_PARTNER,
+    [USER_ROLES.THELA_VENDOR]: ROUTES.TERMS_THELA,
+  }[normalizeRole(role)] || ROUTES.TERMS_CUSTOMER;
+}
+
 function parseTerms(text) {
   const [heading = "", ...rest] = String(text || "").split("\n\n");
   const sections = [];
@@ -179,6 +188,20 @@ export default function TermsAndConditions({ role }) {
   const parsedTerms = useMemo(() => parseTerms(text), [text]);
   const showAcceptance = Boolean(user?.id);
   const reserveCookieSpace = !hasCookieConsent;
+  const signedInRole = useMemo(() => {
+    if (!user?.id || typeof window === "undefined") return null;
+    return normalizeRole(
+      user?.role ||
+        user?.publicMetadata?.role ||
+        window.localStorage.getItem(STORAGE_KEYS.USER_ROLE) ||
+        USER_ROLES.CUSTOMER,
+    );
+  }, [user]);
+
+  useEffect(() => {
+    if (!signedInRole || signedInRole === role) return;
+    navigate(termsRouteForRole(signedInRole), { replace: true });
+  }, [navigate, role, signedInRole]);
 
   const onScroll = () => {
     const el = scrollRef.current;
