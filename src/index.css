@@ -8,6 +8,34 @@
   --color-text: #1e1633;
   --color-muted: #6f7291;
   --color-border: rgba(30,22,51,0.08);
+  color-scheme: light;
+}
+html.dark {
+  --color-bg: #131313;
+  --color-surface: #20201f;
+  --color-text: #e5e2e1;
+  --color-muted: #cec5bc;
+  --color-border: #4c463f;
+  --brand-ink: #e5e2e1;
+  --brand-plum: #eee3d9;
+  --brand-violet: #d1c7bd;
+  --brand-violet-soft: #bacbba;
+  --brand-sky: #d8e6fe;
+  --brand-green: #bacbba;
+  --brand-amber: #facc15;
+  --brand-red: #ffb4ab;
+  --brand-cream: #131313;
+  --brand-fog: #cec5bc;
+  --brand-surface: rgba(32, 32, 31, 0.92);
+  --brand-surface-strong: #20201f;
+  --brand-charcoal: #e5e2e1;
+  --brand-charcoal-soft: #cec5bc;
+  --brand-border: #4c463f;
+  --brand-coral: #d1c7bd;
+  --brand-coral-soft: #eee3d9;
+  --brand-coral-muted: rgba(209, 199, 189, 0.14);
+  --brand-shadow: 0 0 24px rgba(0, 0, 0, 0.15);
+  color-scheme: dark;
 }
 body { font-family: var(--font-sans); background: var(--color-bg); color: var(--color-text); -webkit-font-smoothing: antialiased; }
 input, textarea, select, button { font-family: var(--font-sans); }
@@ -58,10 +86,10 @@ body {
   max-width: 100%;
   font-family: var(--font-sans);
   background:
-    radial-gradient(circle at 12% 10%, rgba(108, 92, 231, 0.12), transparent 22%),
-    radial-gradient(circle at 86% 12%, rgba(155, 89, 182, 0.1), transparent 20%),
-    radial-gradient(circle at 72% 78%, rgba(52, 152, 219, 0.08), transparent 18%),
-    linear-gradient(180deg, #fcfcff 0%, #f5f6fa 48%, #efefff 100%);
+    radial-gradient(circle at 12% 10%, color-mix(in srgb, var(--brand-violet) 12%, transparent), transparent 22%),
+    radial-gradient(circle at 86% 12%, color-mix(in srgb, var(--brand-coral-soft) 10%, transparent), transparent 20%),
+    radial-gradient(circle at 72% 78%, color-mix(in srgb, var(--brand-sky) 8%, transparent), transparent 18%),
+    linear-gradient(180deg, var(--color-surface) 0%, var(--color-bg) 48%, var(--brand-cream) 100%);
   color: var(--brand-charcoal);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;

@@ -1,29 +1,45 @@
-import { Moon, Sun } from "lucide-react";
+import { faCircleHalfStroke, faDesktop, faMoon, faSun } from "@fortawesome/free-solid-svg-icons";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { useTheme } from "next-themes";
 import { motion as Motion } from "framer-motion";
 
 export default function ThemeFloatingToggle() {
-  const { resolvedTheme, setTheme } = useTheme();
-  const isDark = resolvedTheme === "dark";
+  const { theme = "system", resolvedTheme, setTheme } = useTheme();
+  const options = [
+    { id: "system", label: "System", icon: faDesktop },
+    { id: "light", label: "Light", icon: faSun },
+    { id: "dark", label: "Dark", icon: faMoon },
+  ];
 
   return (
-    <Motion.button
-      type="button"
-      whileTap={{ scale: 0.96 }}
-      whileHover={{ y: -2 }}
-      onClick={() => setTheme(isDark ? "light" : "dark")}
-      className="fixed bottom-20 right-4 z-[120] flex h-12 w-12 items-center justify-center rounded-full border border-[rgba(23,27,26,0.1)] bg-[rgba(255,252,247,0.92)] text-[#1a201e] shadow-[0_16px_40px_rgba(24,25,24,0.16)] backdrop-blur-xl transition-all duration-300 hover:shadow-[0_18px_42px_rgba(24,25,24,0.2)] sm:bottom-6 sm:right-6"
-      aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
-      title={isDark ? "Switch to light mode" : "Switch to dark mode"}
+    <Motion.div
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="fixed bottom-24 right-4 z-[120] flex items-center gap-1 rounded-full border border-[var(--color-border)] bg-[color-mix(in_srgb,var(--color-surface)_92%,transparent)] p-1 text-[var(--color-text)] shadow-[0_16px_40px_rgba(24,25,24,0.14)] backdrop-blur-xl sm:bottom-6 sm:right-6"
+      role="group"
+      aria-label={`Theme selector. Current theme is ${theme}; resolved theme is ${resolvedTheme || "system"}.`}
     >
-      <Motion.div
-        key={resolvedTheme}
-        initial={{ rotate: -18, opacity: 0.2, scale: 0.8 }}
-        animate={{ rotate: 0, opacity: 1, scale: 1 }}
-        transition={{ duration: 0.24, ease: "easeOut" }}
-      >
-        {isDark ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
-      </Motion.div>
-    </Motion.button>
+      <FontAwesomeIcon icon={faCircleHalfStroke} className="ml-2 mr-1 text-xs text-[var(--color-muted)]" />
+      {options.map((option) => {
+        const isActive = theme === option.id;
+        return (
+          <button
+            key={option.id}
+            type="button"
+            onClick={() => setTheme(option.id)}
+            className={`inline-flex min-h-9 items-center gap-2 rounded-full px-3 text-xs font-semibold transition-colors ${
+              isActive
+                ? "bg-[var(--color-primary)] text-white"
+                : "text-[var(--color-muted)] hover:bg-[color-mix(in_srgb,var(--color-primary)_10%,transparent)] hover:text-[var(--color-text)]"
+            }`}
+            aria-pressed={isActive}
+            title={`Use ${option.label.toLowerCase()} theme`}
+          >
+            <FontAwesomeIcon icon={option.icon} className="text-[13px]" />
+            <span className="hidden sm:inline">{option.label}</span>
+          </button>
+        );
+      })}
+    </Motion.div>
   );
 }

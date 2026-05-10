@@ -2,11 +2,13 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter as Router, Navigate, Route, Routes } from "react-router-dom";
+import { ThemeProvider } from "next-themes";
 import "./index.css";
 import { AuthProvider, useAuth, useUser } from "@/lib/auth";
 import { installGlobalErrorReporting, reportFrontendError } from "@/lib/error-reporting";
 import { ToastProvider } from "@/components/Toast";
 import CookieConsentBanner from "@/components/CookieConsentBanner";
+import ThemeFloatingToggle from "@/components/ThemeFloatingToggle";
 import {
   ROUTES,
   STORAGE_KEYS,
@@ -282,9 +284,16 @@ const LegacyDashboardRedirect = () => {
 
 ReactDOM.createRoot(document.getElementById("root")).render(
   <RuntimeErrorBoundary>
-    <ToastProvider>
-      <AuthProvider>
-        <Router>
+    <ThemeProvider
+      attribute="class"
+      defaultTheme="system"
+      enableSystem
+      storageKey="blipout_theme"
+      disableTransitionOnChange
+    >
+      <ToastProvider>
+        <AuthProvider>
+          <Router>
           <React.Suspense fallback={<RouteLoader />}>
             <Routes>
           <Route path={ROUTES.HOME} element={<App />} />
@@ -414,10 +423,12 @@ ReactDOM.createRoot(document.getElementById("root")).render(
           <Route path={ROUTES.NOT_FOUND} element={<NotFound />} />
             </Routes>
           </React.Suspense>
-          <CookieConsentBanner />
-        </Router>
-      </AuthProvider>
-    </ToastProvider>
+            <ThemeFloatingToggle />
+            <CookieConsentBanner />
+          </Router>
+        </AuthProvider>
+      </ToastProvider>
+    </ThemeProvider>
   </RuntimeErrorBoundary>
 );
 

@@ -41,6 +41,21 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="BlipOut">
     <script>
+      (function () {
+        try {
+          var storedTheme = localStorage.getItem("blipout_theme") || "system";
+          var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+          var resolvedTheme = storedTheme === "dark" || (storedTheme === "system" && prefersDark) ? "dark" : "light";
+          document.documentElement.classList.toggle("dark", resolvedTheme === "dark");
+          document.documentElement.style.colorScheme = resolvedTheme;
+          var metaTheme = document.querySelector('meta[name="theme-color"]');
+          if (metaTheme) metaTheme.setAttribute("content", resolvedTheme === "dark" ? "#131313" : "#6c5ce7");
+        } catch {
+          document.documentElement.style.colorScheme = "light";
+        }
+      })();
+    </script>
+    <script>
       window.reportError = window.reportError || function (error) {
         window.dispatchEvent(new ErrorEvent("error", {
           message: error && error.message ? error.message : String(error),
