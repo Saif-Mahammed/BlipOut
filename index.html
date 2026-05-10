@@ -35,11 +35,26 @@
     <link rel="manifest" href="/manifest.json" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="BlipOut">
+    <script>
+      (function () {
+        try {
+          var storedTheme = localStorage.getItem("blipout_theme") || "system";
+          var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+          var shouldUseDark = storedTheme === "dark" || (storedTheme === "system" && prefersDark);
+          document.documentElement.classList.toggle("dark", shouldUseDark);
+          document.documentElement.style.colorScheme = shouldUseDark ? "dark" : "light";
+          var themeMeta = document.querySelector('meta[name="theme-color"]');
+          if (themeMeta) themeMeta.setAttribute("content", shouldUseDark ? "#14121b" : "#6c5ce7");
+        } catch {
+          document.documentElement.classList.remove("dark");
+        }
+      })();
+    </script>
     <script>
       window.reportError = window.reportError || function (error) {
         window.dispatchEvent(new ErrorEvent("error", {

@@ -27,6 +27,7 @@ export const updateStoreSchema = z.object({
   email: z.string().email().optional(),
   addressLine1: z.string().min(4).optional(),
   description: z.string().max(500).optional(),
+  visibilityActive: z.boolean().optional(),
 });
 
 export const payoutSetupSchema = z.object({

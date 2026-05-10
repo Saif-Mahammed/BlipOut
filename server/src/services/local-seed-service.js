@@ -335,12 +335,15 @@ async function ensureStore(ownerId, localityId) {
           visibility_active,
           visibility_start_at,
           visibility_end_at,
-          onboarding_status
+          onboarding_status,
+          required_photos_uploaded,
+          photos_approved,
+          profile_complete
         )
         values (
           $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
           $11, $12, $13, $14, $15, true, true, now(),
-          now() + interval '30 day', 'approved'
+          now() + interval '30 day', 'approved', true, true, true
         )
         returning *
       `,
@@ -372,6 +375,9 @@ async function ensureStore(ownerId, localityId) {
           is_active = true,
           visibility_active = true,
           onboarding_status = 'approved',
+          required_photos_uploaded = true,
+          photos_approved = true,
+          profile_complete = true,
           visibility_start_at = coalesce(visibility_start_at, now()),
           visibility_end_at = coalesce(visibility_end_at, now() + interval '30 day'),
           updated_at = now()

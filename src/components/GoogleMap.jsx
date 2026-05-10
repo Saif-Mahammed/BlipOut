@@ -12,7 +12,8 @@ const LIBRARIES = ["places"];
 const DEFAULT_MAP_OPTIONS = {
   disableDefaultUI: true,
   zoomControl: true,
-  gestureHandling: "greedy",
+  gestureHandling: "cooperative",
+  clickableIcons: false,
   styles: [
     { featureType: "poi", elementType: "labels", stylers: [{ visibility: "off" }] },
     { featureType: "transit", stylers: [{ visibility: "off" }] },
@@ -50,7 +51,11 @@ export default function GoogleMap({
   }
 
   if (!isLoaded) {
-    return <div className={`bg-gray-100 ${className}`} />;
+    return (
+      <div className={`grid place-items-center bg-[#f7f5ff] text-sm font-semibold text-[#6f7291] ${className}`}>
+        Loading map...
+      </div>
+    );
   }
 
   return (

@@ -177,7 +177,7 @@ export default function Login({ role: initialRole }) {
         </div>
       ) : (
         <div className="px-0 pb-20 sm:px-0 sm:pb-8">
-          <div className="mx-auto w-full max-w-md rounded-[1.45rem] border border-[#1e1633]/8 bg-[linear-gradient(180deg,rgba(255,255,255,0.99),rgba(247,245,255,0.96))] p-4 shadow-[0_18px_46px_rgba(30,22,51,0.08)] sm:rounded-[2rem] sm:p-6">
+          <div className="auth-form-card mx-auto w-full max-w-md rounded-[1.45rem] border border-[#1e1633]/8 bg-[linear-gradient(180deg,rgba(255,255,255,0.99),rgba(247,245,255,0.96))] p-4 shadow-[0_18px_46px_rgba(30,22,51,0.08)] sm:rounded-[2rem] sm:p-6">
             <div className="flex items-center gap-3">
               <img
                 src="/blipout-logo-mark.jpg"
@@ -196,7 +196,7 @@ export default function Login({ role: initialRole }) {
 
             <nav
               aria-label="Choose sign in role"
-              className="mt-4 grid grid-cols-4 gap-1 rounded-2xl bg-[#f4f2ff] p-1 text-[0.72rem] font-bold leading-none shadow-inner shadow-[#1e1633]/5 sm:text-[0.78rem]"
+              className="auth-role-tabs mt-4 grid grid-cols-2 gap-1 rounded-2xl bg-[#f4f2ff] p-1 text-[0.72rem] font-bold leading-none shadow-inner shadow-[#1e1633]/5 sm:grid-cols-4 sm:text-[0.78rem]"
             >
               {loginTabs.map((item) => (
                 <Link

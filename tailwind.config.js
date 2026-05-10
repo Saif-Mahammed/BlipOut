@@ -6,15 +6,19 @@ const config = {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['Plus Jakarta Sans', 'system-ui', 'sans-serif'],
+        sans: ['Inter', 'Plus Jakarta Sans', 'system-ui', 'sans-serif'],
+        display: ['Plus Jakarta Sans', 'Inter', 'system-ui', 'sans-serif'],
         mono: ['DM Mono', 'monospace'],
       },
       colors: {
-        background: "#f8f6f0",
-        primary: "#060808",
-        accent: "#2b3939",
-        secondary1: "#fdd6fd",
-        secondary2: "#bce5ff",
+        background: "#f8f9fd",
+        surface: "#ffffff",
+        primary: "#5341cd",
+        accent: "#6c5ce7",
+        secondary1: "#e4d7fe",
+        secondary2: "#dfe0ff",
+        midnight: "#1e1633",
+        slate: "#4f5270",
       },
       borderRadius: {
         xl: "1rem",

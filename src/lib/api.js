@@ -334,6 +334,22 @@ export function getPublicConfig() {
   return apiRequest("/api/v1/public/config");
 }
 
+export function getNearbyThelaBroadcasts(params = {}) {
+  const search = new URLSearchParams();
+  if (params.lat != null) search.set("lat", params.lat);
+  if (params.lon != null) search.set("lon", params.lon);
+  if (params.radiusKm != null) search.set("radiusKm", params.radiusKm);
+  return apiRequest(`/api/v1/public/thela/nearby?${search.toString()}`);
+}
+
+export function createThelaStopRequest(thelaUserId, payload, role = USER_ROLES.CUSTOMER) {
+  return apiRequest(`/api/v1/public/thela/${thelaUserId}/stop-request`, {
+    method: "POST",
+    body: payload,
+    role,
+  });
+}
+
 export function searchGeocoding(query, limit = 5) {
   const search = new URLSearchParams();
   search.set("q", query);
@@ -512,6 +528,14 @@ export function updateStore(storeId, payload, role) {
   });
 }
 
+export function uploadVendorPhoto(payload, role = USER_ROLES.STORE_OWNER) {
+  return apiRequest("/api/v1/vendor/photos/upload", {
+    method: "POST",
+    body: payload,
+    role,
+  });
+}
+
 export function getAdminStats(role) {
   return apiRequest("/api/v1/admin/stats", { role });
 }
@@ -653,6 +677,10 @@ export function startThelaBroadcast(payload, role = USER_ROLES.THELA_VENDOR) {
     body: payload,
     role,
   });
+}
+
+export function getThelaBroadcastStatus(role = USER_ROLES.THELA_VENDOR) {
+  return apiRequest("/api/v1/thela/broadcast/status", { role });
 }
 
 export function stopThelaBroadcast(role = USER_ROLES.THELA_VENDOR) {

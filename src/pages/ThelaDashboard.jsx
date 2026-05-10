@@ -16,6 +16,7 @@ import {
   deleteThelaProduct,
   getProductReservations,
   getPublicConfig,
+  getThelaBroadcastStatus,
   getThelaPayoutSetup,
   getThelaProducts,
   getThelaFollowers,
@@ -113,6 +114,7 @@ export default function ThelaDashboard() {
     ifsc: "",
   });
   const [payoutSaving, setPayoutSaving] = useState(false);
+  const [broadcastSaving, setBroadcastSaving] = useState(false);
   const [broadcastLocation, setBroadcastLocation] = useState(null);
   const [platformConfig, setPlatformConfig] = useState({});
   const expiresAt = user?.subscription_expires_at || user?.publicMetadata?.subscriptionExpiresAt;
@@ -127,6 +129,7 @@ export default function ThelaDashboard() {
       productResult,
       reservationResult,
       payoutResult,
+      broadcastResult,
     ] = await Promise.allSettled([
       getThelaFollowers(),
       getThelaStopRequests(),
@@ -134,6 +137,7 @@ export default function ThelaDashboard() {
       getThelaProducts(USER_ROLES.THELA_VENDOR),
       getProductReservations({ limit: 20 }, USER_ROLES.THELA_VENDOR),
       getThelaPayoutSetup(USER_ROLES.THELA_VENDOR),
+      getThelaBroadcastStatus(USER_ROLES.THELA_VENDOR),
     ]);
     if (followerResult.status === "fulfilled") setFollowers(followerResult.value?.data || []);
     if (requestResult.status === "fulfilled") setRequests(requestResult.value?.data || []);
@@ -157,6 +161,17 @@ export default function ThelaDashboard() {
         payoutAccountName: setup?.payoutAccountName || current.payoutAccountName,
         payoutUpiId: setup?.payoutUpiId || current.payoutUpiId,
       }));
+    }
+    if (broadcastResult.status === "fulfilled") {
+      const status = broadcastResult.value?.data || {};
+      setIsLive(Boolean(status.isBroadcasting));
+      setBroadcastLocation(
+        status.isBroadcasting &&
+          Number.isFinite(Number(status.broadcastLat)) &&
+          Number.isFinite(Number(status.broadcastLon))
+          ? { lat: Number(status.broadcastLat), lon: Number(status.broadcastLon) }
+          : null
+      );
     }
   }, []);
 
@@ -189,34 +204,50 @@ export default function ThelaDashboard() {
   }, [activeTab, load]);
 
   const goLive = () => {
+    if (broadcastSaving) {
+      return;
+    }
     if (!navigator.geolocation) {
       setErrorMsg("Location is not available on this device.");
       return;
     }
+    setBroadcastSaving(true);
     navigator.geolocation.getCurrentPosition(
       async (position) => {
         try {
-          await startThelaBroadcast({
+          const response = await startThelaBroadcast({
             lat: position.coords.latitude,
             lon: position.coords.longitude,
           });
+          const broadcast = response?.data || {};
           setBroadcastLocation({
-            lat: position.coords.latitude,
-            lon: position.coords.longitude,
+            lat: Number(broadcast.broadcastLat ?? position.coords.latitude),
+            lon: Number(broadcast.broadcastLon ?? position.coords.longitude),
           });
           setIsLive(true);
           setErrorMsg("");
-          setSuccessMsg("You are live. Nearby customers can now see your location.");
+          setSuccessMsg(
+            `You are live. ${Number(broadcast.notified || 0).toLocaleString("en-IN")} nearby customer${Number(broadcast.notified || 0) === 1 ? "" : "s"} notified.`
+          );
         } catch (err) {
           setSuccessMsg("");
           setErrorMsg(err.message || "Could not start broadcast. Please try again.");
+        } finally {
+          setBroadcastSaving(false);
         }
       },
-      () => setErrorMsg("Location permission is required before going live.")
+      () => {
+        setBroadcastSaving(false);
+        setErrorMsg("Location permission is required before going live.");
+      }
     );
   };
 
   const stopLive = async () => {
+    if (broadcastSaving) {
+      return;
+    }
+    setBroadcastSaving(true);
     try {
       await stopThelaBroadcast();
       setIsLive(false);
@@ -226,6 +257,8 @@ export default function ThelaDashboard() {
     } catch (err) {
       setSuccessMsg("");
       setErrorMsg(err.message || "Could not stop broadcast. Try again.");
+    } finally {
+      setBroadcastSaving(false);
     }
   };
 
@@ -385,12 +418,12 @@ export default function ThelaDashboard() {
                 </p>
                 <div className="mt-7">
                   {isLive ? (
-                    <button className="inline-flex min-h-14 items-center rounded-full bg-[#dc2626] px-7 text-base font-semibold text-white" onClick={stopLive}>
-                      <Radio className="mr-2 size-5" /> Stop broadcast
+                    <button className="inline-flex min-h-14 items-center rounded-full bg-[#dc2626] px-7 text-base font-semibold text-white disabled:opacity-60" onClick={stopLive} disabled={broadcastSaving}>
+                      <Radio className="mr-2 size-5" /> {broadcastSaving ? "Stopping..." : "Stop broadcast"}
                     </button>
                   ) : (
-                    <button disabled={!active} className="inline-flex min-h-14 items-center rounded-full bg-[#0f766e] px-7 text-base font-semibold text-white disabled:opacity-50" onClick={goLive}>
-                      <MapPin className="mr-2 size-5" /> Go live
+                    <button disabled={!active || broadcastSaving} className="inline-flex min-h-14 items-center rounded-full bg-[#0f766e] px-7 text-base font-semibold text-white disabled:opacity-50" onClick={goLive}>
+                      <MapPin className="mr-2 size-5" /> {broadcastSaving ? "Going live..." : "Go live"}
                     </button>
                   )}
                 </div>

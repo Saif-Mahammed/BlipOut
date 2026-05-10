@@ -290,6 +290,25 @@ export async function updateStoreDetails(client, { actor, storeId, input }) {
   }
 
   const currentStore = existing.rows[0];
+  const businessConfig = await loadBusinessConfig(client);
+  const visibilityDurationDays = Number(
+    businessConfig.appSettings[APP_SETTINGS.STORE_VISIBILITY_DURATION_DAYS] || 30
+  );
+  const requestedVisibility =
+    input.visibilityActive === undefined ? null : Boolean(input.visibilityActive);
+  const currentVisibilityEnd = currentStore.visibility_end_at
+    ? new Date(currentStore.visibility_end_at)
+    : null;
+  const nextVisibilityStart =
+    requestedVisibility === true
+      ? currentStore.visibility_start_at || new Date()
+      : currentStore.visibility_start_at;
+  const nextVisibilityEnd =
+    requestedVisibility === true
+      ? currentVisibilityEnd && currentVisibilityEnd > new Date()
+        ? currentStore.visibility_end_at
+        : new Date(Date.now() + visibilityDurationDays * 86400000)
+      : currentStore.visibility_end_at;
 
   if (
     actor.profile.default_role !== ROLES.ADMIN &&
@@ -307,6 +326,9 @@ export async function updateStoreDetails(client, { actor, storeId, input }) {
         email = coalesce($4, email),
         address_line_1 = coalesce($5, address_line_1),
         description = coalesce($6, description),
+        visibility_active = coalesce($7, visibility_active),
+        visibility_start_at = coalesce($8, visibility_start_at),
+        visibility_end_at = coalesce($9, visibility_end_at),
         updated_at = now()
       where id = $1
       returning *
@@ -318,6 +340,9 @@ export async function updateStoreDetails(client, { actor, storeId, input }) {
       input.email ?? null,
       input.addressLine1 ?? null,
       input.description ?? null,
+      requestedVisibility,
+      nextVisibilityStart,
+      nextVisibilityEnd,
     ]
   );
 

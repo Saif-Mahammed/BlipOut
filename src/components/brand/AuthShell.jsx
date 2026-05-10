@@ -30,7 +30,7 @@ export function AuthShell({
 }) {
   return (
     <AmbientBackdrop className="min-h-screen bg-[#f5f6fa] text-[#1e1633]">
-      <div className="relative mx-auto flex min-h-screen max-w-7xl flex-col px-4 py-4 sm:px-6 sm:py-5 lg:px-8 safe-area-inset-top safe-area-inset-bottom">
+      <div className="relative mx-auto flex min-h-screen max-w-7xl flex-col overflow-x-hidden px-4 py-4 sm:px-6 sm:py-5 lg:px-8 safe-area-inset-top safe-area-inset-bottom">
         <MotionDiv
           className="flex min-w-0 items-center justify-between gap-3"
           initial={false}
@@ -114,10 +114,10 @@ export function AuthShell({
             animate="visible"
             variants={fadeUp}
             custom={0.14}
-            className="relative mx-auto min-w-0 w-full max-w-2xl lg:mx-0"
+            className="relative mx-auto min-w-0 w-full max-w-2xl overflow-hidden lg:mx-0"
           >
             <div className="pulse-glow pointer-events-none absolute inset-x-8 top-10 h-full rounded-[2rem] bg-[#6c5ce7]/14 blur-3xl sm:inset-x-12" />
-            <div className={`premium-panel relative overflow-hidden border-white/65 bg-[linear-gradient(180deg,rgba(255,255,255,0.96),rgba(245,246,250,0.92))] ${compactMobile ? "p-4 sm:p-6 lg:p-9" : "p-5 sm:p-7 lg:p-9"}`}>
+            <div className={`premium-panel relative w-full max-w-full overflow-hidden border-white/65 bg-[linear-gradient(180deg,rgba(255,255,255,0.96),rgba(245,246,250,0.92))] ${compactMobile ? "p-4 sm:p-6 lg:p-9" : "p-5 sm:p-7 lg:p-9"}`}>
               <div className="absolute inset-x-0 top-0 h-px bg-[linear-gradient(90deg,transparent,rgba(108,92,231,0.35),transparent)]" />
 
               <div className={`flex flex-wrap items-center gap-3 ${compactMobile ? "lg:flex" : ""}`}>
@@ -126,7 +126,7 @@ export function AuthShell({
                 </Badge>
               </div>
 
-              <h2 className={`${compactMobile ? "mt-3 text-[1.35rem] sm:mt-5 sm:text-[1.7rem] lg:text-[2rem]" : "mt-5 text-[1.55rem] sm:text-[2rem]"} text-balance font-semibold leading-tight text-[#1e1633]`}>
+              <h2 className={`${compactMobile ? "mt-3 text-[1.15rem] sm:mt-5 sm:text-[1.7rem] lg:text-[2rem]" : "mt-5 text-balance text-[1.55rem] sm:text-[2rem]"} max-w-full break-words font-semibold leading-tight text-[#1e1633] [overflow-wrap:anywhere]`}>
                 {panelTitle}
               </h2>
               <p className={`${compactMobile ? "mt-2 text-sm leading-6 sm:mt-4 sm:leading-7" : "mt-4 text-sm leading-7 sm:text-base"} max-w-full break-words text-[#6f7291] [overflow-wrap:anywhere]`}>

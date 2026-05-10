@@ -3,6 +3,7 @@ import authRoutes from "./auth-routes.js";
 import { env } from "../config/env.js";
 import { query } from "../db/pool.js";
 import { asyncHandler } from "../utils/async-handler.js";
+import { requireAuth } from "../middleware/auth.js";
 import { getPublicProducts } from "../controllers/product-controller.js";
 import { getPublicStores } from "../controllers/store-controller.js";
 import { withTransaction } from "../db/transaction.js";
@@ -13,6 +14,8 @@ import {
   getCommunityPost,
   listCommunityPosts,
 } from "../services/community-service.js";
+import { notifyThelaStop } from "../services/notification-service.js";
+import { ROLES } from "../config/constants.js";
 
 const router = Router();
 
@@ -151,25 +154,133 @@ router.post("/waitlist", asyncHandler(async (req, res) => {
 router.get("/thela/nearby", asyncHandler(async (req, res) => {
   const lat = parseFloat(req.query.lat);
   const lon = parseFloat(req.query.lon);
+  const radiusKm = Math.min(Math.max(Number(req.query.radiusKm || 3), 0.1), 10);
   if (Number.isNaN(lat) || Number.isNaN(lon)) {
     return res.status(400).json({ success: false, error: "lat and lon required" });
   }
   const { rows } = await query(
-    "select id, full_name, broadcast_lat, broadcast_lon from profiles where default_role='thela_vendor' and is_broadcasting=true",
-    [],
+    `
+      select
+        p.id,
+        p.full_name,
+        p.broadcast_lat,
+        p.broadcast_lon,
+        p.broadcast_started_at,
+        coalesce(count(pr.id) filter (where pr.deleted_at is null and pr.is_active = true), 0)::int as item_count,
+        (
+          6371000 * 2 * asin(
+            sqrt(
+              power(sin(radians((p.broadcast_lat::numeric - $1::numeric) / 2)), 2) +
+              cos(radians($1::numeric)) *
+              cos(radians(p.broadcast_lat::numeric)) *
+              power(sin(radians((p.broadcast_lon::numeric - $2::numeric) / 2)), 2)
+            )
+          )
+        ) as distance_meters
+      from profiles p
+      left join stores s on s.owner_user_id = p.id and s.deleted_at is null
+      left join products pr on pr.store_id = s.id
+      where p.default_role='thela_vendor'
+        and p.is_broadcasting=true
+        and p.broadcast_lat is not null
+        and p.broadcast_lon is not null
+        and p.broadcast_started_at > now() - interval '4 hours'
+      group by p.id
+      having (
+        6371000 * 2 * asin(
+          sqrt(
+            power(sin(radians((p.broadcast_lat::numeric - $1::numeric) / 2)), 2) +
+            cos(radians($1::numeric)) *
+            cos(radians(p.broadcast_lat::numeric)) *
+            power(sin(radians((p.broadcast_lon::numeric - $2::numeric) / 2)), 2)
+          )
+        )
+      ) <= $3::numeric
+      order by distance_meters asc
+      limit 50
+    `,
+    [lat, lon, radiusKm * 1000],
   );
-  const nearby = rows.filter((row) => {
-    const dLat = (row.broadcast_lat - lat) * 111000;
-    const dLon = (row.broadcast_lon - lon) * 111000 * Math.cos((lat * Math.PI) / 180);
-    return Math.sqrt(dLat * dLat + dLon * dLon) <= 75;
+  return res.json({
+    success: true,
+    data: rows.map((row) => ({
+      id: row.id,
+      fullName: row.full_name,
+      broadcastLat: Number(row.broadcast_lat),
+      broadcastLon: Number(row.broadcast_lon),
+      broadcastStartedAt: row.broadcast_started_at,
+      distanceMeters: Number(row.distance_meters || 0),
+      itemCount: Number(row.item_count || 0),
+    })),
   });
-  return res.json({ success: true, data: nearby });
 }));
 
-router.post("/thela/:thelaUserId/follow", asyncHandler(async (req, res) => {
-  const authHeader = req.headers.authorization;
-  if (!authHeader) return res.status(401).json({ success: false, error: "Auth required" });
-  return res.status(501).json({ success: false, error: "Use authenticated /api/v1/thela endpoint" });
+router.post("/thela/:thelaUserId/stop-request", requireAuth, asyncHandler(async (req, res) => {
+  if (req.auth.profile.default_role !== ROLES.CUSTOMER) {
+    return res.status(403).json({ success: false, error: "Customer account required" });
+  }
+
+  const { lat, lon } = req.body || {};
+  const vendor = await query(
+    `
+      select id, full_name
+      from profiles
+      where id = $1
+        and default_role='thela_vendor'
+        and is_broadcasting=true
+        and broadcast_started_at > now() - interval '4 hours'
+      limit 1
+    `,
+    [req.params.thelaUserId],
+  );
+
+  if (!vendor.rowCount) {
+    return res.status(404).json({ success: false, error: "Small vendor is not broadcasting right now." });
+  }
+
+  const existing = await query(
+    `
+      select *
+      from thela_stop_requests
+      where thela_user_id = $1
+        and customer_user_id = $2
+        and status = 'pending'
+        and created_at > now() - interval '15 minutes'
+      order by created_at desc
+      limit 1
+    `,
+    [req.params.thelaUserId, req.auth.profile.id],
+  );
+
+  if (existing.rowCount) {
+    return res.json({ success: true, data: existing.rows[0], meta: { duplicate: true } });
+  }
+
+  const created = await query(
+    `
+      insert into thela_stop_requests (
+        thela_user_id,
+        customer_user_id,
+        customer_lat,
+        customer_lon
+      )
+      values ($1,$2,$3,$4)
+      returning *
+    `,
+    [
+      req.params.thelaUserId,
+      req.auth.profile.id,
+      Number.isFinite(Number(lat)) ? Number(lat) : null,
+      Number.isFinite(Number(lon)) ? Number(lon) : null,
+    ],
+  );
+
+  void notifyThelaStop({
+    thelaUserId: req.params.thelaUserId,
+    customerName: req.auth.profile.full_name || "A nearby customer",
+  }).catch(() => {});
+
+  return res.status(201).json({ success: true, data: created.rows[0] });
 }));
 
 export default router;

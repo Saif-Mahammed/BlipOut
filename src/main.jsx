@@ -2,11 +2,13 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter as Router, Navigate, Route, Routes } from "react-router-dom";
+import { ThemeProvider } from "next-themes";
 import "./index.css";
 import { AuthProvider, useAuth, useUser } from "@/lib/auth";
 import { installGlobalErrorReporting, reportFrontendError } from "@/lib/error-reporting";
 import { ToastProvider } from "@/components/Toast";
 import CookieConsentBanner from "@/components/CookieConsentBanner";
+import ThemeFloatingToggle from "@/components/ThemeFloatingToggle";
 import {
   ROUTES,
   STORAGE_KEYS,
@@ -160,15 +162,15 @@ class RuntimeErrorBoundary extends React.Component {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="flex min-h-screen items-center justify-center bg-[#f5f6fa] px-5 py-8">
-          <div className="w-full max-w-md rounded-[1.75rem] border border-[#1e1633]/8 bg-white p-6 text-center shadow-[0_24px_60px_rgba(30,22,51,0.08)] sm:p-8">
-            <p className="text-xs font-semibold uppercase tracking-[0.26em] text-[#6c5ce7] sm:text-sm">
+        <div className="flex min-h-screen w-full items-center justify-center overflow-hidden bg-[var(--bo-surface)] px-5 py-8 text-[var(--bo-on-surface)]">
+          <div className="w-full max-w-md rounded-[1.75rem] border border-[var(--brand-border)] bg-[var(--bo-surface-container-lowest)] p-6 text-center shadow-[var(--bo-card-shadow)] sm:p-8">
+            <p className="text-xs font-semibold uppercase tracking-[0.26em] text-[var(--bo-primary)] sm:text-sm">
               BlipOut
             </p>
-            <h1 className="mt-3 text-2xl font-bold leading-tight text-[#1e1633]">
+            <h1 className="mt-3 text-2xl font-bold leading-tight text-[var(--bo-on-surface)]">
               Refresh this screen
             </h1>
-            <p className="mt-3 text-sm leading-7 text-[#6f7291]">
+            <p className="mt-3 text-sm leading-7 text-[var(--bo-on-surface-variant)]">
               BlipOut caught a temporary display problem and sent a report. Refresh once to continue.
             </p>
             <button
@@ -188,15 +190,15 @@ class RuntimeErrorBoundary extends React.Component {
 }
 
 const RouteLoader = () => (
-  <div className="flex min-h-screen items-center justify-center bg-[#f5f6fa] px-6">
-    <div className="rounded-[2rem] border border-[#1e1633]/8 bg-[linear-gradient(180deg,rgba(255,255,255,0.96),rgba(245,246,250,0.9))] px-8 py-10 text-center shadow-[0_24px_60px_rgba(30,22,51,0.1)]">
-      <p className="text-sm font-semibold uppercase tracking-[0.3em] text-[#6c5ce7]">
+  <div className="flex min-h-screen w-full items-center justify-center overflow-hidden bg-[var(--bo-surface)] px-5 text-[var(--bo-on-surface)]">
+    <div className="w-full max-w-sm rounded-[1.5rem] border border-[var(--brand-border)] bg-[var(--bo-surface-container-lowest)] px-5 py-8 text-center shadow-[var(--bo-card-shadow)] sm:max-w-md sm:rounded-[2rem] sm:px-8 sm:py-10">
+      <p className="text-xs font-semibold uppercase tracking-[0.26em] text-[var(--bo-primary)] sm:text-sm">
         BlipOut
       </p>
-      <h1 className="mt-3 text-2xl font-semibold tracking-[-0.04em] text-[#1e1633]">
+      <h1 className="mt-3 text-2xl font-semibold tracking-normal text-[var(--bo-on-surface)]">
         Preparing your route
       </h1>
-      <p className="mt-3 text-sm leading-7 text-[#6f7291]">
+      <p className="mt-3 text-sm leading-7 text-[var(--bo-on-surface-variant)]">
         We&apos;re checking your session and taking you to the right screen.
       </p>
     </div>
@@ -282,11 +284,18 @@ const LegacyDashboardRedirect = () => {
 
 ReactDOM.createRoot(document.getElementById("root")).render(
   <RuntimeErrorBoundary>
-    <ToastProvider>
-      <AuthProvider>
-        <Router>
-          <React.Suspense fallback={<RouteLoader />}>
-            <Routes>
+    <ThemeProvider
+      attribute="class"
+      defaultTheme="system"
+      enableSystem
+      disableTransitionOnChange
+      storageKey="blipout_theme"
+    >
+      <ToastProvider>
+        <AuthProvider>
+          <Router>
+            <React.Suspense fallback={<RouteLoader />}>
+              <Routes>
           <Route path={ROUTES.HOME} element={<App />} />
           <Route path={ROUTES.CALLBACK} element={<AuthCallback />} />
 
@@ -412,12 +421,14 @@ ReactDOM.createRoot(document.getElementById("root")).render(
           />
 
           <Route path={ROUTES.NOT_FOUND} element={<NotFound />} />
-            </Routes>
-          </React.Suspense>
-          <CookieConsentBanner />
-        </Router>
-      </AuthProvider>
-    </ToastProvider>
+              </Routes>
+            </React.Suspense>
+            <ThemeFloatingToggle />
+            <CookieConsentBanner />
+          </Router>
+        </AuthProvider>
+      </ToastProvider>
+    </ThemeProvider>
   </RuntimeErrorBoundary>
 );
 

@@ -221,3 +221,10 @@ Latest backend-aligned clarification:
 - Store owners and Small vendors now have backend payout setup fields for Razorpay Route linked account ids plus masked bank/IFSC metadata.
 - Store order placement verifies the Razorpay signature again inside `placeOrder()` before recording a gateway-paid order, so the order API cannot be marked paid with arbitrary gateway ids.
 - Product reservations now exist in `product_reservations`; customers can reserve low-stock/sold-out items and vendors can view those reservation requests.
+
+## Backend Addendum `2026-05-10`
+
+- Store-order Razorpay Route order creation now requires the backend order preview payload and recomputes both the customer payable amount and seller transfer amount server-side before creating the Razorpay order.
+- Public small-vendor discovery now exposes fresh live broadcasts through `/api/v1/public/thela/nearby` with distance and catalog count.
+- Customers can create stop requests for currently broadcasting small vendors through `/api/v1/public/thela/:thelaUserId/stop-request`.
+- Small vendors can read their current broadcast state through `/api/v1/thela/broadcast/status`, preventing dashboard refreshes from losing live-state visibility.

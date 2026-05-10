@@ -18,6 +18,8 @@ import {
   getPublicProducts,
   getPublicConfig,
   getPublicStores,
+  getNearbyThelaBroadcasts,
+  createThelaStopRequest,
   reserveProduct,
   getReviews,
   getSessionProfile,
@@ -1095,6 +1097,7 @@ const UserDashboard = () => {
   const userLocationRef = useRef(null);
   const lastLocationBackendSyncRef = useRef(0);
   const [nearbyStores, setNearbyStores] = useState([]);
+  const [nearbyThelaBroadcasts, setNearbyThelaBroadcasts] = useState([]);
   const [selectedStore, setSelectedStore] = useState(null);
   const [loading, setLoading] = useState(true);
   const isLoadingProfile = loading && !backendProfile;
@@ -2181,6 +2184,7 @@ const UserDashboard = () => {
   useEffect(() => {
     if (!userLocation) {
       setNearbyStores([]);
+      setNearbyThelaBroadcasts([]);
       setLoading(false);
       return;
     }
@@ -2206,6 +2210,79 @@ const UserDashboard = () => {
     ));
     setLoading(false);
   }, [resolvedStoreListings, userLocation]);
+
+  useEffect(() => {
+    if (!userLocation) {
+      setNearbyThelaBroadcasts([]);
+      return undefined;
+    }
+
+    let alive = true;
+    const loadNearbyThelas = async () => {
+      try {
+        const response = await getNearbyThelaBroadcasts({
+          lat: userLocation.latitude,
+          lon: userLocation.longitude,
+          radiusKm: 3,
+        });
+        const broadcasts = (response?.data || []).map((vendor) => ({
+          id: vendor.id,
+          name: vendor.fullName || "Small vendor",
+          latitude: Number(vendor.broadcastLat),
+          longitude: Number(vendor.broadcastLon),
+          distance: (Number(vendor.distanceMeters || 0) / 1000).toFixed(1),
+          itemCount: Number(vendor.itemCount || 0),
+          broadcastStartedAt: vendor.broadcastStartedAt,
+        })).filter((vendor) =>
+          Number.isFinite(vendor.latitude) &&
+          Number.isFinite(vendor.longitude)
+        );
+        if (alive) {
+          setNearbyThelaBroadcasts(broadcasts);
+        }
+      } catch {
+        if (alive) {
+          setNearbyThelaBroadcasts([]);
+        }
+      }
+    };
+
+    loadNearbyThelas();
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        loadNearbyThelas();
+      }
+    }, 30000);
+
+    return () => {
+      alive = false;
+      window.clearInterval(intervalId);
+    };
+  }, [userLocation]);
+
+  const requestThelaStop = useCallback(
+    async (vendor) => {
+      if (!vendor || !userLocation) {
+        showToast("Share your location before requesting a stop.", "error");
+        return;
+      }
+
+      try {
+        await createThelaStopRequest(
+          vendor.id,
+          {
+            lat: userLocation.latitude,
+            lon: userLocation.longitude,
+          },
+          "customer",
+        );
+        showToast(`${vendor.name} received your stop request.`, "success");
+      } catch (error) {
+        showToast(error?.message || "Could not send stop request right now.", "error");
+      }
+    },
+    [showToast, userLocation]
+  );
 
   useEffect(() => {
     if (!userLocation) return;
@@ -2957,7 +3034,12 @@ const UserDashboard = () => {
       const transferAmount = Math.max(0.01, Number(previewTotals.storePayoutAmount || cartPayableTotal));
       const orderData = await apiRequest("/api/v1/payments/razorpay/create-order", {
         method: "POST",
-        body: { amount: paymentAmount, transferAmount, storeId: backendItems[0].storeId },
+        body: {
+          ...previewPayload,
+          amount: paymentAmount,
+          transferAmount,
+          storeId: backendItems[0].storeId,
+        },
         role: "customer",
       });
       if (!orderData.success) throw new Error("Razorpay order creation failed");
@@ -3083,7 +3165,12 @@ const UserDashboard = () => {
       const transferAmount = Math.max(0.01, Number(previewTotals.storePayoutAmount || amount));
       const orderData = await apiRequest("/api/v1/payments/razorpay/create-order", {
         method: "POST",
-        body: { amount: paymentAmount, transferAmount, storeId: backendProduct.storeId },
+        body: {
+          ...previewPayload,
+          amount: paymentAmount,
+          transferAmount,
+          storeId: backendProduct.storeId,
+        },
         role: "customer",
       });
       if (!orderData.success) throw new Error("Razorpay order failed");
@@ -6511,6 +6598,7 @@ const UserDashboard = () => {
                   <Marker
                     key={store.id}
                     position={[store.location.latitude, store.location.longitude]}
+                    label="S"
                     icon={createStoreIcon(store.storeType)}
                     eventHandlers={{
                       click: () => {
@@ -6536,6 +6624,19 @@ const UserDashboard = () => {
                         <MapPin size={14} />
                         Get Directions
                       </button>
+                    </Popup>
+                  </Marker>
+                ))}
+                {nearbyThelaBroadcasts.map((vendor) => (
+                  <Marker
+                    key={`stores-map-thela-${vendor.id}`}
+                    position={[vendor.latitude, vendor.longitude]}
+                    label="V"
+                  >
+                    <Popup>
+                      <div className="font-medium text-sm sm:text-base">{vendor.name}</div>
+                      <div className="text-xs sm:text-sm">{vendor.distance} km away</div>
+                      <div className="text-xs sm:text-sm">Live small vendor broadcast</div>
                     </Popup>
                   </Marker>
                 ))}
@@ -6791,6 +6892,7 @@ const UserDashboard = () => {
     searchTerm,
     userLocation,
     nearbyStores,
+    nearbyThelaBroadcasts,
     pastOrdersState,
     getFilteredResults,
     showFilters,
@@ -6801,6 +6903,7 @@ const UserDashboard = () => {
     triggerAssistantPrompt,
     viewStoreDetails,
     viewProductDetails,
+    requestThelaStop,
     setCategoryFilter,
     setSortOption,
     setShowFilters,
@@ -8533,7 +8636,7 @@ const UserDashboard = () => {
                     </p>
                     <p className="mt-1 text-sm font-medium text-[#1e1633]">
                       {userLocation
-                        ? `${nearbyStores.length} stores around ${locationLabel.toLowerCase()}`
+                        ? `${nearbyStores.length} stores and ${nearbyThelaBroadcasts.length} live vendors around ${locationLabel.toLowerCase()}`
                         : "Enable location to see stores near you"}
                     </p>
                   </div>
@@ -8586,12 +8689,25 @@ const UserDashboard = () => {
                         <Marker
                           key={`home-map-${store.id}`}
                           position={[store.location.latitude, store.location.longitude]}
+                          label="S"
                           icon={createStoreIcon(store.storeType)}
                           eventHandlers={{ click: () => viewStoreDetails(store.id) }}
                         >
                           <Popup>
                             <div className="font-medium text-sm">{store.name}</div>
                             <div className="text-xs">{store.distance} km away</div>
+                          </Popup>
+                        </Marker>
+                      ))}
+                      {nearbyThelaBroadcasts.slice(0, 8).map((vendor) => (
+                        <Marker
+                          key={`home-map-thela-${vendor.id}`}
+                          position={[vendor.latitude, vendor.longitude]}
+                          label="V"
+                        >
+                          <Popup>
+                            <div className="font-medium text-sm">{vendor.name}</div>
+                            <div className="text-xs">{vendor.distance} km away · live small vendor</div>
                           </Popup>
                         </Marker>
                       ))}
@@ -8615,6 +8731,32 @@ const UserDashboard = () => {
                     </div>
                   </div>
                 )}
+                {userLocation && nearbyThelaBroadcasts.length ? (
+                  <div className="mt-3 grid gap-2">
+                    {nearbyThelaBroadcasts.slice(0, 3).map((vendor) => (
+                      <div
+                        key={`thela-live-card-${vendor.id}`}
+                        className="flex items-center justify-between gap-3 rounded-2xl border border-[#6c5ce7]/10 bg-white px-3 py-3"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-[#1e1633]">
+                            {vendor.name}
+                          </p>
+                          <p className="text-xs text-[#6f7291]">
+                            Live small vendor · {vendor.distance} km · {vendor.itemCount} item{vendor.itemCount === 1 ? "" : "s"}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => requestThelaStop(vendor)}
+                          className="min-h-10 shrink-0 rounded-full bg-[#6c5ce7] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#5b4bd6]"
+                        >
+                          Stop here
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
               </div>
             </div>
           </div>

@@ -21,6 +21,7 @@ import {
   verifyRazorpaySignature,
 } from "../services/razorpay-service.js";
 import { requireStoreRouteAccount } from "../services/vendor-payout-service.js";
+import { previewOrder } from "../services/order-service.js";
 import { asyncHandler } from "../utils/async-handler.js";
 import { AppError } from "../utils/app-error.js";
 
@@ -61,7 +62,7 @@ router.post(
     keyBy: "user",
   }),
   asyncHandler(async (req, res) => {
-    const { amount, type, storeId, transferAmount } = req.body;
+    const { amount, type, storeId } = req.body;
     const configuredAmounts = {
       thela: env.thelaSubscriptionAmountPaise,
       store: env.storeOnboardingAmountPaise,
@@ -110,9 +111,33 @@ router.post(
         throw new AppError("Store order payments require a customer account.", 403, "FORBIDDEN");
       }
 
-      const amountRupees = Number(amount);
+      if (!Array.isArray(req.body.items) || !req.body.items.length || !req.body.addressId) {
+        throw new AppError(
+          "Store order payments require a backend order preview payload.",
+          400,
+          "STORE_PAYMENT_PREVIEW_REQUIRED",
+        );
+      }
+
+      const preview = await withTransaction((client) =>
+        previewOrder(client, {
+          actor: req.auth,
+          input: {
+            storeId,
+            addressId: req.body.addressId,
+            paymentMethod: "gateway",
+            walletAmount: Number(req.body.walletAmount || 0),
+            couponId: req.body.couponId || undefined,
+            distanceKm: req.body.distanceKm,
+            distanceMeters: req.body.distanceMeters,
+            items: req.body.items,
+          },
+        }),
+      );
+      const amountRupees = Number(preview.gatewayAmount || preview.grandTotal || 0);
+      const transferAmountRupees = Number(preview.storePayoutAmount || 0);
+
       const amountPaise = Math.round(amountRupees * 100);
-      const transferAmountRupees = Number(transferAmount ?? amountRupees);
       const transferAmountPaise = Math.round(transferAmountRupees * 100);
       if (
         !Number.isFinite(amountRupees) ||
@@ -159,6 +184,8 @@ router.post(
           keyId: process.env.RAZORPAY_KEY_ID,
           routeAccountId: seller.razorpay_route_account_id,
           routeTransferId: order.transfers?.[0]?.id || null,
+          verifiedAmount: amountRupees,
+          verifiedTransferAmount: transferAmountRupees,
         },
       });
       return;
