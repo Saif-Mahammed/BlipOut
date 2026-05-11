@@ -26,25 +26,22 @@ const LAUNCH_OFFER = {
 
 const SIGNUP_TERMS_BY_ROLE = {
   [USER_ROLES.CUSTOMER]: [
-    "This is the Customer account flow. Customer accounts can browse stores, place orders, use wallet features, create reviews, raise disputes, and receive delivery or support updates.",
-    "Customers are responsible for accurate delivery details, lawful orders, real reviews, honest disputes, and authorized payments. Refund or cancellation eligibility depends on order status, proof, seller actions, delivery status, and platform review.",
-    "BlipOut is not the seller of listed goods. Product quality, pricing, stock, taxes, packaging, and fulfilment remain the responsibility of the approved seller.",
-    "Misuse, fake disputes, payment abuse, harassment, scraping, or attempts to bypass platform controls may restrict ordering, wallet, promotions, checkout, and support access.",
-    "By accepting as a Customer, you agree to customer-specific checkout, wallet, delivery, refund, dispute, notification, and platform safety rules.",
+    "Customer accounts let you browse stores, place orders, use wallet features, write reviews, raise disputes, and receive delivery and support updates. Future sign-ins use your email and password — phone OTP is a one-time step.",
+    "You are responsible for accurate delivery details, lawful orders, genuine reviews, honest disputes, and authorized payments. Refund and cancellation eligibility depends on order status, evidence, and platform review.",
+    "BlipOut is a platform, not the seller. Product quality, pricing, stock, packaging, and fulfilment are the responsibility of each listed seller.",
+    "Misuse, fake disputes, payment abuse, or attempts to bypass platform controls may restrict your access to checkout, wallet, and support features.",
   ],
   [USER_ROLES.STORE_OWNER]: [
-    "This is the Store Owner account flow for fixed-location kirana stores and larger local stores. Store accounts are subject to onboarding, admin approval, required photos, serviceability, and visibility controls.",
-    "Store owners are responsible for product accuracy, stock, pricing, GST/tax settings, licences, safe products, packaging, fulfilment, order acceptance, and truthful communication.",
-    "Vendor self-delivery is not allowed unless BlipOut explicitly enables it. BlipOut-managed delivery, proof, payout, commission, settlement, and refund rules apply.",
-    "Stores may be hidden, rejected, suspended, blocklisted, or removed for fake photos, unsafe goods, repeated disputes, non-fulfilment, abuse, fraud, legal risk, or policy breach.",
-    "By accepting as a Store Owner, you agree to store-specific photo verification, commission, payout, order management, visibility, dispute, and compliance rules.",
+    "Store accounts are for fixed-location kirana and local stores. Activation requires onboarding, admin approval, verified photos, and ongoing compliance with serviceability and visibility rules.",
+    "You are responsible for product accuracy, stock levels, pricing, GST settings, safe packaging, timely fulfilment, and honest communication with customers.",
+    "Delivery is BlipOut-managed unless explicitly agreed otherwise. Commission, payout settlement timelines, and refund rules apply to all orders fulfilled through the platform.",
+    "Stores may be hidden or removed for fake content, unsafe goods, repeated disputes, non-fulfilment, or serious policy violations.",
   ],
   [USER_ROLES.THELA_VENDOR]: [
-    "This is the Small Vendor account flow for thela, push-cart, mobile, and small local vendors. This is separate from the fixed store dashboard and store-owner terms.",
-    "Small vendors may need subscription access, admin approval, verification photos, payout setup, and active platform controls before going live or being shown to nearby customers.",
-    "The Go Live feature may broadcast your GPS location to nearby customers. You can stop broadcasting at any time. Stop requests are customer requests, not a legal obligation to wait, sell, or deliver.",
-    "You are responsible for vending, food-safety, municipal, tax, product accuracy, and lawful selling compliance. False listings, unsafe products, fake photos, or harassment may lead to restriction.",
-    "By accepting as a Small Vendor, you agree to small-vendor-specific broadcast, stop-request, subscription, verification, payout, and compliance rules.",
+    "Small vendor accounts are for thela, push-cart, and mobile vendors. Activation may require subscription access, admin approval, and verification before you appear to nearby customers.",
+    "Go Live broadcasts your GPS location to customers nearby. You can stop at any time and are not obligated to wait, sell, or deliver once a stop request is placed.",
+    "You are responsible for local vending compliance, food safety where applicable, product accuracy, and lawful conduct. False listings, unsafe goods, or harassment may lead to account restriction.",
+    "Subscription fees, payout timing, and platform visibility rules apply. Final charges are always shown before activation or renewal.",
   ],
 };
 
@@ -92,13 +89,11 @@ export default function Signup() {
       Icon: ShieldCheck,
       storageKey: legalStorageKey(STORAGE_KEYS.PRIVACY_ACCEPTED, selectedRole),
       body: [
-        "BlipOut collects account details, phone/email, role, addresses, approximate location, order records, wallet activity, support messages, proof images, and device/browser metadata needed to run the service.",
-        `Your selected account type is ${selectedRole === USER_ROLES.STORE_OWNER ? "Store Owner" : selectedRole === USER_ROLES.THELA_VENDOR ? "Small Vendor" : "Customer"}. Data use, dashboard access, notifications, and operational records are limited to that role's workflow.`,
-        "Location is used to show nearby stores, route deliveries, support vendor broadcasts, and improve service availability. You can deny location access and search manually where supported.",
-        "Payment details are handled through payment providers such as Razorpay. BlipOut stores references required for reconciliation, receipts, refunds, support, and fraud prevention, not sensitive card or UPI credentials.",
-        "WhatsApp and push notifications may be used for OTP, order updates, wallet updates, invoices, support, and operational messages.",
-        "We retain records needed for legal, tax, fraud-prevention, dispute, support, and platform operations. Deletion requests may preserve records required by law or unresolved operational matters.",
-        "By accepting, you consent to this processing for operating BlipOut and keeping the local commerce workflow reliable.",
+        "BlipOut collects account details, phone, email, role, addresses, location, order records, wallet activity, support messages, proof images, and device metadata to operate the service.",
+        "Location is used to show nearby stores, route deliveries, and support vendor broadcasts. You can deny location access and search manually.",
+        "Payments are processed by Razorpay. BlipOut stores only references needed for reconciliation, receipts, and fraud prevention — not card or UPI credentials.",
+        "WhatsApp and push notifications may be used for OTP, order updates, wallet changes, and support messages.",
+        "Records are kept as required for legal, tax, dispute, and platform operations. By accepting, you consent to this processing to run the BlipOut service.",
       ],
     },
   }), [selectedRole]);
@@ -328,14 +323,14 @@ export default function Signup() {
                   placeholder="Full name"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  className="w-full rounded-2xl border border-[#131b2e]/10 px-4 py-3 focus:border-[#4f46e5] focus:outline-none"
+                  className="w-full rounded-2xl border border-[#131b2e]/10 bg-[#f8f8fc] px-4 py-3.5 text-[#131b2e] placeholder:text-[#9896ad] focus:border-[#4f46e5] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#4f46e5]/10 transition-all"
                 />
                 <input
                   type="email"
                   placeholder="Email address"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full rounded-2xl border border-[#131b2e]/10 px-4 py-3 focus:border-[#4f46e5] focus:outline-none"
+                  className="w-full rounded-2xl border border-[#131b2e]/10 bg-[#f8f8fc] px-4 py-3.5 text-[#131b2e] placeholder:text-[#9896ad] focus:border-[#4f46e5] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#4f46e5]/10 transition-all"
                 />
                 <div className="relative">
                   <input
@@ -343,7 +338,7 @@ export default function Signup() {
                     placeholder="Password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="w-full rounded-2xl border border-[#131b2e]/10 px-4 py-3 pr-12 focus:border-[#4f46e5] focus:outline-none"
+                    className="w-full rounded-2xl border border-[#131b2e]/10 bg-[#f8f8fc] px-4 py-3.5 pr-12 text-[#131b2e] placeholder:text-[#9896ad] focus:border-[#4f46e5] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#4f46e5]/10 transition-all"
                   />
                   <button
                     type="button"
@@ -401,29 +396,58 @@ export default function Signup() {
                   </p>
                 )}
 
-                <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <div className="mt-5">
+                  <p className="mb-2 text-xs font-bold uppercase tracking-[0.14em] text-[#9896ad]">Account type</p>
+                  <div className="grid grid-cols-3 gap-2">
+                    {[
+                      { id: USER_ROLES.CUSTOMER, label: "Customer", desc: "Browse & shop", Icon: ShoppingBag },
+                      { id: USER_ROLES.STORE_OWNER, label: "Store", desc: "Sell & manage", Icon: Store },
+                      { id: USER_ROLES.THELA_VENDOR, label: "Vendor", desc: "Go live & sell", Icon: ShoppingCart },
+                    ].map(({ id, label, desc, Icon }) => (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedRole(id);
+                          localStorage.setItem(STORAGE_KEYS.USER_ROLE, id);
+                          localStorage.setItem(STORAGE_KEYS.ROLE_LOCK, id);
+                        }}
+                        className={`flex flex-col items-center gap-1.5 rounded-2xl px-2 py-4 text-center transition-all ${
+                          selectedRole === id
+                            ? "bg-[#4f46e5] text-white shadow-[0_8px_24px_rgba(79,70,229,0.28)]"
+                            : "border border-[#131b2e]/8 bg-[#f2f3ff] text-[#4f46e5] hover:bg-[#e2e7ff]"
+                        }`}
+                        aria-label={label}
+                      >
+                        <span className={`flex size-9 items-center justify-center rounded-xl ${selectedRole === id ? "bg-white/15" : "bg-[#4f46e5]/10"}`}>
+                          <Icon size={17} />
+                        </span>
+                        <span className="block text-xs font-bold leading-none">{label}</span>
+                        <span className={`block text-[10px] font-medium leading-none ${selectedRole === id ? "text-white/70" : "text-[#9896ad]"}`}>{desc}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="mt-4 grid gap-1.5 rounded-2xl border border-[#131b2e]/8 bg-[#f8f8fc] p-2">
                   {[
-                    { id: USER_ROLES.CUSTOMER, label: "Customer", shortLabel: "Customer", Icon: ShoppingBag },
-                    { id: USER_ROLES.STORE_OWNER, label: "Store", shortLabel: "Store", Icon: Store },
-                    { id: USER_ROLES.THELA_VENDOR, label: "Small vendor", shortLabel: "Vendor", Icon: ShoppingCart },
-                  ].map(({ id, label, shortLabel, Icon }) => (
+                    ["terms", acceptedTerms, "Terms & Conditions"],
+                    ["privacy", acceptedPrivacy, "Privacy Policy"],
+                  ].map(([type, accepted, label]) => (
                     <button
-                      key={id}
+                      key={type}
                       type="button"
-                      onClick={() => {
-                        setSelectedRole(id);
-                        localStorage.setItem(STORAGE_KEYS.USER_ROLE, id);
-                        localStorage.setItem(STORAGE_KEYS.ROLE_LOCK, id);
-                      }}
-                      className={`min-h-20 rounded-2xl px-2 py-3 text-xs font-semibold leading-tight transition-colors sm:px-3 ${
-                        selectedRole === id
-                          ? "bg-[#4f46e5] text-white"
-                          : "bg-[#e2e7ff] text-[#4f46e5]"
-                      }`}
-                      aria-label={label}
+                      onClick={() => openLegalModal(type)}
+                      className="flex min-h-11 items-center justify-between gap-3 rounded-xl bg-white px-3 py-2 text-left shadow-sm transition-colors hover:bg-[#f0f0fc]"
                     >
-                      <Icon size={16} className="mx-auto mb-1" />
-                      <span className="block whitespace-nowrap">{shortLabel}</span>
+                      <span className="text-sm font-semibold text-[#131b2e]">{label}</span>
+                      {accepted ? (
+                        <span className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-[#16a34a]">
+                          <CheckCircle2 size={14} /> Accepted
+                        </span>
+                      ) : (
+                        <span className="shrink-0 text-xs font-bold text-[#4f46e5]">Read &amp; accept</span>
+                      )}
                     </button>
                   ))}
                 </div>
@@ -436,33 +460,10 @@ export default function Signup() {
                     !phoneOtpSent ||
                     phoneOtpValue.length !== 6
                   }
-                  className="mt-4 w-full rounded-2xl bg-[#4f46e5] py-3 font-semibold text-white transition-colors hover:bg-[#3525cd] disabled:cursor-not-allowed disabled:opacity-55"
+                  className="mt-2 w-full rounded-2xl bg-[#4f46e5] py-3.5 text-sm font-bold text-white shadow-[0_8px_24px_rgba(79,70,229,0.22)] transition-all hover:bg-[#3525cd] hover:shadow-[0_12px_28px_rgba(79,70,229,0.32)] disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
                 >
-                  {signupLoading ? "Creating account..." : "Create account"}
+                  {signupLoading ? "Creating account…" : "Create account"}
                 </button>
-
-                <div className="mt-4 grid gap-2 rounded-2xl border border-[#131b2e]/8 bg-[#ffffff] p-3 text-xs leading-5 text-[#464555]">
-                  {[
-                    ["terms", acceptedTerms, "Terms & Conditions"],
-                    ["privacy", acceptedPrivacy, "Privacy Policy"],
-                  ].map(([type, accepted, label]) => (
-                    <button
-                      key={type}
-                      type="button"
-                      onClick={() => openLegalModal(type)}
-                      className="flex min-h-11 items-center justify-between gap-3 rounded-xl bg-white px-3 py-2 text-left transition-colors hover:bg-[#f2f3ff]"
-                    >
-                      <span className="font-semibold text-[#131b2e]">{label}</span>
-                      {accepted ? (
-                        <span className="inline-flex items-center gap-1 font-semibold text-[#16a34a]">
-                          <CheckCircle2 size={15} /> Accepted
-                        </span>
-                      ) : (
-                        <span className="font-semibold text-[#4f46e5]">Open and accept</span>
-                      )}
-                    </button>
-                  ))}
-                </div>
               </form>
 
               <div className="mt-5 text-center text-sm text-[#464555]">

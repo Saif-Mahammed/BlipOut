@@ -1051,6 +1051,10 @@ export function getCommunityPost(postId) {
   return apiRequest(`/api/v1/public/community/posts/${postId}`);
 }
 
+export function likeCommunityPost(postId) {
+  return apiRequest(`/api/v1/public/community/posts/${postId}/like`, { method: "POST" });
+}
+
 export function createSupportTicket(payload, role) {
   return apiRequest("/api/v1/support/tickets", {
     method: "POST",

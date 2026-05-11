@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Calendar, Gift, Mail, MessageSquareText, Phone, Tag, X } from "lucide-react";
+import { ArrowLeft, Calendar, Gift, Heart, Mail, MessageSquareText, Phone, Tag, X } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
-import { getCommunityPosts, getPublicConfig } from "@/lib/api";
+import { getCommunityPosts, getPublicConfig, likeCommunityPost } from "@/lib/api";
 import { ROUTES } from "@/lib/app-config";
 import { BlipOutWordmark } from "@/components/brand/BlipOutWordmark";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -44,6 +44,7 @@ export default function Community() {
   const [selectedPost, setSelectedPost] = useState(null);
   const [loading, setLoading] = useState(true);
   const [platformConfig, setPlatformConfig] = useState({});
+  const [likesMap, setLikesMap] = useState({});
 
   useEffect(() => {
     let alive = true;
@@ -51,7 +52,15 @@ export default function Community() {
     getCommunityPosts({ tag: selectedTag || undefined })
       .then((response) => {
         if (alive) {
-          setPosts(Array.isArray(response?.data) ? response.data : response?.data?.data || []);
+          const fetched = Array.isArray(response?.data) ? response.data : response?.data?.data || [];
+          setPosts(fetched);
+          setLikesMap((prev) => {
+            const next = { ...prev };
+            for (const post of fetched) {
+              if (!next[post.id]) next[post.id] = { liked: false, count: post.like_count ?? 0 };
+            }
+            return next;
+          });
         }
       })
       .catch(() => {
@@ -88,6 +97,17 @@ export default function Community() {
   const handleTagChange = (tag) => {
     setSelectedTag(tag);
     document.getElementById("community-posts-anchor")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  const handleLike = async (postId) => {
+    if (likesMap[postId]?.liked) return;
+    setLikesMap((prev) => ({ ...prev, [postId]: { liked: true, count: (prev[postId]?.count ?? 0) + 1 } }));
+    try {
+      const res = await likeCommunityPost(postId);
+      setLikesMap((prev) => ({ ...prev, [postId]: { liked: true, count: res?.data?.like_count ?? prev[postId]?.count } }));
+    } catch {
+      setLikesMap((prev) => ({ ...prev, [postId]: { liked: false, count: Math.max(0, (prev[postId]?.count ?? 1) - 1) } }));
+    }
   };
 
   return (
@@ -219,12 +239,22 @@ export default function Community() {
                     {new Date(post.created_at).toLocaleDateString("en-IN")}
                   </span>
                 </div>
-                <button
-                  onClick={() => setSelectedPost(post)}
-                  className="mt-4 rounded-full border border-[#4f46e5]/20 px-4 py-2 text-sm font-semibold text-[#4f46e5]"
-                >
-                  Read more
-                </button>
+                <div className="mt-4 flex items-center gap-2">
+                  <button
+                    onClick={() => setSelectedPost(post)}
+                    className="flex-1 rounded-full border border-[#4f46e5]/20 px-4 py-2 text-sm font-semibold text-[#4f46e5]"
+                  >
+                    Read more
+                  </button>
+                  <button
+                    onClick={() => handleLike(post.id)}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-sm font-semibold transition-colors ${likesMap[post.id]?.liked ? "bg-[#ffe4e6] text-[#e11d48]" : "border border-[#131b2e]/10 bg-white text-[#464555] hover:bg-[#ffe4e6] hover:text-[#e11d48]"}`}
+                    aria-label="Like this post"
+                  >
+                    <Heart size={14} className={likesMap[post.id]?.liked ? "fill-current" : ""} />
+                    {likesMap[post.id]?.count > 0 ? <span>{likesMap[post.id].count}</span> : null}
+                  </button>
+                </div>
               </article>
               ))}
             </div>

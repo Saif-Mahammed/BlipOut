@@ -76,7 +76,7 @@ export default function GoogleMap({
     >
       {markers.map((marker, index) => (
         <MarkerF
-          key={`${marker.position.lat}-${marker.position.lng}-${index}`}
+          key={marker.id ?? marker.key ?? `marker-${marker.title ?? marker.label ?? index}`}
           position={marker.position}
           label={marker.label}
           icon={normalizeMarkerIcon(marker.icon)}

@@ -23,7 +23,7 @@ export async function listCommunityPosts({ page = 1, limit = 10, tag } = {}) {
 
   const { rows } = await query(
     `
-      select id, title, body, author_name, tags, image_url, created_at
+      select id, title, body, author_name, tags, image_url, like_count, created_at
       from community_posts
       where is_published = true
       ${moderationClause}
@@ -35,6 +35,20 @@ export async function listCommunityPosts({ page = 1, limit = 10, tag } = {}) {
   );
 
   return rows.map((post) => ({ ...post, excerpt: excerpt(post.body) }));
+}
+
+export async function likeCommunityPost(id) {
+  const { rows } = await query(
+    `update community_posts
+     set like_count = like_count + 1
+     where id = $1 and is_published = true
+     returning like_count`,
+    [id],
+  );
+  if (!rows.length) {
+    throw new AppError("Community post not found.", 404, "COMMUNITY_POST_NOT_FOUND");
+  }
+  return rows[0].like_count;
 }
 
 export async function getCommunityPost(id) {

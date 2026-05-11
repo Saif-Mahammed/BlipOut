@@ -22,6 +22,7 @@ import {
 import { getPlatformConfigRows } from "../services/platform-config-service.js";
 import {
   getCommunityPost,
+  likeCommunityPost,
   listCommunityPosts,
 } from "../services/community-service.js";
 
@@ -71,6 +72,10 @@ router.get("/community/posts", asyncHandler(async (req, res) => {
 router.get("/community/posts/:id", asyncHandler(async (req, res) => {
   const data = await getCommunityPost(req.params.id);
   res.json({ success: true, data });
+}));
+router.post("/community/posts/:id/like", asyncHandler(async (req, res) => {
+  const likeCount = await likeCommunityPost(req.params.id);
+  res.json({ success: true, data: { like_count: likeCount } });
 }));
 router.get("/config", asyncHandler(async (req, res) => {
   const config = await withTransaction((client) => loadBusinessConfig(client));
