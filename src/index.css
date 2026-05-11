@@ -93,6 +93,11 @@ summary {
     max-height: calc(100dvh - 128px);
   }
 
+  .mobile-order-route-map {
+    height: 60dvh;
+    min-height: 320px;
+  }
+
   .category-chip-rail {
     scroll-snap-type: x mandatory;
     -webkit-overflow-scrolling: touch;
@@ -101,6 +106,32 @@ summary {
   .category-chip-rail > * {
     scroll-snap-align: start;
     flex: 0 0 auto;
+  }
+}
+
+.dark .user-dashboard :is(.bg-white, .bg-white\/80, .bg-white\/85, .bg-white\/90) {
+  background-color: rgba(30, 22, 51, 0.92) !important;
+}
+
+.dark .user-dashboard :is(.bg-\[\#f7f5ff\], .bg-\[\#f5f3ff\], .bg-\[\#f1eeff\], .bg-\[\#f3efff\]) {
+  background-color: rgba(43, 35, 80, 0.9) !important;
+}
+
+.dark .user-dashboard :is(.text-\[\#1e1633\], .text-\[\#221814\], .text-\[\#2b3939\], .text-gray-900, .text-gray-800) {
+  color: #eee9ff !important;
+}
+
+.dark .user-dashboard :is(.text-\[\#6f7291\], .text-\[\#806d63\], .text-gray-600, .text-gray-500, .text-gray-400) {
+  color: #b8b1d8 !important;
+}
+
+.dark .user-dashboard :is(.border-gray-100, .border-\[\#6c5ce7\]\/10) {
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+@media print {
+  .user-dashboard > :not([data-printable-invoice]) {
+    background: #fff !important;
   }
 }
 .font-mono { font-family: var(--font-mono); }

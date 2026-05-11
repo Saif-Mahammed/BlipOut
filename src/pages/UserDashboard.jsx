@@ -28,6 +28,7 @@ import {
   markNotificationsRead,
   applyCoupon,
   previewOrder,
+  reorderOrder,
   createFavorite,
   createDispute,
   createOrder as createBackendOrder,
@@ -619,6 +620,8 @@ const UserDashboard = () => {
   const [backendOnline, setBackendOnline] = useState(false);
   const [walletEnabled, setWalletEnabled] = useState(false);
   const [ageVerificationEnabled, setAgeVerificationEnabled] = useState(false);
+  const [deliveryEtaEnabled, setDeliveryEtaEnabled] = useState(false);
+  const [reorderEnabled, setReorderEnabled] = useState(false);
   const [locationDenied, setLocationDenied] = useState(false);
   const [locationLabel, setLocationLabel] = useState("Choose location");
   const [showPushPrompt, setShowPushPrompt] = useState(false);
@@ -1009,6 +1012,8 @@ const UserDashboard = () => {
     setWalletEnabled(Boolean(configResponse?.data?.featureFlags?.wallet_enabled));
     setAgeVerificationEnabled(Boolean(configResponse?.data?.featureFlags?.age_verification_enabled));
     setProductCategoriesEnabled(Boolean(configResponse?.data?.featureFlags?.product_categories_enabled));
+    setDeliveryEtaEnabled(Boolean(configResponse?.data?.featureFlags?.live_eta_enabled));
+    setReorderEnabled(Boolean(configResponse?.data?.featureFlags?.one_tap_reorder_enabled));
     setBackendCategories(Array.isArray(categoriesResponse?.data) ? categoriesResponse.data : []);
     setBackendProfile(profileResponse?.data?.profile || null);
     setBackendCatalog({
@@ -1210,6 +1215,7 @@ const UserDashboard = () => {
   const [showCustomerOrderDetails, setShowCustomerOrderDetails] = useState(false);
   const [selectedCustomerOrder, setSelectedCustomerOrder] = useState(null);
   const [liveRiderProgress, setLiveRiderProgress] = useState(0);
+  const [etaTick, setEtaTick] = useState(Date.now());
   const [routeResult, setRouteResult] = useState(null);
   const [customerOrderDetailState, setCustomerOrderDetailState] = useState({
     items: [],
@@ -1275,6 +1281,33 @@ const UserDashboard = () => {
       destination: { lat: Number(customerLat), lng: Number(customerLon) },
     };
   }, [selectedCustomerOrder, storeListings, userLocation]);
+
+  useEffect(() => {
+    if (!showCustomerOrderDetails || !deliveryEtaEnabled) return undefined;
+    const timer = window.setInterval(() => setEtaTick(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [deliveryEtaEnabled, showCustomerOrderDetails]);
+
+  const liveEtaLabel = useMemo(() => {
+    void etaTick;
+    if (
+      !deliveryEtaEnabled ||
+      !selectedCustomerOrder ||
+      !isOutForDeliveryStatus(selectedCustomerOrder.status) ||
+      !selectedOrderRouteCoords
+    ) {
+      return selectedCustomerOrder?.time || "Tracking live";
+    }
+
+    const totalMeters = getDistance(
+      { latitude: selectedOrderRouteCoords.origin.lat, longitude: selectedOrderRouteCoords.origin.lng },
+      { latitude: selectedOrderRouteCoords.destination.lat, longitude: selectedOrderRouteCoords.destination.lng }
+    );
+    const remainingMeters = Math.max(0, totalMeters * (1 - liveRiderProgress));
+    const seconds = Math.ceil((remainingMeters / 1000 / 18) * 3600);
+    if (seconds <= 60) return "Arriving any moment";
+    return `${Math.max(1, Math.ceil(seconds / 60))} min`;
+  }, [deliveryEtaEnabled, etaTick, liveRiderProgress, selectedCustomerOrder, selectedOrderRouteCoords]);
 
   // Chat states
   const [chatOpen, setChatOpen] = useState(false);
@@ -2259,6 +2292,14 @@ const UserDashboard = () => {
     }
   }, [showToast]);
 
+  const buildStoreWhatsAppShareUrl = useCallback((store) => {
+    const shareUrl = typeof window !== "undefined"
+      ? `${window.location.origin}${ROUTES.HOME || "/"}#store-${store.id}`
+      : "https://blipout.com/";
+    const text = `Check out ${store.name} on BlipOut! ${shareUrl}`;
+    return `https://wa.me/?text=${encodeURIComponent(text)}`;
+  }, []);
+
   const handleReviewHelpful = useCallback(() => {
     showToast("Thanks — that review was marked as helpful.");
   }, [showToast]);
@@ -2949,6 +2990,52 @@ const UserDashboard = () => {
     setSelectedProduct(null);
     showToast(`${product.name} added to cart. Tap the cart to review it.`);
   }, [ageVerificationEnabled, showToast]);
+
+  const handleReorderOrder = useCallback(async (order) => {
+    const orderId = order?.backendOrderId || order?.id;
+    if (!orderId || !reorderEnabled) {
+      showToast(reorderEnabled ? "This order can’t be reordered yet." : "Reorder is not enabled yet.", "info");
+      return;
+    }
+
+    try {
+      const response = await reorderOrder(orderId, "customer");
+      const productsById = new Map(
+        (backendCatalog.publicProducts || []).map((product) => [String(product.id), product])
+      );
+      let addedCount = 0;
+
+      (response?.data?.items || []).forEach((item) => {
+        const product = productsById.get(String(item.productId));
+        if (!product) return;
+        const store = backendCatalog.publicStores.find((entry) => String(entry.id) === String(product.store_id));
+        addToCart({
+          id: product.id,
+          storeId: store?.id || product.store_id,
+          storeName: store?.business_name || product.store_name || order.store,
+          name: product.name,
+          price: formatDisplayRupees(product.price),
+          imageUrl: product.image_url,
+          category: product.category_name,
+          stock: product.stock_qty,
+          backendProductId: product.id,
+        }, Number(item.quantity || 1));
+        addedCount += 1;
+      });
+
+      if (!addedCount) {
+        setActiveTab("stores");
+        showToast("Reorder preview is ready, but those items are not in the current catalog.", "info");
+        return;
+      }
+
+      setActiveTab("cart");
+      triggerLightHaptic();
+      showToast(`${addedCount} reordered item${addedCount === 1 ? "" : "s"} added with current prices.`);
+    } catch (error) {
+      showToast(error.message || "Could not reorder this order right now.", "error");
+    }
+  }, [addToCart, backendCatalog.publicProducts, backendCatalog.publicStores, reorderEnabled, showToast]);
 
   const handleApplyCartCoupon = useCallback(async () => {
     if (!cartCouponCode.trim()) {
@@ -3725,7 +3812,7 @@ const UserDashboard = () => {
 
     return (
       <div
-        className={`rounded-2xl shadow-sm overflow-hidden transition-all duration-200 ${variantClasses[variant]} ${onClick ? "cursor-pointer hover:shadow-md" : ""} ${className}`}
+        className={`rounded-2xl shadow-sm overflow-hidden transition-all duration-200 dark:border-white/10 dark:bg-[linear-gradient(180deg,rgba(30,22,51,0.96),rgba(15,12,28,0.94))] dark:text-[#eee9ff] ${variantClasses[variant]} ${onClick ? "cursor-pointer hover:shadow-md" : ""} ${className}`}
         onClick={onClick}
         role={onClick ? "button" : undefined}
         tabIndex={onClick ? 0 : undefined}
@@ -3758,17 +3845,17 @@ const UserDashboard = () => {
     type = "button",
     ariaLabel
   }) => {
-    const baseClasses = "rounded-2xl transition-all duration-150 flex items-center justify-center focus:outline-none focus:ring-2 focus:ring-offset-2";
+    const baseClasses = "rounded-2xl transition-all duration-150 flex items-center justify-center focus:outline-none focus:ring-2 focus:ring-offset-2 dark:focus:ring-offset-[#0d0b18]";
 
     const variantClasses = {
       primary: "bg-[#6c5ce7] hover:bg-[#5847dc] text-white shadow-sm focus:ring-[#6c5ce7]",
-      secondary: "bg-[linear-gradient(180deg,#ffffff_0%,#f2efff_100%)] hover:bg-[#ede9ff] text-[#1e1633] border border-[#d8d3ff] focus:ring-[#6c5ce7]",
+      secondary: "bg-[linear-gradient(180deg,#ffffff_0%,#f2efff_100%)] hover:bg-[#ede9ff] text-[#1e1633] border border-[#d8d3ff] focus:ring-[#6c5ce7] dark:bg-[linear-gradient(180deg,#241d3d_0%,#171225_100%)] dark:text-[#eee9ff] dark:border-white/10",
       success: "bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm focus:ring-emerald-500",
-      outlined: "bg-white/90 hover:bg-[#f2efff] text-[#1e1633] border border-[#1e1633]/14 focus:ring-[#6c5ce7]",
+      outlined: "bg-white/90 hover:bg-[#f2efff] text-[#1e1633] border border-[#1e1633]/14 focus:ring-[#6c5ce7] dark:bg-white/5 dark:text-[#eee9ff] dark:border-white/10 dark:hover:bg-white/10",
       danger: "bg-red-500 hover:bg-red-600 text-white shadow-sm focus:ring-red-500",
-      ghost: "bg-transparent hover:bg-[#f3efff] text-[#1e1633]",
-      accent1: "bg-[#f3efff] hover:bg-[#e8e2ff] text-[#6c5ce7] focus:ring-[#6c5ce7]",
-      accent2: "bg-[#eef3ff] hover:bg-[#e2ebff] text-[#3498db] focus:ring-[#3498db]",
+      ghost: "bg-transparent hover:bg-[#f3efff] text-[#1e1633] dark:text-[#eee9ff] dark:hover:bg-white/10",
+      accent1: "bg-[#f3efff] hover:bg-[#e8e2ff] text-[#6c5ce7] focus:ring-[#6c5ce7] dark:bg-[#2a2350] dark:text-[#b9adff]",
+      accent2: "bg-[#eef3ff] hover:bg-[#e2ebff] text-[#3498db] focus:ring-[#3498db] dark:bg-[#13233a] dark:text-[#9bd0ff]",
     };
 
     const sizeClasses = {
@@ -4024,6 +4111,15 @@ const UserDashboard = () => {
               >
                 View Store
               </Button>
+              <a
+                href={buildStoreWhatsAppShareUrl(store)}
+                target="_blank"
+                rel="noreferrer"
+                className="flex min-h-[44px] flex-1 items-center justify-center rounded-2xl border border-[#25d366]/30 bg-[#ecfff4] px-3 py-2 text-sm font-bold text-[#128c4b] transition hover:bg-[#dbffe9] dark:border-[#25d366]/30 dark:bg-[#123322] dark:text-[#9ff2bf]"
+              >
+                <MessageSquare size={14} className="mr-2" />
+                WhatsApp
+              </a>
               <Button
                 variant="primary"
                 className="flex-1 py-2 text-sm"
@@ -4037,7 +4133,7 @@ const UserDashboard = () => {
         </Card>
       </motion.div>
     );
-  }, [triggerAssistantPrompt, viewProductDetails]);
+  }, [buildStoreWhatsAppShareUrl, triggerAssistantPrompt, viewProductDetails]);
 
   // Product Card Component with enhanced animation and loading state
   const ProductCard = useCallback(({ product, onClick, isLoading }) => {
@@ -7464,15 +7560,20 @@ const UserDashboard = () => {
         const renderOrderCard = (order) => (
           <div key={order.id} className="relative overflow-hidden rounded-2xl">
             <div className="absolute inset-y-0 right-0 flex items-center gap-2 bg-[#f1eeff] px-4 text-xs font-bold text-[#6c5ce7] sm:hidden">
+              <button
+                type="button"
+                onClick={() => showToast("Open order details to request cancellation or support.", "info")}
+                className="rounded-full bg-white px-3"
+              >
+                Cancel
+              </button>
               <button type="button" onClick={() => handleOpenOrderDetails(order)} className="rounded-full bg-white px-3">
                 Track
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setActiveTab("stores");
-                  showToast("Pick current store items to reorder with live prices.", "info");
-                }}
+                onClick={() => handleReorderOrder(order)}
+                disabled={!reorderEnabled}
                 className="rounded-full bg-white px-3"
               >
                 Reorder
@@ -7562,6 +7663,19 @@ const UserDashboard = () => {
                   onToast={showToast}
                   languageCode={currentLanguageCode}
                 />
+              </div>
+            )}
+            {(order.status === "Delivered" || order.status === "Completed" || String(order.status).toLowerCase() === "delivered") && (
+              <div className="mt-3 border-t border-[#6c5ce7]/10 pt-3">
+                <Button
+                  variant="accent1"
+                  className="w-full py-2 text-sm"
+                  icon={<RefreshCw size={14} />}
+                  disabled={!reorderEnabled}
+                  onClick={() => handleReorderOrder(order)}
+                >
+                  Order again
+                </Button>
               </div>
             )}
           </Card>
@@ -9447,7 +9561,7 @@ const UserDashboard = () => {
                       <div className="rounded-2xl bg-[#f7f5ff] px-3 py-2">
                         <div className="text-[#6f7291]">ETA</div>
                         <div className="font-medium text-[#221814]">
-                          {selectedCustomerOrder.time || "Tracking live"}
+                          {liveEtaLabel}
                         </div>
                       </div>
                       <div className="rounded-2xl bg-[#f7f5ff] px-3 py-2">
@@ -9509,7 +9623,7 @@ const UserDashboard = () => {
                       {selectedOrderRouteCoords ? (
                         <div className="mt-4">
                           <h4 className="text-sm font-semibold text-[#221814]">View Route</h4>
-                          <div className="mt-3 h-48 overflow-hidden rounded-xl border border-[#6c5ce7]/10">
+                          <div className="mobile-order-route-map mt-3 h-48 overflow-hidden rounded-xl border border-[#6c5ce7]/10">
                             <MapContainer
                               center={selectedOrderRouteCoords.origin}
                               zoom={14}
@@ -9532,7 +9646,7 @@ const UserDashboard = () => {
                                     <Popup>Store</Popup>
                                   </Marker>
                                   <Marker position={selectedOrderRouteCoords.destination}>
-                                    <Popup>Your location</Popup>
+                                    <Popup>Delivery point</Popup>
                                   </Marker>
                                   <Polyline
                                     positions={[
@@ -9548,7 +9662,7 @@ const UserDashboard = () => {
                         </div>
                       ) : null}
                       <div className="mt-3 rounded-2xl bg-[#f7f5ff] px-4 py-3 text-sm text-[#6f7291]">
-                        Live rider progress: {Math.round(liveRiderProgress * 100)}% of the route completed.
+                        Live ETA: {liveEtaLabel}. Rider progress: {Math.round(liveRiderProgress * 100)}% of the route completed.
                       </div>
                     </div>
                   ) : null}
