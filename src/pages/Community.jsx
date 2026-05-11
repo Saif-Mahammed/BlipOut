@@ -85,6 +85,11 @@ export default function Community() {
   );
   const freeMonthOfferActive = isFreeMonthOfferActive(platformConfig);
 
+  const handleTagChange = (tag) => {
+    setSelectedTag(tag);
+    document.getElementById("community-posts-anchor")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
   return (
     <div className="min-h-screen bg-[#f2f3ff] text-[#131b2e]">
       <header className="sticky top-0 z-20 border-b border-[#131b2e]/8 bg-white/90 px-4 py-3 backdrop-blur-xl">
@@ -163,18 +168,18 @@ export default function Community() {
           </div>
         </div>
 
-        <div className="mb-6 flex gap-2 overflow-x-auto pb-2">
+        <div id="community-posts-anchor" className="mb-6 flex flex-wrap gap-2 scroll-mt-20">
           <button
-            onClick={() => setSelectedTag("")}
-            className={`rounded-full px-4 py-2 text-sm font-semibold ${!selectedTag ? "bg-[#131b2e] text-white" : "bg-white text-[#464555]"}`}
+            onClick={() => handleTagChange("")}
+            className={`rounded-full px-4 py-2 text-sm font-semibold transition-colors ${!selectedTag ? "bg-[#131b2e] text-white" : "bg-white text-[#464555] hover:bg-[#e2e7ff]"}`}
           >
             All
           </button>
           {tags.map((tag) => (
             <button
               key={tag}
-              onClick={() => setSelectedTag(tag)}
-              className={`inline-flex items-center gap-1 rounded-full px-4 py-2 text-sm font-semibold ${selectedTag === tag ? "bg-[#4f46e5] text-white" : "bg-white text-[#464555]"}`}
+              onClick={() => handleTagChange(tag)}
+              className={`inline-flex items-center gap-1 rounded-full px-4 py-2 text-sm font-semibold transition-colors ${selectedTag === tag ? "bg-[#4f46e5] text-white" : "bg-white text-[#464555] hover:bg-[#e2e7ff]"}`}
             >
               <Tag size={13} />
               {tag}
@@ -226,10 +231,29 @@ export default function Community() {
           ) : (
             <div className="rounded-[28px] border border-dashed border-[#d8dcf0] bg-white px-6 py-12 text-center">
               <MessageSquareText className="mx-auto size-10 text-[#4f46e5]" />
-              <h2 className="mt-4 text-xl font-semibold text-[#131b2e]">Official posts are coming soon</h2>
+              <h2 className="mt-4 text-xl font-semibold text-[#131b2e]">
+                {selectedTag ? `No posts tagged "${selectedTag}" yet` : "Official posts are coming soon"}
+              </h2>
               <p className="mt-2 text-sm text-[#464555]">
-                BlipOut community posts are published by the admin team. Check back here for launch notes, seller guidance, and product updates.
+                {selectedTag
+                  ? "Try selecting a different tag, or view all posts."
+                  : "BlipOut community posts are published by the admin team. Check back here for launch notes, seller guidance, and product updates."}
               </p>
+              {selectedTag ? (
+                <button
+                  onClick={() => handleTagChange("")}
+                  className="mt-4 rounded-full bg-[#4f46e5] px-5 py-2 text-sm font-semibold text-white"
+                >
+                  View all posts
+                </button>
+              ) : (
+                <Link
+                  to={ROUTES.SIGNUP}
+                  className="mt-4 inline-block rounded-full bg-[#4f46e5] px-5 py-2 text-sm font-semibold text-white"
+                >
+                  Create an account
+                </Link>
+              )}
             </div>
           )
         )}

@@ -1,6 +1,6 @@
 import { env } from "@/lib/env";
 import { ROUTES, STORAGE_KEYS, USER_ROLES, normalizeRole } from "@/lib/app-config";
-import { readAuthSnapshot } from "@/lib/auth";
+import { readAuthSnapshot } from "@/lib/auth-storage";
 import { getFriendlyErrorMessage } from "@/lib/error-utils";
 import { reportFrontendError } from "@/lib/error-reporting";
 
@@ -482,6 +482,18 @@ export function topupWallet(payload, role) {
   });
 }
 
+export function requestWalletWithdrawal(payload, role) {
+  return apiRequest("/api/v1/wallet/withdrawal-requests", {
+    method: "POST",
+    body: payload,
+    role,
+  });
+}
+
+export function getWalletWithdrawalRequests(role) {
+  return apiRequest("/api/v1/wallet/withdrawal-requests", { role });
+}
+
 export function getFavorites(role) {
   return apiRequest("/api/v1/engagement/favorites", { role });
 }
@@ -880,6 +892,14 @@ export function createAdminCoupon(payload, role = USER_ROLES.ADMIN) {
 
 export function startThelaBroadcast(payload, role = USER_ROLES.THELA_VENDOR) {
   return apiRequest("/api/v1/thela/broadcast/start", {
+    method: "POST",
+    body: payload,
+    role,
+  });
+}
+
+export function updateThelaBroadcast(payload, role = USER_ROLES.THELA_VENDOR) {
+  return apiRequest("/api/v1/thela/broadcast/update", {
     method: "POST",
     body: payload,
     role,

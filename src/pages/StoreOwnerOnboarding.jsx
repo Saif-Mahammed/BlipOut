@@ -3,7 +3,7 @@ import { Loader2, MapPin, Search, Store as StoreIcon } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { createRazorpayOrder, createStore, createStoreProduct, getPublicConfig, searchGeocoding, verifyStoreOnboarding } from "@/lib/api";
 import { ROUTES } from "@/lib/app-config";
-import { useUser } from "@/lib/auth";
+import { useUser } from "@/lib/auth-hooks";
 import { useToast } from "@/components/toast-context";
 import GoogleMap from "@/components/GoogleMap";
 

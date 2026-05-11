@@ -316,6 +316,21 @@ router.get("/customers/search", async (req, res) => {
   res.json({ success: true, data: rows });
 });
 
+router.get("/customers/:userId/orders", async (req, res) => {
+  const { rows } = await query(
+    `select o.id, o.order_number, o.status, o.payment_status,
+            o.grand_total as total_amount, o.created_at,
+            s.business_name as store_name
+     from orders o
+     join stores s on s.id = o.store_id
+     where o.customer_user_id = $1
+     order by o.created_at desc
+     limit 30`,
+    [req.params.userId],
+  );
+  res.json({ success: true, data: rows });
+});
+
 router.get("/disputes", async (req, res) => {
   const { rows } = await query(
     `select

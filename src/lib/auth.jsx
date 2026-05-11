@@ -1,26 +1,13 @@
-/* eslint-disable react-refresh/only-export-components */
-import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { STORAGE_KEYS, normalizeRole } from "@/lib/app-config";
 import {
   loginWithPassword,
   logoutSession,
   registerWithPassword,
 } from "@/lib/api";
-
-const AuthContext = createContext(null);
-
-export function readAuthSnapshot() {
-  if (typeof window === "undefined") {
-    return null;
-  }
-
-  try {
-    const raw = localStorage.getItem(STORAGE_KEYS.AUTH_SNAPSHOT);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-}
+import { AuthContext } from "@/lib/auth-context";
+import { useAuth } from "@/lib/auth-hooks";
+import { readAuthSnapshot } from "@/lib/auth-storage";
 
 function isTokenExpired(token) {
   if (!token) return true;
@@ -105,26 +92,6 @@ function clearSession() {
   safeStorageRemove(STORAGE_KEYS.AUTH_SNAPSHOT);
 }
 
-export function updateLocalAuthSnapshot(patch) {
-  if (typeof window === "undefined") {
-    return;
-  }
-
-  const current = readAuthSnapshot();
-  if (!current) {
-    return;
-  }
-
-  safeStorageSet(
-    STORAGE_KEYS.AUTH_SNAPSHOT,
-    JSON.stringify({
-      ...current,
-      ...patch,
-      persistedAt: Date.now(),
-    }),
-  );
-}
-
 export function AuthProvider({ children }) {
   const [snapshot, setSnapshot] = useState(() => {
     const initialToken = readToken();
@@ -194,53 +161,6 @@ export function AuthProvider({ children }) {
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
-}
-
-function useAuthContext() {
-  const context = useContext(AuthContext);
-
-  if (!context) {
-    throw new Error("AuthProvider is required.");
-  }
-
-  return context;
-}
-
-export function useAuth() {
-  const { isLoaded, isSignedIn } = useAuthContext();
-
-  return {
-    isLoaded,
-    isSignedIn,
-  };
-}
-
-export function useUser() {
-  const { snapshot } = useAuthContext();
-
-  return {
-    user: snapshot,
-  };
-}
-
-export function useClerk() {
-  const { logout } = useAuthContext();
-
-  return {
-    signOut: logout,
-  };
-}
-
-export function useHostedAuthActions() {
-  const { login, register } = useAuthContext();
-
-  return {
-    login,
-    register,
-    loginWithGoogle: async () => {
-      throw new Error("Google sign-in is not available in local auth mode.");
-    },
-  };
 }
 
 export function SignedIn({ children }) {

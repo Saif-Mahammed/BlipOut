@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   CheckCircle2,
@@ -23,12 +23,13 @@ import {
   getWalletSummary,
   renewThelaSubscription,
   startThelaBroadcast,
+  updateThelaBroadcast,
   stopThelaBroadcast,
   updateThelaPayoutSetup,
   updateThelaStopRequest,
 } from "@/lib/api";
 import { USER_ROLES } from "@/lib/app-config";
-import { useClerk, useUser } from "@/lib/auth";
+import { useClerk, useUser } from "@/lib/auth-hooks";
 import { Circle, MapContainer, Marker, Popup } from "@/components/MapPrimitives";
 import BackToTop from "@/components/BackToTop";
 import { AppShellTopBar, MobileBottomNav } from "@/components/AppShell";
@@ -128,6 +129,7 @@ export default function ThelaDashboard() {
   });
   const [payoutSaving, setPayoutSaving] = useState(false);
   const [broadcastLocation, setBroadcastLocation] = useState(null);
+  const watchIdRef = useRef(null);
   const [platformConfig, setPlatformConfig] = useState({});
   const expiresAt = user?.subscription_expires_at || user?.publicMetadata?.subscriptionExpiresAt;
   const active = !expiresAt || new Date(expiresAt) > new Date();
@@ -208,30 +210,44 @@ export default function ThelaDashboard() {
       setErrorMsg("Location is not available on this device.");
       return;
     }
+    const options = { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 };
     navigator.geolocation.getCurrentPosition(
       async (position) => {
+        const lat = position.coords.latitude;
+        const lon = position.coords.longitude;
         try {
-          await startThelaBroadcast({
-            lat: position.coords.latitude,
-            lon: position.coords.longitude,
-          });
-          setBroadcastLocation({
-            lat: position.coords.latitude,
-            lon: position.coords.longitude,
-          });
+          await startThelaBroadcast({ lat, lon });
+          setBroadcastLocation({ lat, lon });
           setIsLive(true);
           setErrorMsg("");
           setSuccessMsg("You are live. Nearby customers can now see your location.");
+
+          // Continuously update position as vendor moves
+          watchIdRef.current = navigator.geolocation.watchPosition(
+            (pos) => {
+              const nextLat = pos.coords.latitude;
+              const nextLon = pos.coords.longitude;
+              setBroadcastLocation({ lat: nextLat, lon: nextLon });
+              updateThelaBroadcast({ lat: nextLat, lon: nextLon }).catch(() => {});
+            },
+            () => {},
+            options,
+          );
         } catch (err) {
           setSuccessMsg("");
           setErrorMsg(err.message || "Could not start broadcast. Please try again.");
         }
       },
-      () => setErrorMsg("Location permission is required before going live.")
+      () => setErrorMsg("Location permission is required before going live."),
+      options,
     );
   };
 
   const stopLive = async () => {
+    if (watchIdRef.current !== null) {
+      navigator.geolocation.clearWatch(watchIdRef.current);
+      watchIdRef.current = null;
+    }
     try {
       await stopThelaBroadcast();
       setIsLive(false);

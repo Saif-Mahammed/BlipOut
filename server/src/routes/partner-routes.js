@@ -95,7 +95,7 @@ router.get(
       `
         select
           dp.id as partner_id,
-          coalesce(sum(o.delivery_partner_payout), 0) as total_earnings,
+          coalesce(sum(o.delivery_partner_payout_amount), 0) as total_earnings,
           count(*) filter (where o.status = 'delivered')::int as completed_orders,
           coalesce(avg(r.rating), 0) as average_rating
         from delivery_partners dp

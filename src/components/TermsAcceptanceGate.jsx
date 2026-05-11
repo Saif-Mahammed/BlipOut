@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import { getTermsStatus } from "@/lib/api";
 import { ROUTES, STORAGE_KEYS, USER_ROLES, normalizeRole } from "@/lib/app-config";
-import { useAuth, useUser } from "@/lib/auth";
+import { useAuth, useUser } from "@/lib/auth-hooks";
 
 function termsRouteForRole(role) {
   if (role === USER_ROLES.STORE_OWNER) return ROUTES.TERMS_STORE;

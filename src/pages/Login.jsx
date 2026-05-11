@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Building2, Compass, Eye, EyeOff, Loader2, ShoppingCart, Truck } from "lucide-react";
-import { useAuth, useHostedAuthActions } from "@/lib/auth";
+import { useAuth, useHostedAuthActions } from "@/lib/auth-hooks";
 import { getFriendlyErrorMessage } from "@/lib/error-utils";
 import { AuthShell } from "@/components/brand/AuthShell";
 import { Badge } from "@/components/ui/badge";

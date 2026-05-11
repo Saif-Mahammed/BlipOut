@@ -141,7 +141,7 @@ export async function listPendingStores(req, res) {
   const [result, totalResult] = await Promise.all([
     query(
     `
-      select id, business_name, city, state, locality, onboarding_status
+      select id, business_name, city, state, locality_name, onboarding_status
       from stores
       where deleted_at is null
         and onboarding_status = 'pending'

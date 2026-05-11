@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { AlertTriangle, CheckCircle2, ShieldCheck, Trash2 } from "lucide-react";
 import { apiRequest } from "@/lib/api";
 import { ROUTES, STORAGE_KEYS, USER_ROLES, normalizeRole } from "@/lib/app-config";
-import { useAuth, useUser } from "@/lib/auth";
+import { useAuth, useUser } from "@/lib/auth-hooks";
 
 export default function DeleteAccount() {
   const navigate = useNavigate();

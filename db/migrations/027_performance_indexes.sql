@@ -10,7 +10,7 @@ create index if not exists idx_wallet_txns_wallet_created
   on wallet_transactions(wallet_id, created_at desc);
 
 create index if not exists idx_notifications_user_created
-  on notifications(user_id, created_at desc);
+  on notifications(entity_type, entity_id, created_at desc);
 
 create index if not exists idx_phone_otps_phone_expires
   on phone_otps(phone, expires_at);

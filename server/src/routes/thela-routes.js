@@ -94,6 +94,16 @@ router.post("/broadcast/start", asyncHandler(async (req, res) => {
   return res.json({ success: true, data: { notified: rows.length } });
 }));
 
+router.post("/broadcast/update", asyncHandler(async (req, res) => {
+  const { lat, lon } = req.body;
+  if (!lat || !lon) return res.status(400).json({ success: false, error: "lat and lon required" });
+  await query(
+    "update profiles set broadcast_lat=$1, broadcast_lon=$2, last_latitude=$1, last_longitude=$2, last_location_at=now() where id=$3 and is_broadcasting=true",
+    [lat, lon, req.auth.profile.id],
+  );
+  return res.json({ success: true });
+}));
+
 router.post("/broadcast/stop", asyncHandler(async (req, res) => {
   await query("update profiles set is_broadcasting=false, broadcast_lat=null, broadcast_lon=null where id=$1", [req.auth.profile.id]);
   res.json({ success: true });

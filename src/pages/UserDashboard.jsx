@@ -3,7 +3,8 @@ import { motion, AnimatePresence } from "framer-motion";
 import { DirectionsRenderer } from "@react-google-maps/api";
 import { getDistance } from "geolib";
 import { Circle, MapContainer, Marker, Polyline, Popup, SetViewOnChange } from "@/components/MapPrimitives";
-import { updateLocalAuthSnapshot, useClerk, useUser } from "@/lib/auth";
+import { useClerk, useUser } from "@/lib/auth-hooks";
+import { updateLocalAuthSnapshot } from "@/lib/auth-storage";
 import { useNavigate } from "react-router-dom";
 import { APP_NAME, ROUTES, STORAGE_KEYS } from "@/lib/app-config";
 import {
@@ -4231,14 +4232,14 @@ const UserDashboard = () => {
 
     return (
       <motion.div
-        className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+        className="fixed inset-0 z-[120] flex items-end justify-center bg-black/60 p-2 backdrop-blur-sm sm:items-center sm:p-4"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         onClick={onClose}
       >
         <motion.div
-          className="relative w-full max-w-2xl max-h-[90vh] overflow-auto bg-white rounded-2xl shadow-xl"
+          className="relative max-h-[calc(100dvh-1rem)] w-full max-w-2xl overflow-auto rounded-t-[1.5rem] bg-white shadow-xl sm:max-h-[90vh] sm:rounded-2xl"
           initial={{ scale: 0.9, y: 20 }}
           animate={{ scale: 1, y: 0 }}
           exit={{ scale: 0.9, opacity: 0 }}
@@ -4275,7 +4276,7 @@ const UserDashboard = () => {
             </div>
           </div>
 
-          <div className="p-6">
+          <div className="p-5 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] sm:p-6">
             <div className="flex justify-between items-start mb-4">
               <div>
                 <h2 className="text-2xl font-semibold text-[#2b3939]">
@@ -4458,10 +4459,10 @@ const UserDashboard = () => {
                   Buy Now · ₹{(parsePriceString(product.price) * quantity).toLocaleString("en-IN")} via Razorpay
                 </button>
 
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <button
                     type="button"
-                    className="flex items-center justify-center gap-1.5 rounded-2xl border border-[#4f46e5]/20 bg-[#f2f3ff] px-3 py-2.5 text-sm font-semibold text-[#4f46e5] transition-colors hover:bg-[#ece8ff]"
+                    className="flex min-h-11 items-center justify-center gap-1.5 rounded-2xl border border-[#4f46e5]/20 bg-[#f2f3ff] px-3 py-2.5 text-center text-sm font-semibold leading-tight text-[#4f46e5] transition-colors hover:bg-[#ece8ff]"
                     onClick={() => placeWalletOrder(product, quantity)}
                   >
                     <Wallet size={15} />
@@ -4469,7 +4470,7 @@ const UserDashboard = () => {
                   </button>
                   <button
                     type="button"
-                    className="flex items-center justify-center gap-1.5 rounded-2xl border border-[#4f46e5]/20 bg-white px-3 py-2.5 text-sm font-semibold text-[#4f46e5] transition-colors hover:bg-[#f2f3ff]"
+                    className="flex min-h-11 items-center justify-center gap-1.5 rounded-2xl border border-[#4f46e5]/20 bg-white px-3 py-2.5 text-center text-sm font-semibold leading-tight text-[#4f46e5] transition-colors hover:bg-[#f2f3ff]"
                     onClick={() => addToCart(product, quantity)}
                   >
                     <ShoppingCart size={15} />
@@ -4489,10 +4490,10 @@ const UserDashboard = () => {
                   </button>
                 ) : null}
 
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <button
                     type="button"
-                    className="flex items-center justify-center gap-1.5 rounded-xl border border-[#131b2e]/10 bg-white px-3 py-2 text-xs font-medium text-[#464555] transition-colors hover:bg-[#f2f3ff]"
+                    className="flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-[#131b2e]/10 bg-white px-3 py-2 text-center text-xs font-medium leading-tight text-[#464555] transition-colors hover:bg-[#f2f3ff]"
                     onClick={() => {
                       onClose();
                       viewStoreDetails(product.storeId);
@@ -4503,7 +4504,7 @@ const UserDashboard = () => {
                   </button>
                   <button
                     type="button"
-                    className="flex items-center justify-center gap-1.5 rounded-xl border border-[#131b2e]/10 bg-white px-3 py-2 text-xs font-medium text-[#464555] transition-colors hover:bg-[#f2f3ff]"
+                    className="flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-[#131b2e]/10 bg-white px-3 py-2 text-center text-xs font-medium leading-tight text-[#464555] transition-colors hover:bg-[#f2f3ff]"
                     onClick={() => {
                       onClose();
                       triggerAssistantPrompt(
@@ -4542,7 +4543,7 @@ const UserDashboard = () => {
       <Sheet open={showCartSheet} onOpenChange={setShowCartSheet}>
         <SheetContent
           side="right"
-          className="w-full max-w-md border-l border-[#4f46e5]/10 bg-[linear-gradient(180deg,#ffffff_0%,#faf8ff_100%)] p-0"
+          className="w-full border-l border-[#4f46e5]/10 bg-[linear-gradient(180deg,#ffffff_0%,#faf8ff_100%)] p-0 sm:max-w-md"
         >
           <SheetHeader className="border-b border-[#4f46e5]/10">
             <SheetTitle className="text-xl text-[#221814]">{t("YOUR_CART", currentLanguageCode)}</SheetTitle>
@@ -4556,8 +4557,8 @@ const UserDashboard = () => {
             </SheetDescription>
           </SheetHeader>
 
-          <ScrollArea className="flex-1 px-4">
-            <div className="space-y-3 py-4">
+          <ScrollArea className="flex-1 overscroll-none">
+            <div className="space-y-3 px-4 py-4">
               {cartItems.length ? (
                 cartGroups.map((group) => (
                   <div
@@ -4666,84 +4667,82 @@ const UserDashboard = () => {
                   </Button>
                 </div>
               )}
+              {cartItems.length > 0 && (
+                <div className="mt-1 rounded-2xl border border-[#4f46e5]/10 bg-[#f2f3ff] p-4">
+                  <div className="flex items-center justify-between text-sm text-[#464555]">
+                    <span>{t("ITEMS_LABEL", currentLanguageCode)}</span>
+                    <span>{cartItemCount}</span>
+                  </div>
+                  <div className="mt-1.5 flex items-center justify-between text-sm text-[#464555]">
+                    <span>{t("STORES_LABEL", currentLanguageCode)}</span>
+                    <span>{cartGroups.length}</span>
+                  </div>
+                  <div className="mt-2.5 flex items-center justify-between text-sm font-semibold text-[#221814]">
+                    <span>{t("SUBTOTAL", currentLanguageCode)}</span>
+                    <span>₹{cartSubtotal.toLocaleString("en-IN")}</span>
+                  </div>
+                  <div className="mt-3 flex gap-2">
+                    <input
+                      inputMode="text"
+                      value={cartCouponCode}
+                      onChange={(event) => setCartCouponCode(event.target.value.toUpperCase())}
+                      placeholder={t("APPLY_COUPON", currentLanguageCode)}
+                      className="h-10 min-w-0 flex-1 rounded-xl border border-[#4f46e5]/10 bg-white px-3 text-[16px] outline-none focus:border-[#4f46e5]"
+                    />
+                    <Button
+                      variant="secondary"
+                      className="h-10 px-4"
+                      onClick={handleApplyCartCoupon}
+                      disabled={isApplyingCoupon}
+                    >
+                      {isApplyingCoupon ? "..." : t("APPLY", currentLanguageCode)}
+                    </Button>
+                  </div>
+                  {cartCouponResult ? (
+                    <div className={`mt-2 text-xs ${cartCouponResult.valid ? "text-[#00a36c]" : "text-[#d63031]"}`}>
+                      {cartCouponResult.valid
+                        ? `Coupon ${cartCouponResult.code} saved ₹${Number(cartCouponResult.discountAmount || 0).toLocaleString("en-IN")}.`
+                        : cartCouponResult.reason}
+                    </div>
+                  ) : null}
+                  {cartDiscount > 0 ? (
+                    <div className="mt-2 flex justify-between text-sm font-semibold text-[#00a36c]">
+                      <span>{t("COUPON_DISCOUNT", currentLanguageCode)}</span>
+                      <span>-₹{cartDiscount.toLocaleString("en-IN")}</span>
+                    </div>
+                  ) : null}
+                  <div className="mt-2 flex justify-between text-sm text-[#464555]">
+                    <span>{t("PLATFORM_FEE", currentLanguageCode)}</span>
+                    <span>₹8</span>
+                  </div>
+                  <div className="mt-2.5 flex items-center justify-between border-t border-[#4f46e5]/10 pt-2.5 font-bold text-[#221814]">
+                    <span>{t("PAYABLE", currentLanguageCode)}</span>
+                    <span>₹{cartPayableTotal.toLocaleString("en-IN")}</span>
+                  </div>
+                </div>
+              )}
             </div>
           </ScrollArea>
 
-          <SheetFooter className="border-t border-[#4f46e5]/10 bg-white/80">
-            <div className="w-full space-y-3">
-              <div className="rounded-2xl border border-[#4f46e5]/10 bg-[#f2f3ff] p-4">
-                <div className="flex items-center justify-between text-sm text-[#464555]">
-                  <span>{t("ITEMS_LABEL", currentLanguageCode)}</span>
-                  <span>{cartItemCount}</span>
-                </div>
-                <div className="mt-2 flex items-center justify-between text-sm text-[#464555]">
-                  <span>{t("STORES_LABEL", currentLanguageCode)}</span>
-                  <span>{cartGroups.length}</span>
-                </div>
-                <div className="mt-3 flex items-center justify-between text-base font-semibold text-[#221814]">
-                  <span>{t("SUBTOTAL", currentLanguageCode)}</span>
-                  <span>₹{cartSubtotal.toLocaleString("en-IN")}</span>
-                </div>
-                <div className="mt-3 flex gap-2">
-                  <input
-                    inputMode="text"
-                    value={cartCouponCode}
-                    onChange={(event) => setCartCouponCode(event.target.value.toUpperCase())}
-                    placeholder={t("APPLY_COUPON", currentLanguageCode)}
-                    className="h-11 min-w-0 flex-1 rounded-xl border border-[#4f46e5]/10 bg-white px-3 text-[16px] outline-none focus:border-[#4f46e5]"
-                  />
-                  <Button
-                    variant="secondary"
-                    className="px-4"
-                    onClick={handleApplyCartCoupon}
-                    disabled={isApplyingCoupon}
-                  >
-                    {isApplyingCoupon ? "..." : t("APPLY", currentLanguageCode)}
-                  </Button>
-                </div>
-                {cartCouponResult ? (
-                  <div className={`mt-2 text-xs ${cartCouponResult.valid ? "text-[#00a36c]" : "text-[#d63031]"}`}>
-                    {cartCouponResult.valid
-                      ? `Coupon ${cartCouponResult.code} saved ₹${Number(cartCouponResult.discountAmount || 0).toLocaleString("en-IN")}.`
-                      : cartCouponResult.reason}
-                  </div>
-                ) : null}
-                {cartDiscount > 0 ? (
-                  <div className="mt-2 flex justify-between text-sm font-semibold text-[#00a36c]">
-                    <span>{t("COUPON_DISCOUNT", currentLanguageCode)}</span>
-                    <span>-₹{cartDiscount.toLocaleString("en-IN")}</span>
-                  </div>
-                ) : null}
-                <div className="mt-2 flex justify-between text-sm text-[#464555]">
-                  <span>{t("PLATFORM_FEE", currentLanguageCode)}</span>
-                  <span>₹8</span>
-                </div>
-                <div className="mt-3 flex items-center justify-between border-t border-[#4f46e5]/10 pt-3 text-base font-bold text-[#221814]">
-                  <span>{t("PAYABLE", currentLanguageCode)}</span>
-                  <span>₹{cartPayableTotal.toLocaleString("en-IN")}</span>
-                </div>
-              </div>
-
+          <SheetFooter className="border-t border-[#4f46e5]/10 bg-white/95 px-4 pb-safe-or-4 pt-3">
+            <div className="w-full space-y-2">
               {walletEnabled && cartShortfall > 0 ? (
-                <div className="flex items-start gap-2 rounded-2xl border border-[#d88d73] bg-[#fff0ea] px-4 py-3 text-sm text-[#8a4f3a]">
-                  <Wallet size={15} className="mt-0.5 flex-shrink-0" />
-                  <span>
-                    Wallet ₹{cartShortfall.toLocaleString("en-IN")} short — pay with Razorpay or top up first.
-                  </span>
+                <div className="flex items-start gap-2 rounded-xl border border-[#d88d73] bg-[#fff0ea] px-3 py-2 text-xs text-[#8a4f3a]">
+                  <Wallet size={13} className="mt-0.5 flex-shrink-0" />
+                  <span>Wallet ₹{cartShortfall.toLocaleString("en-IN")} short — pay with Razorpay or top up first.</span>
                 </div>
               ) : null}
-              {walletEnabled && walletBalance < 100 && cartItems.length > 0 ? (
-                <div className="flex items-start gap-2 rounded-2xl border border-[#fdcb6e]/60 bg-[#fff9e8] px-4 py-3 text-sm text-[#8a6d20]">
-                  <Wallet size={15} className="mt-0.5 flex-shrink-0" />
+              {walletEnabled && walletBalance < 100 && cartItems.length > 0 && cartShortfall === 0 ? (
+                <div className="flex items-start gap-2 rounded-xl border border-[#fdcb6e]/60 bg-[#fff9e8] px-3 py-2 text-xs text-[#8a6d20]">
+                  <Wallet size={13} className="mt-0.5 flex-shrink-0" />
                   <span>{t("LOW_WALLET", currentLanguageCode)}</span>
                 </div>
               ) : null}
-
-              {cartItems.length > 0 && (
-                <div className="space-y-2">
+              {cartItems.length > 0 ? (
+                <>
                   <button
                     type="button"
-                    className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#4f46e5] px-4 py-3 text-sm font-semibold text-white shadow-[0_8px_24px_rgba(108,92,231,0.28)] transition-all hover:bg-[#3525cd] hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-60"
+                    className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#4f46e5] px-4 py-3 text-sm font-semibold text-white shadow-[0_8px_24px_rgba(108,92,231,0.28)] transition-all hover:bg-[#3525cd] active:scale-[0.98] disabled:opacity-60"
                     onClick={placeCartOrderWithRazorpay}
                   >
                     <Zap size={16} />
@@ -4754,26 +4753,26 @@ const UserDashboard = () => {
                       type="button"
                       className={`flex w-full items-center justify-center gap-2 rounded-2xl border px-4 py-3 text-sm font-semibold transition-colors ${
                         cartShortfall > 0
-                          ? "border-[#d8c7b8] bg-[#f9f6f3] text-[#a08070] cursor-not-allowed"
+                          ? "cursor-not-allowed border-[#d8c7b8] bg-[#f9f6f3] text-[#a08070]"
                           : "border-[#4f46e5]/20 bg-[#f2f3ff] text-[#4f46e5] hover:bg-[#ece8ff]"
                       }`}
                       onClick={cartShortfall > 0 ? undefined : placeCartOrder}
                       disabled={cartShortfall > 0}
                     >
                       <Wallet size={16} />
-                      {t("PAY_FROM_WALLET", currentLanguageCode)} {cartShortfall > 0 ? `(${tf("SHORT", { amount: cartShortfall.toLocaleString("en-IN") }, currentLanguageCode)})` : ""}
+                      {t("PAY_FROM_WALLET", currentLanguageCode)}{cartShortfall > 0 ? ` (${tf("SHORT", { amount: cartShortfall.toLocaleString("en-IN") }, currentLanguageCode)})` : ""}
                     </button>
                   ) : null}
                   <button
                     type="button"
-                    className="flex min-h-10 w-full items-center justify-center gap-1.5 rounded-2xl border border-[#d8c7b8] px-4 py-2 text-xs font-medium text-[#8a7060] transition-colors hover:bg-[#f9f6f3]"
+                    className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#d8c7b8] px-4 py-2 text-xs font-medium text-[#8a7060] transition-colors hover:bg-[#f9f6f3]"
                     onClick={() => setCartItems([])}
                   >
-                    <Trash2 size={14} />
+                    <Trash2 size={13} />
                     {t("CLEAR_CART", currentLanguageCode)}
                   </button>
-                </div>
-              )}
+                </>
+              ) : null}
             </div>
           </SheetFooter>
         </SheetContent>
@@ -9431,19 +9430,24 @@ const UserDashboard = () => {
         </AnimatePresence>
       </main>
 
-      <button
-        type="button"
-        onClick={openCartSheet}
-        className="fixed bottom-[calc(env(safe-area-inset-bottom)+5.85rem)] right-4 z-40 flex size-14 items-center justify-center rounded-full bg-[#4f46e5] text-white shadow-[0_18px_42px_rgba(108,92,231,0.34)] ring-4 ring-white/80 transition active:scale-95 sm:hidden"
-        aria-label={`Open cart with ${cartItemCount} item${cartItemCount === 1 ? "" : "s"}`}
-      >
-        <ShoppingCart size={22} />
-        {cartItemCount > 0 ? (
+      {cartItemCount > 0 &&
+      !chatOpen &&
+      !showCartSheet &&
+      !showProductModal &&
+      !showStoreDetails &&
+      !showProductView ? (
+        <button
+          type="button"
+          onClick={openCartSheet}
+          className="fixed bottom-[calc(env(safe-area-inset-bottom)+5.85rem)] right-4 z-40 flex size-14 items-center justify-center rounded-full bg-[#4f46e5] text-white shadow-[0_18px_42px_rgba(108,92,231,0.34)] ring-4 ring-white/80 transition active:scale-95 sm:hidden"
+          aria-label={`Open cart with ${cartItemCount} item${cartItemCount === 1 ? "" : "s"}`}
+        >
+          <ShoppingCart size={22} />
           <span className="absolute -right-1 -top-1 flex h-6 min-w-6 items-center justify-center rounded-full bg-[#131b2e] px-1.5 text-[11px] font-black text-white">
             {cartItemCount}
           </span>
-        ) : null}
-      </button>
+        </button>
+      ) : null}
 
       {/* Mobile Navigation */}
       <MobileNavigation />
@@ -9801,19 +9805,6 @@ const UserDashboard = () => {
 
       <CartSheet />
       {ChatWidget()}
-      <button
-        type="button"
-        onClick={openCartSheet}
-        className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-[#4f46e5] text-white shadow-[0_18px_42px_rgba(108,92,231,0.36)] md:hidden"
-        aria-label="Open cart"
-      >
-        <ShoppingCart size={22} />
-        {cartItemCount > 0 ? (
-          <span className="absolute -top-1 -right-1 flex h-6 min-w-6 items-center justify-center rounded-full bg-[#00b894] px-1 text-[11px] font-bold text-white">
-            {cartItemCount}
-          </span>
-        ) : null}
-      </button>
 
       {/* Enhanced Footer */}
       <footer className="mt-auto border-t border-[#4f46e5]/10 bg-white/88 px-4 py-6 text-[#464555]">

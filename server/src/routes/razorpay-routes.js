@@ -20,7 +20,6 @@ import {
   getRazorpayInstance,
   verifyRazorpaySignature,
 } from "../services/razorpay-service.js";
-import { requireStoreRouteAccount } from "../services/vendor-payout-service.js";
 import { asyncHandler } from "../utils/async-handler.js";
 import { AppError } from "../utils/app-error.js";
 
@@ -124,7 +123,14 @@ router.post(
         throw new AppError("Invalid seller payment amount.", 400, "INVALID_STORE_PAYMENT_AMOUNT");
       }
 
-      const seller = await requireStoreRouteAccount({ query }, storeId);
+      // Look up store (no Razorpay Route required — payments credit store's BlipOut wallet)
+      const storeResult = await query(
+        "select id, owner_user_id, business_name from stores where id=$1 and deleted_at is null limit 1",
+        [storeId],
+      );
+      if (!storeResult.rowCount) {
+        throw new AppError("Store not found.", 404, "STORE_NOT_FOUND");
+      }
       const order = await createRazorpayOrder({
         amount: amountPaise,
         currency: "INR",
@@ -135,19 +141,6 @@ router.post(
           purpose: "store_order",
           storeId,
         },
-        transfers: [
-          {
-            account: seller.razorpay_route_account_id,
-            amount: transferAmountPaise,
-            currency: "INR",
-            notes: {
-              storeId,
-              sellerName: seller.business_name,
-            },
-            linked_account_notes: ["storeId"],
-            on_hold: false,
-          },
-        ],
       });
 
       res.json({
@@ -157,8 +150,6 @@ router.post(
           orderId: order.id,
           amountPaise: order.amount,
           keyId: process.env.RAZORPAY_KEY_ID,
-          routeAccountId: seller.razorpay_route_account_id,
-          routeTransferId: order.transfers?.[0]?.id || null,
         },
       });
       return;

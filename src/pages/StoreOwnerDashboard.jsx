@@ -1,6 +1,6 @@
 import { lazy, useState, useEffect, useMemo, useCallback, Suspense, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { useUser, useClerk } from "@/lib/auth";
+import { useUser, useClerk } from "@/lib/auth-hooks";
 import { normalizeStatusMedia } from "@/lib/status-media";
 import { formatAddress } from "@/lib/utils";
 import { getDashboardGreeting } from "@/lib/greeting";
@@ -127,10 +127,96 @@ import {
   updateStorePayoutSetup,
   updateStoreProduct as updateBackendStoreProduct,
   updateOrderStatus as updateBackendOrderStatus,
+  requestWalletWithdrawal,
 } from "@/lib/api";
 import { BlipOutWordmark } from "@/components/brand/BlipOutWordmark";
 
 const SalesBarChart = lazy(() => import("@/components/SalesBarChart"));
+
+function WithdrawalRequestPanel({ walletBalance, payoutSetup, storeOwnerRole }) {
+  const [amount, setAmount] = useState("");
+  const [method, setMethod] = useState("upi");
+  const [accountDetail, setAccountDetail] = useState(payoutSetup?.payoutUpiId || "");
+  const [loading, setLoading] = useState(false);
+  const [msg, setMsg] = useState(null);
+
+  const handleWithdraw = async () => {
+    const amtNum = Number(amount);
+    if (!amtNum || amtNum < 10) { setMsg({ type: "error", text: "Minimum withdrawal is ₹10." }); return; }
+    if (amtNum > walletBalance) { setMsg({ type: "error", text: "Insufficient wallet balance." }); return; }
+    if (!accountDetail.trim()) { setMsg({ type: "error", text: "Enter your UPI ID or bank account." }); return; }
+    setLoading(true);
+    setMsg(null);
+    try {
+      await requestWalletWithdrawal({ amount: amtNum, method, accountDetail: accountDetail.trim() }, storeOwnerRole);
+      setMsg({ type: "success", text: `₹${amtNum.toLocaleString("en-IN")} withdrawal requested. Processing within 1–2 business days.` });
+      setAmount("");
+    } catch (err) {
+      setMsg({ type: "error", text: err.message || "Withdrawal failed." });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="mt-4 rounded-2xl border border-[#4f46e5]/10 bg-white p-5 shadow-sm">
+      <p className="font-semibold text-[#131b2e]">Withdraw from wallet</p>
+      <p className="mt-1 text-sm text-[#464555]">
+        Available balance: <span className="font-semibold text-[#131b2e]">₹{walletBalance.toLocaleString("en-IN")}</span>
+      </p>
+      <div className="mt-4 space-y-3">
+        <div>
+          <label className="text-xs font-semibold uppercase tracking-[0.14em] text-[#464555]">Amount (₹)</label>
+          <input
+            type="number"
+            min="10"
+            max={walletBalance}
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            placeholder="Enter amount"
+            className="mt-1 w-full rounded-xl border border-[#131b2e]/10 px-4 py-2.5 text-sm focus:border-[#4f46e5] focus:outline-none"
+          />
+        </div>
+        <div>
+          <label className="text-xs font-semibold uppercase tracking-[0.14em] text-[#464555]">Method</label>
+          <select
+            value={method}
+            onChange={(e) => setMethod(e.target.value)}
+            className="mt-1 w-full rounded-xl border border-[#131b2e]/10 px-4 py-2.5 text-sm focus:border-[#4f46e5] focus:outline-none"
+          >
+            <option value="upi">UPI</option>
+            <option value="bank">Bank transfer (NEFT/IMPS)</option>
+          </select>
+        </div>
+        <div>
+          <label className="text-xs font-semibold uppercase tracking-[0.14em] text-[#464555]">
+            {method === "upi" ? "UPI ID" : "Bank account number"}
+          </label>
+          <input
+            type="text"
+            value={accountDetail}
+            onChange={(e) => setAccountDetail(e.target.value)}
+            placeholder={method === "upi" ? "yourname@upi" : "Account number"}
+            className="mt-1 w-full rounded-xl border border-[#131b2e]/10 px-4 py-2.5 text-sm focus:border-[#4f46e5] focus:outline-none"
+          />
+        </div>
+      </div>
+      {msg && (
+        <div className={`mt-3 rounded-xl px-4 py-2.5 text-sm font-medium ${msg.type === "success" ? "bg-[#edf9f1] text-[#1f8f4f]" : "bg-[#fff5f5] text-[#dc2626]"}`}>
+          {msg.text}
+        </div>
+      )}
+      <button
+        type="button"
+        onClick={handleWithdraw}
+        disabled={loading || walletBalance < 10}
+        className="mt-4 rounded-2xl bg-[#4f46e5] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#3525cd] disabled:cursor-not-allowed disabled:opacity-60"
+      >
+        {loading ? "Requesting..." : "Request withdrawal"}
+      </button>
+    </div>
+  );
+}
 
 function OrderRowSkeleton() {
   return <div className="h-14 w-full rounded-lg bg-white/5" />;
@@ -1178,8 +1264,8 @@ const StoreOwnerDashboard = () => {
         target: "storeInfo",
       },
       {
-        label: "Secure seller payout",
-        detail: hasPayoutSetup ? "Razorpay Route payout is ready." : "Connect seller payout before live payments.",
+        label: "Bank details for withdrawals",
+        detail: hasPayoutSetup ? "Bank details saved — you can request withdrawals." : "Add UPI/bank details to request wallet withdrawals (optional).",
         done: hasPayoutSetup,
         tab: "settings",
         cta: "Setup payout",
@@ -5324,12 +5410,12 @@ const StoreOwnerDashboard = () => {
           </div>
         </div>
         <div ref={payoutSectionRef} className="mt-4 rounded-2xl border border-[#4f46e5]/10 bg-white p-5 shadow-sm">
-          <p className="font-semibold text-[#131b2e]">Payout details</p>
+          <p className="font-semibold text-[#131b2e]">Bank &amp; withdrawal details</p>
           <p className="mt-1 text-sm text-[#464555]">
-            Customer Razorpay payments use your Razorpay Route linked account. Complete this setup before accepting direct seller payments.
+            Order payments are credited to your BlipOut wallet automatically — no bank setup needed to receive payments. Add your bank or UPI details here to request withdrawals.
           </p>
-          <div className="mt-3 inline-flex rounded-full bg-[#e2e7ff] px-3 py-1 text-xs font-semibold text-[#3525cd]">
-            {payoutSetup?.payoutSetupStatus === "active" ? "Route payout active" : "Route payout setup needed"}
+          <div className="mt-3 inline-flex rounded-full bg-[#edf9f1] px-3 py-1 text-xs font-semibold text-[#1f8f4f]">
+            {payoutSetup?.payoutSetupStatus === "active" ? "Bank details saved" : "Bank details optional"}
           </div>
           <div className="mt-4 space-y-3">
             <div>
@@ -5420,9 +5506,9 @@ const StoreOwnerDashboard = () => {
               </div>
             </div>
           </div>
-          <div className="mt-4 rounded-xl bg-[#e2e7ff] px-4 py-3">
-            <p className="text-xs font-medium text-[#3525cd]">
-              The linked account id must come from Razorpay Route. Customer order checkout is blocked until this is active.
+          <div className="mt-4 rounded-xl bg-[#f2f3ff] px-4 py-3">
+            <p className="text-xs font-medium text-[#464555]">
+              Your UPI ID or bank account is used when you request a withdrawal from your BlipOut wallet. Razorpay linked account ID is optional — only needed if you use Razorpay Route.
             </p>
           </div>
           <button
@@ -5431,9 +5517,10 @@ const StoreOwnerDashboard = () => {
             disabled={isSavingPayoutSetup}
             className="mt-4 rounded-2xl bg-[#4f46e5] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#3525cd] disabled:cursor-not-allowed disabled:opacity-70"
           >
-            {isSavingPayoutSetup ? "Saving..." : "Save payout setup"}
+            {isSavingPayoutSetup ? "Saving..." : "Save bank details"}
           </button>
         </div>
+        <WithdrawalRequestPanel walletBalance={ownerWalletBalance} payoutSetup={payoutSetup} storeOwnerRole="store_owner" />
         <div className="mt-4 rounded-2xl border border-[#4f46e5]/10 bg-white p-5">
           <p className="font-semibold text-[#131b2e]">Reservation requests</p>
           <p className="mt-1 text-sm text-[#464555]">

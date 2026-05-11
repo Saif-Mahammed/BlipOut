@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { acceptDpdpNotice, getSessionProfile } from "@/lib/api";
 import { STORAGE_KEYS, normalizeRole } from "@/lib/app-config";
-import { useAuth, useUser } from "@/lib/auth";
+import { useAuth, useUser } from "@/lib/auth-hooks";
 
 const noticeItems = [
   "Name, phone, email, and saved addresses support account access and delivery.",

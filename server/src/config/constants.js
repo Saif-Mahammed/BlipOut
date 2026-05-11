@@ -133,6 +133,7 @@ export const WALLET_TRANSACTION_TYPE = {
   REFUND: "refund",
   CASHBACK: "cashback",
   ADJUSTMENT: "adjustment",
+  WITHDRAWAL: "withdrawal",
 };
 
 export const DISPUTE_STATUS = {

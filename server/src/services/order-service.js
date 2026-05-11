@@ -865,12 +865,24 @@ export async function placeOrder(client, { actor, input }) {
       referenceType: "order",
       referenceId: order.id,
       metadataJson: {
-        source: hasVerifiedGatewayPayment ? "razorpay_route" : "gateway",
+        source: hasVerifiedGatewayPayment ? "razorpay" : "gateway",
         gatewayOrderId: input.gatewayOrderId ?? null,
         gatewayTransferId: input.gatewayTransferId ?? null,
         gatewayTransferStatus: input.gatewayTransferStatus ?? null,
       },
     });
+
+    // Credit store owner wallet for verified gateway payments (no Razorpay Route needed)
+    if (hasVerifiedGatewayPayment && walletAmount === 0) {
+      await creditWallet(client, {
+        userId: store.owner_user_id,
+        amount: order.store_payout_amount,
+        transactionType: WALLET_TRANSACTION_TYPE.PAYMENT,
+        referenceType: "order",
+        referenceId: order.id,
+        note: `Store payout for order ${order.order_number}`,
+      });
+    }
   }
 
   await writeAuditLog(client, {

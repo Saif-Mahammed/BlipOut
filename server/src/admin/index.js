@@ -1843,4 +1843,43 @@ router.delete("/users/:userId", auditLog("delete_users_userid"), async (req, res
   res.json({ success: true, data });
 });
 
+// Withdrawal request management
+router.get("/withdrawal-requests", async (req, res) => {
+  const { rows } = await query(
+    `select wt.id as txn_id, wt.amount, wt.note, wt.created_at, wt.status,
+            p.full_name as user_name, p.email, p.phone, p.default_role,
+            w.user_id,
+            wwr.method, wwr.account_detail, wwr.status as request_status, wwr.created_at as requested_at
+     from wallet_transactions wt
+     join wallets w on w.id = wt.wallet_id
+     join profiles p on p.id = w.user_id
+     left join wallet_withdrawal_requests wwr on wwr.wallet_txn_id = wt.id
+     where wt.transaction_type = 'withdrawal'
+     order by wt.created_at desc
+     limit 100`,
+  );
+  res.json({ success: true, data: rows });
+});
+
+router.patch("/withdrawal-requests/:txnId/mark-processed", auditLog("update_withdrawal_requests_txnid_processed"), async (req, res) => {
+  const note = String(req.body?.note || "Processed by admin").trim();
+  const [txnResult] = await Promise.all([
+    query(
+      `update wallet_transactions
+       set status='completed'
+       where id=$1 and transaction_type='withdrawal'
+       returning id, amount, status`,
+      [req.params.txnId],
+    ),
+    query(
+      `update wallet_withdrawal_requests
+       set status='processed', processed_at=now(), processed_by=$2, admin_note=$3
+       where wallet_txn_id=$1`,
+      [req.params.txnId, req.adminSession?.userId, note],
+    ).catch(() => {}),
+  ]);
+  if (!txnResult.rows.length) return res.status(404).json({ success: false, error: "Withdrawal not found" });
+  res.json({ success: true, data: txnResult.rows[0] });
+});
+
 export default router;

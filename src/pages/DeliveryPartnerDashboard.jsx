@@ -36,7 +36,7 @@ import {
   uploadOrderProof,
   uploadPickupPhoto,
 } from "@/lib/api";
-import { useClerk, useUser } from "@/lib/auth";
+import { useClerk, useUser } from "@/lib/auth-hooks";
 import { ROUTES } from "@/lib/app-config";
 import { getFriendlyErrorMessage } from "@/lib/error-utils";
 import { formatAddress } from "@/lib/utils";
@@ -1241,10 +1241,14 @@ export default function DeliveryPartnerDashboard() {
                   <div className="mt-4 space-y-3">
                     <div className="overflow-hidden rounded-2xl border border-[#4f46e5]/10 bg-white" style={{ height: 220 }}>
                       <MapContainer
-                        center={[
-                          (detailStoreLocation.lat + detailDeliveryLocation.lat) / 2,
-                          (detailStoreLocation.lng + detailDeliveryLocation.lng) / 2,
-                        ]}
+                        center={
+                          partnerLocation
+                            ? [partnerLocation.lat, partnerLocation.lng]
+                            : [
+                                (detailStoreLocation.lat + detailDeliveryLocation.lat) / 2,
+                                (detailStoreLocation.lng + detailDeliveryLocation.lng) / 2,
+                              ]
+                        }
                         zoom={13}
                         style={{ height: "100%", width: "100%" }}
                         zoomAnimation={false}
@@ -1256,9 +1260,19 @@ export default function DeliveryPartnerDashboard() {
                         <Marker position={[detailDeliveryLocation.lat, detailDeliveryLocation.lng]}>
                           <Popup>Drop: {buildDropAddress(detailOrder)}</Popup>
                         </Marker>
+                        {partnerLocation && (
+                          <Marker
+                            position={[partnerLocation.lat, partnerLocation.lng]}
+                            animation="bounce"
+                            title="Your current location"
+                          >
+                            <Popup>You are here</Popup>
+                          </Marker>
+                        )}
                         <Polyline
                           positions={[
                             [detailStoreLocation.lat, detailStoreLocation.lng],
+                            ...(partnerLocation ? [[partnerLocation.lat, partnerLocation.lng]] : []),
                             [detailDeliveryLocation.lat, detailDeliveryLocation.lng],
                           ]}
                           color="#4f46e5"

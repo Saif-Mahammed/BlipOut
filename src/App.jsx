@@ -25,8 +25,8 @@ import {
 } from "@/components/ui/accordion";
 import { ROUTES, STORAGE_KEYS, getDashboardRoute, normalizeRole } from "@/lib/app-config";
 import { getPublicAnnouncements, getPublicConfig } from "@/lib/api";
-import { useAuth } from "@/lib/auth";
-import { useUser } from "@/lib/auth";
+import { useAuth } from "@/lib/auth-hooks";
+import { useUser } from "@/lib/auth-hooks";
 
 const categories = [
   { label: "Grocery", Icon: ShoppingBag },

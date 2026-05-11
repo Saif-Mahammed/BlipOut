@@ -3,7 +3,7 @@ import { ArrowLeft, CheckCircle2, FileText, ShieldCheck } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { apiRequest } from "@/lib/api";
 import { ROUTES, STORAGE_KEYS, USER_ROLES, getDashboardRoute, normalizeRole } from "@/lib/app-config";
-import { useUser } from "@/lib/auth";
+import { useUser } from "@/lib/auth-hooks";
 
 const TERMS = {
   [USER_ROLES.CUSTOMER]: `TERMS AND CONDITIONS / TERMS OF SERVICE - CUSTOMER
