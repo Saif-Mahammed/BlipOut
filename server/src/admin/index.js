@@ -793,8 +793,8 @@ router.get("/community/posts", async (req, res) => {
 router.post("/community/posts", auditLog("create_community_posts"), async (req, res) => {
   const { rows } = await query(
     `
-      insert into community_posts (title, body, author_name, tags, image_url, is_published)
-      values ($1,$2,$3,$4::text[],$5,$6)
+      insert into community_posts (title, body, author_name, tags, image_url, is_published, moderation_status)
+      values ($1,$2,$3,$4::text[],$5,$6,$7)
       returning *
     `,
     [
@@ -804,6 +804,7 @@ router.post("/community/posts", auditLog("create_community_posts"), async (req, 
       normalizeTags(req.body?.tags),
       req.body?.imageUrl || null,
       req.body?.isPublished === true,
+      req.body?.moderationStatus || (req.body?.isPublished === true ? "approved" : "pending"),
     ],
   );
   res.status(201).json({ success: true, data: rows[0] });
@@ -819,6 +820,7 @@ router.patch("/community/posts/:id", auditLog("update_community_posts_id"), asyn
           tags=coalesce($5::text[],tags),
           image_url=coalesce($6,image_url),
           is_published=coalesce($7,is_published),
+          moderation_status=coalesce($8,moderation_status),
           updated_at=now()
       where id=$1
       returning *
@@ -831,6 +833,7 @@ router.patch("/community/posts/:id", auditLog("update_community_posts_id"), asyn
       typeof req.body?.tags === "undefined" ? null : normalizeTags(req.body.tags),
       req.body?.imageUrl || null,
       typeof req.body?.isPublished === "undefined" ? null : req.body.isPublished === true,
+      req.body?.moderationStatus || null,
     ],
   );
   res.json({ success: true, data: rows[0] || null });

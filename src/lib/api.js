@@ -331,22 +331,22 @@ export async function downloadProfileExport(role) {
   return response.blob();
 }
 
-export async function downloadOrderInvoice(orderId, role) {
+export async function downloadOrderInvoice(orderId, role, { format = "pdf" } = {}) {
   const requestRole =
     role ||
     normalizeRole(localStorage.getItem(STORAGE_KEYS.USER_ROLE)) ||
     USER_ROLES.CUSTOMER;
   const useDevBypass = env.enableDevAuthBypass && isLocalApiUrl();
-  const separator = String(orderId).includes("?") ? "&" : "?";
-  const url = `${env.apiUrl}/api/v1/orders/${encodeURIComponent(orderId)}/invoice${
-    useDevBypass ? `${separator}devRole=${encodeURIComponent(requestRole)}` : ""
-  }`;
+  const search = new URLSearchParams();
+  if (format) search.set("format", format);
+  if (useDevBypass) search.set("devRole", requestRole);
+  const url = `${env.apiUrl}/api/v1/orders/${encodeURIComponent(orderId)}/invoice?${search.toString()}`;
   const response = await fetch(url, {
     method: "GET",
     cache: "no-store",
     credentials: "include",
     headers: {
-      Accept: "text/html",
+      Accept: format === "pdf" ? "application/pdf" : "text/html",
       "Accept-Language": readLanguagePreference(),
       ...(useDevBypass ? buildDevAuthHeaders(requestRole) : {}),
       ...(!useDevBypass && readAuthToken()

@@ -2202,12 +2202,12 @@ const UserDashboard = () => {
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `blipout-invoice-${String(orderId).slice(0, 8)}.html`;
+      link.download = `blipout-invoice-${String(orderId).slice(0, 8)}.pdf`;
       document.body.appendChild(link);
       link.click();
       link.remove();
       URL.revokeObjectURL(url);
-      showToast("Invoice downloaded. Open it to print or save as PDF.");
+      showToast("PDF tax invoice downloaded.");
     } catch (error) {
       showToast(error.message || "Could not download the invoice right now.", "error");
     }
@@ -9371,7 +9371,7 @@ const UserDashboard = () => {
       </AnimatePresence>
 
       <Dialog open={showCustomerOrderDetails} onOpenChange={setShowCustomerOrderDetails}>
-        <DialogContent className="max-h-[90vh] w-[calc(100vw-1rem)] overflow-hidden rounded-[28px] border border-[#6c5ce7]/10 bg-white p-0 sm:max-w-3xl">
+        <DialogContent className="mobile-order-detail-dialog max-h-[90vh] w-[calc(100vw-1rem)] overflow-hidden rounded-[28px] border border-[#6c5ce7]/10 bg-white p-0 sm:max-w-3xl">
           <DialogHeader className="border-b border-[#6c5ce7]/10 px-4 py-4 sm:px-6 sm:py-5">
             <DialogTitle className="text-2xl font-semibold text-[#1e1633]">
               {selectedCustomerOrder?.item || "Order details"}

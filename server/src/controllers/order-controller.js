@@ -1,3 +1,4 @@
+import PDFDocument from "pdfkit";
 import { query } from "../db/pool.js";
 import { withTransaction } from "../db/transaction.js";
 import {
@@ -11,6 +12,7 @@ import {
 import { addOrderProof } from "../services/proof-service.js";
 import { AppError } from "../utils/app-error.js";
 import { sanitizeText } from "../lib/sanitize.js";
+import { FEATURE_FLAGS } from "../config/constants.js";
 
 async function getAccessibleOrder(orderId, profileId, role) {
   const { rows } = await query(
@@ -136,6 +138,70 @@ function money(value) {
   return `Rs ${Number(value || 0).toFixed(2)}`;
 }
 
+async function isFeatureEnabled(key) {
+  const { rows } = await query("select is_enabled from feature_flags where key=$1", [key]);
+  return rows[0]?.is_enabled === true;
+}
+
+function writePdfInvoice({ res, invoiceNumber, order, customer, address, items, payments, platformGstin, storeGstin, taxTotal }) {
+  const doc = new PDFDocument({ size: "A4", margin: 42, info: { Title: invoiceNumber } });
+  res.setHeader("Content-Type", "application/pdf");
+  res.setHeader("Content-Disposition", `attachment; filename="${invoiceNumber}.pdf"`);
+  doc.pipe(res);
+
+  doc.fontSize(20).fillColor("#1e1633").text("BlipOut Tax Invoice", { continued: false });
+  doc.moveDown(0.4).fontSize(9).fillColor("#6f7291")
+    .text(`Invoice ${invoiceNumber}`)
+    .text(`Order ${order.order_number || order.id}`)
+    .text(`Date ${new Date(order.created_at).toLocaleString("en-IN")}`)
+    .text(`BlipOut GSTIN: ${platformGstin}`)
+    .text(`Store GSTIN: ${storeGstin}`);
+
+  doc.moveDown().fontSize(11).fillColor("#1e1633").text("Customer", { underline: true });
+  doc.fontSize(9).fillColor("#4f4b70")
+    .text(customer.full_name || "Customer")
+    .text(customer.email || "")
+    .text(customer.phone || "")
+    .text(address.label || address.address_line1 || order.delivery_address || "");
+
+  doc.moveDown().fontSize(11).fillColor("#1e1633").text("Store", { underline: true });
+  doc.fontSize(9).fillColor("#4f4b70")
+    .text(order.store_name || "Store")
+    .text(`Rider: ${order.delivery_partner_name || "Assigned when ready"}`);
+
+  doc.moveDown().fontSize(11).fillColor("#1e1633").text("Items", { underline: true });
+  doc.fontSize(8).fillColor("#4f4b70");
+  items.forEach((item, index) => {
+    const taxable = Number(item.total_amount || 0) - Number(item.tax_amount || 0);
+    doc.text(
+      `${index + 1}. ${item.product_name_snapshot} | Qty ${item.quantity} | Rate ${money(item.unit_price)} | GST ${item.gst_rate_snapshot || 0}% | Taxable ${money(taxable)} | Tax ${money(item.tax_amount)} | Total ${money(item.total_amount)}`,
+      { width: 510 },
+    );
+  });
+  if (!items.length) doc.text("No line items found for this order.");
+
+  doc.moveDown().fontSize(11).fillColor("#1e1633").text("Totals", { underline: true });
+  [
+    ["Items subtotal", order.subtotal],
+    ["Product GST", order.product_tax_total],
+    ["Delivery fee", order.delivery_fee],
+    ["Platform fee", order.platform_fee],
+    ["Platform GST", order.platform_fee_tax],
+    ["Discount", -Number(order.discount_total || 0)],
+    ["Grand total", order.grand_total],
+  ].forEach(([label, value]) => doc.fontSize(9).fillColor("#4f4b70").text(`${label}: ${money(value)}`));
+
+  doc.moveDown().fontSize(11).fillColor("#1e1633").text("Payments", { underline: true });
+  const paymentRows = payments.length ? payments : [{ payment_purpose: order.payment_method, status: order.payment_status, gateway_provider: order.payment_flow, amount: order.grand_total }];
+  paymentRows.forEach((payment) => {
+    doc.fontSize(8).fillColor("#4f4b70").text(`${payment.payment_purpose || "payment"} | ${payment.status || ""} | ${payment.gateway_provider || ""} | ${money(payment.amount)}`);
+  });
+
+  doc.moveDown().fontSize(8).fillColor("#6f7291")
+    .text(`Total tax collected: ${money(taxTotal)}. Generated from immutable order item, tax, payment, payout, and delivery snapshots stored by BlipOut.`);
+  doc.end();
+}
+
 export async function getOrderInvoice(req, res) {
   const order = await getAccessibleOrder(
     req.params.orderId,
@@ -190,6 +256,22 @@ export async function getOrderInvoice(req, res) {
       </tr>
     `).join("")
     : `<tr><td>${escapeHtml(order.payment_method)}</td><td>${escapeHtml(order.payment_status)}</td><td>${escapeHtml(order.payment_flow || "")}</td><td>${money(order.grand_total)}</td></tr>`;
+
+  const wantsPdf = req.query.format === "pdf" || String(req.get("accept") || "").includes("application/pdf");
+  if (wantsPdf && await isFeatureEnabled(FEATURE_FLAGS.PDF_INVOICE_ENABLED)) {
+    return writePdfInvoice({
+      res,
+      invoiceNumber,
+      order,
+      customer,
+      address,
+      items,
+      payments,
+      platformGstin,
+      storeGstin,
+      taxTotal,
+    });
+  }
 
   const html = `<!doctype html>
 <html lang="en">

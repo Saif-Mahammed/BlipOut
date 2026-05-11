@@ -6,6 +6,7 @@ __API_DOMAIN__ {
   }
 
   handle /uploads/* {
+    header Cache-Control "public, max-age=31536000, immutable"
     reverse_proxy 127.0.0.1:4000
   }
 

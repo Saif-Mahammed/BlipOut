@@ -44,6 +44,7 @@ export const FEATURE_FLAGS = {
   STORE_ANALYTICS_ENABLED: "store_analytics_enabled",
   PARTNER_EARNINGS_ENABLED: "partner_earnings_enabled",
   PARTNER_RATING_ENABLED: "partner_rating_enabled",
+  PDF_INVOICE_ENABLED: "pdf_invoice_enabled",
   ANNOUNCEMENT_BANNER_ENABLED: "announcement_banner_enabled",
   COUPON_ADMIN_UI_ENABLED: "coupon_admin_ui_enabled",
   BULK_PRODUCT_CSV_ENABLED: "bulk_product_csv_enabled",
