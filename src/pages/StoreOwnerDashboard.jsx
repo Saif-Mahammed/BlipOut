@@ -606,6 +606,7 @@ const StoreOwnerDashboard = () => {
             logoUrl: ownerStore.logo_url || "",
             bannerUrl: ownerStore.banner_url || "",
             isOpen: ownerStore.visibility_active !== false,
+            onboardingStatus: ownerStore.onboarding_status || "",
           }
         : {}),
     };
@@ -909,6 +910,7 @@ const StoreOwnerDashboard = () => {
     autoAccept: false,
     logoUrl: "",
     bannerUrl: "",
+    onboardingStatus: "",
   }));
   const [storeAssetUploadState, setStoreAssetUploadState] = useState({
     logo: false,
@@ -5078,15 +5080,30 @@ const StoreOwnerDashboard = () => {
 
   // Settings Content
   const renderSettingsContent = () => {
+    const normalizedOnboardingStatus = String(storeSettings.onboardingStatus || "").trim().toLowerCase();
+    const isPubliclyApproved =
+      !normalizedOnboardingStatus ||
+      ["approved", "active", "completed", "complete", "live"].includes(normalizedOnboardingStatus);
+    const visibilityMessage = isPubliclyApproved
+      ? storeSettings.isOpen !== false
+        ? "Your store is visible to customers"
+        : "Your store is hidden from customers"
+      : "Dashboard is ready. Customer visibility starts after approval.";
+
     return (
       <div className="space-y-6">
         <div ref={visibilitySectionRef} className="mb-6 flex flex-col gap-4 rounded-2xl border border-[#4f46e5]/10 bg-white px-5 py-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="font-black text-[#131b2e]">Store visibility</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="font-black text-[#131b2e]">Store visibility</p>
+              {!isPubliclyApproved ? (
+                <span className="rounded-full bg-[#fff7e8] px-2.5 py-1 text-[0.68rem] font-black text-[#9a6400]">
+                  Approval pending
+                </span>
+              ) : null}
+            </div>
             <p className="mt-0.5 text-sm text-[#464555]">
-              {storeSettings.isOpen !== false
-                ? "Your store is visible to customers"
-                : "Your store is hidden from customers"}
+              {visibilityMessage}
             </p>
           </div>
           <button
