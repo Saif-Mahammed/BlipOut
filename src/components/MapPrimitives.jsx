@@ -31,6 +31,7 @@ function collectMarkers(children, markers = []) {
       const popup = collectPopupText(child.props.children);
       if (position) {
         markers.push({
+          id: child.props.id ?? child.key ?? undefined,
           position,
           label: child.props.label,
           title: child.props.title,
