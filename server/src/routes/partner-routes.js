@@ -2,9 +2,11 @@ import { Router } from "express";
 import { query } from "../db/pool.js";
 import { ensureRedisConnection } from "../lib/redis.js";
 import { requireRole } from "../middleware/require-role.js";
-import { ROLES } from "../config/constants.js";
+import { FEATURE_FLAGS, ROLES } from "../config/constants.js";
 import { asyncHandler } from "../utils/async-handler.js";
 import { assertNotBlocklisted } from "../services/blocklist-service.js";
+import { AppError } from "../utils/app-error.js";
+import { postSafetyCheckinConfirmation } from "../controllers/local-feature-controller.js";
 
 const router = Router();
 
@@ -69,6 +71,43 @@ router.post(
     if (!rows.length) return res.status(404).json({ success: false, error: "Delivery partner not found" });
     await assertNotBlocklisted("DELIVERY_PARTNER", rows[0].id);
     res.json({ success: true, data: rows[0] });
+  }),
+);
+
+router.post(
+  "/safety-checkins/:checkinId/confirm",
+  requireRole(ROLES.LOCAL_MOBILITY_PROVIDER),
+  asyncHandler(postSafetyCheckinConfirmation),
+);
+
+router.get(
+  "/earnings",
+  requireRole(ROLES.LOCAL_MOBILITY_PROVIDER),
+  asyncHandler(async (req, res) => {
+    const featureResult = await query(
+      "select is_enabled from feature_flags where key=$1",
+      [FEATURE_FLAGS.PARTNER_EARNINGS_ENABLED],
+    );
+    if (!featureResult.rows[0]?.is_enabled) {
+      throw new AppError("This feature is not enabled yet.", 404, "PARTNER_EARNINGS_DISABLED");
+    }
+    const { rows } = await query(
+      `
+        select
+          dp.id as partner_id,
+          coalesce(sum(o.delivery_partner_payout), 0) as total_earnings,
+          count(*) filter (where o.status = 'delivered')::int as completed_orders,
+          coalesce(avg(r.rating), 0) as average_rating
+        from delivery_partners dp
+        left join orders o on o.delivery_partner_id = dp.id and o.deleted_at is null
+        left join reviews r on r.delivery_partner_id = dp.id and r.deleted_at is null
+        where dp.user_id = $1
+        group by dp.id
+        limit 1
+      `,
+      [req.auth.profile.id],
+    );
+    res.json({ success: true, data: rows[0] || null });
   }),
 );
 

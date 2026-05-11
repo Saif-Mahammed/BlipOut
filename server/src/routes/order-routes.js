@@ -8,6 +8,7 @@ import {
   patchOrderStatus,
   postOrderComment,
   previewOrderTotals,
+  reorderOrder,
   uploadOrderProof,
 } from "../controllers/order-controller.js";
 import { proofUpload, provisionUpload } from "../middleware/upload.js";
@@ -55,6 +56,11 @@ router.post(
   asyncHandler(previewOrderTotals),
 );
 router.get("/:orderId/invoice", asyncHandler(getOrderInvoice));
+router.post(
+  "/:orderId/reorder",
+  requireRole(ROLES.CUSTOMER, ROLES.ADMIN),
+  asyncHandler(reorderOrder),
+);
 router.get("/:orderId", asyncHandler(getOrderDetails));
 router.get("/:orderId/tracking", asyncHandler(async (req, res) => {
   const { rows } = await query(

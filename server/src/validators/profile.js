@@ -25,6 +25,7 @@ export const updateProfileSchema = z.object({
   address: z.string().trim().min(3).max(240).optional(),
   preferredPayment: z.string().trim().min(2).max(80).optional(),
   preferredLanguage: z.enum(["en", "hi", "ta", "te", "mr", "bn", "gu", "kn", "ml", "pa"]).optional(),
+  whatsappNotificationsEnabled: z.boolean().optional(),
   lastLatitude: z.number().finite().optional(),
   lastLongitude: z.number().finite().optional(),
   savedLocations: z.array(savedLocationSchema).max(10).optional(),

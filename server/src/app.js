@@ -9,6 +9,7 @@ import { readFileSync } from "fs";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
 import adminPanel from "./admin/index.js";
+import { requireAdminPortalIpAllowlist } from "./admin/ip-allowlist.js";
 import customerCarePanel from "./customer-care/index.js";
 import developerPanel from "./developer/index.js";
 import razorpayWebhook from "./routes/razorpay-webhook.js";
@@ -152,6 +153,7 @@ app.use(
         ],
         "frame-src": ["https://api.razorpay.com", "https://checkout.razorpay.com"],
         "script-src-attr": ["'unsafe-inline'"],
+        "report-uri": ["/api/v1/public/csp-report"],
       },
     },
   }),
@@ -164,9 +166,9 @@ app.use((req, res, next) => {
   next();
 });
 app.use("/webhooks", express.raw({ type: "application/json", limit: "512kb" }), razorpayWebhook);
-app.use(express.json({ limit: "512kb" }));
+app.use(express.json({ limit: "100kb" }));
 app.use(cookieParser());
-app.use(express.urlencoded({ extended: true, limit: "512kb" }));
+app.use(express.urlencoded({ extended: true, limit: "100kb" }));
 app.use(requestLogger);
 app.use(
   "/uploads",
@@ -230,6 +232,7 @@ app.get("/api/readiness", async (req, res, next) => {
   }
 });
 
+app.use(["/blipout-admin", "/blipout-admin/api"], requireAdminPortalIpAllowlist);
 app.use("/blipout-admin/api", noStorePortalResponses, adminPanel);
 app.get(["/blipout-admin", "/blipout-admin/panel"], (req, res) => {
   sendPortalHtml(res, adminPanelHtml);

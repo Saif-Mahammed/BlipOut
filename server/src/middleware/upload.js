@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import crypto from "crypto";
 import multer from "multer";
 import { fileTypeFromBuffer } from "file-type";
 import { env } from "../config/env.js";
@@ -10,10 +11,14 @@ const uploadDir = path.resolve("server/uploads/order-proofs");
 const vendorPhotoDir = path.resolve("server/uploads/vendor-photos");
 const provisionDir = path.resolve("server/uploads/proofs-of-provision");
 const reviewPhotoDir = path.resolve("server/uploads/review-photos");
+const productImageDir = path.resolve("server/uploads/products");
+const storeAssetDir = path.resolve("server/uploads/stores");
 fs.mkdirSync(uploadDir, { recursive: true });
 fs.mkdirSync(vendorPhotoDir, { recursive: true });
 fs.mkdirSync(provisionDir, { recursive: true });
 fs.mkdirSync(reviewPhotoDir, { recursive: true });
+fs.mkdirSync(productImageDir, { recursive: true });
+fs.mkdirSync(storeAssetDir, { recursive: true });
 
 const MIME_EXTENSIONS = {
   "image/jpeg": "jpg",
@@ -22,13 +27,12 @@ const MIME_EXTENSIONS = {
 };
 
 function createFilename(req, file, destination, actualMime) {
-  const safeName = file.originalname.replace(/[^a-zA-Z0-9.-]/g, "_");
   const suffix = MIME_EXTENSIONS[actualMime] || "jpg";
   if (destination === provisionDir) {
     const kind = req.proofKind || req.body?.proofKind || "proof";
-    return `${kind}.${suffix}`;
+    return `${kind}-${crypto.randomUUID()}.${suffix}`;
   }
-  return `${Date.now()}-${safeName}`;
+  return `${crypto.randomUUID()}.${suffix}`;
 }
 
 function resolveDestination(req, destination) {
@@ -41,11 +45,11 @@ function resolveDestination(req, destination) {
   return orderDir;
 }
 
-function createImageUpload(destination) {
+function createImageUpload(destination, options = {}) {
   const upload = multer({
     storage: multer.memoryStorage(),
     limits: {
-      fileSize: parseInt(env.maxProofFileSizeMb || "5", 10) * 1024 * 1024,
+      fileSize: parseInt(options.maxFileSizeMb || env.maxProofFileSizeMb || "5", 10) * 1024 * 1024,
       files: 1,
     },
     fileFilter: (req, file, cb) => {
@@ -111,3 +115,5 @@ export const proofUpload = createImageUpload(uploadDir);
 export const vendorPhotoUpload = createImageUpload(vendorPhotoDir);
 export const reviewPhotoUpload = createImageUpload(reviewPhotoDir);
 export const provisionUpload = createImageUpload(provisionDir);
+export const productImageUpload = createImageUpload(productImageDir, { maxFileSizeMb: "2" });
+export const storeAssetUpload = createImageUpload(storeAssetDir, { maxFileSizeMb: "2" });

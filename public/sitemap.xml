@@ -7,5 +7,6 @@
   <url><loc>https://blipout.com/terms/delivery-partner</loc><changefreq>monthly</changefreq><priority>0.4</priority></url>
   <url><loc>https://blipout.com/terms/thela-vendor</loc><changefreq>monthly</changefreq><priority>0.4</priority></url>
   <url><loc>https://blipout.com/privacy-policy</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://blipout.com/refund-policy</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
   <url><loc>https://blipout.com/delete-account</loc><changefreq>monthly</changefreq><priority>0.3</priority></url>
 </urlset>

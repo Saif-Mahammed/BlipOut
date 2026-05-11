@@ -2,6 +2,8 @@ import { withTransaction } from "../db/transaction.js";
 import { getCachedJson, setCachedJson } from "../services/cache-service.js";
 import {
   activateProductBoost,
+  attachProductImage,
+  bulkUploadProducts,
   createProduct,
   deleteProduct,
   listStoreProducts,
@@ -114,8 +116,20 @@ export async function createStoreProduct(req, res) {
   res.status(201).json({ success: true, data });
 }
 
+export async function bulkUploadStoreProducts(req, res) {
+  const data = await withTransaction((client) =>
+    bulkUploadProducts(client, {
+      actor: req.auth,
+      input: req.body || {},
+    })
+  );
+
+  res.status(201).json({ success: true, data });
+}
+
 export async function getPublicProducts(req, res) {
-  const cacheKey = `public-products:${req.query.storeId || "all"}:${req.query.categoryId || "all"}:${req.query.page || 1}:${req.query.limit || 20}:${req.query.search || ""}:${req.lang || "en"}`;
+  const searchQuery = req.query.q || req.query.search || "";
+  const cacheKey = `public-products:${req.query.storeId || "all"}:${req.query.categoryId || "all"}:${req.query.page || 1}:${req.query.limit || 20}:${searchQuery}:${req.lang || "en"}`;
   const cached = await getCachedJson(cacheKey);
 
   if (cached) {
@@ -130,6 +144,7 @@ export async function getPublicProducts(req, res) {
       page: req.query.page,
       limit: req.query.limit,
       search: req.query.search,
+      q: req.query.q,
     })
   );
   const localizedData = {
@@ -195,6 +210,25 @@ export async function updateStoreProduct(req, res) {
   );
 
   res.json({ success: true, data });
+}
+
+export async function uploadProductImage(req, res) {
+  if (!req.file) {
+    return res.status(400).json({
+      success: false,
+      error: { code: "PRODUCT_IMAGE_REQUIRED", message: "Upload a product image." },
+    });
+  }
+
+  const data = await withTransaction((client) =>
+    attachProductImage(client, {
+      actor: req.auth,
+      productId: req.params.productId,
+      imageUrl: `/uploads/products/${req.file.filename}`,
+    })
+  );
+
+  res.status(201).json({ success: true, data });
 }
 
 export async function deleteStoreProduct(req, res) {

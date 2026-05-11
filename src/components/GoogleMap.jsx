@@ -19,6 +19,20 @@ const DEFAULT_MAP_OPTIONS = {
   ],
 };
 
+function normalizeMarkerIcon(icon) {
+  if (!icon || !window.google?.maps) return icon;
+  if (!icon.scaledSize && !icon.anchor) return icon;
+  return {
+    ...icon,
+    scaledSize: icon.scaledSize
+      ? new window.google.maps.Size(icon.scaledSize.width, icon.scaledSize.height)
+      : undefined,
+    anchor: icon.anchor
+      ? new window.google.maps.Point(icon.anchor.x, icon.anchor.y)
+      : undefined,
+  };
+}
+
 export default function GoogleMap({
   center,
   children,
@@ -65,6 +79,12 @@ export default function GoogleMap({
           key={`${marker.position.lat}-${marker.position.lng}-${index}`}
           position={marker.position}
           label={marker.label}
+          icon={normalizeMarkerIcon(marker.icon)}
+          animation={
+            marker.animation === "bounce" && window.google?.maps?.Animation
+              ? window.google.maps.Animation.BOUNCE
+              : undefined
+          }
           draggable={draggableMarker && index === 0}
           title={marker.title || marker.popup || marker.label}
           onClick={() => setActiveMarkerIndex(index)}

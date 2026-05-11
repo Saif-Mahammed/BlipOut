@@ -11,6 +11,7 @@ import {
 import { asyncHandler } from "../utils/async-handler.js";
 import { validate } from "../middleware/validate.js";
 import { createRateLimiter } from "../middleware/rate-limit.js";
+import { verifyTurnstileIfEnabled } from "../middleware/turnstile.js";
 import {
   loginSchema,
   registerSchema,
@@ -39,8 +40,8 @@ const phoneAuthLimiter = createRateLimiter({
   message: "Too many phone verification attempts. Please try again in 15 minutes.",
 });
 
-router.post("/register", authLimiter, validate({ body: registerSchema }), asyncHandler(registerLocalAccount));
-router.post("/login", authLimiter, validate({ body: loginSchema }), asyncHandler(loginLocalAccount));
+router.post("/register", authLimiter, verifyTurnstileIfEnabled, validate({ body: registerSchema }), asyncHandler(registerLocalAccount));
+router.post("/login", authLimiter, verifyTurnstileIfEnabled, validate({ body: loginSchema }), asyncHandler(loginLocalAccount));
 router.post("/otp/phone/send", phoneOtpLimiter, asyncHandler(sendPhoneOtp));
 router.post("/otp/phone/verify", phoneAuthLimiter, asyncHandler(confirmPhoneOtp));
 router.post("/login/phone", phoneAuthLimiter, asyncHandler(loginPhoneAccount));

@@ -1,4 +1,10 @@
-import { getSessionBootstrapData, updateProfile } from "../services/profile-service.js";
+import {
+  acceptDpdpNotice,
+  getSessionBootstrapData,
+  updateProfile,
+} from "../services/profile-service.js";
+import { getConfigValue } from "../services/platform-config-service.js";
+import { query } from "../db/pool.js";
 import { sanitizeText } from "../lib/sanitize.js";
 
 function sanitizeProfileInput(input) {
@@ -34,6 +40,43 @@ export async function updateCurrentSessionProfile(req, res) {
     success: true,
     data: {
       profile,
+    },
+  });
+}
+
+export async function acceptCurrentSessionDpdpNotice(req, res) {
+  const profile = await acceptDpdpNotice(req.auth.profile.id);
+
+  res.json({
+    success: true,
+    data: {
+      profile,
+    },
+  });
+}
+
+export async function getCurrentTermsStatus(req, res) {
+  const role = req.auth.profile.default_role;
+  const currentVersion = await getConfigValue("terms_current_version", "1.1-privacy-1.2");
+  const { rows } = await query(
+    `
+      select accepted_at
+      from tnc_acceptances
+      where user_id = $1
+        and role = $2
+        and version = $3
+      limit 1
+    `,
+    [req.auth.profile.id, role, currentVersion],
+  );
+
+  res.json({
+    success: true,
+    data: {
+      role,
+      currentVersion,
+      acceptedAt: rows[0]?.accepted_at || null,
+      requiresAcceptance: !rows.length,
     },
   });
 }

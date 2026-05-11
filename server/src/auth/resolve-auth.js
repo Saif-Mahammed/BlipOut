@@ -4,6 +4,7 @@ import {
   getLocalAuthReadiness,
   verifyLocalAccessToken,
 } from "./local-auth-provider.js";
+import { getCookieToken } from "./session-cookie.js";
 import { AppError } from "../utils/app-error.js";
 
 function getBearerToken(req) {
@@ -14,7 +15,7 @@ function getBearerToken(req) {
 }
 
 export async function resolveAuthClaims(req) {
-  const token = getBearerToken(req);
+  const token = getCookieToken(req) || getBearerToken(req);
 
   if (shouldUseExplicitDevAuth(req, env.enableDevAuthBypass)) {
     return buildDevClaims(req);

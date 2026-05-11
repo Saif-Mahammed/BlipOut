@@ -4,14 +4,23 @@ import { asyncHandler } from "../utils/async-handler.js";
 import {
   getCurrentSessionBootstrap,
   getCurrentSessionProfile,
+  getCurrentTermsStatus,
+  acceptCurrentSessionDpdpNotice,
   updateCurrentSessionProfile,
 } from "../controllers/profile-controller.js";
+import { getMySpendingAnalytics } from "../controllers/marketing-controller.js";
+import { deleteMySession, getMySessions } from "../controllers/session-controller.js";
 import { updateProfileSchema } from "../validators/profile.js";
 
 const router = Router();
 
 router.get("/me", asyncHandler(getCurrentSessionProfile));
 router.get("/bootstrap", asyncHandler(getCurrentSessionBootstrap));
+router.get("/terms-status", asyncHandler(getCurrentTermsStatus));
+router.get("/spending-analytics", asyncHandler(getMySpendingAnalytics));
+router.get("/sessions", asyncHandler(getMySessions));
+router.delete("/sessions/:sessionId", asyncHandler(deleteMySession));
+router.post("/dpdp-notice", asyncHandler(acceptCurrentSessionDpdpNotice));
 router.patch(
   "/me",
   validate({ body: updateProfileSchema }),

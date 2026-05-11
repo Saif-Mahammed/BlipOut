@@ -3,6 +3,7 @@ import { resolveAuthClaims } from "../auth/resolve-auth.js";
 import { AppError } from "../utils/app-error.js";
 import { ensureProfileFromClaims } from "../services/profile-service.js";
 import { ensureRedisConnection } from "../lib/redis.js";
+import { getCookieToken } from "../auth/session-cookie.js";
 
 function getBearerToken(req) {
   const authHeader = req.headers.authorization || "";
@@ -11,12 +12,16 @@ function getBearerToken(req) {
     : null;
 }
 
+function getRequestToken(req) {
+  return getCookieToken(req) || getBearerToken(req);
+}
+
 function getTokenDenylistId(claims, token) {
   return claims?.jti || createHash("sha256").update(token).digest("hex");
 }
 
 async function assertTokenNotRevoked(req, claims) {
-  const token = getBearerToken(req);
+  const token = getRequestToken(req);
   if (!token) return;
 
   const redis = await ensureRedisConnection();

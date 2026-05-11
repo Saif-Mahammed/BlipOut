@@ -82,6 +82,33 @@ export async function listFavorites(client, userId) {
   return result.rows;
 }
 
+async function assertDeliveredStoreOrderForReview(client, { userId, storeId, orderId }) {
+  if (!storeId) {
+    return;
+  }
+
+  const result = await client.query(
+    `
+      select id
+      from orders
+      where user_id = $1
+        and store_id = $2
+        and lower(status) = 'delivered'
+        and deleted_at is null
+        and ($3::uuid is null or id = $3)
+      limit 1
+    `,
+    [userId, storeId, orderId ?? null],
+  );
+
+  assertCondition(
+    result.rowCount > 0,
+    "You can review this store after a delivered order.",
+    403,
+    "REVIEW_REQUIRES_DELIVERED_ORDER",
+  );
+}
+
 export async function createReview(client, { actor, input }) {
   const businessConfig = await loadBusinessConfig(client);
   assertCondition(
@@ -90,6 +117,12 @@ export async function createReview(client, { actor, input }) {
     409,
     "REVIEWS_DISABLED"
   );
+
+  await assertDeliveredStoreOrderForReview(client, {
+    userId: actor.profile.id,
+    storeId: input.storeId,
+    orderId: input.orderId,
+  });
 
   const result = await client.query(
     `
@@ -126,6 +159,53 @@ export async function createReview(client, { actor, input }) {
     storeId: input.storeId,
     deliveryPartnerId: input.deliveryPartnerId,
     vendorUserId: input.vendorUserId,
+  });
+
+  return result.rows[0];
+}
+
+export async function createDeliveryPartnerReview(client, { actor, input }) {
+  const businessConfig = await loadBusinessConfig(client);
+  assertCondition(
+    businessConfig.featureFlags.partner_rating_enabled,
+    "Delivery partner ratings are currently disabled.",
+    409,
+    "PARTNER_RATING_DISABLED",
+  );
+
+  const orderResult = await client.query(
+    `
+      select id, delivery_partner_id
+      from orders
+      where id = $1
+        and user_id = $2
+        and lower(status) = 'delivered'
+        and delivery_partner_id is not null
+        and deleted_at is null
+      limit 1
+    `,
+    [input.orderId, actor.profile.id],
+  );
+
+  assertCondition(orderResult.rowCount > 0, "You can rate a delivery partner after delivery.", 403, "PARTNER_REVIEW_REQUIRES_DELIVERY");
+
+  const result = await client.query(
+    `
+      insert into reviews (user_id, order_id, delivery_partner_id, rating, comment, status, is_visible)
+      values ($1,$2,$3,$4,$5,'published',true)
+      returning *
+    `,
+    [
+      actor.profile.id,
+      input.orderId,
+      orderResult.rows[0].delivery_partner_id,
+      input.rating,
+      input.comment || null,
+    ],
+  );
+
+  await refreshReviewRollups(client, {
+    deliveryPartnerId: orderResult.rows[0].delivery_partner_id,
   });
 
   return result.rows[0];

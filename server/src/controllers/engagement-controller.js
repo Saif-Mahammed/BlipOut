@@ -2,6 +2,7 @@ import { withTransaction } from "../db/transaction.js";
 import {
   addFavorite,
   createReview,
+  createDeliveryPartnerReview,
   listFavorites,
   listReviews,
   removeFavorite,
@@ -56,6 +57,17 @@ export async function createNewReview(req, res) {
     createReview(client, {
       actor: req.auth,
       input: { ...req.body, photoUrl },
+    })
+  );
+
+  res.status(201).json({ success: true, data });
+}
+
+export async function createNewDeliveryPartnerReview(req, res) {
+  const data = await withTransaction((client) =>
+    createDeliveryPartnerReview(client, {
+      actor: req.auth,
+      input: req.body,
     })
   );
 

@@ -72,9 +72,13 @@ export function createRateLimiter({
       const { totalHits, expiresAt } = await incrementWithRedis(key, windowMs);
       const remaining = Math.max(0, max - totalHits);
 
+      const resetAt = new Date(expiresAt).toISOString();
+      res.setHeader("X-RateLimit-Limit", max);
+      res.setHeader("X-RateLimit-Remaining", remaining);
+      res.setHeader("X-RateLimit-Reset", resetAt);
       res.setHeader("x-ratelimit-limit", max);
       res.setHeader("x-ratelimit-remaining", remaining);
-      res.setHeader("x-ratelimit-reset", new Date(expiresAt).toISOString());
+      res.setHeader("x-ratelimit-reset", resetAt);
 
       if (totalHits > max) {
         throw new AppError(

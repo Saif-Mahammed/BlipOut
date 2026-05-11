@@ -11,6 +11,7 @@ export function getPool() {
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 5000,
       statement_timeout: 30000,
+      idle_in_transaction_session_timeout: 60000,
       query_timeout: 30000,
       ssl: env.nodeEnv === "production" ? { rejectUnauthorized: false } : false,
     });

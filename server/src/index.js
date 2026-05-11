@@ -3,6 +3,7 @@ import { assertServerEnv, env } from "./config/env.js";
 import { closeDatabasePool, verifyDatabaseConnection } from "./db/pool.js";
 import { closeRedisConnection, ensureRedisConnection } from "./lib/redis.js";
 import { ensureLocalSeedData } from "./services/local-seed-service.js";
+import { startBackgroundJobRunner, stopBackgroundJobRunner } from "./services/background-job-service.js";
 import { getReadinessStatus } from "./services/health-service.js";
 import {
   getLocalDatabaseUrl,
@@ -23,6 +24,7 @@ async function shutdown(signal) {
     });
   }
 
+  stopBackgroundJobRunner();
   await Promise.allSettled([closeDatabasePool(), closeRedisConnection()]);
   process.exit(0);
 }
@@ -36,6 +38,7 @@ async function startServer() {
   }
 
   const readiness = await getReadinessStatus();
+  startBackgroundJobRunner();
 
   server = app.listen(env.port, env.host, () => {
     console.log(

@@ -2,6 +2,7 @@ import { Router } from "express";
 import { asyncHandler } from "../utils/async-handler.js";
 import {
   boostProduct,
+  bulkUploadStoreProducts,
   createStoreProduct,
   deleteStoreProduct,
   getStoreProducts,
@@ -10,8 +11,10 @@ import {
   reserveProduct,
   settleProductListingFee,
   updateStoreProduct,
+  uploadProductImage,
 } from "../controllers/product-controller.js";
 import { requireRole } from "../middleware/require-role.js";
+import { productImageUpload } from "../middleware/upload.js";
 import { validate } from "../middleware/validate.js";
 import {
   createProductSchema,
@@ -38,6 +41,17 @@ router.post(
   requireRole(ROLES.STORE_OWNER, ROLES.THELA_VENDOR, ROLES.ADMIN),
   validate({ body: createProductSchema }),
   asyncHandler(createStoreProduct)
+);
+router.post(
+  "/bulk-upload",
+  requireRole(ROLES.STORE_OWNER, ROLES.THELA_VENDOR, ROLES.ADMIN),
+  asyncHandler(bulkUploadStoreProducts)
+);
+router.post(
+  "/:productId/image",
+  requireRole(ROLES.STORE_OWNER, ROLES.THELA_VENDOR, ROLES.ADMIN),
+  productImageUpload.single("image"),
+  asyncHandler(uploadProductImage)
 );
 router.post(
   "/:productId/listing-payment",

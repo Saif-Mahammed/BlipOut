@@ -4,10 +4,21 @@ import { env } from "../config/env.js";
 import { query } from "../db/pool.js";
 import { asyncHandler } from "../utils/async-handler.js";
 import { getPublicProducts } from "../controllers/product-controller.js";
+import { getPublicCategories } from "../controllers/category-controller.js";
+import { createCookieConsent } from "../controllers/cookie-consent-controller.js";
 import { getPublicStores } from "../controllers/store-controller.js";
 import { withTransaction } from "../db/transaction.js";
 import { loadBusinessConfig } from "../services/config-service.js";
 import { getReviews } from "../controllers/engagement-controller.js";
+import { getBarcodeProducts, getFlashDeals } from "../controllers/marketing-controller.js";
+import { searchCatalog } from "../controllers/search-controller.js";
+import {
+  getBlipScore,
+  getDonationSummary,
+  getGroupBuys,
+  getNeighborhoodActivityFeed,
+  getStoreEvents,
+} from "../controllers/local-feature-controller.js";
 import { getPlatformConfigRows } from "../services/platform-config-service.js";
 import {
   getCommunityPost,
@@ -19,7 +30,36 @@ const router = Router();
 router.use("/auth", authRoutes);
 router.get("/stores", asyncHandler(getPublicStores));
 router.get("/products", asyncHandler(getPublicProducts));
+router.get("/categories", asyncHandler(getPublicCategories));
 router.get("/reviews", asyncHandler(getReviews));
+router.get("/flash-deals", asyncHandler(getFlashDeals));
+router.get("/barcode/:code", asyncHandler(getBarcodeProducts));
+router.get("/search", asyncHandler(searchCatalog));
+router.get("/neighborhood/activity", asyncHandler(getNeighborhoodActivityFeed));
+router.get("/neighborhood/blipscore", asyncHandler(getBlipScore));
+router.get("/store-events", asyncHandler(getStoreEvents));
+router.get("/group-buys", asyncHandler(getGroupBuys));
+router.get("/donations/summary", asyncHandler(getDonationSummary));
+router.get("/announcements", asyncHandler(async (req, res) => {
+  const config = await withTransaction((client) => loadBusinessConfig(client));
+  if (!config.featureFlags.announcement_banner_enabled) {
+    return res.json({ success: true, data: [] });
+  }
+
+  const { rows } = await query(
+    `
+      select id, title, body, starts_at, ends_at
+      from platform_announcements
+      where is_active = true
+        and starts_at <= now()
+        and (ends_at is null or ends_at >= now())
+      order by starts_at desc
+      limit 3
+    `,
+  );
+  return res.json({ success: true, data: rows });
+}));
+router.post("/cookie-consents", asyncHandler(createCookieConsent));
 router.get("/community/posts", asyncHandler(async (req, res) => {
   const data = await listCommunityPosts({
     page: req.query.page,
@@ -51,6 +91,43 @@ router.get("/config", asyncHandler(async (req, res) => {
 }));
 router.get("/push/vapid-key", asyncHandler(async (req, res) => {
   res.json({ success: true, data: { key: env.vapidPublicKey || "" } });
+}));
+
+router.post("/csp-report", asyncHandler(async (req, res) => {
+  const report = req.body?.["csp-report"] || req.body?.cspReport || req.body || {};
+  await query(
+    `
+      insert into csp_violations (
+        request_id,
+        document_uri,
+        violated_directive,
+        effective_directive,
+        blocked_uri,
+        source_file,
+        line_number,
+        column_number,
+        user_agent
+      )
+      values ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+    `,
+    [
+      req.context?.requestId || null,
+      String(report["document-uri"] || report.documentURI || "").slice(0, 1000) || null,
+      String(report["violated-directive"] || report.violatedDirective || "").slice(0, 300) || null,
+      String(report["effective-directive"] || report.effectiveDirective || "").slice(0, 300) || null,
+      String(report["blocked-uri"] || report.blockedURI || "").slice(0, 1000) || null,
+      String(report["source-file"] || report.sourceFile || "").slice(0, 1000) || null,
+      Number.isFinite(Number(report["line-number"] || report.lineNumber))
+        ? Number(report["line-number"] || report.lineNumber)
+        : null,
+      Number.isFinite(Number(report["column-number"] || report.columnNumber))
+        ? Number(report["column-number"] || report.columnNumber)
+        : null,
+      String(req.headers["user-agent"] || "").slice(0, 1000) || null,
+    ],
+  );
+
+  res.status(204).send();
 }));
 
 router.post("/error-report", asyncHandler(async (req, res) => {

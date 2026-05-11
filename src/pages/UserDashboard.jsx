@@ -15,6 +15,7 @@ import {
   getOrders as getBackendOrders,
   getFavorites,
   getOrderDetails,
+  getPublicCategories,
   getPublicProducts,
   getPublicConfig,
   getPublicStores,
@@ -43,10 +44,12 @@ import { BlipOutWordmark } from "@/components/brand/BlipOutWordmark";
 import NotInArea from "@/components/NotInArea";
 import { useToast } from "@/components/toast-context";
 import BackToTop from "@/components/BackToTop";
+import { AppShellTopBar, MobileBottomNav } from "@/components/AppShell";
 import { requestPushPermission } from "@/lib/push";
 import { getFriendlyErrorMessage } from "@/lib/error-utils";
 import { formatAddress } from "@/lib/utils";
 import { getDashboardGreeting } from "@/lib/greeting";
+import { triggerLightHaptic } from "@/lib/haptics";
 import {
   Sheet,
   SheetContent,
@@ -75,6 +78,7 @@ import {
   ShoppingBag,
   Clock,
   MapPin,
+  RotateCcw,
   Star,
   Filter,
   ChevronRight,
@@ -611,8 +615,10 @@ const UserDashboard = () => {
     user?.firstName || user?.fullName || userProfileData.name
   );
   const [backendProfile, setBackendProfile] = useState(null);
+  const [isWhatsAppPreferenceSaving, setIsWhatsAppPreferenceSaving] = useState(false);
   const [backendOnline, setBackendOnline] = useState(false);
   const [walletEnabled, setWalletEnabled] = useState(false);
+  const [ageVerificationEnabled, setAgeVerificationEnabled] = useState(false);
   const [locationDenied, setLocationDenied] = useState(false);
   const [locationLabel, setLocationLabel] = useState("Choose location");
   const [showPushPrompt, setShowPushPrompt] = useState(false);
@@ -706,6 +712,7 @@ const UserDashboard = () => {
     () => currentUserProfile.name?.trim()?.charAt(0)?.toUpperCase() || "C",
     [currentUserProfile.name]
   );
+  const whatsappNotificationsEnabled = backendProfile?.whatsapp_notifications_enabled !== false;
   useEffect(() => {
     writeStoredJson(STORAGE_KEYS.USER_PROFILE_CACHE, profileOverrides);
     if (profileOverrides?.name || profileOverrides?.email) {
@@ -759,6 +766,7 @@ const UserDashboard = () => {
           image: resolveProductDisplayImage(product),
           description: product.description,
           stockQty: Number(product.stock_qty || 0),
+          ageRestricted: product.age_restricted === true,
           storeId: store.id,
           backendStoreId: store.id,
         }));
@@ -939,6 +947,7 @@ const UserDashboard = () => {
       configResult,
       storesResult,
       productsResult,
+      categoriesResult,
       ordersResult,
     ] =
       await Promise.allSettled([
@@ -951,6 +960,7 @@ const UserDashboard = () => {
           lon: userLocationRef.current.longitude,
         } : {}),
         getPublicProducts(),
+        getPublicCategories(),
         getBackendOrders({}, "customer"),
       ]);
 
@@ -960,6 +970,7 @@ const UserDashboard = () => {
     const configResponse = configResult.status === "fulfilled" ? configResult.value : null;
     const storesResponse = storesResult.status === "fulfilled" ? storesResult.value : null;
     const productsResponse = productsResult.status === "fulfilled" ? productsResult.value : null;
+    const categoriesResponse = categoriesResult.status === "fulfilled" ? categoriesResult.value : null;
     const ordersResponse = ordersResult.status === "fulfilled" ? ordersResult.value : null;
     const bootstrapWallet = bootstrapResponse?.data?.wallet || null;
 
@@ -996,6 +1007,9 @@ const UserDashboard = () => {
 
     setBackendOnline(Boolean(healthResponse?.success));
     setWalletEnabled(Boolean(configResponse?.data?.featureFlags?.wallet_enabled));
+    setAgeVerificationEnabled(Boolean(configResponse?.data?.featureFlags?.age_verification_enabled));
+    setProductCategoriesEnabled(Boolean(configResponse?.data?.featureFlags?.product_categories_enabled));
+    setBackendCategories(Array.isArray(categoriesResponse?.data) ? categoriesResponse.data : []);
     setBackendProfile(profileResponse?.data?.profile || null);
     setBackendCatalog({
       addressId: bootstrapResponse?.data?.addresses?.[0]?.id || null,
@@ -1170,6 +1184,8 @@ const UserDashboard = () => {
   const [isSearching, setIsSearching] = useState(false);
   const [isStoresSearchLoading, setIsStoresSearchLoading] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState(null);
+  const [backendCategories, setBackendCategories] = useState([]);
+  const [productCategoriesEnabled, setProductCategoriesEnabled] = useState(false);
   const [sortOption, setSortOption] = useState("relevance");
   const [showFilters, setShowFilters] = useState(false);
   const [orderViewFilter, setOrderViewFilter] = useState("all");
@@ -1207,6 +1223,10 @@ const UserDashboard = () => {
   const [isOrderDetailLoading, setIsOrderDetailLoading] = useState(false);
   const [isSubmittingOrderComment, setIsSubmittingOrderComment] = useState(false);
   const [isSubmittingOrderDispute, setIsSubmittingOrderDispute] = useState(false);
+  const cartStorageKey = useMemo(() => {
+    const userId = backendProfile?.id || user?.id || user?.userId || currentUserProfile.email || "guest";
+    return `blipout_cart_${userId}`;
+  }, [backendProfile?.id, currentUserProfile.email, user?.id, user?.userId]);
   const [cartItems, setCartItems] = useState(() =>
     readStoredJson(STORAGE_KEYS.CART, [])
   );
@@ -1479,8 +1499,23 @@ const UserDashboard = () => {
   }, [showProductModal, showStoreDetails]);
 
   useEffect(() => {
+    const scopedCart = readStoredJson(cartStorageKey, null);
+    if (Array.isArray(scopedCart)) {
+      setCartItems(scopedCart);
+      return;
+    }
+
+    const legacyCart = readStoredJson(STORAGE_KEYS.CART, []);
+    if (legacyCart.length) {
+      setCartItems(legacyCart);
+      writeStoredJson(cartStorageKey, legacyCart);
+    }
+  }, [cartStorageKey]);
+
+  useEffect(() => {
+    writeStoredJson(cartStorageKey, cartItems);
     writeStoredJson(STORAGE_KEYS.CART, cartItems);
-  }, [cartItems]);
+  }, [cartItems, cartStorageKey]);
 
   const handleWalletTopup = useCallback(
     async (amount) => {
@@ -1516,6 +1551,7 @@ const UserDashboard = () => {
         const expectedBalance = walletBalance + amount;
         setWalletBalanceState(expectedBalance);
         await syncBackendData();
+        triggerLightHaptic();
         showToast(`₹${amount.toLocaleString("en-IN")} added to your wallet.`);
       } catch (error) {
         console.error("Could not top up wallet through backend.", error);
@@ -1962,6 +1998,38 @@ const UserDashboard = () => {
     [currentLanguageCode, showToast, syncBackendData]
   );
 
+  const handleToggleWhatsAppNotifications = useCallback(async () => {
+    const nextEnabled = !whatsappNotificationsEnabled;
+    const previousProfile = backendProfile;
+
+    setIsWhatsAppPreferenceSaving(true);
+    setBackendProfile((prev) => ({
+      ...(prev || {}),
+      whatsapp_notifications_enabled: nextEnabled,
+    }));
+
+    try {
+      const response = await updateSessionProfile(
+        { whatsappNotificationsEnabled: nextEnabled },
+        "customer"
+      );
+      if (response?.data?.profile) {
+        setBackendProfile(response.data.profile);
+      }
+      showToast(
+        nextEnabled
+          ? "WhatsApp order updates are on."
+          : "WhatsApp order updates are off. OTP messages still work.",
+        "success"
+      );
+    } catch (error) {
+      setBackendProfile(previousProfile);
+      showToast("Could not update WhatsApp preference right now.", "error");
+    } finally {
+      setIsWhatsAppPreferenceSaving(false);
+    }
+  }, [backendProfile, showToast, whatsappNotificationsEnabled]);
+
   const saveProfileDetails = useCallback(async () => {
     const nextPrimaryAddress = profileDraft.address.trim() || currentUserProfile.address;
     const existingSavedLocations = [
@@ -2164,6 +2232,30 @@ const UserDashboard = () => {
       showToast("Review copied to your clipboard.");
     } catch {
       showToast("We couldn't share that review right now.", "error");
+    }
+  }, [showToast]);
+
+  const handleShareOrder = useCallback(async (order) => {
+    const orderLabel = order?.id || order?.orderNumber || "your BlipOut order";
+    const shareText = `Track ${orderLabel} from ${order?.store || "BlipOut"} in the BlipOut app.`;
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: "BlipOut order",
+          text: shareText,
+          url: window.location.origin,
+        });
+        return;
+      } catch {
+        // Fall through to clipboard copy.
+      }
+    }
+
+    try {
+      await navigator.clipboard.writeText(shareText);
+      showToast("Order share text copied.");
+    } catch {
+      showToast("We couldn't share that order right now.", "error");
     }
   }, [showToast]);
 
@@ -2806,6 +2898,20 @@ const UserDashboard = () => {
       return;
     }
 
+    if (
+      ageVerificationEnabled &&
+      product.ageRestricted === true &&
+      sessionStorage.getItem("blipout_age_verified") !== "true"
+    ) {
+      const confirmed = window.confirm("Please confirm you are 18 or older to add this item.");
+      if (!confirmed) {
+        showToast("Age confirmation is required for this item.", "error");
+        return;
+      }
+      sessionStorage.setItem("blipout_age_verified", "true");
+    }
+
+    triggerLightHaptic();
     setCartItems((prev) => {
       const cartKey = `${product.storeId}:${product.id}`;
       const existingIndex = prev.findIndex(
@@ -2833,6 +2939,7 @@ const UserDashboard = () => {
           storeId: product.storeId,
           storeName: product.storeName,
           category: product.category,
+          ageRestricted: product.ageRestricted === true,
           storeDistance: product.storeDistance,
         },
       ];
@@ -2841,7 +2948,7 @@ const UserDashboard = () => {
     setShowProductModal(false);
     setSelectedProduct(null);
     showToast(`${product.name} added to cart. Tap the cart to review it.`);
-  }, [showToast]);
+  }, [ageVerificationEnabled, showToast]);
 
   const handleApplyCartCoupon = useCallback(async () => {
     if (!cartCouponCode.trim()) {
@@ -2924,6 +3031,7 @@ const UserDashboard = () => {
         );
 
         await syncBackendData();
+        triggerLightHaptic();
         showToast(
           `${product.name} ordered successfully through the live local backend.`
         );
@@ -3026,6 +3134,7 @@ const UserDashboard = () => {
         setCartCouponCode("");
         setCartCouponResult(null);
         setShowCartSheet(false);
+        triggerLightHaptic();
         showToast(
           `Cart checkout placed ${backendCartGroups.length} ${backendCartGroups.length === 1 ? "order" : "orders"} through the live backend.`
         );
@@ -3156,6 +3265,7 @@ const UserDashboard = () => {
             setCartCouponCode("");
             setCartCouponResult(null);
             setShowCartSheet(false);
+            triggerLightHaptic();
             showToast("Payment captured and sent to the seller account.");
           } catch {
             showToast("Payment received, but backend order placement needs support review.", "error");
@@ -3279,6 +3389,7 @@ const UserDashboard = () => {
             await syncBackendData();
             setShowProductModal(false);
             setSelectedProduct(null);
+            triggerLightHaptic();
             showToast("Payment captured and sent to the seller account.");
           } catch {
             showToast("Payment received, but backend order placement needs support review.", "error");
@@ -3936,14 +4047,14 @@ const UserDashboard = () => {
 
     return (
       <motion.div
-        className="rounded-2xl bg-white shadow-md overflow-hidden border border-gray-100 cursor-pointer transition-all hover:shadow-lg"
+        className="rounded-2xl bg-white shadow-md overflow-hidden border border-gray-100 cursor-pointer transition-all hover:shadow-lg product-card-compact-mobile"
         onClick={() => onClick(product)}
         whileHover={{ y: -4, boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.1)' }}
         whileTap={{ scale: 0.98 }}
         initial={false}
         transition={{ duration: 0.2 }}
         >
-        <div className="group h-48 overflow-hidden relative">
+        <div className="group h-48 overflow-hidden relative product-card-media-mobile">
           <img
             src={withUnsplashParams(resolveProductDisplayImage(product), product.name)}
             alt={product.name}
@@ -3967,7 +4078,7 @@ const UserDashboard = () => {
             </button>
           </div>
         </div>
-        <div className="p-3">
+        <div className="p-3 product-card-body-mobile">
           <div className="flex justify-between items-start">
             <div>
               <h3 className="font-medium text-[#2b3939] line-clamp-1">{product.name}</h3>
@@ -4479,6 +4590,7 @@ const UserDashboard = () => {
                 </div>
                 <div className="mt-3 flex gap-2">
                   <input
+                    inputMode="text"
                     value={cartCouponCode}
                     onChange={(event) => setCartCouponCode(event.target.value.toUpperCase())}
                     placeholder={t("APPLY_COUPON", currentLanguageCode)}
@@ -4630,6 +4742,7 @@ const UserDashboard = () => {
             });
             if (verifyData.success) {
               setShowWalletSheet(false);
+              triggerLightHaptic();
               showToast(`₹${normalizedAmount} added to your wallet!`, "success");
               setWalletCustomAmount("");
               await syncBackendData();
@@ -5624,6 +5737,7 @@ const UserDashboard = () => {
                 <input
                   ref={chatInputRef}
                   type="text"
+                  inputMode="text"
                   value={currentMessage}
                   onChange={(e) => setCurrentMessage(e.target.value)}
                   placeholder={`Ask the ${assistantName}${userPreferences.favoriteCategories.length > 0 ? ` about ${userPreferences.favoriteCategories[0]}` : " about stores, products, or orders"}…`}
@@ -5680,55 +5794,15 @@ const UserDashboard = () => {
     ];
 
     return (
-      <div className="safe-area-inset-bottom fixed bottom-0 left-0 right-0 z-30 border-t border-[#6c5ce7]/10 bg-[rgba(255,255,255,0.96)] shadow-[0_-14px_36px_rgba(30,22,51,0.08)] backdrop-blur-xl md:hidden">
-        <div className="flex px-1 py-1.5">
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => {
-                setActiveTab(tab.id);
-              }}
-              className={`relative flex flex-1 flex-col items-center rounded-2xl py-3 transition-all ${
-                activeTab === tab.id
-                  ? "text-[#6c5ce7]"
-                  : "text-[#6f7291]"
-              }`}
-              aria-label={tab.label}
-              aria-current={activeTab === tab.id ? "page" : undefined}
-            >
-              <motion.div
-                initial={{ scale: 1 }}
-                whileTap={{ scale: 0.9 }}
-                transition={{ duration: 0.2 }}
-                className="flex flex-col items-center"
-              >
-                {tab.icon}
-                <span className="mt-1 text-[11px] font-medium">{tab.label}</span>
-              </motion.div>
-
-              {activeTab === tab.id && (
-                <motion.div
-                  layoutId="mobile-tab-indicator"
-                  className="absolute bottom-0 left-1/4 right-1/4 h-1 bg-[#6c5ce7] rounded-full"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  transition={{ duration: 0.3 }}
-                />
-              )}
-
-              {activeTab === tab.id && (
-                <motion.div
-                  layoutId="mobile-tab-highlight"
-                  className="absolute inset-0 -z-10 rounded-2xl bg-[#f5f3ff]"
-                  initial={{ scale: 0.95 }}
-                  animate={{ scale: 1 }}
-                  transition={{ duration: 0.2 }}
-                />
-              )}
-            </button>
-          ))}
-        </div>
-      </div>
+      <MobileBottomNav
+        label="Customer mobile navigation"
+        items={tabs}
+        activeId={activeTab}
+        onSelect={(tabId) => {
+          triggerLightHaptic();
+          setActiveTab(tabId);
+        }}
+      />
     );
   }, [activeTab]);
 
@@ -6020,6 +6094,8 @@ const UserDashboard = () => {
                   {label}
                 </span>
                 <input
+                  type={key === "phone" ? "tel" : "text"}
+                  inputMode={key === "phone" ? "numeric" : "text"}
                   value={profileDraft[key]}
                   onChange={(event) =>
                     setProfileDraft((prev) => ({
@@ -6241,12 +6317,10 @@ const UserDashboard = () => {
   const MainContent = useCallback(() => {
     if (loading && !storeListings.length) {
       return (
-        <div className="flex flex-col items-center justify-center h-64">
-          <svg className="animate-spin h-12 w-12 text-[#2b3939]" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-          </svg>
-          <p className="mt-4 text-gray-600">Finding nearby stores...</p>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-label="Loading nearby stores">
+          {Array.from({ length: 6 }).map((_, index) => (
+            <StoreSkeleton key={index} />
+          ))}
         </div>
       );
     }
@@ -7208,6 +7282,7 @@ const UserDashboard = () => {
               <input
                 id="stores-search"
                 type="search"
+                inputMode="search"
                 value={searchTerm}
                 onChange={(event) => handleSearch(event.target.value)}
                 placeholder="Search stores by name or description"
@@ -7261,7 +7336,7 @@ const UserDashboard = () => {
                 </div>
               </div>
             ) : null}
-            <div className="flex items-center space-x-2 mb-6 overflow-x-auto pb-2 hide-scrollbar">
+            <div className="category-chip-rail mb-6 flex items-center space-x-2 overflow-x-auto pb-2 hide-scrollbar">
               <button
                 className={`px-3 py-1.5 rounded-full text-sm flex items-center ${
                   !categoryFilter
@@ -7297,7 +7372,13 @@ const UserDashboard = () => {
                 <Filter size={14} className="mr-1" />
                 Filter
               </button>
-              {BLIPOUT_CATEGORIES.map(({ name, type }) => (
+              {(productCategoriesEnabled && backendCategories.length
+                ? backendCategories.map((category) => ({
+                    name: `${category.icon_emoji ? `${category.icon_emoji} ` : ""}${category.name}`,
+                    type: category.name,
+                  }))
+                : BLIPOUT_CATEGORIES
+              ).map(({ name, type }) => (
                 <button
                   key={type}
                   className={`px-3 py-1.5 rounded-full text-sm whitespace-nowrap ${
@@ -7381,7 +7462,39 @@ const UserDashboard = () => {
             !["Delivered", "Completed", "Cancelled", "Rejected"].includes(order.status)
         );
         const renderOrderCard = (order) => (
-          <Card key={order.id} className="p-4 hover:shadow-md transition-shadow">
+          <div key={order.id} className="relative overflow-hidden rounded-2xl">
+            <div className="absolute inset-y-0 right-0 flex items-center gap-2 bg-[#f1eeff] px-4 text-xs font-bold text-[#6c5ce7] sm:hidden">
+              <button type="button" onClick={() => handleOpenOrderDetails(order)} className="rounded-full bg-white px-3">
+                Track
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab("stores");
+                  showToast("Pick current store items to reorder with live prices.", "info");
+                }}
+                className="rounded-full bg-white px-3"
+              >
+                Reorder
+              </button>
+            </div>
+          <Card
+            className="relative p-4 transition-transform hover:shadow-md motion-safe:duration-200 sm:transition-shadow mobile-swipe-order-card"
+            draggable={false}
+            onTouchStart={(event) => {
+              event.currentTarget.dataset.touchStartX = String(event.touches[0]?.clientX || 0);
+            }}
+            onTouchMove={(event) => {
+              const startX = Number(event.currentTarget.dataset.touchStartX || 0);
+              const deltaX = Math.min(0, Math.max(-112, (event.touches[0]?.clientX || 0) - startX));
+              event.currentTarget.style.transform = `translateX(${deltaX}px)`;
+            }}
+            onTouchEnd={(event) => {
+              const transform = event.currentTarget.style.transform;
+              const value = Number(String(transform).match(/-?\d+/)?.[0] || 0);
+              event.currentTarget.style.transform = value < -56 ? "translateX(-112px)" : "";
+            }}
+          >
             <div className="flex justify-between items-start">
               <div>
                 <div className="flex items-center">
@@ -7452,6 +7565,7 @@ const UserDashboard = () => {
               </div>
             )}
           </Card>
+          </div>
         );
 
         return (
@@ -7857,6 +7971,47 @@ const UserDashboard = () => {
               </Button>
             </Card>
 
+            <Card className="mb-6 rounded-[24px] border border-[#6c5ce7]/10 bg-white/85 p-5 shadow-[0_16px_42px_rgba(28,21,16,0.05)]">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <h3 className="flex items-center text-sm font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
+                    <Bell size={16} className="mr-2 text-[#ba6a4c]" />
+                    WhatsApp updates
+                  </h3>
+                  <p className="mt-2 max-w-2xl text-sm leading-6 text-[#564840]">
+                    {whatsappNotificationsEnabled
+                      ? "Order, delivery, and support WhatsApp notifications are enabled."
+                      : "Order, delivery, and support WhatsApp notifications are paused. OTP messages still work for account security."}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={whatsappNotificationsEnabled}
+                  onClick={handleToggleWhatsAppNotifications}
+                  disabled={isWhatsAppPreferenceSaving}
+                  className={`flex h-12 min-w-[92px] items-center rounded-full border px-1.5 transition disabled:cursor-not-allowed disabled:opacity-70 ${
+                    whatsappNotificationsEnabled
+                      ? "justify-end border-[#6c5ce7]/20 bg-[#6c5ce7]"
+                      : "justify-start border-[#6c5ce7]/10 bg-[#ebe8ff]"
+                  }`}
+                >
+                  <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-[#6c5ce7] shadow-sm">
+                    {isWhatsAppPreferenceSaving ? (
+                      <Loader2 size={16} className="animate-spin" />
+                    ) : whatsappNotificationsEnabled ? (
+                      <Check size={16} />
+                    ) : (
+                      <X size={16} />
+                    )}
+                  </span>
+                  <span className="sr-only">
+                    {whatsappNotificationsEnabled ? "Turn off WhatsApp updates" : "Turn on WhatsApp updates"}
+                  </span>
+                </button>
+              </div>
+            </Card>
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
               <Button
                 variant="secondary"
@@ -7952,6 +8107,7 @@ const UserDashboard = () => {
               <div className="flex gap-2">
                 <input
                   type="number"
+                  inputMode="decimal"
                   placeholder={t("ENTER_AMOUNT", currentLanguageCode)}
                   value={walletCustomAmount}
                   onChange={(e) => setWalletCustomAmount(e.target.value)}
@@ -8082,10 +8238,12 @@ const UserDashboard = () => {
     userProfileData,
     pastOrdersState,
     scheduledOrdersState,
+    backendCategories,
     categoryFilter,
     sortOption,
     showFilters,
     isStoresSearchLoading,
+    productCategoriesEnabled,
     searchTerm,
     handleSearch,
     orderViewFilter,
@@ -8099,6 +8257,7 @@ const UserDashboard = () => {
     viewStoreDetails,
     handleLogout,
     handleOpenOrderDetails,
+    handleShareOrder,
     handleRazorpayTopup,
     handleLoadMoreWalletTransactions,
     walletCustomAmount,
@@ -8112,11 +8271,14 @@ const UserDashboard = () => {
     handleSendMessage,
     setShowNotifications,
     setShowWalletSheet,
+    handleToggleWhatsAppNotifications,
     handleAddSavedLocation,
     handleEditSavedLocation,
     handleDeleteSavedLocation,
     handleEmailSupport,
+    isWhatsAppPreferenceSaving,
     openProfileEditor,
+    whatsappNotificationsEnabled,
     Card,
     Button,
     Badge
@@ -8190,8 +8352,9 @@ const UserDashboard = () => {
 
   return (
     <div className="user-dashboard min-h-screen overflow-x-hidden bg-[linear-gradient(180deg,#f7f5ff_0%,#eef1ff_100%)] font-['Instrument_Sans',sans-serif] text-[#171b1a] dark:bg-[linear-gradient(180deg,#0d0b18_0%,#171225_100%)] dark:text-[#eee9ff]">
+      <AppShellTopBar />
       {/* Header with enhanced accessibility and mobile responsiveness */}
-      <header className="sticky top-0 z-30 border-b border-[#1e1633]/8 bg-[rgba(245,246,250,0.94)] px-4 py-3 backdrop-blur-xl sm:px-6">
+      <header className="sticky top-0 z-30 hidden border-b border-[#1e1633]/8 bg-[rgba(245,246,250,0.94)] px-4 py-3 backdrop-blur-xl sm:block sm:px-6">
         <div className="container mx-auto flex max-w-[1680px] flex-wrap items-center gap-3">
           <div className="order-1 flex min-w-0 flex-shrink-0 items-center">
             <button
@@ -8271,7 +8434,8 @@ const UserDashboard = () => {
             <div className="hidden md:flex md:items-center md:gap-2">
               <div className="relative md:w-[min(42vw,520px)] lg:w-[min(46vw,620px)]">
                 <input
-                  type="text"
+                  type="search"
+                  inputMode="search"
                   placeholder="Search products or stores"
                   value={searchTerm}
                   onChange={(e) => handleSearch(e.target.value)}
@@ -8455,7 +8619,8 @@ const UserDashboard = () => {
         </div>
         <div className="relative">
           <input
-            type="text"
+            type="search"
+            inputMode="search"
             placeholder={t("SEARCH_PLACEHOLDER", currentLanguageCode)}
             value={searchTerm}
             onChange={(e) => handleSearch(e.target.value)}
@@ -8688,6 +8853,7 @@ const UserDashboard = () => {
                     <span className="sr-only">Search nearby stores and products</span>
                     <input
                       type="search"
+                      inputMode="search"
                       value={searchTerm}
                       onChange={(event) => handleSearch(event.target.value)}
                       placeholder="Search groceries, lunch, stores, or essentials"
@@ -9112,6 +9278,7 @@ const UserDashboard = () => {
                 <div className="mt-4 flex gap-2">
                   <input
                     type="number"
+                    inputMode="decimal"
                     placeholder="Custom amount"
                     value={walletCustomAmount}
                     onChange={(e) => setWalletCustomAmount(e.target.value)}
@@ -9149,6 +9316,20 @@ const UserDashboard = () => {
           </motion.div>
         </AnimatePresence>
       </main>
+
+      <button
+        type="button"
+        onClick={openCartSheet}
+        className="fixed bottom-[calc(env(safe-area-inset-bottom)+5.85rem)] right-4 z-40 flex size-14 items-center justify-center rounded-full bg-[#6c5ce7] text-white shadow-[0_18px_42px_rgba(108,92,231,0.34)] ring-4 ring-white/80 transition active:scale-95 sm:hidden"
+        aria-label={`Open cart with ${cartItemCount} item${cartItemCount === 1 ? "" : "s"}`}
+      >
+        <ShoppingCart size={22} />
+        {cartItemCount > 0 ? (
+          <span className="absolute -right-1 -top-1 flex h-6 min-w-6 items-center justify-center rounded-full bg-[#1e1633] px-1.5 text-[11px] font-black text-white">
+            {cartItemCount}
+          </span>
+        ) : null}
+      </button>
 
       {/* Mobile Navigation */}
       <MobileNavigation />
@@ -9235,6 +9416,15 @@ const UserDashboard = () => {
 	                      onClick={() => handleDownloadOrderInvoice(selectedCustomerOrder)}
 	                    >
 	                      Download tax invoice
+	                    </Button>
+	                    <Button
+	                      type="button"
+	                      variant="outlined"
+	                      className="mt-2 w-full rounded-2xl py-3"
+	                      icon={<Share size={15} />}
+	                      onClick={() => handleShareOrder(selectedCustomerOrder)}
+	                    >
+	                      Share order
 	                    </Button>
 	                    <OrderStatusBar status={selectedCustomerOrder.status} />
                     <div className="mt-4 grid grid-cols-2 gap-3 text-sm">

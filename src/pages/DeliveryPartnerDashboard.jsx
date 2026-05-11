@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { MapContainer, Marker, Polyline, Popup } from "@/components/MapPrimitives";
 import BackToTop from "@/components/BackToTop";
+import { AppShellTopBar, MobileBottomNav } from "@/components/AppShell";
 import {
 	  addOrderComment,
 	  downloadOrderInvoice,
@@ -751,7 +752,8 @@ export default function DeliveryPartnerDashboard() {
 
   return (
     <div className="min-h-screen bg-[linear-gradient(180deg,#fafbff_0%,#f4f5fb_40%,#eeedff_100%)] text-[#1E1633]">
-      <header className="sticky top-0 z-20 border-b border-[#6c5ce7]/10 bg-[rgba(255,255,255,0.94)] px-4 py-3 backdrop-blur-lg sm:px-6">
+      <AppShellTopBar />
+      <header className="sticky top-0 z-20 hidden border-b border-[#6c5ce7]/10 bg-[rgba(255,255,255,0.94)] px-4 py-3 backdrop-blur-lg sm:block sm:px-6">
         <div className="mx-auto flex max-w-[1680px] flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <button
             type="button"
@@ -1721,6 +1723,16 @@ export default function DeliveryPartnerDashboard() {
           </form>
         </DialogContent>
       </Dialog>
+      <MobileBottomNav
+        label="Delivery partner mobile navigation"
+        items={[
+          { id: "available", label: "Available", icon: <Package size={18} /> },
+          { id: "active", label: "Active", icon: <Truck size={18} /> },
+          { id: "completed", label: "Earnings", icon: <Wallet size={18} /> },
+        ]}
+        activeId={activeTab}
+        onSelect={setActiveTab}
+      />
       <BackToTop />
     </div>
   );

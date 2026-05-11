@@ -18,6 +18,7 @@ import {
   setStoreVisibility,
   updateStoreOnboarding,
 } from "../controllers/admin-controller.js";
+import { createAdminCoupon, listAdminCoupons } from "../controllers/marketing-controller.js";
 import {
   createLocalitySchema,
   updateAppSettingsSchema,
@@ -62,6 +63,8 @@ router.patch(
   asyncHandler(patchTaxConfigurations)
 );
 router.get("/reports/summary", asyncHandler(getSummary));
+router.get("/coupons", asyncHandler(listAdminCoupons));
+router.post("/coupons", auditLog("create_coupon"), asyncHandler(createAdminCoupon));
 router.get("/localities", asyncHandler(listLocalities));
 router.post(
   "/localities",

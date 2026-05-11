@@ -55,6 +55,7 @@ export const ROUTES = {
   TERMS_THELA: "/terms/thela-vendor",
   PRIVACY: "/privacy",
   PRIVACY_POLICY: "/privacy-policy",
+  REFUND_POLICY: "/refund-policy",
   DELETE_ACCOUNT: "/delete-account",
   COMMUNITY: "/community",
   NOT_FOUND: "*",

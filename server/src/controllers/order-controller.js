@@ -4,6 +4,7 @@ import {
   addOrderComment,
   listOrders,
   placeOrder,
+  previewReorder,
   previewOrder,
   updateOrderStatus,
 } from "../services/order-service.js";
@@ -59,6 +60,14 @@ export async function previewOrderTotals(req, res) {
   res.json({ success: true, data });
 }
 
+export async function reorderOrder(req, res) {
+  const data = await withTransaction((client) =>
+    previewReorder(client, { actor: req.auth, orderId: req.params.orderId })
+  );
+
+  res.json({ success: true, data });
+}
+
 export async function getOrders(req, res) {
   const isAdmin = req.auth.profile.default_role === "admin";
   const isStoreOwner = req.auth.profile.default_role === "store_owner";
@@ -82,6 +91,7 @@ export async function getOrders(req, res) {
         deliveryPartnerUserId: isDeliveryPartner ? req.auth.profile.id : null,
         page: req.query.page,
         limit: req.query.limit,
+        cursor: req.query.cursor,
       },
     })
   );
@@ -133,17 +143,22 @@ export async function getOrderInvoice(req, res) {
     req.auth.profile.default_role,
   );
 
-  const [itemResult, addressResult, customerResult, paymentResult] = await Promise.all([
+  const [itemResult, addressResult, customerResult, paymentResult, storeResult, platformGstinResult] = await Promise.all([
     query("select * from order_items where order_id = $1 order by created_at asc", [req.params.orderId]),
     query("select * from user_addresses where id = $1 limit 1", [order.address_id]),
     query("select full_name, email, phone from profiles where id = $1 limit 1", [order.user_id]),
     query("select * from payments where order_id = $1 order by created_at desc limit 5", [req.params.orderId]),
+    query("select gst_registered, gstin from stores where id = $1 limit 1", [order.store_id]),
+    query("select value from platform_config where key = 'blipout_gstin' limit 1"),
   ]);
 
   const address = addressResult.rows[0] || {};
   const customer = customerResult.rows[0] || {};
   const items = itemResult.rows;
   const payments = paymentResult.rows;
+  const store = storeResult.rows[0] || {};
+  const platformGstin = platformGstinResult.rows[0]?.value || "Not registered";
+  const storeGstin = store.gst_registered && store.gstin ? store.gstin : "Not registered";
   const invoiceNumber = `BLIP-${order.order_number || String(order.id).slice(0, 8)}`;
   const taxTotal =
     Number(order.product_tax_total || 0) +
@@ -215,13 +230,14 @@ export async function getOrderInvoice(req, res) {
         </div>
         <div class="muted">
           <strong>BlipOut local commerce</strong><br>
+          BlipOut GSTIN: ${escapeHtml(platformGstin)}<br>
           Payment flow: ${escapeHtml(order.payment_flow || order.payment_method)}<br>
           Records retained in BlipOut order tables for at least 90 days.
         </div>
       </div>
       <div class="grid">
         <div class="box"><h2>Customer</h2><div class="muted">${escapeHtml(customer.full_name || "Customer")}<br>${escapeHtml(customer.email || "")}<br>${escapeHtml(customer.phone || "")}<br>${escapeHtml(address.label || address.address_line1 || order.delivery_address || "")}</div></div>
-        <div class="box"><h2>Store</h2><div class="muted">${escapeHtml(order.store_name || "Store")}<br>GST handled using product/store snapshots captured at order time.<br>Rider: ${escapeHtml(order.delivery_partner_name || "Assigned when ready")}</div></div>
+        <div class="box"><h2>Store</h2><div class="muted">${escapeHtml(order.store_name || "Store")}<br>Store GSTIN: ${escapeHtml(storeGstin)}<br>GST handled using product/store snapshots captured at order time.<br>Rider: ${escapeHtml(order.delivery_partner_name || "Assigned when ready")}</div></div>
       </div>
       <table>
         <thead><tr><th>#</th><th>Item</th><th>Qty</th><th>Rate</th><th>GST</th><th>Taxable</th><th>Tax</th><th>Total</th></tr></thead>

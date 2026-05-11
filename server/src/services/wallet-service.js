@@ -148,11 +148,6 @@ export async function creditWallet(client, payload) {
     );
   }
 
-  await client.query(
-    "update wallets set current_balance = $2, updated_at = now() where id = $1",
-    [wallet.id, closingBalance]
-  );
-
   const transaction = await insertWalletTransaction(client, {
     walletId: wallet.id,
     userId: payload.userId,
@@ -165,6 +160,11 @@ export async function creditWallet(client, payload) {
     closingBalance,
     note: payload.note,
   });
+
+  await client.query(
+    "update wallets set current_balance = $2, updated_at = now() where id = $1",
+    [wallet.id, closingBalance]
+  );
 
   return { walletId: wallet.id, balance: closingBalance, transaction };
 }
@@ -182,11 +182,6 @@ export async function debitWallet(client, payload) {
     "WALLET_INSUFFICIENT_BALANCE"
   );
 
-  await client.query(
-    "update wallets set current_balance = $2, updated_at = now() where id = $1",
-    [wallet.id, closingBalance]
-  );
-
   const transaction = await insertWalletTransaction(client, {
     walletId: wallet.id,
     userId: payload.userId,
@@ -199,6 +194,11 @@ export async function debitWallet(client, payload) {
     closingBalance,
     note: payload.note,
   });
+
+  await client.query(
+    "update wallets set current_balance = $2, updated_at = now() where id = $1",
+    [wallet.id, closingBalance]
+  );
 
   return { walletId: wallet.id, balance: closingBalance, transaction };
 }

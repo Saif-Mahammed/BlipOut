@@ -1,5 +1,6 @@
 import {
   APP_SETTINGS,
+  FEATURE_FLAGS,
   FEE_CODES,
   PAYMENT_PURPOSE,
   PAYMENT_STATUS,
@@ -14,7 +15,7 @@ import {
 import { createPaymentRecord } from "./payment-service.js";
 import { assertNotBlocklisted } from "./blocklist-service.js";
 import { writeAuditLog } from "../utils/audit-log.js";
-import { AppError } from "../utils/app-error.js";
+import { AppError, assertCondition } from "../utils/app-error.js";
 import { paginationEnvelope, parsePagination, sanitizeSearchTerm } from "../utils/pagination.js";
 
 function slugify(value) {
@@ -208,8 +209,11 @@ export async function createProduct(client, { actor, input }) {
           slug,
           description,
           sku,
+          barcode,
           price,
           compare_price,
+          flash_price_paise,
+          flash_ends_at,
           stock_qty,
           unit,
           image_url,
@@ -217,12 +221,13 @@ export async function createProduct(client, { actor, input }) {
           is_featured,
           gst_rate,
           gst_mode,
+          age_restricted,
           listing_fee_paid,
           visibility_status
         )
         values (
           $1, $2, $3, $4, $5, $6, $7, $8,
-          $9, $10, $11, $12, false, $13, $14, $15, $16
+          $9, $10, $11, $12, $13, $14, $15, false, $16, $17, $18, $19, $20
         )
         returning *
       `,
@@ -233,14 +238,18 @@ export async function createProduct(client, { actor, input }) {
         uniqueSlug,
         input.description ?? null,
         input.sku ?? null,
+        input.barcode ?? null,
         input.price,
         input.comparePrice ?? null,
+        input.flashPricePaise ?? null,
+        input.flashEndsAt ?? null,
         input.stockQty,
         input.unit,
         input.imageUrl ?? null,
         input.isActive ?? true,
         input.gstRate ?? 0,
         input.gstMode,
+        input.ageRestricted ?? false,
         listingFeePaid,
         visibilityStatus,
       ]
@@ -290,6 +299,89 @@ export async function createProduct(client, { actor, input }) {
   });
 
   return { product, listingPayment: payment };
+}
+
+function parseCsvLine(line) {
+  const cells = [];
+  let current = "";
+  let quoted = false;
+
+  for (let index = 0; index < line.length; index += 1) {
+    const char = line[index];
+    const next = line[index + 1];
+    if (char === "\"" && quoted && next === "\"") {
+      current += "\"";
+      index += 1;
+    } else if (char === "\"") {
+      quoted = !quoted;
+    } else if (char === "," && !quoted) {
+      cells.push(current.trim());
+      current = "";
+    } else {
+      current += char;
+    }
+  }
+
+  cells.push(current.trim());
+  return cells;
+}
+
+export async function bulkUploadProducts(client, { actor, input }) {
+  const businessConfig = await loadBusinessConfig(client);
+  assertCondition(
+    businessConfig.featureFlags[FEATURE_FLAGS.BULK_PRODUCT_CSV_ENABLED],
+    "Bulk product upload is not enabled yet.",
+    404,
+    "BULK_PRODUCT_UPLOAD_DISABLED",
+  );
+
+  const csv = String(input.csv || "").trim();
+  if (!csv) {
+    throw new AppError("CSV content is required.", 400, "CSV_REQUIRED");
+  }
+
+  const [headerLine, ...rows] = csv.split(/\r?\n/).filter(Boolean);
+  const headers = parseCsvLine(headerLine).map((header) => header.toLowerCase());
+  for (const header of ["name", "price_inr"]) {
+    assertCondition(headers.includes(header), `CSV is missing ${header}.`, 400, "CSV_HEADER_MISSING");
+  }
+
+  const created = [];
+  const failedRows = [];
+  for (const [rowIndex, line] of rows.entries()) {
+    const cells = parseCsvLine(line);
+    const row = headers.reduce((accumulator, header, index) => {
+      accumulator[header] = cells[index] || "";
+      return accumulator;
+    }, {});
+
+    try {
+      const price = Number(row.price_inr);
+      assertCondition(Number.isFinite(price) && price >= 0, "Invalid price.", 400, "INVALID_PRICE");
+      const result = await createProduct(client, {
+        actor,
+        input: {
+          storeId: input.storeId,
+          name: row.name,
+          description: row.description || null,
+          sku: row.sku || null,
+          barcode: row.barcode || null,
+          price,
+          comparePrice: row.compare_price_inr ? Number(row.compare_price_inr) : null,
+          stockQty: row.stock_qty ? Number(row.stock_qty) : 0,
+          unit: row.unit || "unit",
+          gstRate: row.tax_rate_percent ? Number(row.tax_rate_percent) : 0,
+          gstMode: row.gst_mode || "no_gst",
+          isActive: true,
+        },
+      });
+      created.push(result.product);
+    } catch (error) {
+      failedRows.push({ row: rowIndex + 2, message: error.message || "Could not import row." });
+    }
+  }
+
+  return { success_count: created.length, failed_rows: failedRows, products: created };
 }
 
 export async function listStoreProducts(client, { actor, storeId }) {
@@ -365,15 +457,19 @@ export async function updateProductDetails(client, { actor, productId, input }) 
         name = coalesce($3, name),
         description = coalesce($4, description),
         sku = coalesce($5, sku),
-        price = coalesce($6, price),
-        compare_price = coalesce($7, compare_price),
-        stock_qty = coalesce($8, stock_qty),
-        unit = coalesce($9, unit),
-        image_url = coalesce($10, image_url),
-        is_active = $11,
-        gst_rate = coalesce($12, gst_rate),
-        gst_mode = coalesce($13, gst_mode),
-        visibility_status = $14,
+        barcode = coalesce($6, barcode),
+        price = coalesce($7, price),
+        compare_price = coalesce($8, compare_price),
+        flash_price_paise = coalesce($9, flash_price_paise),
+        flash_ends_at = coalesce($10::timestamptz, flash_ends_at),
+        stock_qty = coalesce($11, stock_qty),
+        unit = coalesce($12, unit),
+        image_url = coalesce($13, image_url),
+        is_active = $14,
+        gst_rate = coalesce($15, gst_rate),
+        gst_mode = coalesce($16, gst_mode),
+        age_restricted = coalesce($17, age_restricted),
+        visibility_status = $18,
         updated_at = now()
       where id = $1
       returning *
@@ -384,14 +480,18 @@ export async function updateProductDetails(client, { actor, productId, input }) 
       input.name ?? null,
       input.description ?? null,
       input.sku ?? null,
+      input.barcode ?? null,
       input.price ?? null,
       input.comparePrice ?? null,
+      input.flashPricePaise ?? null,
+      input.flashEndsAt ?? null,
       input.stockQty ?? null,
       input.unit ?? null,
       input.imageUrl === "" ? null : input.imageUrl ?? null,
       nextIsActive,
       input.gstRate ?? null,
       input.gstMode ?? null,
+      input.ageRestricted ?? null,
       nextVisibilityStatus,
     ]
   );
@@ -406,6 +506,71 @@ export async function updateProductDetails(client, { actor, productId, input }) 
   });
 
   return result.rows[0];
+}
+
+export async function attachProductImage(client, { actor, productId, imageUrl }) {
+  const existing = await client.query(
+    `
+      select p.*, s.owner_user_id
+      from products p
+      join stores s on s.id = p.store_id
+      where p.id = $1
+        and p.deleted_at is null
+    `,
+    [productId],
+  );
+
+  if (!existing.rowCount) {
+    throw new AppError("Product not found.", 404, "PRODUCT_NOT_FOUND");
+  }
+
+  const currentProduct = existing.rows[0];
+  if (
+    actor.profile.default_role !== ROLES.ADMIN &&
+    String(currentProduct.owner_user_id) !== String(actor.profile.id)
+  ) {
+    throw new AppError("You do not have access to update this product.", 403, "PRODUCT_FORBIDDEN");
+  }
+
+  const sortResult = await client.query(
+    "select coalesce(max(sort_order), 0) + 1 as next_sort_order from product_images where product_id = $1",
+    [productId],
+  );
+  const sortOrder = Number(sortResult.rows[0]?.next_sort_order || 1);
+
+  const imageResult = await client.query(
+    `
+      insert into product_images (product_id, image_url, sort_order)
+      values ($1, $2, $3)
+      returning *
+    `,
+    [productId, imageUrl, sortOrder],
+  );
+
+  const productResult = await client.query(
+    `
+      update products
+      set image_url = $2,
+          updated_at = now()
+      where id = $1
+      returning *
+    `,
+    [productId, imageUrl],
+  );
+
+  await writeAuditLog(client, {
+    actorUserId: actor.profile.id,
+    entityType: "product",
+    entityId: productId,
+    action: "product.image_attached",
+    before: currentProduct,
+    after: productResult.rows[0],
+  });
+
+  return {
+    image: imageResult.rows[0],
+    product: productResult.rows[0],
+  };
 }
 
 export async function deleteProduct(client, { actor, productId }) {
@@ -537,11 +702,11 @@ export async function activateProductBoost(client, { actor, productId }) {
 export async function listPublicProducts(client, filters = {}) {
   const businessConfig = await loadBusinessConfig(client);
   const { page, limit, offset } = parsePagination(filters, { defaultLimit: 20, maxLimit: 50 });
-  const search = sanitizeSearchTerm(filters.search);
+  const search = sanitizeSearchTerm(filters.q || filters.search);
   const params = [
     filters.storeId ?? null,
     filters.categoryId ?? null,
-    search ? `%${search}%` : null,
+    search || null,
     limit,
     offset,
   ];
@@ -550,7 +715,12 @@ export async function listPublicProducts(client, filters = {}) {
         and s.deleted_at is null
         and ($1::uuid is null or p.store_id = $1)
         and ($2::uuid is null or p.category_id = $2)
-        and ($3::text is null or p.name ilike $3 or p.description ilike $3)
+        and (
+          $3::text is null
+          or p.search_vector @@ plainto_tsquery('simple', $3)
+          or p.name ilike ('%' || $3 || '%')
+          or p.description ilike ('%' || $3 || '%')
+        )
   `;
   const [result, totalResult] = await Promise.all([
     client.query(

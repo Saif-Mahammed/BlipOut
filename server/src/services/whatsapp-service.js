@@ -1,5 +1,6 @@
 import dns from "node:dns";
 import { env } from "../config/env.js";
+import { query } from "../db/pool.js";
 import { AppError } from "../utils/app-error.js";
 
 dns.setDefaultResultOrder("ipv4first");
@@ -155,7 +156,33 @@ async function postToMsg91(payload) {
     : new AppError("Could not send WhatsApp message.", 502, "WHATSAPP_SEND_FAILED");
 }
 
-async function sendTemplateMessage({ phone, templateId, language = "en", variables = [], buttonUrl, button }) {
+async function recipientAllowsWhatsApp(phone) {
+  const recipient = normalizeMsg91Recipient(phone);
+  if (!recipient) return false;
+
+  const result = await query(
+    `
+      select coalesce(whatsapp_notifications_enabled, true) as enabled
+      from profiles
+      where regexp_replace(coalesce(phone, ''), '\\D', '', 'g') = $1
+      order by updated_at desc
+      limit 1
+    `,
+    [recipient],
+  );
+
+  return result.rowCount ? result.rows[0].enabled !== false : true;
+}
+
+async function sendTemplateMessage({
+  phone,
+  templateId,
+  language = "en",
+  variables = [],
+  buttonUrl,
+  button,
+  respectOptOut = true,
+}) {
   if (!assertWhatsAppConfig(templateId)) {
     return { sent: false, messageId: null, skipped: true };
   }
@@ -163,6 +190,10 @@ async function sendTemplateMessage({ phone, templateId, language = "en", variabl
   const recipient = normalizeMsg91Recipient(phone);
   if (!recipient) {
     throw new AppError("WhatsApp recipient phone number is required.", 400, "WHATSAPP_PHONE_REQUIRED");
+  }
+
+  if (respectOptOut && !(await recipientAllowsWhatsApp(phone))) {
+    return { sent: false, messageId: null, skipped: true, optOut: true };
   }
 
   const template = {
@@ -208,6 +239,7 @@ export async function sendWhatsAppOtp({ phone, otp, language = "en" }) {
     language,
     variables: [otp],
     button: { subtype: "url", type: "text", value: otp },
+    respectOptOut: false,
   });
 }
 

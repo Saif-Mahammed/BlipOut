@@ -6,6 +6,7 @@ import { formatAddress } from "@/lib/utils";
 import { getDashboardGreeting } from "@/lib/greeting";
 import { Circle, MapContainer, Marker, Polyline, Popup } from "@/components/MapPrimitives";
 import BackToTop from "@/components/BackToTop";
+import { AppShellTopBar, MobileBottomNav } from "@/components/AppShell";
 
 // Import shadcn/ui components
 import { Button } from "@/components/ui/button";
@@ -119,6 +120,9 @@ import {
   sendAssistantChat,
   resolveDispute,
   uploadOrderProof,
+  uploadProductImage,
+  uploadStoreBanner,
+  uploadStoreLogo,
   updateStore as updateBackendStore,
   updateStorePayoutSetup,
   updateStoreProduct as updateBackendStoreProduct,
@@ -544,6 +548,8 @@ const StoreOwnerDashboard = () => {
             address: ownerStore.address_line_1 || "",
             phone: ownerStore.phone || "",
             email: ownerStore.email || "",
+            logoUrl: ownerStore.logo_url || "",
+            bannerUrl: ownerStore.banner_url || "",
             isOpen: ownerStore.visibility_active !== false,
           }
         : {}),
@@ -825,6 +831,7 @@ const StoreOwnerDashboard = () => {
     photoFileName: "",
   });
   const [productAssistLoading, setProductAssistLoading] = useState(false);
+  const [productImageUploadLoading, setProductImageUploadLoading] = useState(false);
   const [voiceCaptureTarget, setVoiceCaptureTarget] = useState("");
   const [addProductTab, setAddProductTab] = useState("basic");
   const productCameraInputRef = useRef(null);
@@ -841,7 +848,13 @@ const StoreOwnerDashboard = () => {
     deliveryRadius: 10,
     notifications: true,
     autoAccept: false,
+    logoUrl: "",
+    bannerUrl: "",
   }));
+  const [storeAssetUploadState, setStoreAssetUploadState] = useState({
+    logo: false,
+    banner: false,
+  });
   const [storeStatusDraft, setStoreStatusDraft] = useState(() => {
     if (typeof window === "undefined") {
       return {
@@ -1777,6 +1790,35 @@ const StoreOwnerDashboard = () => {
     }));
   };
 
+  const handleEditProductImageUpload = useCallback(async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || !selectedProduct?.backendProductId) {
+      return;
+    }
+
+    setProductImageUploadLoading(true);
+    try {
+      const response = await uploadProductImage(
+        selectedProduct.backendProductId,
+        file,
+        "store_owner",
+      );
+      const nextImageUrl = response?.data?.product?.image_url || response?.data?.image?.image_url || "";
+      setSelectedProduct((prev) => ({
+        ...prev,
+        imageUrl: nextImageUrl || prev.imageUrl,
+      }));
+      await syncOwnerBackendData();
+      showNotificationMsg("Product image uploaded.", "success");
+    } catch (error) {
+      console.error("Could not upload product image.", error);
+      showNotificationMsg("Product image upload failed. Use JPEG, PNG, or WebP under 2MB.", "error");
+    } finally {
+      setProductImageUploadLoading(false);
+    }
+  }, [selectedProduct?.backendProductId, showNotificationMsg, syncOwnerBackendData]);
+
   const handleAddProduct = () => {
     // Enhanced validation
     if (!newProduct.name || !newProduct.category || !newProduct.price) {
@@ -2183,6 +2225,37 @@ const StoreOwnerDashboard = () => {
 
     persist();
   };
+
+  const handleStoreAssetUpload = useCallback(async (assetType, file) => {
+    if (!file) return;
+    if (!backendStoreId || !backendOnline) {
+      showNotificationMsg("Connect to your backend store before uploading brand assets.", "error");
+      return;
+    }
+
+    setStoreAssetUploadState((prev) => ({ ...prev, [assetType]: true }));
+    try {
+      const response =
+        assetType === "banner"
+          ? await uploadStoreBanner(backendStoreId, file, "store_owner")
+          : await uploadStoreLogo(backendStoreId, file, "store_owner");
+      const updatedStore = response?.data || {};
+      setStoreSettings((prev) => ({
+        ...prev,
+        logoUrl: updatedStore.logo_url || prev.logoUrl,
+        bannerUrl: updatedStore.banner_url || prev.bannerUrl,
+      }));
+      showNotificationMsg(
+        assetType === "banner" ? "Store banner uploaded." : "Store logo uploaded.",
+        "success",
+      );
+    } catch (error) {
+      console.error("Could not upload store brand asset.", error);
+      showNotificationMsg("Brand asset upload failed. Use JPEG, PNG, or WebP under 2MB.", "error");
+    } finally {
+      setStoreAssetUploadState((prev) => ({ ...prev, [assetType]: false }));
+    }
+  }, [backendOnline, backendStoreId, showNotificationMsg]);
 
   const handleSavePayoutSetup = useCallback(async () => {
     if (!backendStoreId || !backendOnline) {
@@ -5441,7 +5514,7 @@ const StoreOwnerDashboard = () => {
               <div className="rounded-[24px] border border-[#1d1714]/8 bg-white/70 p-5">
                 <div className="flex flex-col items-center text-center">
                   <Avatar className="h-20 w-20 border-4 border-[#fff7ef] shadow-[0_12px_24px_rgba(31,24,20,0.12)] sm:h-24 sm:w-24">
-                  <AvatarImage src="" />
+                  <AvatarImage src={storeSettings.logoUrl || ""} />
                   <AvatarFallback className="bg-[#1f2b27] text-xl font-semibold text-white">
                     {ownerInitial}
                   </AvatarFallback>
@@ -5468,6 +5541,53 @@ const StoreOwnerDashboard = () => {
                       </p>
                     </div>
                   </div>
+                </div>
+              </div>
+
+              <div className="space-y-3 rounded-[24px] border border-[#1d1714]/8 bg-white/70 p-4">
+                <div>
+                  <Label htmlFor="storeLogoUpload">Store logo</Label>
+                  <Input
+                    id="storeLogoUpload"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="mt-2 h-11 text-sm"
+                    disabled={storeAssetUploadState.logo}
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      handleStoreAssetUpload("logo", file);
+                      event.target.value = "";
+                    }}
+                  />
+                  <p className="mt-1 text-xs text-[#69574e]">
+                    {storeAssetUploadState.logo ? "Uploading logo..." : "JPEG, PNG, or WebP under 2MB."}
+                  </p>
+                </div>
+                <div>
+                  <Label htmlFor="storeBannerUpload">Store banner</Label>
+                  {storeSettings.bannerUrl ? (
+                    <img
+                      src={storeSettings.bannerUrl}
+                      alt="Store banner preview"
+                      className="mt-2 h-24 w-full rounded-2xl object-cover"
+                      loading="lazy"
+                    />
+                  ) : null}
+                  <Input
+                    id="storeBannerUpload"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="mt-2 h-11 text-sm"
+                    disabled={storeAssetUploadState.banner}
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      handleStoreAssetUpload("banner", file);
+                      event.target.value = "";
+                    }}
+                  />
+                  <p className="mt-1 text-xs text-[#69574e]">
+                    {storeAssetUploadState.banner ? "Uploading banner..." : "Shown on customer-facing store surfaces."}
+                  </p>
                 </div>
               </div>
 
@@ -5907,8 +6027,9 @@ const StoreOwnerDashboard = () => {
 
   return (
     <div className="store-owner-dashboard min-h-screen max-w-[100vw] overflow-x-hidden bg-[linear-gradient(180deg,#f7f5ff_0%,#eef1ff_100%)] font-['Instrument_Sans',sans-serif] text-[#171b1a] safe-area-inset-bottom touch-manipulation dark:bg-[linear-gradient(180deg,#0d0b18_0%,#171225_100%)] dark:text-[#eee9ff]">
+      <AppShellTopBar />
       {/* Header - Mobile Optimized */}
-      <header className="safe-area-inset-top sticky top-0 z-40 border-b border-[#1e1633]/8 bg-[rgba(245,246,250,0.92)] px-3 py-2 shadow-[0_18px_45px_rgba(30,22,51,0.08)] backdrop-blur-xl dark:border-white/10 dark:bg-[rgba(13,11,24,0.92)] sm:p-4">
+      <header className="safe-area-inset-top sticky top-0 z-40 hidden border-b border-[#1e1633]/8 bg-[rgba(245,246,250,0.92)] px-3 py-2 shadow-[0_18px_45px_rgba(30,22,51,0.08)] backdrop-blur-xl dark:border-white/10 dark:bg-[rgba(13,11,24,0.92)] sm:block sm:p-4">
         <div className="mx-auto flex max-w-[1680px] flex-wrap items-center justify-between gap-3">
           <div className="min-w-0 flex flex-1 items-center">
             <Button
@@ -6277,73 +6398,53 @@ const StoreOwnerDashboard = () => {
           </div>
         </div>
         
-        {/* Mobile Navigation */}
-        <div className="safe-area-inset-bottom fixed bottom-0 left-0 right-0 z-40 border-t border-[#6c5ce7]/10 bg-[rgba(255,255,255,0.94)] shadow-[0_-14px_36px_rgba(30,22,51,0.08)] backdrop-blur-xl dark:border-white/10 dark:bg-[rgba(13,11,24,0.94)] md:hidden">
-          <div className="flex justify-around">
-            {[
-              {
-                id: "dashboard",
-                label: "Dashboard",
-                icon: (
-                  <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
-                  </svg>
-                ),
-              },
-              {
-                id: "orders",
-                label: "Orders",
-                icon: (
-                  <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
-                  </svg>
-                ),
-              },
-              {
-                id: "inventory",
-                label: "Inventory",
-                icon: (
-                  <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" />
-                  </svg>
-                ),
-              },
-              {
-                id: "settings",
-                label: "Settings",
-                icon: (
-                  <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                  </svg>
-                ),
-              },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => {
-                  setActiveTab(tab.id);
-                  setIsSidebarOpen(false);
-                }}
-                className={`relative flex w-1/4 flex-col items-center py-3 px-2 transition-all ${
-                  activeTab === tab.id ? "text-[#1e1633] dark:text-[#eee9ff]" : "text-[#6f7291] dark:text-[#c9c1df]"
-                }`}
-                aria-current={activeTab === tab.id ? "page" : undefined}
-              >
-                <div className="flex flex-col items-center">
-                  {tab.icon}
-                  <span className="mt-1 text-[11px] font-medium">{tab.label}</span>
-                </div>
-                {activeTab === tab.id && (
-                  <div className="absolute inset-x-1 top-1 bottom-1 -z-10 rounded-xl bg-[#f1eeff] dark:bg-white/10" />
-                )}
-                {activeTab === tab.id && (
-                  <div className="absolute bottom-0 left-1/4 right-1/4 h-1 rounded-full bg-[#6c5ce7]" />
-                )}
-              </button>
-            ))}
-          </div>
-        </div>
+        <MobileBottomNav
+          label="Store owner mobile navigation"
+          items={[
+            {
+              id: "orders",
+              label: "Orders",
+              icon: (
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
+                </svg>
+              ),
+            },
+            {
+              id: "inventory",
+              label: "Products",
+              icon: (
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" />
+                </svg>
+              ),
+            },
+            {
+              id: "dashboard",
+              label: "Analytics",
+              icon: (
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 19V5m0 14h16M8 16V9m4 7V7m4 9v-4" />
+                </svg>
+              ),
+            },
+            {
+              id: "settings",
+              label: "Settings",
+              icon: (
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                </svg>
+              ),
+            },
+          ]}
+          activeId={activeTab}
+          onSelect={(tabId) => {
+            setActiveTab(tabId);
+            setIsSidebarOpen(false);
+          }}
+        />
       </div>
 
       {/* Order Details Dialog */}
@@ -7689,6 +7790,7 @@ const StoreOwnerDashboard = () => {
                     <Input
                       id="price"
                       name="price"
+                      inputMode="decimal"
                       value={newProduct.price}
                       onChange={handleProductFormChange}
                       placeholder="120"
@@ -8119,6 +8221,7 @@ const StoreOwnerDashboard = () => {
                   <Input
                     id="edit-price"
                     name="price"
+                    inputMode="decimal"
                     value={selectedProduct.price?.replace(/\D+/g, "") || ""}
                     onChange={(e) => {
                       const numericValue = e.target.value;
@@ -8275,6 +8378,30 @@ const StoreOwnerDashboard = () => {
                     onChange={handleEditProductChange}
                     className="border-gray-200 bg-white focus:border-blue-300 focus:ring-blue-300 h-8 sm:h-9 md:h-10 text-xs sm:text-sm md:text-base"
                   />
+                </div>
+
+                <div className="space-y-1 sm:space-y-2">
+                  <Label
+                    htmlFor="edit-product-image-upload"
+                    className="font-['Satoshi',sans-serif] text-xs sm:text-sm md:text-base font-medium"
+                  >
+                    Upload Product Image
+                  </Label>
+                  <Input
+                    id="edit-product-image-upload"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    disabled={productImageUploadLoading || !selectedProduct.backendProductId}
+                    onChange={handleEditProductImageUpload}
+                    className="border-gray-200 bg-white focus:border-blue-300 focus:ring-blue-300 h-10 text-xs sm:text-sm md:text-base"
+                  />
+                  <p className="text-xs text-gray-600">
+                    {productImageUploadLoading
+                      ? "Uploading image..."
+                      : selectedProduct.backendProductId
+                        ? "JPEG, PNG, or WebP under 2MB."
+                        : "Save this product to the backend before uploading images."}
+                  </p>
                 </div>
 
                 <div className="space-y-1 sm:space-y-2">

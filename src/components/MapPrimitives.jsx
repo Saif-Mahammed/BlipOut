@@ -35,6 +35,8 @@ function collectMarkers(children, markers = []) {
           label: child.props.label,
           title: child.props.title,
           popup,
+          icon: child.props.icon,
+          animation: child.props.animation,
         });
       }
       return;

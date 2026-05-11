@@ -9,8 +9,16 @@ import {
 import { creditWallet } from "../services/wallet-service.js";
 import { asyncHandler } from "../utils/async-handler.js";
 import { AppError } from "../utils/app-error.js";
+import { createRateLimiter } from "../middleware/rate-limit.js";
 
 const router = Router();
+const razorpayWebhookLimiter = createRateLimiter({
+  prefix: "razorpay-webhook",
+  windowMs: 60 * 1000,
+  max: 50,
+  keyBy: "ip",
+  message: "Too many webhook requests.",
+});
 
 function signaturesMatch(expectedSignature, receivedSignature) {
   const expected = Buffer.from(String(expectedSignature || ""), "hex");
@@ -46,13 +54,18 @@ function verifyWebhookSignature(req) {
     .update(req.body)
     .digest("hex");
 
-  if (!signature || !signaturesMatch(expectedSignature, signature)) {
-    throw new AppError("Invalid Razorpay webhook signature.", 400, "WEBHOOK_SIGNATURE_INVALID");
+  if (!signature) {
+    throw new AppError("Razorpay webhook signature is required.", 401, "WEBHOOK_SIGNATURE_REQUIRED");
+  }
+
+  if (!signaturesMatch(expectedSignature, signature)) {
+    throw new AppError("Invalid Razorpay webhook signature.", 401, "WEBHOOK_SIGNATURE_INVALID");
   }
 }
 
 router.post(
   "/razorpay",
+  razorpayWebhookLimiter,
   asyncHandler(async (req, res) => {
     verifyWebhookSignature(req);
 

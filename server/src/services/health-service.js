@@ -16,6 +16,19 @@ async function checkDatabase() {
   }
 }
 
+async function checkRedis() {
+  try {
+    return await pingRedis();
+  } catch (error) {
+    return {
+      enabled: true,
+      ready: false,
+      status: "error",
+      message: error.message,
+    };
+  }
+}
+
 export async function getLivenessStatus() {
   return {
     service: "BlipOut API",
@@ -28,7 +41,7 @@ export async function getLivenessStatus() {
 }
 
 export async function getReadinessStatus() {
-  const [database, redis] = await Promise.all([checkDatabase(), pingRedis()]);
+  const [database, redis] = await Promise.all([checkDatabase(), checkRedis()]);
   const auth = getAuthReadiness();
   const whatsapp = {
     configured: Boolean(
@@ -46,7 +59,7 @@ export async function getReadinessStatus() {
         ? Boolean(auth.local?.configured)
         : Boolean(auth.jwt?.configured);
 
-  const ready = database.ready && (redis.enabled ? redis.ready : true) && authReady;
+  const ready = database.ready && redis.ready && authReady;
 
   return {
     ready,

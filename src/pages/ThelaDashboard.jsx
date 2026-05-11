@@ -31,6 +31,7 @@ import { USER_ROLES } from "@/lib/app-config";
 import { useClerk, useUser } from "@/lib/auth";
 import { Circle, MapContainer, Marker, Popup } from "@/components/MapPrimitives";
 import BackToTop from "@/components/BackToTop";
+import { AppShellTopBar, MobileBottomNav } from "@/components/AppShell";
 import { getDashboardGreeting } from "@/lib/greeting";
 
 const tabs = ["Go Live", "Stop Requests", "Inventory", "Earnings", "Access"];
@@ -81,6 +82,18 @@ function formatDate(value) {
 
 function currency(value) {
   return `₹${Number(value || 0).toLocaleString("en-IN")}`;
+}
+
+function createThelaCartIcon(isLive) {
+  const bodyColor = isLive ? "#f59e0b" : "#6c5ce7";
+  const canopyColor = isLive ? "#facc15" : "#c4b5fd";
+  return {
+    url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72" viewBox="0 0 72 72"><filter id="s" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="6" stdDeviation="5" flood-color="#1e1633" flood-opacity=".22"/></filter><g filter="url(#s)"><circle cx="36" cy="36" r="27" fill="white"/><path d="M18 28h36l-5-10H23z" fill="${canopyColor}"/><path d="M21 29h30v19H21z" rx="4" fill="${bodyColor}"/><path d="M51 35h7v13h-7z" fill="${bodyColor}"/><circle cx="27" cy="52" r="5" fill="#1e1633"/><circle cx="51" cy="52" r="5" fill="#1e1633"/><path d="M27 22v26M45 22v26" stroke="#1e1633" stroke-width="3" stroke-linecap="round"/></g></svg>`
+    )}`,
+    scaledSize: { width: 48, height: 48 },
+    anchor: { x: 24, y: 48 },
+  };
 }
 
 function EmptyState({ title, body }) {
@@ -366,7 +379,8 @@ export default function ThelaDashboard() {
   );
 
   return (
-    <main className="min-h-screen bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_72%)] px-4 py-5 text-[#1e1633] sm:px-6">
+    <main className="min-h-screen bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_72%)] px-4 py-5 pb-24 text-[#1e1633] sm:px-6">
+      <AppShellTopBar />
       <section className="mx-auto max-w-7xl">
         <header className="rounded-[32px] border border-[#1e1633]/10 bg-white/92 p-5 shadow-[0_24px_70px_rgba(30,22,51,0.08)] sm:p-6">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
@@ -490,7 +504,12 @@ export default function ThelaDashboard() {
                       zoom={13}
                       style={{ height: 280, width: "100%" }}
                     >
-                      <Marker position={[broadcastLocation.lat, broadcastLocation.lon]}>
+                      <Marker
+                        position={[broadcastLocation.lat, broadcastLocation.lon]}
+                        icon={createThelaCartIcon(isLive)}
+                        animation={isLive ? "bounce" : undefined}
+                        title={isLive ? "Live push-cart vendor" : "Push-cart vendor"}
+                      >
                         <Popup>Current broadcast location</Popup>
                       </Marker>
                       <Circle
@@ -541,6 +560,7 @@ export default function ThelaDashboard() {
                   min="0"
                   step="0.01"
                   type="number"
+                  inputMode="decimal"
                   value={newItem.price}
                   onChange={(event) => setNewItem((current) => ({ ...current, price: event.target.value }))}
                   placeholder="Price"
@@ -551,6 +571,7 @@ export default function ThelaDashboard() {
                   min="0"
                   step="1"
                   type="number"
+                  inputMode="numeric"
                   value={newItem.stock}
                   onChange={(event) => setNewItem((current) => ({ ...current, stock: event.target.value }))}
                   placeholder="Stock"
@@ -665,6 +686,18 @@ export default function ThelaDashboard() {
           ) : null}
         </section>
       </section>
+      <MobileBottomNav
+        label="Small vendor mobile navigation"
+        items={[
+          { id: "Go Live", label: "Live", icon: <Radio size={17} /> },
+          { id: "Stop Requests", label: "Stops", icon: <MapPin size={17} /> },
+          { id: "Inventory", label: "Items", icon: <Plus size={17} /> },
+          { id: "Earnings", label: "Earn", icon: <Wallet size={17} /> },
+          { id: "Access", label: "Access", icon: <CheckCircle2 size={17} /> },
+        ]}
+        activeId={activeTab}
+        onSelect={setActiveTab}
+      />
       <BackToTop />
     </main>
   );

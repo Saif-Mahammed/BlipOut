@@ -304,6 +304,11 @@ export async function updateProfile(profileId, input) {
         fields.push(`preferred_language = $${values.length}`);
       }
 
+      if (typeof input.whatsappNotificationsEnabled !== "undefined") {
+        values.push(input.whatsappNotificationsEnabled);
+        fields.push(`whatsapp_notifications_enabled = $${values.length}`);
+      }
+
       if (
         typeof input.lastLatitude !== "undefined" &&
         typeof input.lastLongitude !== "undefined"
@@ -352,4 +357,23 @@ export async function updateProfile(profileId, input) {
 
     throw error;
   }
+}
+
+export async function acceptDpdpNotice(profileId) {
+  const result = await query(
+    `
+      update profiles
+      set dpdp_notice_accepted_at = coalesce(dpdp_notice_accepted_at, now()),
+          updated_at = now()
+      where id = $1
+      returning *
+    `,
+    [profileId],
+  );
+
+  if (!result.rowCount) {
+    throw new AppError("Profile not found.", 404, "PROFILE_NOT_FOUND");
+  }
+
+  return result.rows[0];
 }

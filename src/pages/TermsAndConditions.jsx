@@ -180,6 +180,7 @@ export default function TermsAndConditions({ role }) {
   const scrollRef = useRef(null);
   const [canAccept, setCanAccept] = useState(false);
   const [readProgress, setReadProgress] = useState(0);
+  const [termsVersion, setTermsVersion] = useState("1.1-privacy-1.2");
   const [hasCookieConsent] = useState(() => {
     if (typeof window === "undefined") return true;
     return Boolean(window.localStorage.getItem(COOKIE_CONSENT_KEY));
@@ -203,6 +204,19 @@ export default function TermsAndConditions({ role }) {
     navigate(termsRouteForRole(signedInRole), { replace: true });
   }, [navigate, role, signedInRole]);
 
+  useEffect(() => {
+    let alive = true;
+    apiRequest("/api/v1/public/config")
+      .then((response) => {
+        const version = response?.data?.platformConfig?.terms_current_version;
+        if (alive && version) setTermsVersion(version);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   const onScroll = () => {
     const el = scrollRef.current;
     if (!el) return;
@@ -215,9 +229,10 @@ export default function TermsAndConditions({ role }) {
   const accept = async () => {
     await apiRequest("/api/v1/public/auth/tnc/accept", {
       method: "POST",
-      body: { userId: user?.id, role, version: "1.1-privacy-1.2" },
+      body: { userId: user?.id, role, version: termsVersion },
     });
     localStorage.setItem(`${STORAGE_KEYS.TNC_ACCEPTED}_${role}`, "true");
+    localStorage.setItem(`${STORAGE_KEYS.TNC_ACCEPTED}_${role}_version`, termsVersion);
     localStorage.setItem(`${STORAGE_KEYS.PRIVACY_ACCEPTED}_${role}`, "true");
     navigate(getDashboardRoute(role), { replace: true });
   };

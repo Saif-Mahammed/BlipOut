@@ -1,6 +1,7 @@
 import {
   APP_SETTINGS,
   FEE_CODES,
+  FEATURE_FLAGS,
   PAYMENT_PURPOSE,
   PAYMENT_STATUS,
   ROLES,
@@ -333,4 +334,78 @@ export async function updateStoreDetails(client, { actor, storeId, input }) {
   });
 
   return result.rows[0];
+}
+
+export async function updateStoreBrandAsset(client, { actor, storeId, assetType, assetUrl }) {
+  const existing = await client.query("select * from stores where id = $1", [storeId]);
+
+  if (!existing.rowCount) {
+    throw new AppError("Store not found.", 404, "STORE_NOT_FOUND");
+  }
+
+  const currentStore = existing.rows[0];
+  if (
+    actor.profile.default_role !== ROLES.ADMIN &&
+    String(currentStore.owner_user_id) !== String(actor.profile.id)
+  ) {
+    throw new AppError("You do not have access to update this store.", 403, "STORE_FORBIDDEN");
+  }
+
+  const column = assetType === "banner" ? "banner_url" : "logo_url";
+  const result = await client.query(
+    `
+      update stores
+      set ${column} = $2,
+          updated_at = now()
+      where id = $1
+      returning *
+    `,
+    [storeId, assetUrl],
+  );
+
+  await writeAuditLog(client, {
+    actorUserId: actor.profile.id,
+    entityType: "store",
+    entityId: storeId,
+    action: `store.${assetType}_updated`,
+    before: currentStore,
+    after: result.rows[0],
+  });
+
+  return result.rows[0];
+}
+
+export async function getStoreMenuShareTarget(client, { actor, storeId, appUrl }) {
+  const businessConfig = await loadBusinessConfig(client);
+  if (!businessConfig.featureFlags[FEATURE_FLAGS.STORE_MENU_QR_ENABLED]) {
+    throw new AppError("Store menu QR codes are not enabled.", 409, "STORE_MENU_QR_DISABLED");
+  }
+
+  const result = await client.query(
+    `
+      select id, business_name, owner_user_id
+      from stores
+      where id = $1
+        and deleted_at is null
+      limit 1
+    `,
+    [storeId],
+  );
+
+  if (!result.rowCount) {
+    throw new AppError("Store not found.", 404, "STORE_NOT_FOUND");
+  }
+
+  const store = result.rows[0];
+  if (
+    actor.profile.default_role !== ROLES.ADMIN &&
+    String(store.owner_user_id) !== String(actor.profile.id)
+  ) {
+    throw new AppError("You do not have access to this store.", 403, "STORE_FORBIDDEN");
+  }
+
+  return {
+    store,
+    url: `${String(appUrl || "").replace(/\/$/, "")}/?store=${encodeURIComponent(store.id)}`,
+  };
 }

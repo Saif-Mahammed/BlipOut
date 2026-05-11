@@ -9,7 +9,15 @@ router.get(
   asyncHandler(async (req, res) => {
     const profileId = req.auth.profile.id;
 
-    const [profileResult, ordersResult, walletResult, reviewsResult] = await Promise.all([
+    const [
+      profileResult,
+      ordersResult,
+      walletResult,
+      reviewsResult,
+      disputesResult,
+      disputeMessagesResult,
+      notificationsResult,
+    ] = await Promise.all([
       query(
         `
           select id, full_name, email, phone, default_role, created_at
@@ -26,14 +34,17 @@ router.get(
             s.business_name as store,
             o.status,
             o.created_at,
-            o.grand_total as total,
+            o.grand_total as total_paise,
             coalesce(json_agg(
               json_build_object(
                 'id', oi.id,
                 'productName', oi.product_name_snapshot,
-                'unitPrice', oi.unit_price,
+                'unitPricePaise', oi.unit_price,
                 'quantity', oi.quantity,
-                'totalAmount', oi.total_amount
+                'totalAmountPaise', oi.total_amount,
+                'taxAmountPaise', oi.tax_amount,
+                'gstRateSnapshot', oi.gst_rate_snapshot,
+                'gstModeSnapshot', oi.gst_mode_snapshot
               )
             ) filter (where oi.id is not null), '[]'::json) as items
           from orders o
@@ -48,7 +59,7 @@ router.get(
       ),
       query(
         `
-          select id, direction, transaction_type as type, amount, note as description, created_at
+          select id, direction, transaction_type as type, amount as amount_paise, note as description, created_at
           from wallet_transactions
           where user_id = $1
           order by created_at desc
@@ -65,6 +76,38 @@ router.get(
         `,
         [profileId],
       ),
+      query(
+        `
+          select id, order_id, dispute_type as type, description, status,
+                 refund_amount as refund_amount_paise, resolution_summary, created_at, updated_at
+          from disputes
+          where raised_by_user_id = $1
+            and deleted_at is null
+          order by created_at desc
+        `,
+        [profileId],
+      ),
+      query(
+        `
+          select dm.id, dm.dispute_id, dm.message, dm.attachment_url, dm.created_at
+          from dispute_messages dm
+          join disputes d on d.id = dm.dispute_id
+          where d.raised_by_user_id = $1
+            and d.deleted_at is null
+          order by dm.created_at asc
+        `,
+        [profileId],
+      ),
+      query(
+        `
+          select id, title, body, type, is_read, created_at, data_json
+          from notifications
+          where entity_type = 'USER'
+            and entity_id = $1
+          order by created_at desc
+        `,
+        [profileId],
+      ),
     ]);
 
     const communityPosts = [];
@@ -74,6 +117,9 @@ router.get(
       orders: ordersResult.rows,
       walletTransactions: walletResult.rows,
       reviews: reviewsResult.rows,
+      disputes: disputesResult.rows,
+      disputeMessages: disputeMessagesResult.rows,
+      notifications: notificationsResult.rows,
       communityPosts,
     };
 

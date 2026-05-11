@@ -6,6 +6,66 @@ import { ROLES } from "../config/constants.js";
 import { AppError } from "../utils/app-error.js";
 import { ensureDeliveryPartnerProfile } from "./profile-service.js";
 import { signLocalAccessToken } from "../auth/local-auth-provider.js";
+import { ensureRedisConnection } from "../lib/redis.js";
+
+const EMAIL_LOCKOUT_LIMIT = 5;
+const EMAIL_LOCKOUT_SECONDS = 15 * 60;
+const LOGIN_LOCKOUT_MESSAGE =
+  "Account temporarily locked due to too many failed attempts. Try again in 15 minutes or reset your password.";
+
+function emailLockoutKey(email) {
+  return `lockout:email:${email}`;
+}
+
+async function getRedisForEmailLockout() {
+  try {
+    return await ensureRedisConnection();
+  } catch {
+    return null;
+  }
+}
+
+async function assertEmailNotLocked(email) {
+  const redis = await getRedisForEmailLockout();
+  if (!redis) return;
+
+  const attempts = Number(await redis.get(emailLockoutKey(email)));
+  if (Number.isFinite(attempts) && attempts >= EMAIL_LOCKOUT_LIMIT) {
+    const retryAfter = Math.max(1, await redis.ttl(emailLockoutKey(email)));
+    throw new AppError(LOGIN_LOCKOUT_MESSAGE, 429, "AUTH_ACCOUNT_LOCKED", {
+      retry_after_seconds: retryAfter,
+    });
+  }
+}
+
+async function recordEmailLoginFailure(email) {
+  const redis = await getRedisForEmailLockout();
+  if (!redis) return 0;
+
+  const key = emailLockoutKey(email);
+  const attempts = await redis.incr(key);
+  if (attempts === 1) {
+    await redis.expire(key, EMAIL_LOCKOUT_SECONDS);
+  }
+  return attempts;
+}
+
+async function clearEmailLoginFailures(email) {
+  const redis = await getRedisForEmailLockout();
+  if (redis) {
+    await redis.del(emailLockoutKey(email));
+  }
+}
+
+async function throwInvalidLoginAndRecord(email) {
+  const attempts = await recordEmailLoginFailure(email);
+  if (attempts >= EMAIL_LOCKOUT_LIMIT) {
+    throw new AppError(LOGIN_LOCKOUT_MESSAGE, 429, "AUTH_ACCOUNT_LOCKED", {
+      retry_after_seconds: EMAIL_LOCKOUT_SECONDS,
+    });
+  }
+  throw new AppError("Invalid email or password.", 401, "AUTH_INVALID_CREDENTIALS");
+}
 
 function normalizeRole(role) {
   if (role === ROLES.STORE_OWNER) {
@@ -122,6 +182,7 @@ export async function registerWithLocalAuth(input) {
 
 export async function loginWithLocalAuth(input) {
   const email = String(input.email).trim().toLowerCase();
+  await assertEmailNotLocked(email);
   const result = await query(
     `
       select *
@@ -135,7 +196,7 @@ export async function loginWithLocalAuth(input) {
   );
 
   if (!result.rowCount) {
-    throw new AppError("Invalid email or password.", 401, "AUTH_INVALID_CREDENTIALS");
+    await throwInvalidLoginAndRecord(email);
   }
 
   const profile = result.rows[0];
@@ -151,9 +212,10 @@ export async function loginWithLocalAuth(input) {
   const isValidPassword = await bcrypt.compare(input.password, profile.password_hash);
 
   if (!isValidPassword) {
-    throw new AppError("Invalid email or password.", 401, "AUTH_INVALID_CREDENTIALS");
+    await throwInvalidLoginAndRecord(email);
   }
 
+  await clearEmailLoginFailures(email);
   return buildAuthPayload(profile);
 }
 

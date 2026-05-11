@@ -9,6 +9,7 @@ export function attachRequestContext(req, res, next) {
     startedAt,
   };
 
+  res.setHeader("X-Request-Id", requestId);
   res.setHeader("x-request-id", requestId);
 
   next();

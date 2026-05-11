@@ -61,6 +61,39 @@ function buildOrderNumber() {
   return `BO-${Date.now()}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
 }
 
+function isInventoryEnforcementEnabled(businessConfig) {
+  return Boolean(businessConfig.featureFlags[FEATURE_FLAGS.INVENTORY_ENFORCEMENT_ENABLED]);
+}
+
+function assertOptionalCheckoutFeatures({ businessConfig, input }) {
+  if (Number(input.tipAmountPaise || 0) > 0) {
+    assertCondition(
+      businessConfig.featureFlags[FEATURE_FLAGS.DELIVERY_TIPS_ENABLED],
+      "Delivery tips are not enabled yet.",
+      404,
+      "DELIVERY_TIPS_DISABLED",
+    );
+  }
+
+  if (input.scheduledFor) {
+    assertCondition(
+      businessConfig.featureFlags[FEATURE_FLAGS.ORDER_SCHEDULING_ENABLED],
+      "Order scheduling is not enabled yet.",
+      404,
+      "ORDER_SCHEDULING_DISABLED",
+    );
+  }
+
+  if (input.fulfillmentType === "pickup") {
+    assertCondition(
+      businessConfig.featureFlags[FEATURE_FLAGS.STORE_PICKUP_ENABLED],
+      "Store pickup is not enabled yet.",
+      404,
+      "STORE_PICKUP_DISABLED",
+    );
+  }
+}
+
 async function enqueueReviewRequest({ phone, customerName, orderId, orderNumber }) {
   if (!phone) return;
   const payload = {
@@ -239,6 +272,7 @@ async function loadProductsForPreview(client, items) {
 
 export async function previewOrder(client, { actor, input }) {
   const businessConfig = await loadBusinessConfig(client);
+  assertOptionalCheckoutFeatures({ businessConfig, input });
   const store = await loadStore(client, input.storeId);
   await assertNotBlocklisted("USER", actor.profile.id);
   await assertNotBlocklisted("VENDOR", store.id);
@@ -288,12 +322,14 @@ export async function previewOrder(client, { actor, input }) {
       "PRODUCT_NOT_AVAILABLE",
     );
 
-    assertCondition(
-      Number(product.stock_qty) >= Number(item.quantity),
-      `Insufficient stock for ${product.name}.`,
-      409,
-      "OUT_OF_STOCK",
-    );
+    if (isInventoryEnforcementEnabled(businessConfig)) {
+      assertCondition(
+        Number(product.stock_qty) >= Number(item.quantity),
+        `Insufficient stock for ${product.name}.`,
+        409,
+        "OUT_OF_STOCK",
+      );
+    }
 
     const taxBreakdown = calculateProductTax({
       storeGstRegistered: store.gst_registered,
@@ -312,7 +348,9 @@ export async function previewOrder(client, { actor, input }) {
 
   const effectiveDistanceMeters = Number(input.distanceMeters ?? Number(input.distanceKm ?? 0) * 1000);
   const deliveryQuote = await calculateDeliveryFee(effectiveDistanceMeters);
-  const deliveryFee = deliveryQuote.finalDeliveryFee;
+  const fulfillmentType = input.fulfillmentType || "delivery";
+  const deliveryFee = fulfillmentType === "pickup" ? 0 : deliveryQuote.finalDeliveryFee;
+  const tipAmount = roundMoney(Number(input.tipAmountPaise || 0) / 100);
   const convenienceFee = await calculateConvenienceFee();
   const deliveryPartnerPayout = calculateDeliveryPartnerPayout({
     businessConfig,
@@ -358,7 +396,8 @@ export async function previewOrder(client, { actor, input }) {
       convenienceFee +
       platformFee +
       platformFeeTax -
-      discountTotal,
+      discountTotal +
+      tipAmount,
   );
   const walletAmount = roundMoney(
     Math.min(Number(input.walletAmount || 0), grandTotal),
@@ -374,6 +413,9 @@ export async function previewOrder(client, { actor, input }) {
     platformFee,
     platformFeeTax,
     discountTotal,
+    tipAmountPaise: Number(input.tipAmountPaise || 0),
+    fulfillmentType,
+    scheduledFor: input.scheduledFor || null,
     grandTotal,
     walletAmount,
     gatewayAmount,
@@ -392,6 +434,7 @@ export async function previewOrder(client, { actor, input }) {
 
 export async function placeOrder(client, { actor, input }) {
   const businessConfig = await loadBusinessConfig(client);
+  assertOptionalCheckoutFeatures({ businessConfig, input });
   const store = await loadStore(client, input.storeId);
   await assertNotBlocklisted("USER", actor.profile.id);
   await assertNotBlocklisted("VENDOR", store.id);
@@ -442,12 +485,14 @@ export async function placeOrder(client, { actor, input }) {
       "PRODUCT_NOT_AVAILABLE",
     );
 
-    assertCondition(
-      Number(product.stock_qty) >= Number(item.quantity),
-      `Insufficient stock for ${product.name}.`,
-      409,
-      "OUT_OF_STOCK",
-    );
+    if (isInventoryEnforcementEnabled(businessConfig)) {
+      assertCondition(
+        Number(product.stock_qty) >= Number(item.quantity),
+        `Insufficient stock for ${product.name}.`,
+        409,
+        "OUT_OF_STOCK",
+      );
+    }
 
     const taxBreakdown = calculateProductTax({
       storeGstRegistered: store.gst_registered,
@@ -473,7 +518,10 @@ export async function placeOrder(client, { actor, input }) {
 
   const effectiveDistanceMeters = Number(input.distanceMeters ?? Number(input.distanceKm ?? 0) * 1000);
   const deliveryQuote = await calculateDeliveryFee(effectiveDistanceMeters);
-  const deliveryFee = deliveryQuote.finalDeliveryFee;
+  const fulfillmentType = input.fulfillmentType || "delivery";
+  const deliveryFee = fulfillmentType === "pickup" ? 0 : deliveryQuote.finalDeliveryFee;
+  const tipAmountPaise = Number(input.tipAmountPaise || 0);
+  const tipAmount = roundMoney(tipAmountPaise / 100);
   const convenienceFee = await calculateConvenienceFee();
   const deliveryPartnerPayout = calculateDeliveryPartnerPayout({
     businessConfig,
@@ -519,7 +567,8 @@ export async function placeOrder(client, { actor, input }) {
       convenienceFee +
       platformFee +
       platformFeeTax -
-      discountTotal,
+      discountTotal +
+      tipAmount,
   );
 
   let walletAmount = roundMoney(
@@ -632,13 +681,17 @@ export async function placeOrder(client, { actor, input }) {
         gateway_transfer_status,
         gateway_verified_at,
         gateway_metadata_json,
+        tip_amount_paise,
+        fulfillment_type,
+        scheduled_for,
         placed_at
       )
       values (
         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
         $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
         $21, $22, $23, $24, $25, $26, $27, $28, $29, $30,
-        $31, $32, $33, $34, $35, $36, $37, $38, $39, now()
+        $31, $32, $33, $34, $35, $36, $37, $38, $39, $40,
+        $41, $42, now()
       )
       returning *
     `,
@@ -688,6 +741,9 @@ export async function placeOrder(client, { actor, input }) {
             transferStatus: input.gatewayTransferStatus ?? null,
           }
         : {},
+      tipAmountPaise,
+      fulfillmentType,
+      input.scheduledFor || null,
     ],
   );
 
@@ -723,14 +779,25 @@ export async function placeOrder(client, { actor, input }) {
       ],
     );
 
-    await client.query(
-      `
-        update products
-        set stock_qty = stock_qty - $2, updated_at = now()
-        where id = $1
-      `,
-      [item.product.id, item.quantity],
-    );
+    if (isInventoryEnforcementEnabled(businessConfig)) {
+      const stockUpdate = await client.query(
+        `
+          update products
+          set stock_qty = stock_qty - $2,
+              updated_at = now()
+          where id = $1
+            and stock_qty >= $2
+        `,
+        [item.product.id, item.quantity],
+      );
+
+      assertCondition(
+        stockUpdate.rowCount === 1,
+        `Insufficient stock for ${item.product.name}.`,
+        422,
+        "OUT_OF_STOCK",
+      );
+    }
   }
 
   await client.query(
@@ -832,6 +899,68 @@ export async function placeOrder(client, { actor, input }) {
   }
 
   return order;
+}
+
+export async function previewReorder(client, { actor, orderId }) {
+  const businessConfig = await loadBusinessConfig(client);
+  assertCondition(
+    businessConfig.featureFlags[FEATURE_FLAGS.ONE_TAP_REORDER_ENABLED],
+    "One-tap reorder is not enabled yet.",
+    404,
+    "REORDER_DISABLED",
+  );
+
+  const originalResult = await client.query(
+    `
+      select id, store_id, address_id
+      from orders
+      where id=$1
+        and user_id=$2
+        and deleted_at is null
+        and status='delivered'
+      limit 1
+    `,
+    [orderId, actor.profile.id],
+  );
+
+  if (!originalResult.rowCount) {
+    throw new AppError("Delivered order not found for reorder.", 404, "ORDER_NOT_FOUND");
+  }
+
+  const itemResult = await client.query(
+    `
+      select
+        oi.product_id,
+        oi.quantity,
+        p.name,
+        p.price,
+        p.stock_qty,
+        p.is_active,
+        p.deleted_at
+      from order_items oi
+      left join products p on p.id = oi.product_id
+      where oi.order_id=$1
+      order by oi.created_at asc
+    `,
+    [orderId],
+  );
+
+  const items = [];
+  const unavailableItems = [];
+  for (const item of itemResult.rows) {
+    if (!item.product_id || item.deleted_at || !item.is_active) {
+      unavailableItems.push(item);
+    } else {
+      items.push({ productId: item.product_id, quantity: Number(item.quantity) });
+    }
+  }
+
+  return {
+    storeId: originalResult.rows[0].store_id,
+    addressId: originalResult.rows[0].address_id,
+    items,
+    unavailableItems,
+  };
 }
 
 export async function listOrders(client, { filters = {} }) {
@@ -953,6 +1082,55 @@ export async function listOrders(client, { filters = {} }) {
       limit,
       total: Number(totalResult.rows[0]?.total || 0),
     });
+  }
+
+  const businessConfig = await loadBusinessConfig(client);
+  if (businessConfig.featureFlags[FEATURE_FLAGS.CURSOR_ORDER_PAGINATION_ENABLED] && filters.cursor) {
+    const cursorDate = new Date(filters.cursor);
+    const cursorIsValid = !Number.isNaN(cursorDate.getTime());
+    const cursorResult = await client.query(
+      `
+        select
+          o.*,
+          p.full_name as delivery_partner_name,
+          p.phone as delivery_partner_phone,
+          customer_profile.full_name as customer_name,
+          customer_profile.phone as customer_phone
+        from orders o
+        left join delivery_partners dp on dp.id = o.delivery_partner_id
+        left join profiles p on p.id = dp.user_id
+        left join profiles customer_profile on customer_profile.id = o.user_id
+        where o.deleted_at is null
+          and ($1::uuid is null or o.user_id = $1)
+          and ($2::uuid is null or o.store_id = $2)
+          and ($3::text is null or o.status = $3)
+          and ($4::timestamptz is null or o.created_at < $4)
+        order by o.created_at desc
+        limit $5
+      `,
+      [
+        filters.userId ?? null,
+        filters.storeId ?? null,
+        filters.status ?? null,
+        cursorIsValid ? cursorDate.toISOString() : null,
+        limit + 1,
+      ],
+    );
+    const rows = cursorResult.rows.slice(0, limit);
+    const nextCursor = cursorResult.rows.length > limit
+      ? cursorResult.rows[limit - 1]?.created_at
+      : null;
+
+    return {
+      data: rows,
+      pagination: {
+        page,
+        limit,
+        total: null,
+        hasMore: Boolean(nextCursor),
+        nextCursor,
+      },
+    };
   }
 
   const [result, totalResult] = await Promise.all([

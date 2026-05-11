@@ -13,6 +13,8 @@ export default function DeleteAccount() {
   const [emailConfirmation, setEmailConfirmation] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [cancelLoading, setCancelLoading] = useState(false);
+  const [scheduledDeletionAt, setScheduledDeletionAt] = useState(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
@@ -45,13 +47,31 @@ export default function DeleteAccount() {
         role,
       });
       const ticket = response.data;
+      setScheduledDeletionAt(ticket.scheduled_deletion_at || ticket.deletion_cooling_off_until || null);
       setMessage(
-        `Deletion request received. Your support ticket is ${ticket.ticket_number}.`,
+        `Deletion request received. Your support ticket is ${ticket.ticket_number}. A 48-hour cooling-off window is active before deletion processing.`,
       );
     } catch (err) {
       setError(err.message || "Could not submit the deletion request. Please try again.");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const cancelRequest = async () => {
+    setCancelLoading(true);
+    setError("");
+    try {
+      await apiRequest("/api/v1/support/account-deletion/cancel", {
+        method: "POST",
+        role,
+      });
+      setScheduledDeletionAt(null);
+      setMessage("Deletion request cancelled. Your account remains active.");
+    } catch (err) {
+      setError(err.message || "Could not cancel the deletion request right now.");
+    } finally {
+      setCancelLoading(false);
     }
   };
 
@@ -167,9 +187,26 @@ export default function DeleteAccount() {
               ) : null}
 
               {message ? (
-                <div className="mt-4 flex gap-2 rounded-xl border border-[#9be7c2] bg-[#f0fff7] px-4 py-3 text-sm text-[#127447]">
-                  <CheckCircle2 className="mt-0.5 shrink-0" size={16} />
-                  <span>{message}</span>
+                <div className="mt-4 rounded-xl border border-[#9be7c2] bg-[#f0fff7] px-4 py-3 text-sm text-[#127447]">
+                  <div className="flex gap-2">
+                    <CheckCircle2 className="mt-0.5 shrink-0" size={16} />
+                    <span>{message}</span>
+                  </div>
+                  {scheduledDeletionAt ? (
+                    <div className="mt-3 rounded-lg bg-white/80 px-3 py-2 text-[#14532d]">
+                      <p className="font-semibold">
+                        Scheduled after {new Date(scheduledDeletionAt).toLocaleString("en-IN")}
+                      </p>
+                      <button
+                        className="mt-3 min-h-11 w-full rounded-xl border border-[#127447]/20 bg-white px-4 font-bold text-[#127447] disabled:opacity-60"
+                        disabled={cancelLoading}
+                        onClick={cancelRequest}
+                        type="button"
+                      >
+                        {cancelLoading ? "Cancelling..." : "Cancel deletion request"}
+                      </button>
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
 

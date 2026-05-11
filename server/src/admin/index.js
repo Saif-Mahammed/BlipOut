@@ -1,6 +1,6 @@
 import { Router } from "express";
 import bcrypt from "bcryptjs";
-import { randomUUID } from "crypto";
+import { randomBytes, randomUUID } from "crypto";
 import { createRequire } from "module";
 import QRCode from "qrcode";
 import { env } from "../config/env.js";
@@ -25,6 +25,7 @@ const router = Router();
 const sessions = new Map();
 const loginAttempts = new Map();
 const ADMIN_SESSION_TTL_SECONDS = 8 * 3600;
+const ADMIN_IP_ALLOWLIST_KEY = "admin:ip_allowlist";
 const {
   generateSecret: generateTotpSecret,
   generateURI: generateTotpUri,
@@ -187,6 +188,58 @@ function requireConfigured(req, res, next) {
   return next();
 }
 
+function getRequestIp(req) {
+  const forwarded = String(req.headers["x-forwarded-for"] || "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean);
+  return forwarded[0] || req.ip || req.socket?.remoteAddress || "";
+}
+
+async function readAdminIpAllowlist() {
+  const redis = await ensureRedisConnection().catch(() => null);
+  if (!redis) {
+    return [];
+  }
+  return redis.smembers(ADMIN_IP_ALLOWLIST_KEY);
+}
+
+async function addAdminIpAllowlistEntry(ipAddress) {
+  const redis = await ensureRedisConnection().catch(() => null);
+  if (!redis) {
+    throw new AppError("Redis is required to manage the admin IP allowlist.", 503, "ADMIN_ALLOWLIST_REDIS_REQUIRED");
+  }
+  await redis.sadd(ADMIN_IP_ALLOWLIST_KEY, ipAddress);
+}
+
+async function removeAdminIpAllowlistEntry(ipAddress) {
+  const redis = await ensureRedisConnection().catch(() => null);
+  if (!redis) {
+    throw new AppError("Redis is required to manage the admin IP allowlist.", 503, "ADMIN_ALLOWLIST_REDIS_REQUIRED");
+  }
+  await redis.srem(ADMIN_IP_ALLOWLIST_KEY, ipAddress);
+}
+
+async function requireAdminIpAllowlist(req, res, next) {
+  try {
+    const allowlist = await readAdminIpAllowlist();
+    if (!allowlist.length) {
+      next();
+      return;
+    }
+
+    const requestIp = getRequestIp(req);
+    if (allowlist.includes(requestIp)) {
+      next();
+      return;
+    }
+
+    res.status(403).json({ success: false, error: "Admin access is not allowed from this IP." });
+  } catch (error) {
+    next(error);
+  }
+}
+
 function requireSession(req, res, next) {
   const token = req.cookies?.blipout_admin || req.headers["x-admin-token"];
   Promise.resolve(token ? getAdminSession(token) : null)
@@ -211,6 +264,34 @@ function verifyAdminTotp(req) {
   return Boolean(token && verifyTotpToken({ token, secret: env.adminTotpSecret })?.valid);
 }
 
+async function consumeAdminRecoveryCode(code) {
+  const cleanCode = String(code || "").replace(/\s+/g, "");
+  if (!cleanCode) return false;
+
+  const { rows } = await query(
+    `
+      select id, code_hash
+      from admin_recovery_codes
+      where used_at is null
+      order by created_at asc
+      limit 50
+    `,
+  );
+
+  for (const row of rows) {
+    const matches = await bcrypt.compare(cleanCode, row.code_hash);
+    if (!matches) continue;
+
+    await query(
+      "update admin_recovery_codes set used_at = now() where id = $1 and used_at is null",
+      [row.id],
+    );
+    return true;
+  }
+
+  return false;
+}
+
 async function createAdminSession(res) {
   const token = randomUUID();
   await setAdminSession(token, { at: Date.now(), username: env.adminPanelUsername });
@@ -232,7 +313,15 @@ async function sendLoginSuccess(req, res) {
 }
 
 async function requireTotpEnrollment(req, res) {
-  if (env.adminTotpSecret && !verifyAdminTotp(req)) {
+  if (!env.adminTotpSecret || verifyAdminTotp(req)) {
+    return null;
+  }
+
+  if (await consumeAdminRecoveryCode(req.body?.recoveryCode || req.body?.code)) {
+    return null;
+  }
+
+  if (env.adminTotpSecret) {
     return res.status(401).json({
       success: false,
       error: "Two-factor authentication code required.",
@@ -286,6 +375,7 @@ function wantsHtml(req) {
 }
 
 router.use(requireConfigured);
+router.use(requireAdminIpAllowlist);
 
 router.post("/login", async (req, res) => {
   const { username, password } = req.body || {};
@@ -331,6 +421,61 @@ router.post("/logout", async (req, res) => {
 });
 
 router.use(requireSession);
+
+router.get("/security/ip-allowlist", async (req, res) => {
+  const entries = await readAdminIpAllowlist();
+  res.json({
+    success: true,
+    data: {
+      entries,
+      currentIp: getRequestIp(req),
+      failOpen: entries.length === 0,
+    },
+  });
+});
+
+router.get("/security/recovery-codes", async (req, res) => {
+  const { rows } = await query(
+    "select count(*)::int as remaining from admin_recovery_codes where used_at is null",
+  );
+  res.json({ success: true, data: { remaining: rows[0]?.remaining || 0 } });
+});
+
+router.post("/security/recovery-codes", async (req, res) => {
+  const codes = Array.from({ length: 8 }, () => randomBytes(6).toString("hex").toUpperCase());
+  const hashes = await Promise.all(codes.map((code) => bcrypt.hash(code, 12)));
+
+  await query("delete from admin_recovery_codes where used_at is null");
+  for (const hash of hashes) {
+    await query("insert into admin_recovery_codes (code_hash) values ($1)", [hash]);
+  }
+
+  res.status(201).json({
+    success: true,
+    data: {
+      codes,
+      remaining: codes.length,
+    },
+  });
+});
+
+router.post("/security/ip-allowlist", async (req, res) => {
+  const ipAddress = String(req.body?.ipAddress || req.body?.ip || "").trim();
+  if (!ipAddress) {
+    throw new AppError("ipAddress is required.", 400, "ADMIN_IP_REQUIRED");
+  }
+  await addAdminIpAllowlistEntry(ipAddress);
+  res.status(201).json({ success: true, data: { ipAddress } });
+});
+
+router.delete("/security/ip-allowlist", async (req, res) => {
+  const ipAddress = String(req.body?.ipAddress || req.body?.ip || "").trim();
+  if (!ipAddress) {
+    throw new AppError("ipAddress is required.", 400, "ADMIN_IP_REQUIRED");
+  }
+  await removeAdminIpAllowlistEntry(ipAddress);
+  res.json({ success: true, data: { ipAddress } });
+});
 
 router.get("/stats", async (req, res) => {
   const [
@@ -1632,18 +1777,51 @@ router.delete("/users/:userId", auditLog("delete_users_userid"), async (req, res
     );
     const orderIds = orders.rows.map((row) => row.id);
 
-    await client.query("delete from support_tickets where requester_user_id=$1 or order_id=any($2::uuid[]) or store_id=any($3::uuid[])", [req.params.userId, orderIds, storeIds]);
+    // order children (must precede orders)
+    await client.query("delete from financial_ledger where order_id=any($1::uuid[]) or customer_id=$2 or vendor_id=any($3::uuid[])", [orderIds, req.params.userId, storeIds]);
+    await client.query("delete from order_status_history where order_id=any($1::uuid[])", [orderIds]);
+    await client.query("delete from order_comments where order_id=any($1::uuid[])", [orderIds]);
+    await client.query("delete from order_proofs where order_id=any($1::uuid[])", [orderIds]);
+    await client.query("delete from order_items where order_id=any($1::uuid[])", [orderIds]);
+    // dispute messages before disputes
+    await client.query("delete from dispute_messages where dispute_id in (select id from disputes where raised_by_user_id=$1 or vendor_id=any($2::uuid[]) or order_id=any($3::uuid[]))", [req.params.userId, storeIds, orderIds]);
+    await client.query("delete from disputes where raised_by_user_id=$1 or vendor_id=any($2::uuid[]) or order_id=any($3::uuid[])", [req.params.userId, storeIds, orderIds]);
+    // support ticket messages before tickets
+    await client.query("delete from support_ticket_messages where ticket_id in (select id from support_tickets where requester_user_id=$1 or store_id=any($2::uuid[]) or order_id=any($3::uuid[]))", [req.params.userId, storeIds, orderIds]);
+    await client.query("delete from support_tickets where requester_user_id=$1 or store_id=any($2::uuid[]) or order_id=any($3::uuid[])", [req.params.userId, storeIds, orderIds]);
+    // payments, reviews, then orders
     await client.query("delete from payments where user_id=$1 or order_id=any($2::uuid[]) or store_id=any($3::uuid[])", [req.params.userId, orderIds, storeIds]);
-    await client.query("delete from disputes where raised_by_user_id=$1 or order_id=any($2::uuid[]) or vendor_id=any($3::uuid[])", [req.params.userId, orderIds, storeIds]);
+    await client.query("delete from reviews where user_id=$1 or store_id=any($2::uuid[]) or order_id=any($3::uuid[])", [req.params.userId, storeIds, orderIds]);
     await client.query("delete from orders where id=any($1::uuid[])", [orderIds]);
+    // store children before stores
+    await client.query("delete from vendor_photos where vendor_id=any($1::uuid[])", [storeIds]);
+    await client.query("delete from store_documents where store_id=any($1::uuid[])", [storeIds]);
+    await client.query("delete from store_memberships where store_id=any($1::uuid[]) or user_id=$2", [storeIds, req.params.userId]);
+    await client.query("delete from store_onboarding_payments where store_id=any($1::uuid[]) or user_id=$2", [storeIds, req.params.userId]);
+    await client.query("delete from settlements where vendor_id=any($1::uuid[])", [storeIds]);
+    await client.query("delete from coupons where store_id=any($1::uuid[])", [storeIds]);
+    await client.query("delete from product_reservations where store_id=any($1::uuid[]) or user_id=$2", [storeIds, req.params.userId]);
+    await client.query("delete from products where store_id=any($1::uuid[])", [storeIds]);
+    await client.query("delete from vendor_scan_log where vendor_id=any($1::uuid[])", [storeIds]);
+    await client.query("delete from stores where id=any($1::uuid[])", [storeIds]);
+    // delivery partners
+    await client.query("delete from delivery_partners where user_id=$1", [req.params.userId]);
+    // profile children before profile
+    await client.query("delete from wallet_transactions where user_id=$1", [req.params.userId]);
+    await client.query("delete from wallets where user_id=$1", [req.params.userId]);
+    await client.query("delete from push_subscriptions where user_id=$1", [req.params.userId]);
+    await client.query("delete from tnc_acceptances where user_id=$1", [req.params.userId]);
+    await client.query("delete from password_reset_tokens where profile_id=$1", [req.params.userId]);
+    await client.query("delete from user_addresses where user_id=$1", [req.params.userId]);
+    await client.query("delete from favorites where user_id=$1", [req.params.userId]);
+    await client.query("delete from notification_log where user_id=$1", [req.params.userId]);
+    await client.query("delete from notifications where entity_id=$1 or entity_id=any($2::uuid[]) or entity_id=any($3::uuid[])", [req.params.userId, storeIds, partnerIds]);
     await client.query("delete from thela_stop_requests where thela_user_id=$1 or customer_user_id=$1", [req.params.userId]);
     await client.query("delete from thela_followers where thela_user_id=$1 or follower_user_id=$1", [req.params.userId]);
     await client.query("delete from thela_subscriptions where user_id=$1", [req.params.userId]);
-    await client.query("delete from vendor_scan_log where vendor_id=any($1::uuid[])", [storeIds]);
-    await client.query("delete from notifications where entity_id=$1 or entity_id=any($2::uuid[]) or entity_id=any($3::uuid[])", [req.params.userId, storeIds, partnerIds]);
-    await client.query("delete from location_overrides where entity_id=$1 or entity_id=any($2::uuid[])", [req.params.userId, storeIds]);
     await client.query("delete from blocklist_entries where entity_id=$1 or entity_id=any($2::uuid[]) or entity_id=any($3::uuid[])", [req.params.userId, storeIds, partnerIds]);
-    await client.query("delete from stores where id=any($1::uuid[])", [storeIds]);
+    await client.query("delete from location_overrides where entity_id=$1 or entity_id=any($2::uuid[])", [req.params.userId, storeIds]);
+    await client.query("delete from user_roles where user_id=$1", [req.params.userId]);
     await client.query("delete from profiles where id=$1", [req.params.userId]);
 
     return {

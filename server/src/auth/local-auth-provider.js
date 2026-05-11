@@ -24,7 +24,7 @@ export function signLocalAccessToken(profile) {
     {
       issuer: "blipout-local-auth",
       audience: "blipout-app",
-      expiresIn: "2h",
+      expiresIn: env.localAuthJwtExpiresIn,
       jwtid: crypto.randomUUID(),
     },
   );
@@ -43,12 +43,22 @@ export function verifyLocalAccessToken(token) {
     );
   }
 
+  const verifyOptions = {
+    issuer: "blipout-local-auth",
+    audience: "blipout-app",
+  };
+
   try {
-    return jwt.verify(token, env.localAuthJwtSecret, {
-      issuer: "blipout-local-auth",
-      audience: "blipout-app",
-    });
-  } catch {
+    return jwt.verify(token, env.localAuthJwtSecret, verifyOptions);
+  } catch (currentError) {
+    if (env.localAuthJwtSecretPrevious) {
+      try {
+        return jwt.verify(token, env.localAuthJwtSecretPrevious, verifyOptions);
+      } catch {
+        // Fall through to the same public auth error.
+      }
+    }
+    void currentError;
     throw new AppError("Could not verify your session.", 401, "AUTH_INVALID");
   }
 }
@@ -57,5 +67,6 @@ export function getLocalAuthReadiness() {
   return {
     provider: "local",
     configured: Boolean(env.localAuthJwtSecret),
+    previousSecretConfigured: Boolean(env.localAuthJwtSecretPrevious),
   };
 }

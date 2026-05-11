@@ -98,6 +98,7 @@ const sections = [
     title: "13. Contact",
     body: [
       "For privacy questions, corrections, or deletion requests, email contact@blipout.com or call 7989228853.",
+      "Grievance Officer: BlipOut Grievance Officer, contact@blipout.com. The public landing page may show the current officer details from platform configuration.",
     ],
   },
 ];

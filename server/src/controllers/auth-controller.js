@@ -4,6 +4,11 @@ import {
   loginWithLocalAuth,
   registerWithLocalAuth,
 } from "../services/local-auth-service.js";
+import {
+  clearSessionCookie,
+  getCookieToken,
+  setSessionCookie,
+} from "../auth/session-cookie.js";
 import { query } from "../db/pool.js";
 import { signLocalAccessToken } from "../auth/local-auth-provider.js";
 import {
@@ -19,6 +24,17 @@ function getBearerToken(req) {
   return authHeader.startsWith("Bearer ")
     ? authHeader.replace("Bearer ", "")
     : null;
+}
+
+function getRequestToken(req) {
+  return getCookieToken(req) || getBearerToken(req);
+}
+
+function sendAuthPayload(res, statusCode, data) {
+  if (data?.token) {
+    setSessionCookie(res, data.token);
+  }
+  return res.status(statusCode).json({ success: true, data });
 }
 
 function getTokenDenylistId(decoded, token) {
@@ -40,7 +56,7 @@ async function isLocked(lockKey) {
   const redis = await getRedisForLockout();
   if (!redis) return false;
   const fails = Number(await redis.get(lockKey));
-  return Number.isFinite(fails) && fails > 10;
+  return Number.isFinite(fails) && fails >= 5;
 }
 
 async function recordFailedAttempt(lockKey) {
@@ -82,27 +98,12 @@ export async function registerLocalAccount(req, res) {
   });
   await consumePhoneOtp(verified.otpId);
   await clearFailedAttempts(lockKey);
-  res.status(201).json({ success: true, data });
+  sendAuthPayload(res, 201, data);
 }
 
 export async function loginLocalAccount(req, res) {
-  const email = String(req.body?.email || "").trim().toLowerCase();
-  const lockKey = `login_fail:${email}`;
-  if (await isLocked(lockKey)) {
-    return res.status(429).json({ success: false, error: LOGIN_LOCKOUT_MESSAGE });
-  }
-
-  try {
-    const data = await loginWithLocalAuth(req.body);
-    await clearFailedAttempts(lockKey);
-    return res.json({ success: true, data });
-  } catch (error) {
-    const fails = await recordFailedAttempt(lockKey);
-    if (fails > 10) {
-      return res.status(429).json({ success: false, error: LOGIN_LOCKOUT_MESSAGE });
-    }
-    throw error;
-  }
+  const data = await loginWithLocalAuth(req.body);
+  return sendAuthPayload(res, 200, data);
 }
 
 export async function acceptTnc(req, res) {
@@ -190,24 +191,21 @@ export async function refreshLocalSession(req, res) {
   }
 
   const token = signLocalAccessToken(profile);
-  res.json({
-    success: true,
-    data: {
-      token,
-      profile: {
-        id: profile.id,
-        email: profile.email,
-        fullName: profile.full_name,
-        phone: profile.phone,
-        role: profile.default_role,
-        roles: profile.roles || [profile.default_role],
-      },
+  return sendAuthPayload(res, 200, {
+    token,
+    profile: {
+      id: profile.id,
+      email: profile.email,
+      fullName: profile.full_name,
+      phone: profile.phone,
+      role: profile.default_role,
+      roles: profile.roles || [profile.default_role],
     },
   });
 }
 
 export async function logoutLocalSession(req, res) {
-  const token = getBearerToken(req);
+  const token = getRequestToken(req);
   if (token) {
     const decoded = jwt.decode(token);
     const ttlSeconds = Math.max(0, Number(decoded?.exp || 0) - Math.floor(Date.now() / 1000));
@@ -219,5 +217,6 @@ export async function logoutLocalSession(req, res) {
     }
   }
 
+  clearSessionCookie(res);
   res.json({ success: true });
 }

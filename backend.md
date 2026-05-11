@@ -221,3 +221,17 @@ Latest backend-aligned clarification:
 - Store owners and Small vendors now have backend payout setup fields for Razorpay Route linked account ids plus masked bank/IFSC metadata.
 - Store order placement verifies the Razorpay signature again inside `placeOrder()` before recording a gateway-paid order, so the order API cannot be marked paid with arbitrary gateway ids.
 - Product reservations now exist in `product_reservations`; customers can reserve low-stock/sold-out items and vendors can view those reservation requests.
+
+## Backend Addendum `2026-05-11` — Critical Security Pass
+
+- Local auth now sets an HttpOnly SameSite session cookie on login, registration, and refresh while preserving bearer-token fallback for older clients and dev tooling.
+- Frontend local auth no longer persists newly issued JWTs in `localStorage`; stored legacy tokens are cleared on app load while the profile snapshot remains for a graceful session handoff.
+- Email/password login now has Redis-backed per-email lockout after 5 failed attempts for 15 minutes, separate from IP rate limiting.
+- Public email auth and password reset endpoints have Cloudflare Turnstile verification plumbing behind `CAPTCHA_ENABLED=false` by default.
+- Admin routes and the admin HTML entrypoint now check a Redis-backed `admin:ip_allowlist`, failing open only when the list is empty.
+- JSON and URL-encoded request bodies are capped at 100kb; uploads continue to use their dedicated Multer size limits and detected MIME validation.
+- Upload filenames are now generated from UUIDs plus detected image extensions instead of user-controlled original filenames.
+- Readiness reports Redis failures as structured check data and returns not-ready when Redis is unavailable.
+- Wallet credits and debits now insert the locked-row ledger entry with opening and closing balances before updating the wallet balance in the same transaction.
+- Razorpay webhooks now have a dedicated 50 req/min limiter and reject missing or invalid signatures with 401.
+- Product search now supports the public `q` parameter backed by a generated search vector and GIN/trigram indexes in new migrations.

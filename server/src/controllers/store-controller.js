@@ -1,10 +1,14 @@
 import { query } from "../db/pool.js";
+import QRCode from "qrcode";
+import { env } from "../config/env.js";
 import { withTransaction } from "../db/transaction.js";
 import { getCachedJson, setCachedJson } from "../services/cache-service.js";
 import {
   activateStoreVisibility,
   createStore,
   listPublicStores,
+  getStoreMenuShareTarget,
+  updateStoreBrandAsset,
   updateStoreDetails,
 } from "../services/store-service.js";
 import {
@@ -114,6 +118,65 @@ export async function updateMyStore(req, res) {
   );
 
   res.json({ success: true, data });
+}
+
+export async function uploadStoreLogo(req, res) {
+  if (!req.file) {
+    return res.status(400).json({
+      success: false,
+      error: { code: "STORE_LOGO_REQUIRED", message: "Upload a store logo." },
+    });
+  }
+
+  const data = await withTransaction((client) =>
+    updateStoreBrandAsset(client, {
+      actor: req.auth,
+      storeId: req.params.storeId,
+      assetType: "logo",
+      assetUrl: `/uploads/stores/${req.file.filename}`,
+    })
+  );
+
+  res.status(201).json({ success: true, data });
+}
+
+export async function uploadStoreBanner(req, res) {
+  if (!req.file) {
+    return res.status(400).json({
+      success: false,
+      error: { code: "STORE_BANNER_REQUIRED", message: "Upload a store banner." },
+    });
+  }
+
+  const data = await withTransaction((client) =>
+    updateStoreBrandAsset(client, {
+      actor: req.auth,
+      storeId: req.params.storeId,
+      assetType: "banner",
+      assetUrl: `/uploads/stores/${req.file.filename}`,
+    })
+  );
+
+  res.status(201).json({ success: true, data });
+}
+
+export async function getStoreMenuQr(req, res) {
+  const data = await withTransaction((client) =>
+    getStoreMenuShareTarget(client, {
+      actor: req.auth,
+      storeId: req.params.storeId,
+      appUrl: env.appUrl || `${req.protocol}://${req.get("host")}`,
+    })
+  );
+  const qrDataUrl = await QRCode.toDataURL(data.url, { margin: 1, width: 512 });
+  res.json({
+    success: true,
+    data: {
+      store: data.store,
+      url: data.url,
+      qrDataUrl,
+    },
+  });
 }
 
 export async function getStorePayout(req, res) {

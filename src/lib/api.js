@@ -131,6 +131,7 @@ export async function apiRequest(path, { method = "GET", headers = {}, body, rol
   const response = await fetch(`${env.apiUrl}${pathWithRole}`, {
     method,
     cache: "no-store",
+    credentials: "include",
     headers: {
       Accept: "application/json",
       "Accept-Language": readLanguagePreference(),
@@ -212,17 +213,25 @@ export function loginWithPassword(payload) {
   });
 }
 
-export function forgotPassword(email) {
+export function forgotPassword(phoneOrPayload) {
+  const payload =
+    phoneOrPayload && typeof phoneOrPayload === "object"
+      ? phoneOrPayload
+      : { phone: phoneOrPayload };
   return apiRequest("/api/v1/public/auth/forgot-password", {
     method: "POST",
-    body: { email },
+    body: payload,
   });
 }
 
-export function resetPassword(token, newPassword) {
+export function resetPassword(tokenOrPayload, newPassword) {
+  const payload =
+    tokenOrPayload && typeof tokenOrPayload === "object"
+      ? tokenOrPayload
+      : { token: tokenOrPayload, newPassword };
   return apiRequest("/api/v1/public/auth/reset-password", {
     method: "POST",
-    body: { token, newPassword },
+    body: payload,
   });
 }
 
@@ -264,6 +273,17 @@ export function getSessionProfile(role) {
   return apiRequest("/api/v1/profile/me", { role });
 }
 
+export function getTermsStatus(role) {
+  return apiRequest("/api/v1/profile/terms-status", { role });
+}
+
+export function acceptDpdpNotice(role) {
+  return apiRequest("/api/v1/profile/dpdp-notice", {
+    method: "POST",
+    role,
+  });
+}
+
 export function updateSessionProfile(payload, role) {
   return apiRequest("/api/v1/profile/me", {
     method: "PATCH",
@@ -276,8 +296,21 @@ export function getSessionBootstrap(role) {
   return apiRequest("/api/v1/profile/bootstrap", { role });
 }
 
+export function getDatabaseCart(role) {
+  return apiRequest("/api/v1/cart", { role });
+}
+
+export function saveDatabaseCart(items, role) {
+  return apiRequest("/api/v1/cart", {
+    method: "PUT",
+    body: { items },
+    role,
+  });
+}
+
 export async function downloadProfileExport(role) {
   const response = await fetch(`${env.apiUrl}/api/v1/profile/export`, {
+    credentials: "include",
     method: "GET",
     cache: "no-store",
     headers: {
@@ -311,6 +344,7 @@ export async function downloadOrderInvoice(orderId, role) {
   const response = await fetch(url, {
     method: "GET",
     cache: "no-store",
+    credentials: "include",
     headers: {
       Accept: "text/html",
       "Accept-Language": readLanguagePreference(),
@@ -338,6 +372,7 @@ export function getPublicStores(params = {}) {
   if (params.page) search.set("page", params.page);
   if (params.limit) search.set("limit", params.limit);
   if (params.search) search.set("search", params.search);
+  if (params.q) search.set("q", params.q);
 
   return apiRequest(
     `/api/v1/public/stores${search.toString() ? `?${search.toString()}` : ""}`
@@ -363,6 +398,28 @@ export function getPublicProducts(params = {}) {
 
 export function getPublicConfig() {
   return apiRequest("/api/v1/public/config");
+}
+
+export function getPublicCategories() {
+  return apiRequest("/api/v1/public/categories");
+}
+
+export function getPublicAnnouncements() {
+  return apiRequest("/api/v1/public/announcements");
+}
+
+export function searchPublicCatalog(query, limit = 8) {
+  const search = new URLSearchParams();
+  search.set("q", query);
+  search.set("limit", String(limit));
+  return apiRequest(`/api/v1/public/search?${search.toString()}`);
+}
+
+export function saveCookieConsent(payload) {
+  return apiRequest("/api/v1/public/cookie-consents", {
+    method: "POST",
+    body: payload,
+  });
 }
 
 export function searchGeocoding(query, limit = 5) {
@@ -535,12 +592,46 @@ export function createStoreProduct(payload, role) {
   });
 }
 
+export function uploadProductImage(productId, file, role) {
+  const body = new FormData();
+  body.append("image", file);
+  return apiRequest(`/api/v1/products/${productId}/image`, {
+    method: "POST",
+    body,
+    role,
+  });
+}
+
 export function updateStore(storeId, payload, role) {
   return apiRequest(`/api/v1/stores/${storeId}`, {
     method: "PATCH",
     body: payload,
     role,
   });
+}
+
+export function uploadStoreLogo(storeId, file, role) {
+  const body = new FormData();
+  body.append("image", file);
+  return apiRequest(`/api/v1/stores/${storeId}/logo`, {
+    method: "POST",
+    body,
+    role,
+  });
+}
+
+export function uploadStoreBanner(storeId, file, role) {
+  const body = new FormData();
+  body.append("image", file);
+  return apiRequest(`/api/v1/stores/${storeId}/banner`, {
+    method: "POST",
+    body,
+    role,
+  });
+}
+
+export function getStoreMenuQr(storeId, role = USER_ROLES.STORE_OWNER) {
+  return apiRequest(`/api/v1/stores/${storeId}/menu-qr`, { role });
 }
 
 export function getAdminStats(role) {
@@ -566,6 +657,14 @@ export function updateStoreApproval(storeId, payload, role) {
 export function updateStoreProduct(productId, payload, role) {
   return apiRequest(`/api/v1/products/${productId}`, {
     method: "PATCH",
+    body: payload,
+    role,
+  });
+}
+
+export function bulkUploadProducts(payload, role = USER_ROLES.STORE_OWNER) {
+  return apiRequest("/api/v1/products/bulk-upload", {
+    method: "POST",
     body: payload,
     role,
   });
@@ -672,6 +771,107 @@ export function sendPartnerLocationPing(payload, role = USER_ROLES.LOCAL_MOBILIT
 
 export function updatePartnerAvailability(payload, role = USER_ROLES.LOCAL_MOBILITY_PROVIDER) {
   return apiRequest("/api/v1/partner/availability", {
+    method: "POST",
+    body: payload,
+    role,
+  });
+}
+
+export function getWishlist(role = USER_ROLES.CUSTOMER) {
+  return apiRequest("/api/v1/wishlist", { role });
+}
+
+export function saveWishlistProduct(productId, role = USER_ROLES.CUSTOMER) {
+  return apiRequest(`/api/v1/wishlist/${productId}`, {
+    method: "POST",
+    role,
+  });
+}
+
+export function deleteWishlistProduct(productId, role = USER_ROLES.CUSTOMER) {
+  return apiRequest(`/api/v1/wishlist/${productId}`, {
+    method: "DELETE",
+    role,
+  });
+}
+
+export function reorderOrder(orderId, role = USER_ROLES.CUSTOMER) {
+  return apiRequest(`/api/v1/orders/${orderId}/reorder`, {
+    method: "POST",
+    role,
+  });
+}
+
+export function getActiveSessions(role) {
+  return apiRequest("/api/v1/profile/sessions", { role });
+}
+
+export function deleteActiveSession(sessionId, role) {
+  return apiRequest(`/api/v1/profile/sessions/${sessionId}`, {
+    method: "DELETE",
+    role,
+  });
+}
+
+export function getPartnerEarnings(role = USER_ROLES.LOCAL_MOBILITY_PROVIDER) {
+  return apiRequest("/api/v1/partner/earnings", { role });
+}
+
+export function getCustomerSpendingAnalytics(role = USER_ROLES.CUSTOMER) {
+  return apiRequest("/api/v1/profile/spending-analytics", { role });
+}
+
+export function getStoreAnalytics(storeId, role = USER_ROLES.STORE_OWNER) {
+  return apiRequest(`/api/v1/stores/${storeId}/analytics`, { role });
+}
+
+export function getFlashDeals() {
+  return apiRequest("/api/v1/public/flash-deals");
+}
+
+export function lookupBarcodeProducts(code) {
+  return apiRequest(`/api/v1/public/barcode/${encodeURIComponent(code)}`);
+}
+
+export function getNeighborhoodActivity(locality) {
+  const search = new URLSearchParams();
+  if (locality) search.set("locality", locality);
+  return apiRequest(`/api/v1/public/neighborhood/activity${search.toString() ? `?${search.toString()}` : ""}`);
+}
+
+export function getBlipScore(locality) {
+  const search = new URLSearchParams();
+  if (locality) search.set("locality", locality);
+  return apiRequest(`/api/v1/public/neighborhood/blipscore${search.toString() ? `?${search.toString()}` : ""}`);
+}
+
+export function getStoreEvents(locality) {
+  const search = new URLSearchParams();
+  if (locality) search.set("locality", locality);
+  return apiRequest(`/api/v1/public/store-events${search.toString() ? `?${search.toString()}` : ""}`);
+}
+
+export function getGroupBuys() {
+  return apiRequest("/api/v1/public/group-buys");
+}
+
+export function getCommunityDonationSummary() {
+  return apiRequest("/api/v1/public/donations/summary");
+}
+
+export function confirmSafetyCheckin(checkinId, role = USER_ROLES.LOCAL_MOBILITY_PROVIDER) {
+  return apiRequest(`/api/v1/partner/safety-checkins/${checkinId}/confirm`, {
+    method: "POST",
+    role,
+  });
+}
+
+export function getAdminCoupons(role = USER_ROLES.ADMIN) {
+  return apiRequest("/api/v1/admin/coupons", { role });
+}
+
+export function createAdminCoupon(payload, role = USER_ROLES.ADMIN) {
+  return apiRequest("/api/v1/admin/coupons", {
     method: "POST",
     body: payload,
     role,

@@ -24,7 +24,7 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 import { ROUTES, STORAGE_KEYS, getDashboardRoute, normalizeRole } from "@/lib/app-config";
-import { getPublicConfig } from "@/lib/api";
+import { getPublicAnnouncements, getPublicConfig } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useUser } from "@/lib/auth";
 
@@ -343,6 +343,7 @@ export default function App() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [activeSection, setActiveSection] = useState("shop");
   const [platformConfig, setPlatformConfig] = useState(null);
+  const [announcements, setAnnouncements] = useState([]);
 
   useEffect(() => {
     if (!isLoaded || !isSignedIn) return;
@@ -364,9 +365,15 @@ export default function App() {
 
   useEffect(() => {
     let alive = true;
-    getPublicConfig()
-      .then((response) => {
-        if (alive) setPlatformConfig(response?.data?.platformConfig || {});
+    Promise.allSettled([getPublicConfig(), getPublicAnnouncements()])
+      .then(([configResult, announcementResult]) => {
+        if (!alive) return;
+        if (configResult.status === "fulfilled") {
+          setPlatformConfig(configResult.value?.data?.platformConfig || {});
+        }
+        if (announcementResult.status === "fulfilled") {
+          setAnnouncements(Array.isArray(announcementResult.value?.data) ? announcementResult.value.data : []);
+        }
       })
       .catch(() => {
         if (alive) setPlatformConfig(null);
@@ -378,6 +385,8 @@ export default function App() {
 
   const shoppingRoute = isSignedIn ? ROUTES.USER_DASHBOARD : ROUTES.LOGIN_CUSTOMER;
   const freeMonthOfferActive = isFreeMonthOfferActive(platformConfig);
+  const grievanceOfficerName = platformConfig?.grievance_officer_name || "BlipOut Grievance Officer";
+  const grievanceOfficerEmail = platformConfig?.grievance_officer_email || "contact@blipout.com";
   const navClass = (id) =>
     `transition hover:text-[#6c5ce7] ${activeSection === id ? "text-[#6c5ce7]" : ""}`;
   const closeMobile = () => setMobileOpen(false);
@@ -475,6 +484,18 @@ export default function App() {
       </AnimatePresence>
 
       <main>
+        {announcements.length ? (
+          <section className="border-b border-[#6c5ce7]/15 bg-[#f1eeff] px-4 py-3 text-[#1e1633]">
+            <div className="mx-auto flex max-w-7xl flex-col gap-1 sm:flex-row sm:items-center sm:justify-center sm:gap-3">
+              <span className="text-sm font-black uppercase tracking-[0.16em] text-[#6c5ce7]">
+                {announcements[0].title}
+              </span>
+              <span className="text-sm font-semibold text-[#4f5270]">
+                {announcements[0].body}
+              </span>
+            </div>
+          </section>
+        ) : null}
         <section id="shop" className="relative px-4 pb-12 pt-7 sm:px-6 sm:pb-16 lg:px-8 lg:pt-10">
           <div className="absolute inset-0 -z-10 bg-[radial-gradient(circle_at_78%_16%,color-mix(in_srgb,var(--color-primary)_20%,transparent),transparent_30%),linear-gradient(180deg,color-mix(in_srgb,var(--color-surface)_94%,var(--color-bg))_0%,color-mix(in_srgb,var(--color-primary)_7%,var(--color-bg))_68%,var(--color-bg)_100%)]" />
           {freeMonthOfferActive ? (
@@ -693,6 +714,7 @@ export default function App() {
           ]} />
           <FooterLinks title="Company" links={[
             ["Privacy Policy", ROUTES.PRIVACY],
+            ["Refund Policy", ROUTES.REFUND_POLICY],
             ["Terms of Service", ROUTES.TERMS_CUSTOMER],
             ["Delete Account", ROUTES.DELETE_ACCOUNT],
             ["Call: 7989228853", "tel:7989228853"],
@@ -704,6 +726,13 @@ export default function App() {
             ["Delivery Partner T&C", ROUTES.TERMS_PARTNER],
             ["Vendor T&C", ROUTES.TERMS_THELA],
           ]} />
+          <div className="col-span-2 rounded-2xl border border-[#1e1633]/8 bg-[#fbfbff] p-4 lg:col-span-4">
+            <h3 className="text-xs font-black uppercase tracking-[0.18em] text-[#1e1633]">Grievance Officer</h3>
+            <p className="mt-2 text-[#1e1633]">{grievanceOfficerName}</p>
+            <a className="mt-1 inline-block hover:text-[#6c5ce7]" href={`mailto:${grievanceOfficerEmail}`}>
+              {grievanceOfficerEmail}
+            </a>
+          </div>
         </div>
       </footer>
       <PwaInstallPrompt />

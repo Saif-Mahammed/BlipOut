@@ -85,13 +85,15 @@ function buildSnapshot(profile) {
 function persistSession({ token, profile }) {
   const snapshot = buildSnapshot(profile);
 
-  if (!snapshot || !token) {
+  if (!snapshot) {
     safeStorageRemove(STORAGE_KEYS.AUTH_TOKEN);
     safeStorageRemove(STORAGE_KEYS.AUTH_SNAPSHOT);
     return null;
   }
 
-  safeStorageSet(STORAGE_KEYS.AUTH_TOKEN, token);
+  if (token) {
+    safeStorageRemove(STORAGE_KEYS.AUTH_TOKEN);
+  }
   safeStorageSet(STORAGE_KEYS.AUTH_SNAPSHOT, JSON.stringify(snapshot));
   safeStorageSet(STORAGE_KEYS.USER_ROLE, normalizeRole(profile.role));
   safeStorageSet(STORAGE_KEYS.ROLE_LOCK, normalizeRole(profile.role));
@@ -126,29 +128,28 @@ export function updateLocalAuthSnapshot(patch) {
 export function AuthProvider({ children }) {
   const [snapshot, setSnapshot] = useState(() => {
     const initialToken = readToken();
-    if (isTokenExpired(initialToken)) {
-      clearSession();
-      return null;
+    if (initialToken && isTokenExpired(initialToken)) {
+      safeStorageRemove(STORAGE_KEYS.AUTH_TOKEN);
     }
     return readAuthSnapshot();
   });
   const [token, setToken] = useState(() => {
     const initialToken = readToken();
-    return isTokenExpired(initialToken) ? null : initialToken;
+    return initialToken && !isTokenExpired(initialToken) ? initialToken : null;
   });
   const [isLoaded, setIsLoaded] = useState(false);
 
   useEffect(() => {
     const nextToken = readToken();
-    if (isTokenExpired(nextToken)) {
-      clearSession();
-      setSnapshot(null);
+    if (nextToken && isTokenExpired(nextToken)) {
+      safeStorageRemove(STORAGE_KEYS.AUTH_TOKEN);
       setToken(null);
       setIsLoaded(true);
       return;
     }
     setSnapshot(readAuthSnapshot());
-    setToken(nextToken);
+    safeStorageRemove(STORAGE_KEYS.AUTH_TOKEN);
+    setToken(null);
     setIsLoaded(true);
   }, []);
 
@@ -157,14 +158,15 @@ export function AuthProvider({ children }) {
       isLoaded,
       token,
       snapshot,
-      isSignedIn: Boolean(token && snapshot),
+      isSignedIn: Boolean(snapshot),
       async login(options = {}) {
         const response = await loginWithPassword({
           email: options.email,
           password: options.password,
+          turnstileToken: options.turnstileToken,
         });
         const nextSnapshot = persistSession(response.data);
-        setToken(response.data.token);
+        setToken(null);
         setSnapshot(nextSnapshot);
         return response;
       },
@@ -176,9 +178,10 @@ export function AuthProvider({ children }) {
           phone: options.phone,
           otp: options.otp,
           role: options.role,
+          turnstileToken: options.turnstileToken,
         });
         const nextSnapshot = persistSession(response.data);
-        setToken(response.data.token);
+        setToken(null);
         setSnapshot(nextSnapshot);
         return response;
       },

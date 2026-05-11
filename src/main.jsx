@@ -8,6 +8,8 @@ import { AuthProvider, useAuth, useUser } from "@/lib/auth";
 import { installGlobalErrorReporting, reportFrontendError } from "@/lib/error-reporting";
 import { ToastProvider } from "@/components/Toast";
 import CookieConsentBanner from "@/components/CookieConsentBanner";
+import DpdpNoticeGate from "@/components/DpdpNoticeGate";
+import TermsAcceptanceGate from "@/components/TermsAcceptanceGate";
 import ThemeFloatingToggle from "@/components/ThemeFloatingToggle";
 import { installBlipOutColorSync } from "@/lib/colors";
 import {
@@ -33,6 +35,7 @@ const StoreOwnerOnboarding = React.lazy(() => import("./pages/StoreOwnerOnboardi
 const AdminDashboard = React.lazy(() => import("./pages/AdminDashboard"));
 const TermsAndConditions = React.lazy(() => import("./pages/TermsAndConditions"));
 const PrivacyPolicy = React.lazy(() => import("./pages/PrivacyPolicy"));
+const RefundPolicy = React.lazy(() => import("./pages/RefundPolicy"));
 const DeleteAccount = React.lazy(() => import("./pages/DeleteAccount"));
 const Community = React.lazy(() => import("./pages/Community"));
 const NotFound = React.lazy(() => import("./pages/NotFound"));
@@ -251,7 +254,11 @@ const ProtectedRoute = ({ children, requiredRole, allowedRoles }) => {
     return <Navigate to={ROUTES.CUSTOMER_ONBOARDING} replace />;
   }
 
-  return children;
+  return (
+    <TermsAcceptanceGate role={userRole}>
+      {children}
+    </TermsAcceptanceGate>
+  );
 };
 
 const AuthRoute = ({ element }) => {
@@ -285,6 +292,37 @@ const LegacyDashboardRedirect = () => {
   return <Navigate to={getDashboardRoute(userRole)} replace />;
 };
 
+function GlobalImageLoadingDefaults() {
+  React.useEffect(() => {
+    if (typeof document === "undefined") return undefined;
+
+    const applyDefaults = (root = document) => {
+      root.querySelectorAll?.("img").forEach((image) => {
+        if (!image.hasAttribute("loading")) image.setAttribute("loading", "lazy");
+        if (!image.hasAttribute("decoding")) image.setAttribute("decoding", "async");
+      });
+    };
+
+    applyDefaults();
+    const observer = new MutationObserver((mutations) => {
+      mutations.forEach((mutation) => {
+        mutation.addedNodes.forEach((node) => {
+          if (node.nodeType !== Node.ELEMENT_NODE) return;
+          if (node.tagName === "IMG") {
+            applyDefaults({ querySelectorAll: () => [node] });
+            return;
+          }
+          applyDefaults(node);
+        });
+      });
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, []);
+
+  return null;
+}
+
 ReactDOM.createRoot(document.getElementById("root")).render(
   <RuntimeErrorBoundary>
     <ThemeProvider
@@ -297,6 +335,7 @@ ReactDOM.createRoot(document.getElementById("root")).render(
       <ToastProvider>
         <AuthProvider>
           <Router>
+            <GlobalImageLoadingDefaults />
           <React.Suspense fallback={<RouteLoader />}>
             <Routes>
           <Route path={ROUTES.HOME} element={<App />} />
@@ -387,6 +426,7 @@ ReactDOM.createRoot(document.getElementById("root")).render(
           <Route path={ROUTES.TERMS_THELA} element={<TermsAndConditions role={USER_ROLES.THELA_VENDOR} />} />
           <Route path={ROUTES.PRIVACY} element={<PrivacyPolicy />} />
           <Route path={ROUTES.PRIVACY_POLICY} element={<PrivacyPolicy />} />
+          <Route path={ROUTES.REFUND_POLICY} element={<RefundPolicy />} />
           <Route path={ROUTES.DELETE_ACCOUNT} element={<DeleteAccount />} />
           <Route path={ROUTES.COMMUNITY} element={<Community />} />
           <Route
@@ -427,6 +467,7 @@ ReactDOM.createRoot(document.getElementById("root")).render(
             </Routes>
           </React.Suspense>
             <ThemeFloatingToggle />
+            <DpdpNoticeGate />
             <CookieConsentBanner />
           </Router>
         </AuthProvider>
