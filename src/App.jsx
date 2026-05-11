@@ -39,46 +39,47 @@ const previewStores = ["Open stores", "Live stock", "Order status"];
 
 function PhonePreview() {
   return (
-    <div className="relative mx-auto w-full max-w-[340px] sm:max-w-[360px]">
-      <div className="absolute -right-8 top-10 hidden h-72 w-36 rounded-full bg-[#4f46e5]/18 blur-3xl sm:block" />
-      <div className="relative rounded-[2rem] border-[8px] border-[#14101f] bg-[#ffffff] p-3 shadow-[0_30px_78px_rgba(30,22,51,0.24)] sm:rounded-[2.3rem] sm:border-[10px] sm:p-4">
-        <div className="absolute left-1/2 top-2 h-5 w-24 -translate-x-1/2 rounded-full bg-[#14101f] sm:h-6 sm:w-28" />
-        <div className="pt-7 sm:pt-8">
+    <div className="relative mx-auto w-full max-w-[292px] sm:max-w-[318px] lg:ml-auto">
+      <div className="absolute -inset-5 rounded-[2.8rem] bg-[linear-gradient(145deg,#ffffff_0%,#f4f2ff_48%,#e2e7ff_100%)] shadow-[0_30px_90px_rgba(79,70,229,0.18)]" />
+      <div className="absolute -right-7 top-16 hidden h-60 w-28 rounded-full bg-[#4f46e5]/20 blur-3xl sm:block" />
+      <div className="relative rounded-[1.85rem] border-[7px] border-[#14101f] bg-[#ffffff] p-3 shadow-[0_24px_66px_rgba(30,22,51,0.26)] sm:rounded-[2.1rem] sm:border-[8px] sm:p-3.5">
+        <div className="absolute left-1/2 top-2 h-4 w-20 -translate-x-1/2 rounded-full bg-[#14101f] sm:h-5 sm:w-24" />
+        <div className="pt-6 sm:pt-7">
           <div className="flex items-start justify-between">
             <div>
-              <p className="text-lg font-bold text-[#131b2e]">
+              <p className="text-base font-bold text-[#131b2e]">
                 Hello there
               </p>
-              <p className="mt-2 text-xs font-semibold text-[#464555]">Delivering to</p>
-              <button className="mt-0.5 inline-flex min-h-10 items-center gap-1 rounded-full pr-2 text-sm font-black text-[#131b2e]">
+              <p className="mt-1.5 text-[0.68rem] font-semibold text-[#464555]">Delivering to</p>
+              <button className="mt-0.5 inline-flex min-h-8 items-center gap-1 rounded-full pr-2 text-xs font-black text-[#131b2e]">
                 Home
                 <span aria-hidden="true">⌄</span>
               </button>
             </div>
-            <button className="relative flex size-11 items-center justify-center rounded-full border border-[#131b2e]/10 bg-white shadow-[0_12px_28px_rgba(30,22,51,0.08)]">
-              <Bell size={18} />
+            <button className="relative flex size-9 items-center justify-center rounded-full border border-[#131b2e]/10 bg-white shadow-[0_12px_28px_rgba(30,22,51,0.08)]">
+              <Bell size={16} />
               <span className="absolute right-2 top-2 size-2.5 rounded-full bg-[#ef4444]" />
             </button>
           </div>
 
-          <div className="mt-5 flex min-h-12 items-center gap-3 rounded-2xl border border-[#131b2e]/10 bg-white px-4 text-sm font-semibold text-[#9a9fbc] shadow-[0_12px_28px_rgba(30,22,51,0.06)]">
-            <Search className="shrink-0 text-[#131b2e]" size={18} />
+          <div className="mt-4 flex min-h-11 items-center gap-3 rounded-2xl border border-[#131b2e]/10 bg-white px-3.5 text-xs font-semibold text-[#9a9fbc] shadow-[0_12px_28px_rgba(30,22,51,0.06)]">
+            <Search className="shrink-0 text-[#131b2e]" size={17} />
             Search products or stores
           </div>
 
-          <div className="mt-4 overflow-hidden rounded-[1.4rem] bg-[linear-gradient(135deg,#7c3aed,#4c1d95)] p-5 text-white shadow-[0_18px_38px_rgba(108,92,231,0.24)]">
-            <p className="text-2xl font-bold leading-tight">
+          <div className="mt-3 overflow-hidden rounded-[1.25rem] bg-[linear-gradient(135deg,#6d5dfc,#5b21b6)] p-4 text-white shadow-[0_18px_38px_rgba(108,92,231,0.24)]">
+            <p className="text-xl font-bold leading-tight">
               Shop Local,
               <br />
               Live Better.
             </p>
-            <p className="mt-2 max-w-44 text-sm font-semibold leading-5 text-white/82">
+            <p className="mt-2 max-w-44 text-xs font-semibold leading-5 text-white/82">
               Support nearby stores. Get it delivered fast.
             </p>
-            <div className="mt-4 flex items-end justify-between">
+            <div className="mt-3 flex items-end justify-between">
               <div className="flex items-center gap-2">
-                <span className="flex size-10 items-center justify-center rounded-2xl bg-white/14">
-                  <Truck size={19} />
+                <span className="flex size-9 items-center justify-center rounded-2xl bg-white/14">
+                  <Truck size={17} />
                 </span>
                 <span className="text-xs font-bold text-white/78">Local delivery</span>
               </div>
@@ -88,11 +89,11 @@ function PhonePreview() {
             </div>
           </div>
 
-          <div className="mt-4 grid grid-cols-4 gap-2">
+          <div className="mt-3 grid grid-cols-4 gap-2">
             {categories.map(({ Icon, label }) => (
-              <div key={label} className="rounded-2xl border border-[#131b2e]/8 bg-white p-2 text-center shadow-[0_10px_24px_rgba(30,22,51,0.05)]">
-                <span className="mx-auto flex size-8 items-center justify-center rounded-xl bg-[#f4f1ff] text-[#4f46e5]">
-                  <Icon size={16} />
+              <div key={label} className="rounded-2xl border border-[#131b2e]/8 bg-white p-1.5 text-center shadow-[0_10px_24px_rgba(30,22,51,0.05)]">
+                <span className="mx-auto flex size-7 items-center justify-center rounded-xl bg-[#f4f1ff] text-[#4f46e5]">
+                  <Icon size={14} />
                 </span>
                 <p className="mt-1 truncate text-[0.68rem] font-bold text-[#464555]">
                   {label}
@@ -101,24 +102,24 @@ function PhonePreview() {
             ))}
           </div>
 
-          <div className="mt-5 flex items-center justify-between">
-            <h2 className="text-base font-bold text-[#131b2e]">
+          <div className="mt-4 flex items-center justify-between">
+            <h2 className="text-sm font-bold text-[#131b2e]">
               Store discovery
             </h2>
             <span className="text-xs font-black text-[#4f46e5]">Live</span>
           </div>
-          <div className="mt-3 grid grid-cols-3 gap-2">
+          <div className="mt-2 grid grid-cols-3 gap-2">
             {previewStores.map((item) => (
-              <div key={item} className="rounded-2xl border border-[#131b2e]/8 bg-white p-2 shadow-[0_12px_26px_rgba(30,22,51,0.06)]">
-                <div className="flex h-16 items-center justify-center rounded-xl bg-[#e2e7ff] text-[#4f46e5]">
-                  <CheckCircle2 size={22} />
+              <div key={item} className="rounded-2xl border border-[#131b2e]/8 bg-white p-1.5 shadow-[0_12px_26px_rgba(30,22,51,0.06)]">
+                <div className="flex h-12 items-center justify-center rounded-xl bg-[#e2e7ff] text-[#4f46e5]">
+                  <CheckCircle2 size={19} />
                 </div>
                 <p className="mt-2 text-center text-[0.68rem] font-black leading-4 text-[#131b2e]">{item}</p>
               </div>
             ))}
           </div>
 
-          <div className="mt-5 grid grid-cols-4 border-t border-[#131b2e]/8 pt-3 text-center text-[0.68rem] font-bold text-[#464555]">
+          <div className="mt-4 grid grid-cols-4 border-t border-[#131b2e]/8 pt-3 text-center text-[0.68rem] font-bold text-[#464555]">
             {["Home", "Orders", "Wallet", "Profile"].map((item, index) => (
               <span key={item} className={index === 0 ? "text-[#4f46e5]" : ""}>
                 {item}
@@ -315,20 +316,29 @@ function LaunchOfferBanner() {
     <FadeUp>
       <Link
         to={ROUTES.SIGNUP}
-        className="group flex w-full min-w-0 items-start gap-3 rounded-[1.35rem] border border-[color-mix(in_srgb,var(--color-primary)_32%,transparent)] bg-[color-mix(in_srgb,var(--color-surface)_96%,transparent)] p-3.5 shadow-[var(--brand-shadow)] ring-1 ring-white/55 backdrop-blur transition hover:-translate-y-0.5 hover:border-[color-mix(in_srgb,var(--color-primary)_62%,transparent)] hover:shadow-[var(--brand-shadow)] sm:max-w-[34rem] sm:gap-4 sm:rounded-[1.75rem] sm:p-5 lg:max-w-[39rem]"
+        className="group relative grid w-full min-w-0 grid-cols-[auto_1fr] items-center gap-3 overflow-hidden rounded-[1.25rem] border border-[#4f46e5]/18 bg-white/90 px-3.5 py-3 shadow-[0_14px_42px_rgba(79,70,229,0.1)] ring-1 ring-white/70 backdrop-blur-xl transition hover:-translate-y-0.5 hover:border-[#4f46e5]/42 hover:shadow-[0_20px_54px_rgba(79,70,229,0.16)] sm:grid-cols-[auto_1fr_auto] sm:px-4 sm:py-3"
       >
-        <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-[var(--brand-coral-muted)] text-[var(--color-primary)] transition group-hover:bg-[var(--color-primary)] group-hover:text-[var(--color-surface)] sm:size-14 sm:rounded-[1.25rem]">
-          <Gift size={23} />
+        <span className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-[linear-gradient(90deg,#06b6d4,#4f46e5,#7c43ab)]" />
+        <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-[#e2dfff] text-[#4f46e5] shadow-inner transition group-hover:bg-[#4f46e5] group-hover:text-white">
+          <Gift size={22} />
         </span>
         <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-          <span className="inline-flex max-w-full rounded-full bg-[var(--color-primary)] px-2.5 py-1 text-[0.62rem] font-black uppercase tracking-[0.13em] text-[var(--color-surface)] sm:px-3.5 sm:text-[0.72rem] sm:tracking-[0.16em]">
+          <span className="inline-flex max-w-full rounded-full bg-[#4f46e5] px-2.5 py-1 text-[0.58rem] font-black uppercase tracking-[0.12em] text-white">
             Launch offer live
           </span>
-          <span className="mt-2 block text-lg font-black leading-6 text-[var(--color-text)] sm:text-xl">
+          <span className="mt-1.5 block text-base font-black leading-5 text-[#131b2e] sm:text-lg">
             First working month free
           </span>
-          <span className="mt-1 block text-sm font-semibold leading-6 text-[var(--color-muted)] sm:text-base sm:leading-7">
-            Stores and street vendors activate free from {launchOffer.starts} to {launchOffer.ends}. Customers stay free.
+          <span className="mt-1 block text-xs font-semibold leading-5 text-[#464555] sm:text-sm">
+            Stores and street vendors activate free. Customers stay free.
+          </span>
+        </span>
+        <span className="col-span-2 flex flex-wrap gap-2 sm:col-span-1 sm:justify-end">
+          <span className="rounded-full border border-[#4f46e5]/15 bg-[#f4f2ff] px-2.5 py-1 text-[0.68rem] font-black text-[#3525cd]">
+            {launchOffer.starts} - {launchOffer.ends}
+          </span>
+          <span className="rounded-full bg-[#131b2e] px-2.5 py-1 text-[0.68rem] font-black text-white">
+            Free onboarding
           </span>
         </span>
       </Link>
@@ -388,24 +398,26 @@ export default function App() {
   const grievanceOfficerName = platformConfig?.grievance_officer_name || "BlipOut Grievance Officer";
   const grievanceOfficerEmail = platformConfig?.grievance_officer_email || "contact@blipout.com";
   const navClass = (id) =>
-    `transition hover:text-[#4f46e5] ${activeSection === id ? "text-[#4f46e5]" : ""}`;
+    `rounded-full px-4 py-2 transition hover:bg-[#f4f2ff] hover:text-[#4f46e5] ${
+      activeSection === id ? "bg-[#e2dfff] text-[#3525cd]" : ""
+    }`;
   const closeMobile = () => setMobileOpen(false);
 
   return (
     <div className="min-h-screen overflow-x-clip bg-[var(--color-bg)] font-sans text-[var(--color-text)] safe-area-inset-top safe-area-inset-bottom">
-      <header className="sticky top-0 z-30 border-b border-[var(--color-border)] bg-[color-mix(in_srgb,var(--color-surface)_88%,transparent)] backdrop-blur-xl">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
+      <header className="sticky top-0 z-30 border-b border-[#c7c4d8]/55 bg-white/86 shadow-[0_10px_38px_rgba(79,70,229,0.06)] backdrop-blur-xl">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-2.5 sm:px-6 lg:px-8">
           <Link to={ROUTES.HOME} aria-label="BlipOut home">
             <BlipOutWordmark />
           </Link>
-          <nav className="hidden items-center gap-7 text-sm font-bold text-[#464555] md:flex">
+          <nav className="hidden items-center gap-1 rounded-full border border-[#c7c4d8]/60 bg-white/74 p-1 text-sm font-bold text-[#464555] shadow-sm md:flex">
             <a className={navClass("shop")} href="#shop" aria-current={activeSection === "shop" ? "page" : undefined}>Shop</a>
             <a className={navClass("how-it-works")} href="#how-it-works" aria-current={activeSection === "how-it-works" ? "page" : undefined}>How it works</a>
-            <Link className="transition hover:text-[#4f46e5]" to={ROUTES.PRIVACY}>Privacy</Link>
+            <Link className="rounded-full px-4 py-2 transition hover:bg-[#f4f2ff] hover:text-[#4f46e5]" to={ROUTES.PRIVACY}>Privacy</Link>
           </nav>
           <div className="hidden items-center gap-3 md:flex">
-            <Link className="text-sm font-bold text-[#464555] transition hover:text-[#4f46e5]" to={ROUTES.LOGIN_CUSTOMER}>Log in</Link>
-            <Link className="inline-flex min-h-11 items-center gap-2 rounded-full border border-[#131b2e]/10 bg-white px-4 text-sm font-bold text-[#131b2e] shadow-[0_14px_32px_rgba(30,22,51,0.08)] transition hover:border-[#4f46e5]/30 hover:text-[#4f46e5]" to={shoppingRoute}>
+            <Link className="rounded-full px-3 py-2 text-sm font-bold text-[#131b2e] transition hover:bg-[#f4f2ff] hover:text-[#4f46e5]" to={ROUTES.LOGIN_CUSTOMER}>Log in</Link>
+            <Link className="inline-flex min-h-11 items-center gap-2 rounded-full border border-[#4f46e5]/20 bg-white px-5 text-sm font-black text-[#131b2e] shadow-[0_14px_32px_rgba(79,70,229,0.1)] transition hover:border-[#4f46e5] hover:bg-[#4f46e5] hover:!text-white" to={shoppingRoute}>
               Start Shopping
               <ArrowRight size={16} />
             </Link>
@@ -496,18 +508,18 @@ export default function App() {
             </div>
           </section>
         ) : null}
-        <section id="shop" className="relative px-4 pb-12 pt-7 sm:px-6 sm:pb-16 lg:px-8 lg:pt-10">
-          <div className="absolute inset-0 -z-10 bg-[radial-gradient(circle_at_78%_16%,color-mix(in_srgb,var(--color-primary)_20%,transparent),transparent_30%),linear-gradient(180deg,color-mix(in_srgb,var(--color-surface)_94%,var(--color-bg))_0%,color-mix(in_srgb,var(--color-primary)_7%,var(--color-bg))_68%,var(--color-bg)_100%)]" />
-          {freeMonthOfferActive ? (
-            <div className="mx-auto mb-7 w-full max-w-7xl min-w-0">
-              <div className="ml-auto w-full lg:w-fit">
-                <LaunchOfferBanner />
-              </div>
+        {freeMonthOfferActive ? (
+          <section className="relative z-10 border-b border-[#4f46e5]/10 bg-[#faf8ff]/86 px-4 py-3 sm:px-6 lg:px-8">
+            <div className="mx-auto w-full max-w-7xl">
+              <LaunchOfferBanner />
             </div>
-          ) : null}
-          <div className="mx-auto grid w-full max-w-7xl items-center gap-9 lg:grid-cols-[1fr_1fr] xl:grid-cols-[1fr_1.35fr]">
-            <div className="w-full min-w-0 max-w-[calc(100vw-2rem)] sm:max-w-3xl">
-              <h1 className="max-w-[calc(100vw-2rem)] text-balance text-[2.35rem] font-bold leading-[1.04] text-[#131b2e] sm:max-w-none sm:text-6xl lg:text-7xl">
+          </section>
+        ) : null}
+        <section id="shop" className="relative px-4 pb-12 pt-7 sm:px-6 sm:pb-16 lg:px-8 lg:pt-8">
+          <div className="absolute inset-0 -z-10 bg-[radial-gradient(circle_at_78%_16%,color-mix(in_srgb,var(--color-primary)_20%,transparent),transparent_30%),linear-gradient(180deg,color-mix(in_srgb,var(--color-surface)_94%,var(--color-bg))_0%,color-mix(in_srgb,var(--color-primary)_7%,var(--color-bg))_68%,var(--color-bg)_100%)]" />
+          <div className="mx-auto grid w-full max-w-7xl items-start gap-8 lg:grid-cols-[minmax(0,0.96fr)_minmax(320px,0.8fr)] xl:grid-cols-[minmax(0,1fr)_minmax(360px,0.82fr)]">
+            <div className="w-full min-w-0 max-w-[calc(100vw-2rem)] pt-2 sm:max-w-3xl lg:pt-10">
+              <h1 className="max-w-[calc(100vw-2rem)] text-balance text-[2.35rem] font-bold leading-[1.04] text-[#131b2e] sm:max-w-none sm:text-6xl lg:text-[4.85rem]">
                 Order from your neighbourhood
               </h1>
               <p className="mt-5 max-w-[21rem] text-base font-semibold leading-7 text-[#464555] sm:max-w-[36rem] sm:text-xl sm:leading-8">
@@ -541,18 +553,18 @@ export default function App() {
                 ))}
               </div>
             </div>
-            <div className="relative overflow-hidden lg:pl-4">
-              <div className="absolute right-[-6%] top-8 hidden h-[520px] w-[380px] rounded-l-[5rem] bg-[linear-gradient(135deg,#7c3aed,#3b0764)] lg:block" />
-              <div className="relative grid gap-5 xl:grid-cols-[0.72fr_1fr] xl:items-end">
+            <div className="relative overflow-visible lg:pl-4">
+              <div className="absolute right-0 top-10 hidden h-[430px] w-[270px] rounded-l-[4rem] bg-[linear-gradient(135deg,#7c43ab,#4f46e5)] opacity-90 lg:block" />
+              <div className="relative flex justify-center lg:justify-end">
                 <FadeUp>
-                  <div className="hidden rounded-[2rem] bg-white/82 p-5 shadow-[0_24px_70px_rgba(30,22,51,0.12)] backdrop-blur xl:block">
-                    <div className="rounded-[1.5rem] bg-[linear-gradient(180deg,#f5f0ff,#fff)] p-5">
-                      <Store className="text-[#4f46e5]" size={32} />
-                      <h2 className="mt-5 text-2xl font-bold">Local stores first.</h2>
-                      <p className="mt-2 text-sm font-semibold leading-6 text-[#464555]">Clean browsing, fast cart access, and order tracking without extra noise.</p>
-                      <div className="mt-5 grid gap-2">
+                  <div className="absolute -left-4 bottom-10 z-10 hidden w-56 rounded-3xl bg-white/90 p-4 shadow-[0_24px_70px_rgba(30,22,51,0.14)] ring-1 ring-[#131b2e]/8 backdrop-blur xl:block">
+                    <div>
+                      <Store className="text-[#4f46e5]" size={27} />
+                      <h2 className="mt-4 text-xl font-bold">Local stores first.</h2>
+                      <p className="mt-2 text-xs font-semibold leading-5 text-[#464555]">Browse nearby stock, cart fast, and track cleanly.</p>
+                      <div className="mt-4 grid gap-2">
                         {["Fresh products", "Nearby sellers", "Live support"].map((item) => (
-                          <div key={item} className="flex items-center gap-2 text-sm font-bold text-[#283044]">
+                          <div key={item} className="flex items-center gap-2 text-xs font-bold text-[#283044]">
                             <CheckMark />
                             {item}
                           </div>

@@ -92,7 +92,7 @@ function persistSession({ token, profile }) {
   }
 
   if (token) {
-    safeStorageRemove(STORAGE_KEYS.AUTH_TOKEN);
+    safeStorageSet(STORAGE_KEYS.AUTH_TOKEN, token);
   }
   safeStorageSet(STORAGE_KEYS.AUTH_SNAPSHOT, JSON.stringify(snapshot));
   safeStorageSet(STORAGE_KEYS.USER_ROLE, normalizeRole(profile.role));
@@ -144,12 +144,8 @@ export function AuthProvider({ children }) {
     if (nextToken && isTokenExpired(nextToken)) {
       safeStorageRemove(STORAGE_KEYS.AUTH_TOKEN);
       setToken(null);
-      setIsLoaded(true);
-      return;
     }
     setSnapshot(readAuthSnapshot());
-    safeStorageRemove(STORAGE_KEYS.AUTH_TOKEN);
-    setToken(null);
     setIsLoaded(true);
   }, []);
 

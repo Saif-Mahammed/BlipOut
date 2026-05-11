@@ -148,6 +148,61 @@ const buildInventoryEmojiPlaceholder = (glyph = "BL") =>
     `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96"><rect width="96" height="96" rx="24" fill="#faf8ff"/><rect x="8" y="8" width="80" height="80" rx="20" fill="#e2e7ff"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" font-family="Outfit, Arial, sans-serif" font-size="24" font-weight="700" letter-spacing="2" fill="#4f46e5">${glyph}</text></svg>`
   )}`;
 
+const STORE_ASSET_MAX_BYTES = 2 * 1024 * 1024;
+const STORE_ASSET_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+
+function StoreAssetUploadField({ id, label, description, previewUrl, isUploading, onFileSelect, previewClassName }) {
+  return (
+    <div className="rounded-[1.25rem] border border-[#4f46e5]/10 bg-white p-3 shadow-sm">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <Label htmlFor={id} className="text-sm font-black text-[#131b2e]">{label}</Label>
+          <p className="mt-1 text-xs font-semibold text-[#464555]">{isUploading ? "Uploading..." : description}</p>
+        </div>
+        <label
+          htmlFor={id}
+          className={`inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-full px-4 text-sm font-black shadow-sm transition ${
+            isUploading ? "bg-[#e5e7eb] text-[#6b7280]" : "bg-[#4f46e5] text-white hover:bg-[#3525cd]"
+          }`}
+        >
+          {isUploading ? <Loader2 className="size-4 animate-spin" /> : <Camera className="size-4" />}
+          {isUploading ? "Uploading" : "Choose image"}
+        </label>
+      </div>
+      {previewUrl ? (
+        <img
+          src={previewUrl}
+          alt={`${label} preview`}
+          className={`mt-3 border border-[#131b2e]/8 ${previewClassName || "h-24 w-full rounded-2xl object-cover"}`}
+          loading="lazy"
+        />
+      ) : (
+        <div className="mt-3 flex min-h-20 items-center justify-center rounded-2xl border border-dashed border-[#4f46e5]/20 bg-[#faf8ff] text-xs font-bold text-[#777587]">
+          No image uploaded yet
+        </div>
+      )}
+      <input
+        id={id}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        className="sr-only"
+        disabled={isUploading}
+        onChange={(event) => {
+          onFileSelect(event.target.files?.[0] || null);
+          event.target.value = "";
+        }}
+      />
+    </div>
+  );
+}
+
+function isStoreUsableAfterOnboarding(store) {
+  if (!store) return false;
+  const status = String(store.onboarding_status || "").trim().toLowerCase();
+  if (!status) return true;
+  return ["approved", "active", "completed", "complete", "live"].includes(status);
+}
+
 const KNOWN_INVENTORY_IMAGE_OVERRIDES = {
   peanuts:
     "https://images.unsplash.com/photo-1546545584-c03ac781caaf?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080",
@@ -529,7 +584,7 @@ const StoreOwnerDashboard = () => {
 
     const ownerStore = bootstrapResponse?.data?.stores?.[0] || null;
 
-    if (!ownerStore || ownerStore.onboarding_status !== "approved") {
+    if (!isStoreUsableAfterOnboarding(ownerStore)) {
       navigate(ROUTES.STORE_OWNER_ONBOARDING, { replace: true });
       return;
     }
@@ -743,6 +798,10 @@ const StoreOwnerDashboard = () => {
   const ownerSyncInFlightRef = useRef(false);
   const pendingOrderCountRef = useRef(null);
   const notificationTimerRef = useRef(null);
+  const storeBrandingSectionRef = useRef(null);
+  const payoutSectionRef = useRef(null);
+  const storeInfoSectionRef = useRef(null);
+  const visibilitySectionRef = useRef(null);
   const [isMobile, setIsMobile] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isStoreVisibilitySaving, setIsStoreVisibilitySaving] = useState(false);
@@ -1082,7 +1141,7 @@ const StoreOwnerDashboard = () => {
   }, [completedOrdersList, orders]);
 
   const ownerOnboardingChecklist = useMemo(() => {
-    const hasPhoto = Boolean(storeSettings.logo || storeSettings.imageUrl || storeSettings.coverImageUrl);
+    const hasPhoto = Boolean(storeSettings.logoUrl || storeSettings.bannerUrl || storeSettings.logo || storeSettings.imageUrl || storeSettings.coverImageUrl);
     const hasFiveProducts = inventory.length >= 5;
     const hasPhone = Boolean(storeSettings.phone || backendProfile?.phone);
     const hasPayoutSetup = payoutSetup?.payoutSetupStatus === "active" || Boolean(storeSettings.razorpayRouteAccountId);
@@ -1098,6 +1157,7 @@ const StoreOwnerDashboard = () => {
         done: hasPhoto,
         tab: "settings",
         cta: "Open settings",
+        target: "branding",
       },
       {
         label: "Add at least 5 products",
@@ -1113,6 +1173,7 @@ const StoreOwnerDashboard = () => {
         done: hasPhone,
         tab: "settings",
         cta: "Add phone",
+        target: "storeInfo",
       },
       {
         label: "Secure seller payout",
@@ -1120,6 +1181,7 @@ const StoreOwnerDashboard = () => {
         done: hasPayoutSetup,
         tab: "settings",
         cta: "Setup payout",
+        target: "payout",
       },
       {
         label: "Set delivery coverage",
@@ -1127,6 +1189,7 @@ const StoreOwnerDashboard = () => {
         done: hasDeliveryRadius,
         tab: "settings",
         cta: "Set radius",
+        target: "storeInfo",
       },
       {
         label: "Open store",
@@ -1135,6 +1198,7 @@ const StoreOwnerDashboard = () => {
         tab: "dashboard",
         cta: isStoreOpen ? "View status" : "Open now",
         openStore: !isStoreOpen,
+        target: "visibility",
       },
       {
         label: "Accept first order",
@@ -2228,6 +2292,14 @@ const StoreOwnerDashboard = () => {
 
   const handleStoreAssetUpload = useCallback(async (assetType, file) => {
     if (!file) return;
+    if (!STORE_ASSET_MIME_TYPES.has(file.type)) {
+      showNotificationMsg("Use a JPEG, PNG, or WebP image.", "error");
+      return;
+    }
+    if (file.size > STORE_ASSET_MAX_BYTES) {
+      showNotificationMsg("Brand asset must be under 2MB.", "error");
+      return;
+    }
     if (!backendStoreId || !backendOnline) {
       showNotificationMsg("Connect to your backend store before uploading brand assets.", "error");
       return;
@@ -2482,7 +2554,20 @@ const StoreOwnerDashboard = () => {
         setShowAddProductModal(true);
       }
       if (typeof window !== "undefined") {
-        window.scrollTo({ top: 0, behavior: "smooth" });
+        window.setTimeout(() => {
+          const targets = {
+            branding: storeBrandingSectionRef.current,
+            payout: payoutSectionRef.current,
+            storeInfo: storeInfoSectionRef.current,
+            visibility: visibilitySectionRef.current,
+          };
+          const target = targets[item.target];
+          if (target) {
+            target.scrollIntoView({ behavior: "smooth", block: "center" });
+          } else {
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }
+        }, 80);
       }
     },
     [handleStoreVisibilityToggle]
@@ -4995,9 +5080,9 @@ const StoreOwnerDashboard = () => {
   const renderSettingsContent = () => {
     return (
       <div className="space-y-6">
-        <div className="mb-6 flex items-center justify-between rounded-2xl border border-[#4f46e5]/10 bg-white px-5 py-4">
+        <div ref={visibilitySectionRef} className="mb-6 flex flex-col gap-4 rounded-2xl border border-[#4f46e5]/10 bg-white px-5 py-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="font-semibold text-[#131b2e]">Store visibility</p>
+            <p className="font-black text-[#131b2e]">Store visibility</p>
             <p className="mt-0.5 text-sm text-[#464555]">
               {storeSettings.isOpen !== false
                 ? "Your store is visible to customers"
@@ -5005,19 +5090,23 @@ const StoreOwnerDashboard = () => {
             </p>
           </div>
           <button
+            type="button"
             onClick={() => handleStoreVisibilityToggle(storeSettings.isOpen === false)}
             disabled={!backendOnline || !backendStoreId || isStoreVisibilitySaving}
-            className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-[#4f46e5] focus:ring-offset-2 ${
-              storeSettings.isOpen !== false ? "bg-[#4f46e5]" : "bg-[#d1d5db]"
-            } disabled:cursor-not-allowed disabled:opacity-50`}
+            className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-full px-5 text-sm font-black shadow-sm transition focus:outline-none focus:ring-2 focus:ring-[#4f46e5] focus:ring-offset-2 ${
+              storeSettings.isOpen !== false
+                ? "bg-[#4f46e5] text-white hover:bg-[#3525cd]"
+                : "bg-[#e5e7eb] text-[#464555] hover:bg-[#d8dbe4]"
+            } disabled:cursor-not-allowed disabled:opacity-60`}
             role="switch"
             aria-checked={storeSettings.isOpen !== false}
           >
-            <span
-              className={`pointer-events-none inline-block h-6 w-6 rounded-full bg-white shadow ring-0 transition-transform duration-200 ${
-                storeSettings.isOpen !== false ? "translate-x-5" : "translate-x-0"
-              }`}
-            />
+            {isStoreVisibilitySaving ? <Loader2 className="size-4 animate-spin" /> : <Store className="size-4" />}
+            {isStoreVisibilitySaving
+              ? "Saving..."
+              : storeSettings.isOpen !== false
+                ? "Visible"
+                : "Hidden"}
           </button>
         </div>
         <div className="rounded-2xl border border-[#4f46e5]/10 bg-white p-5">
@@ -5217,7 +5306,7 @@ const StoreOwnerDashboard = () => {
             </div>
           </div>
         </div>
-        <div className="mt-4 rounded-2xl border border-[#4f46e5]/10 bg-white p-5">
+        <div ref={payoutSectionRef} className="mt-4 rounded-2xl border border-[#4f46e5]/10 bg-white p-5 shadow-sm">
           <p className="font-semibold text-[#131b2e]">Payout details</p>
           <p className="mt-1 text-sm text-[#464555]">
             Customer Razorpay payments use your Razorpay Route linked account. Complete this setup before accepting direct seller payments.
@@ -5351,7 +5440,7 @@ const StoreOwnerDashboard = () => {
         <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3">
           <h2 className="text-2xl sm:text-3xl font-bold">Store Settings</h2>
           <Button
-            className="bg-[#2b3939] hover:bg-[#1e2a2a] text-white w-full sm:w-auto"
+            className="w-full bg-[#4f46e5] text-white hover:bg-[#3525cd] sm:w-auto"
             onClick={handleSaveStoreSettings}
           >
             <svg
@@ -5374,7 +5463,7 @@ const StoreOwnerDashboard = () => {
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Store Information */}
-          <Card className="lg:col-span-2 overflow-hidden border-[#1d1714]/8 bg-[linear-gradient(180deg,#fffdf9_0%,#fbf5ee_100%)] shadow-[0_18px_45px_rgba(31,24,20,0.06)]">
+          <Card ref={storeInfoSectionRef} className="overflow-hidden border-[#4f46e5]/10 bg-white shadow-[0_18px_45px_rgba(79,70,229,0.08)] lg:col-span-2">
             <CardHeader>
               <CardTitle>Store Information</CardTitle>
               <CardDescription>
@@ -5443,9 +5532,9 @@ const StoreOwnerDashboard = () => {
                   <Label htmlFor="deliveryRadius">
                     Delivery Radius (km): {storeSettings.deliveryRadius}
                   </Label>
-                  <div className="rounded-2xl border border-[#1d1714]/8 bg-white/90 p-3 shadow-sm sm:p-4">
+                  <div className="rounded-2xl border border-[#4f46e5]/10 bg-[#faf8ff] p-3 shadow-sm sm:p-4">
                     <div className="flex items-center justify-between mb-2 sm:mb-3">
-                      <span className="text-xs sm:text-sm font-medium text-[#2b3939]">
+	                      <span className="text-xs font-medium text-[#131b2e] sm:text-sm">
                         {storeSettings.deliveryRadius === 0
                           ? "Disabled"
                           : `Current: ${storeSettings.deliveryRadius} km`}
@@ -5454,9 +5543,9 @@ const StoreOwnerDashboard = () => {
                         className={`text-xs py-0.5 px-2 sm:text-sm sm:py-1 sm:px-3 ${
                           storeSettings.deliveryRadius === 0
                             ? "bg-rose-500 text-white"
-                            : storeSettings.deliveryRadius > 5
-                              ? "bg-[#2b3939] text-white"
-                              : "bg-[#fdd6fd] text-[#060808]"
+	                            : storeSettings.deliveryRadius > 5
+	                              ? "bg-[#4f46e5] text-white"
+	                              : "bg-[#e2e7ff] text-[#3525cd]"
                         }`}
                       >
                         {storeSettings.deliveryRadius === 0
@@ -5476,17 +5565,17 @@ const StoreOwnerDashboard = () => {
                         value={storeSettings.deliveryRadius}
                         onChange={handleSettingsChange}
                         name="deliveryRadius"
-                        className="w-full accent-[#2b3939]"
+	                        className="w-full accent-[#4f46e5]"
                       />
                     </div>
-                    <div className="h-2 w-full bg-[#f8f6f0] rounded-full mt-2 sm:mt-3 overflow-hidden">
+	                    <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[#ece8ff] sm:mt-3">
                       <div
                         className={`h-2 ${
                           storeSettings.deliveryRadius === 0
                             ? "bg-rose-500"
                             : storeSettings.deliveryRadius > 5
-                              ? "bg-[#2b3939]"
-                              : "bg-[#fdd6fd]"
+	                              ? "bg-[#4f46e5]"
+	                              : "bg-[#7c43ab]"
                         }`}
                         style={{
                           width: `${(storeSettings.deliveryRadius / 20) * 100}%`,
@@ -5505,38 +5594,38 @@ const StoreOwnerDashboard = () => {
           </Card>
 
           {/* Profile */}
-          <Card className="overflow-hidden border-[#1d1714]/8 bg-[linear-gradient(180deg,#fffdf9_0%,#f5ebdf_100%)] shadow-[0_18px_45px_rgba(31,24,20,0.06)]">
+          <Card className="overflow-hidden border-[#4f46e5]/10 bg-white shadow-[0_18px_45px_rgba(79,70,229,0.08)]">
             <CardHeader>
               <CardTitle>Store Profile</CardTitle>
               <CardDescription>Manage your account details</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="rounded-[24px] border border-[#1d1714]/8 bg-white/70 p-5">
+              <div className="rounded-[24px] border border-[#4f46e5]/10 bg-[#faf8ff] p-5">
                 <div className="flex flex-col items-center text-center">
-                  <Avatar className="h-20 w-20 border-4 border-[#fff7ef] shadow-[0_12px_24px_rgba(31,24,20,0.12)] sm:h-24 sm:w-24">
-                  <AvatarImage src={storeSettings.logoUrl || ""} />
-                  <AvatarFallback className="bg-[#1f2b27] text-xl font-semibold text-white">
-                    {ownerInitial}
-                  </AvatarFallback>
-                </Avatar>
-                  <h3 className="mt-4 text-xl font-semibold text-[#221814]">
+                  <Avatar className="h-20 w-20 border-4 border-white shadow-[0_12px_24px_rgba(79,70,229,0.18)] sm:h-24 sm:w-24">
+                    <AvatarImage src={storeSettings.logoUrl || ""} />
+                    <AvatarFallback className="bg-[#4f46e5] text-xl font-semibold text-white">
+                      {ownerInitial}
+                    </AvatarFallback>
+                  </Avatar>
+                  <h3 className="mt-4 text-xl font-semibold text-[#131b2e]">
                     {ownerDisplayName}
                   </h3>
-                  <p className="text-sm text-[#69574e]">{ownerEmail}</p>
+                  <p className="text-sm text-[#464555]">{ownerEmail}</p>
                   <div className="mt-4 grid w-full grid-cols-2 gap-3">
-                    <div className="rounded-2xl border border-[#1d1714]/8 bg-[#fbf6f0] px-3 py-3">
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#8c796d]">
+                    <div className="rounded-2xl border border-[#4f46e5]/10 bg-white px-3 py-3">
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#777587]">
                         Role
                       </p>
-                      <p className="mt-1 text-sm font-medium text-[#221814]">
+                      <p className="mt-1 text-sm font-medium text-[#131b2e]">
                         Store owner
                       </p>
                     </div>
-                    <div className="rounded-2xl border border-[#1d1714]/8 bg-[#fbf6f0] px-3 py-3">
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#8c796d]">
+                    <div className="rounded-2xl border border-[#4f46e5]/10 bg-white px-3 py-3">
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#777587]">
                         Access
                       </p>
-                      <p className="mt-1 text-sm font-medium text-[#221814]">
+                      <p className="mt-1 text-sm font-medium text-[#131b2e]">
                         Operational
                       </p>
                     </div>
@@ -5544,51 +5633,24 @@ const StoreOwnerDashboard = () => {
                 </div>
               </div>
 
-              <div className="space-y-3 rounded-[24px] border border-[#1d1714]/8 bg-white/70 p-4">
-                <div>
-                  <Label htmlFor="storeLogoUpload">Store logo</Label>
-                  <Input
-                    id="storeLogoUpload"
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    className="mt-2 h-11 text-sm"
-                    disabled={storeAssetUploadState.logo}
-                    onChange={(event) => {
-                      const file = event.target.files?.[0];
-                      handleStoreAssetUpload("logo", file);
-                      event.target.value = "";
-                    }}
-                  />
-                  <p className="mt-1 text-xs text-[#69574e]">
-                    {storeAssetUploadState.logo ? "Uploading logo..." : "JPEG, PNG, or WebP under 2MB."}
-                  </p>
-                </div>
-                <div>
-                  <Label htmlFor="storeBannerUpload">Store banner</Label>
-                  {storeSettings.bannerUrl ? (
-                    <img
-                      src={storeSettings.bannerUrl}
-                      alt="Store banner preview"
-                      className="mt-2 h-24 w-full rounded-2xl object-cover"
-                      loading="lazy"
-                    />
-                  ) : null}
-                  <Input
-                    id="storeBannerUpload"
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    className="mt-2 h-11 text-sm"
-                    disabled={storeAssetUploadState.banner}
-                    onChange={(event) => {
-                      const file = event.target.files?.[0];
-                      handleStoreAssetUpload("banner", file);
-                      event.target.value = "";
-                    }}
-                  />
-                  <p className="mt-1 text-xs text-[#69574e]">
-                    {storeAssetUploadState.banner ? "Uploading banner..." : "Shown on customer-facing store surfaces."}
-                  </p>
-                </div>
+              <div ref={storeBrandingSectionRef} className="space-y-3 rounded-[24px] border border-[#4f46e5]/10 bg-[#faf8ff] p-4">
+                <StoreAssetUploadField
+                  id="storeLogoUpload"
+                  label="Store logo"
+                  description="JPEG, PNG, or WebP under 2MB."
+                  previewUrl={storeSettings.logoUrl}
+                  isUploading={storeAssetUploadState.logo}
+                  onFileSelect={(file) => handleStoreAssetUpload("logo", file)}
+                  previewClassName="mx-auto h-24 w-24 rounded-full object-cover"
+                />
+                <StoreAssetUploadField
+                  id="storeBannerUpload"
+                  label="Store banner"
+                  description="Shown on customer-facing store surfaces."
+                  previewUrl={storeSettings.bannerUrl}
+                  isUploading={storeAssetUploadState.banner}
+                  onFileSelect={(file) => handleStoreAssetUpload("banner", file)}
+                />
               </div>
 
               <div className="space-y-2">
@@ -5630,7 +5692,7 @@ const StoreOwnerDashboard = () => {
         </div>
 
         {/* Application Settings */}
-        <Card className="border-[#1d1714]/8 bg-[linear-gradient(180deg,#fffdf9_0%,#f7efe4_100%)] shadow-[0_18px_45px_rgba(31,24,20,0.06)]">
+        <Card className="border-[#4f46e5]/10 bg-white shadow-[0_18px_45px_rgba(79,70,229,0.08)]">
           <CardHeader>
             <CardTitle>Application Settings</CardTitle>
             <CardDescription>
@@ -5640,7 +5702,7 @@ const StoreOwnerDashboard = () => {
           <CardContent className="space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="space-y-4">
-                <div className="flex items-center justify-between flex-wrap gap-2">
+	                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#4f46e5]/10 bg-[#faf8ff] p-4">
                   <div className="space-y-0.5">
                     <Label
                       htmlFor="notifications"
@@ -5648,7 +5710,7 @@ const StoreOwnerDashboard = () => {
                     >
                       Push Notifications
                     </Label>
-                    <p className="text-xs sm:text-sm text-muted-foreground">
+	                    <p className="text-xs text-[#464555] sm:text-sm">
                       Receive notifications for new orders and updates
                     </p>
                   </div>
@@ -5665,7 +5727,7 @@ const StoreOwnerDashboard = () => {
                   />
                 </div>
 
-                <div className="flex items-center justify-between flex-wrap gap-2">
+	                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#4f46e5]/10 bg-[#faf8ff] p-4">
                   <div className="space-y-0.5">
                     <Label
                       htmlFor="autoAccept"
@@ -5673,7 +5735,7 @@ const StoreOwnerDashboard = () => {
                     >
                       Auto-Accept Orders
                     </Label>
-                    <p className="text-xs sm:text-sm text-muted-foreground">
+	                    <p className="text-xs text-[#464555] sm:text-sm">
                       Automatically accept new orders when inventory is
                       available
                     </p>
@@ -5698,7 +5760,7 @@ const StoreOwnerDashboard = () => {
                     Default Dashboard View
                   </Label>
                   <Select defaultValue="dashboard">
-                    <SelectTrigger className="h-10 sm:h-12 text-sm sm:text-base">
+	                  <SelectTrigger className="h-10 border-[#4f46e5]/10 bg-white text-sm sm:h-12 sm:text-base">
                       <SelectValue placeholder="Select default view" />
                     </SelectTrigger>
                     <SelectContent>
@@ -5716,7 +5778,7 @@ const StoreOwnerDashboard = () => {
                     Currency Format
                   </Label>
                   <Select defaultValue="inr">
-                    <SelectTrigger className="h-10 sm:h-12 text-sm sm:text-base">
+	                  <SelectTrigger className="h-10 border-[#4f46e5]/10 bg-white text-sm sm:h-12 sm:text-base">
                       <SelectValue placeholder="Select currency format" />
                     </SelectTrigger>
                     <SelectContent>
@@ -5731,7 +5793,7 @@ const StoreOwnerDashboard = () => {
                 <div className="space-y-2">
                   <Label className="text-sm sm:text-base">Date Format</Label>
                   <Select defaultValue="dd-mm-yyyy">
-                    <SelectTrigger className="h-10 sm:h-12 text-sm sm:text-base">
+	                  <SelectTrigger className="h-10 border-[#4f46e5]/10 bg-white text-sm sm:h-12 sm:text-base">
                       <SelectValue placeholder="Select date format" />
                     </SelectTrigger>
                     <SelectContent>
@@ -5754,22 +5816,22 @@ const StoreOwnerDashboard = () => {
                 <div className="space-y-2">
                   <Button
                     variant="outline"
-                    className="w-full h-10 sm:h-12 text-sm sm:text-base"
+	                    className="h-10 w-full border-[#4f46e5]/15 bg-white text-sm text-[#131b2e] hover:bg-[#faf8ff] sm:h-12 sm:text-base"
                   >
                     Export Store Data
                   </Button>
-                  <p className="text-xs text-muted-foreground text-center">
+	                  <p className="text-center text-xs text-[#464555]">
                     Download all store data in CSV format
                   </p>
                 </div>
                 <div className="space-y-2">
                   <Button
                     variant="outline"
-                    className="w-full h-10 sm:h-12 text-sm sm:text-base"
+	                    className="h-10 w-full border-[#4f46e5]/15 bg-white text-sm text-[#131b2e] hover:bg-[#faf8ff] sm:h-12 sm:text-base"
                   >
                     Backup Settings
                   </Button>
-                  <p className="text-xs text-muted-foreground text-center">
+	                  <p className="text-center text-xs text-[#464555]">
                     Create a backup of your current store settings
                   </p>
                 </div>
