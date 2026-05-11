@@ -200,7 +200,7 @@ function isStoreUsableAfterOnboarding(store) {
   if (!store) return false;
   const status = String(store.onboarding_status || "").trim().toLowerCase();
   if (!status) return true;
-  return ["approved", "active", "completed", "complete", "live"].includes(status);
+  return !["rejected", "blocked", "suspended", "deleted"].includes(status);
 }
 
 const KNOWN_INVENTORY_IMAGE_OVERRIDES = {

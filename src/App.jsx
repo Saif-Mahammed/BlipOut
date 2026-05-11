@@ -398,26 +398,29 @@ export default function App() {
   const grievanceOfficerName = platformConfig?.grievance_officer_name || "BlipOut Grievance Officer";
   const grievanceOfficerEmail = platformConfig?.grievance_officer_email || "contact@blipout.com";
   const navClass = (id) =>
-    `rounded-full px-4 py-2 transition hover:bg-[#f4f2ff] hover:text-[#4f46e5] ${
+    `rounded-full px-3.5 py-1.5 transition hover:bg-[#f4f2ff] hover:text-[#4f46e5] ${
       activeSection === id ? "bg-[#e2dfff] text-[#3525cd]" : ""
     }`;
   const closeMobile = () => setMobileOpen(false);
 
   return (
     <div className="min-h-screen overflow-x-clip bg-[var(--color-bg)] font-sans text-[var(--color-text)] safe-area-inset-top safe-area-inset-bottom">
-      <header className="sticky top-0 z-30 border-b border-[#c7c4d8]/55 bg-white/86 shadow-[0_10px_38px_rgba(79,70,229,0.06)] backdrop-blur-xl">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-2.5 sm:px-6 lg:px-8">
+      <header className="sticky top-0 z-30 border-b border-[#c7c4d8]/55 bg-white/90 shadow-[0_10px_30px_rgba(79,70,229,0.05)] backdrop-blur-xl">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-2 sm:px-6 lg:px-8">
           <Link to={ROUTES.HOME} aria-label="BlipOut home">
-            <BlipOutWordmark />
+            <BlipOutWordmark
+              markClassName="size-10 rounded-xl shadow-[0_12px_28px_rgba(18,12,36,0.24)]"
+              textClassName="text-[1.45rem] sm:text-[1.58rem]"
+            />
           </Link>
-          <nav className="hidden items-center gap-1 rounded-full border border-[#c7c4d8]/60 bg-white/74 p-1 text-sm font-bold text-[#464555] shadow-sm md:flex">
+          <nav className="hidden items-center gap-1 rounded-full border border-[#c7c4d8]/60 bg-white/76 p-1 text-sm font-bold text-[#464555] shadow-sm md:flex">
             <a className={navClass("shop")} href="#shop" aria-current={activeSection === "shop" ? "page" : undefined}>Shop</a>
             <a className={navClass("how-it-works")} href="#how-it-works" aria-current={activeSection === "how-it-works" ? "page" : undefined}>How it works</a>
-            <Link className="rounded-full px-4 py-2 transition hover:bg-[#f4f2ff] hover:text-[#4f46e5]" to={ROUTES.PRIVACY}>Privacy</Link>
+            <Link className="rounded-full px-3.5 py-1.5 transition hover:bg-[#f4f2ff] hover:text-[#4f46e5]" to={ROUTES.PRIVACY}>Privacy</Link>
           </nav>
           <div className="hidden items-center gap-3 md:flex">
             <Link className="rounded-full px-3 py-2 text-sm font-bold text-[#131b2e] transition hover:bg-[#f4f2ff] hover:text-[#4f46e5]" to={ROUTES.LOGIN_CUSTOMER}>Log in</Link>
-            <Link className="inline-flex min-h-11 items-center gap-2 rounded-full border border-[#4f46e5]/20 bg-white px-5 text-sm font-black text-[#131b2e] shadow-[0_14px_32px_rgba(79,70,229,0.1)] transition hover:border-[#4f46e5] hover:bg-[#4f46e5] hover:!text-white" to={shoppingRoute}>
+            <Link className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[#4f46e5]/20 bg-white px-5 text-sm font-black text-[#131b2e] shadow-[0_12px_26px_rgba(79,70,229,0.1)] transition hover:border-[#4f46e5] hover:bg-[#4f46e5] hover:!text-white" to={shoppingRoute}>
               Start Shopping
               <ArrowRight size={16} />
             </Link>

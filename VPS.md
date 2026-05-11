@@ -140,4 +140,4 @@ from stores
 where owner_user_id = '<owner-profile-id>';
 ```
 
-The dashboard treats `approved`, `active`, `completed`, `live`, or a missing legacy status on an existing store as usable.
+The dashboard treats any existing store as usable unless `onboarding_status` is explicitly `rejected`, `blocked`, `suspended`, or `deleted`. Pending or under-review stores should open the dashboard instead of forcing setup again.
