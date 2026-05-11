@@ -331,14 +331,14 @@ export async function downloadProfileExport(role) {
   return response.blob();
 }
 
-export async function downloadOrderInvoice(orderId, role, { format = "pdf" } = {}) {
+export async function downloadOrderInvoice(orderId, role, { format = "html" } = {}) {
   const requestRole =
     role ||
     normalizeRole(localStorage.getItem(STORAGE_KEYS.USER_ROLE)) ||
     USER_ROLES.CUSTOMER;
   const useDevBypass = env.enableDevAuthBypass && isLocalApiUrl();
   const search = new URLSearchParams();
-  if (format) search.set("format", format);
+  if (format && format !== "html") search.set("format", format);
   if (useDevBypass) search.set("devRole", requestRole);
   const url = `${env.apiUrl}/api/v1/orders/${encodeURIComponent(orderId)}/invoice?${search.toString()}`;
   const response = await fetch(url, {

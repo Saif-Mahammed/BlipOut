@@ -608,7 +608,7 @@ export default function DeliveryPartnerDashboard() {
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `blipout-delivery-invoice-${String(order.id).slice(0, 8)}.pdf`;
+      link.download = `blipout-delivery-invoice-${String(order.id).slice(0, 8)}.html`;
       document.body.appendChild(link);
       link.click();
       link.remove();

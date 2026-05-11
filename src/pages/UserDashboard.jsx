@@ -2202,12 +2202,12 @@ const UserDashboard = () => {
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `blipout-invoice-${String(orderId).slice(0, 8)}.pdf`;
+      link.download = `blipout-invoice-${String(orderId).slice(0, 8)}.html`;
       document.body.appendChild(link);
       link.click();
       link.remove();
       URL.revokeObjectURL(url);
-      showToast("PDF tax invoice downloaded.");
+      showToast("Invoice downloaded. Open it to print or save as PDF.");
     } catch (error) {
       showToast(error.message || "Could not download the invoice right now.", "error");
     }
