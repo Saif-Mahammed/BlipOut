@@ -2,7 +2,6 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter as Router, Navigate, Route, Routes } from "react-router-dom";
-import { ThemeProvider } from "next-themes";
 import "./index.css";
 import { AuthProvider, useAuth, useUser } from "@/lib/auth";
 import { installGlobalErrorReporting, reportFrontendError } from "@/lib/error-reporting";
@@ -10,8 +9,6 @@ import { ToastProvider } from "@/components/Toast";
 import CookieConsentBanner from "@/components/CookieConsentBanner";
 import DpdpNoticeGate from "@/components/DpdpNoticeGate";
 import TermsAcceptanceGate from "@/components/TermsAcceptanceGate";
-import ThemeFloatingToggle from "@/components/ThemeFloatingToggle";
-import { installBlipOutColorSync } from "@/lib/colors";
 import {
   ROUTES,
   STORAGE_KEYS,
@@ -41,11 +38,22 @@ const Community = React.lazy(() => import("./pages/Community"));
 const NotFound = React.lazy(() => import("./pages/NotFound"));
 
 installGlobalErrorReporting();
-const uninstallColorSync = installBlipOutColorSync();
-void uninstallColorSync;
+removeDarkModePreference();
 
 const ASSET_RECOVERY_KEY = "blipout_asset_recovery_url";
 const ASSET_RECOVERY_PARAM = "blipout_refresh";
+
+function removeDarkModePreference() {
+  if (typeof document === "undefined") return;
+  try {
+    window.localStorage?.removeItem("blipout_theme");
+    window.localStorage?.removeItem("theme");
+  } catch {
+    // Light mode remains the only supported presentation when storage is blocked.
+  }
+  document.documentElement.classList.remove("dark");
+  document.documentElement.style.colorScheme = "light";
+}
 
 function safeStorageGet(storage, key) {
   try {
@@ -325,13 +333,7 @@ function GlobalImageLoadingDefaults() {
 
 ReactDOM.createRoot(document.getElementById("root")).render(
   <RuntimeErrorBoundary>
-    <ThemeProvider
-      attribute="class"
-      defaultTheme="system"
-      enableSystem
-      storageKey="blipout_theme"
-      disableTransitionOnChange
-    >
+    <>
       <ToastProvider>
         <AuthProvider>
           <Router>
@@ -466,13 +468,12 @@ ReactDOM.createRoot(document.getElementById("root")).render(
           <Route path={ROUTES.NOT_FOUND} element={<NotFound />} />
             </Routes>
           </React.Suspense>
-            <ThemeFloatingToggle />
             <DpdpNoticeGate />
             <CookieConsentBanner />
           </Router>
         </AuthProvider>
       </ToastProvider>
-    </ThemeProvider>
+    </>
   </RuntimeErrorBoundary>
 );
 

@@ -10,33 +10,6 @@
   --color-border: rgba(30,22,51,0.08);
   color-scheme: light;
 }
-html.dark {
-  --color-bg: #131313;
-  --color-surface: #20201f;
-  --color-text: #e5e2e1;
-  --color-muted: #cec5bc;
-  --color-border: #4c463f;
-  --brand-ink: #e5e2e1;
-  --brand-plum: #eee3d9;
-  --brand-violet: #d1c7bd;
-  --brand-violet-soft: #bacbba;
-  --brand-sky: #d8e6fe;
-  --brand-green: #bacbba;
-  --brand-amber: #facc15;
-  --brand-red: #ffb4ab;
-  --brand-cream: #131313;
-  --brand-fog: #cec5bc;
-  --brand-surface: rgba(32, 32, 31, 0.92);
-  --brand-surface-strong: #20201f;
-  --brand-charcoal: #e5e2e1;
-  --brand-charcoal-soft: #cec5bc;
-  --brand-border: #4c463f;
-  --brand-coral: #d1c7bd;
-  --brand-coral-soft: #eee3d9;
-  --brand-coral-muted: rgba(209, 199, 189, 0.14);
-  --brand-shadow: 0 0 24px rgba(0, 0, 0, 0.15);
-  color-scheme: dark;
-}
 body { font-family: var(--font-sans); background: var(--color-bg); color: var(--color-text); -webkit-font-smoothing: antialiased; }
 input, textarea, select, button { font-family: var(--font-sans); }
 input, textarea, select { font-size: 16px !important; }
@@ -107,26 +80,6 @@ summary {
     scroll-snap-align: start;
     flex: 0 0 auto;
   }
-}
-
-.dark .user-dashboard :is(.bg-white, .bg-white\/80, .bg-white\/85, .bg-white\/90) {
-  background-color: rgba(30, 22, 51, 0.92) !important;
-}
-
-.dark .user-dashboard :is(.bg-\[\#f7f5ff\], .bg-\[\#f5f3ff\], .bg-\[\#f1eeff\], .bg-\[\#f3efff\]) {
-  background-color: rgba(43, 35, 80, 0.9) !important;
-}
-
-.dark .user-dashboard :is(.text-\[\#1e1633\], .text-\[\#221814\], .text-\[\#2b3939\], .text-gray-900, .text-gray-800) {
-  color: #eee9ff !important;
-}
-
-.dark .user-dashboard :is(.text-\[\#6f7291\], .text-\[\#806d63\], .text-gray-600, .text-gray-500, .text-gray-400) {
-  color: #b8b1d8 !important;
-}
-
-.dark .user-dashboard :is(.border-gray-100, .border-\[\#6c5ce7\]\/10) {
-  border-color: rgba(255, 255, 255, 0.12) !important;
 }
 
 @media print {
@@ -656,41 +609,7 @@ select {
   }
 }
 
-.dark .store-owner-dashboard [class*="bg-white"],
-.dark .store-owner-dashboard [class*="bg-[#ffffff]"] {
-  background-color: #171225 !important;
-}
-
-.dark .store-owner-dashboard [class*="bg-[#f7f5ff]"],
-.dark .store-owner-dashboard [class*="bg-[#eef1ff]"],
-.dark .store-owner-dashboard [class*="bg-[#f5f6fa]"],
-.dark .store-owner-dashboard [class*="bg-[#fbfbff]"] {
-  background-color: #120e20 !important;
-}
-
-.dark .store-owner-dashboard [class*="text-[#1e1633]"],
-.dark .store-owner-dashboard [class*="text-[#171b1a]"],
-.dark .store-owner-dashboard [class*="text-[#2b3939]"] {
-  color: #eee9ff !important;
-}
-
-.dark .store-owner-dashboard [class*="text-[#6f7291]"],
-.dark .store-owner-dashboard [class*="text-[#8a8fab]"] {
-  color: #c9c1df !important;
-}
-
-.dark .store-owner-dashboard [class*="border-[#1e1633]"],
-.dark .store-owner-dashboard [class*="border-[#6c5ce7]/10"],
-.dark .store-owner-dashboard [class*="border-[#6c5ce7]/14"] {
-  border-color: rgba(255, 255, 255, 0.1) !important;
-}
-
 @media (max-width: 767px) {
-  .theme-floating-toggle {
-    transform: scale(0.92);
-    transform-origin: bottom right;
-  }
-
   .store-owner-dashboard main {
     padding-bottom: calc(env(safe-area-inset-bottom) + 6.75rem) !important;
   }
@@ -707,42 +626,4 @@ select {
 
 .store-owner-dashboard [class*="bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_100%)]"] {
   background: linear-gradient(180deg, #ffffff 0%, #fbfbff 100%) !important;
-}
-
-.dark .store-owner-dashboard [class*="bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_100%)]"] {
-  background: linear-gradient(180deg, #1d1730 0%, #151124 100%) !important;
-}
-
-.dark .user-dashboard [class*="bg-white"],
-.dark .user-dashboard [class*="bg-[#ffffff]"] {
-  background-color: #171225 !important;
-}
-
-.dark .user-dashboard [class*="bg-[#f7f5ff]"],
-.dark .user-dashboard [class*="bg-[#eef1ff]"],
-.dark .user-dashboard [class*="bg-[#f5f6fa]"],
-.dark .user-dashboard [class*="bg-[#fbfbff]"],
-.dark .user-dashboard [class*="bg-[#fcfbff]"] {
-  background-color: #120e20 !important;
-}
-
-.dark .user-dashboard [class*="text-[#1e1633]"],
-.dark .user-dashboard [class*="text-[#171b1a]"],
-.dark .user-dashboard [class*="text-[#2b3939]"],
-.dark .user-dashboard [class*="text-[#221814]"],
-.dark .user-dashboard [class*="text-[#1E1633]"] {
-  color: #eee9ff !important;
-}
-
-.dark .user-dashboard [class*="text-[#6f7291]"],
-.dark .user-dashboard [class*="text-[#8a8fab]"],
-.dark .user-dashboard [class*="text-[#69574e]"],
-.dark .user-dashboard [class*="text-[#806d63]"] {
-  color: #c9c1df !important;
-}
-
-.dark .user-dashboard [class*="border-[#1e1633]"],
-.dark .user-dashboard [class*="border-[#6c5ce7]/10"],
-.dark .user-dashboard [class*="border-white"] {
-  border-color: rgba(255, 255, 255, 0.1) !important;
 }

@@ -73,7 +73,7 @@ export default function CookieConsentBanner() {
           transition={{ duration: 0.25 }}
           className="fixed inset-x-2 bottom-2 z-[110] rounded-2xl border border-[#1e1633]/10 bg-white px-2.5 py-2 text-[#1e1633] shadow-[0_-18px_45px_rgba(30,22,51,0.08)] sm:inset-x-0 sm:bottom-0 sm:rounded-none sm:border-x-0 sm:border-b-0 sm:px-4 sm:py-4"
         >
-          <div className="mx-auto grid max-w-6xl gap-3 sm:grid-cols-[1fr_auto] sm:items-center">
+          <div className="mx-auto grid max-w-6xl gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
             <div>
               <p className="min-w-0 flex-1 text-[11px] leading-4 sm:text-sm sm:leading-6">
                 Necessary cookies keep sign-in, checkout, and security working. Analytics and marketing stay off unless you choose them.{" "}
@@ -110,12 +110,12 @@ export default function CookieConsentBanner() {
                 </div>
               ) : null}
             </div>
-            <div className="grid shrink-0 grid-cols-2 gap-1.5 sm:flex sm:flex-wrap sm:gap-2">
+            <div className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-1.5 overflow-hidden sm:w-auto sm:shrink-0 sm:flex sm:flex-wrap sm:gap-2">
               <Button
                 type="button"
                 onClick={() => persistConsent({ necessary: true, analytics: false, marketing: false })}
                 variant="outline"
-                className="h-9 min-w-0 rounded-full px-3 text-xs sm:h-11 sm:px-5 sm:text-sm"
+                className="h-11 w-full max-w-full min-w-0 !shrink rounded-xl px-2 text-[11px] leading-tight !whitespace-normal sm:w-auto sm:rounded-full sm:px-5 sm:text-sm"
               >
                 Reject All
               </Button>
@@ -123,7 +123,7 @@ export default function CookieConsentBanner() {
                 type="button"
                 onClick={() => setIsManaging((value) => !value)}
                 variant="outline"
-                className="h-9 min-w-0 rounded-full px-3 text-xs sm:h-11 sm:px-5 sm:text-sm"
+                className="h-11 w-full max-w-full min-w-0 !shrink rounded-xl px-2 text-[11px] leading-tight !whitespace-normal sm:w-auto sm:rounded-full sm:px-5 sm:text-sm"
               >
                 Manage
               </Button>
@@ -131,14 +131,14 @@ export default function CookieConsentBanner() {
                 type="button"
                 onClick={() => persistConsent(preferences)}
                 variant="outline"
-                className="h-9 min-w-0 rounded-full px-3 text-xs sm:h-11 sm:px-5 sm:text-sm"
+                className="h-11 w-full max-w-full min-w-0 !shrink rounded-xl px-2 text-[11px] leading-tight !whitespace-normal sm:w-auto sm:rounded-full sm:px-5 sm:text-sm"
               >
                 Save
               </Button>
               <Button
                 type="button"
                 onClick={() => persistConsent({ necessary: true, analytics: true, marketing: true })}
-                className="h-9 min-w-0 rounded-full bg-[#6c5ce7] px-3 text-xs text-white hover:bg-[#5b4bd6] sm:h-11 sm:px-5 sm:text-sm"
+                className="h-11 w-full max-w-full min-w-0 !shrink rounded-xl bg-[#6c5ce7] px-2 text-[11px] leading-tight !text-white !whitespace-normal hover:bg-[#5b4bd6] sm:w-auto sm:rounded-full sm:px-5 sm:text-sm"
               >
                 Accept All
               </Button>

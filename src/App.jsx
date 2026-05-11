@@ -444,7 +444,7 @@ export default function App() {
                 <Link
                   onClick={closeMobile}
                   to={shoppingRoute}
-                  className="flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-[#6c5ce7] px-5 text-sm font-black text-white shadow-[0_18px_38px_rgba(108,92,231,0.28)]"
+                  className="flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-[#6c5ce7] px-5 text-sm font-black !text-white shadow-[0_18px_38px_rgba(108,92,231,0.28)]"
                 >
                   Start Shopping
                   <ArrowRight size={17} />
@@ -470,7 +470,7 @@ export default function App() {
                   <Link onClick={closeMobile} to={ROUTES.LOGIN_CUSTOMER} className="flex min-h-11 items-center justify-center rounded-full border border-[#1e1633]/10 bg-white px-4 text-sm font-bold text-[#1e1633]">
                     Log in
                   </Link>
-                  <Link onClick={closeMobile} to={ROUTES.SIGNUP} className="flex min-h-11 items-center justify-center rounded-full bg-[#1e1633] px-4 text-sm font-bold">
+                  <Link onClick={closeMobile} to={ROUTES.SIGNUP} className="flex min-h-11 items-center justify-center rounded-full bg-[#1e1633] px-4 text-sm font-bold !text-white">
                     <span className="text-white">Sign up</span>
                   </Link>
                 </div>
@@ -519,7 +519,7 @@ export default function App() {
                 <span className="flex items-center gap-1.5"><Truck size={14} className="text-[#6c5ce7]" /> Verified rider access</span>
               </div>
               <div className="mt-5 flex flex-col gap-3 sm:flex-row">
-                <Link className="inline-flex min-h-14 items-center justify-center gap-2 rounded-full bg-[#6c5ce7] px-8 text-base font-black text-white shadow-[0_20px_44px_rgba(108,92,231,0.28)] transition hover:bg-[#5b4bd6]" to={shoppingRoute}>
+                <Link className="inline-flex min-h-14 items-center justify-center gap-2 rounded-full bg-[#6c5ce7] px-8 text-base font-black !text-white shadow-[0_20px_44px_rgba(108,92,231,0.28)] transition hover:bg-[#5b4bd6]" to={shoppingRoute}>
                   Start Shopping
                   <ArrowRight size={18} />
                 </Link>

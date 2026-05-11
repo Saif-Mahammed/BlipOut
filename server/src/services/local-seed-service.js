@@ -1,4 +1,6 @@
+import bcrypt from "bcryptjs";
 import { query } from "../db/pool.js";
+import { env } from "../config/env.js";
 import { createWalletTopup, getWalletSummary } from "./wallet-service.js";
 
 const LOCAL_SEED_LOCALITY = {
@@ -30,6 +32,14 @@ const LOCAL_SEED_DELIVERY_PARTNER = {
   fullName: "BlipOut Rider",
   defaultRole: "local_mobility_provider",
   phone: "+91 9876500003",
+};
+
+const LOCAL_SEED_THELA_VENDOR = {
+  authSubject: "local-thela_vendor",
+  email: "thela@blipout.local",
+  fullName: "Small Vendor",
+  defaultRole: "thela_vendor",
+  phone: "+91 9876500004",
 };
 
 const LOCAL_SEED_STORE = {
@@ -116,23 +126,31 @@ async function ensureRole(key, label) {
   );
 }
 
-async function ensureProfile(data) {
+async function ensureProfile(data, passwordHash) {
   const result = await query(
     `
       insert into profiles (
         auth_subject,
+        auth_provider,
         email,
         full_name,
         default_role,
-        phone
+        phone,
+        password_hash,
+        email_verified,
+        phone_verified
       )
-      values ($1, $2, $3, $4, $5)
+      values ($1, 'local', $2, $3, $4, $5, $6, true, true)
       on conflict (auth_subject)
       do update set
+        auth_provider = 'local',
         email = excluded.email,
         full_name = excluded.full_name,
         default_role = excluded.default_role,
         phone = excluded.phone,
+        password_hash = coalesce(profiles.password_hash, excluded.password_hash),
+        email_verified = true,
+        phone_verified = true,
         updated_at = now()
       returning *
     `,
@@ -142,6 +160,7 @@ async function ensureProfile(data) {
       data.fullName,
       data.defaultRole,
       data.phone,
+      passwordHash,
     ]
   );
 
@@ -474,19 +493,27 @@ async function ensureProducts(storeId) {
 }
 
 export async function ensureLocalSeedData() {
+  const localDevPasswordHash = await bcrypt.hash(env.localDevSeedPassword, 12);
+
   await ensureRole("customer", "Customer");
   await ensureRole("store_owner", "Store Owner");
   await ensureRole("local_mobility_provider", "Delivery Partner");
+  await ensureRole("thela_vendor", "Street Vendor");
   await ensureRole("admin", "Admin");
 
   const locality = await ensureLocality();
-  const customer = await ensureProfile(LOCAL_SEED_CUSTOMER);
-  const owner = await ensureProfile(LOCAL_SEED_STORE_OWNER);
-  const deliveryPartner = await ensureProfile(LOCAL_SEED_DELIVERY_PARTNER);
+  const customer = await ensureProfile(LOCAL_SEED_CUSTOMER, localDevPasswordHash);
+  const owner = await ensureProfile(LOCAL_SEED_STORE_OWNER, localDevPasswordHash);
+  const deliveryPartner = await ensureProfile(
+    LOCAL_SEED_DELIVERY_PARTNER,
+    localDevPasswordHash,
+  );
+  const thelaVendor = await ensureProfile(LOCAL_SEED_THELA_VENDOR, localDevPasswordHash);
   const address = await ensureAddress(customer.id);
   const wallet = await ensureWallet(customer.id, 1000);
   // Seed owner with prior earnings so their balance is clearly distinct from the customer
   await ensureWallet(owner.id, 2500);
+  await ensureWallet(thelaVendor.id, 500);
   const store = await ensureStore(owner.id, locality.id);
   await ensureDeliveryPartner(deliveryPartner.id, LOCAL_SEED_DELIVERY_PARTNER.phone);
   await ensureProducts(store.id);
@@ -496,6 +523,7 @@ export async function ensureLocalSeedData() {
     customer,
     owner,
     deliveryPartner,
+    thelaVendor,
     address,
     wallet,
     store,

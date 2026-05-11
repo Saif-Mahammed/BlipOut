@@ -43,14 +43,14 @@
     <script>
       (function () {
         try {
-          var storedTheme = localStorage.getItem("blipout_theme") || "system";
-          var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-          var resolvedTheme = storedTheme === "dark" || (storedTheme === "system" && prefersDark) ? "dark" : "light";
-          document.documentElement.classList.toggle("dark", resolvedTheme === "dark");
-          document.documentElement.style.colorScheme = resolvedTheme;
+          localStorage.removeItem("blipout_theme");
+          localStorage.removeItem("theme");
+          document.documentElement.classList.remove("dark");
+          document.documentElement.style.colorScheme = "light";
           var metaTheme = document.querySelector('meta[name="theme-color"]');
-          if (metaTheme) metaTheme.setAttribute("content", resolvedTheme === "dark" ? "#131313" : "#6c5ce7");
+          if (metaTheme) metaTheme.setAttribute("content", "#6c5ce7");
         } catch {
+          document.documentElement.classList.remove("dark");
           document.documentElement.style.colorScheme = "light";
         }
       })();

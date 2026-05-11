@@ -1,5 +1,6 @@
 import dotenv from "dotenv";
 import fs from "fs";
+import crypto from "crypto";
 import path from "path";
 import { fileURLToPath } from "url";
 
@@ -16,6 +17,8 @@ let envLoaded = false;
 
 const DEFAULT_LOCAL_DATABASE_URL =
   "postgresql://postgres:postgres@127.0.0.1:5432/blipout_local";
+const runtimeLocalJwtSecret =
+  process.env.NODE_ENV === "production" ? "" : crypto.randomBytes(32).toString("hex");
 
 for (const candidate of envCandidates) {
   if (fs.existsSync(candidate)) {
@@ -47,9 +50,14 @@ export const env = {
       ? ""
       : process.env.LOCAL_DATABASE_URL || DEFAULT_LOCAL_DATABASE_URL),
   authProvider: process.env.AUTH_PROVIDER || "local",
-  localAuthJwtSecret: process.env.LOCAL_AUTH_JWT_SECRET || "",
+  localAuthJwtSecret:
+    process.env.LOCAL_AUTH_JWT_SECRET ||
+    runtimeLocalJwtSecret,
   localAuthJwtSecretPrevious: process.env.LOCAL_AUTH_JWT_SECRET_PREVIOUS || "",
   localAuthJwtExpiresIn: process.env.LOCAL_AUTH_JWT_EXPIRES_IN || "14d",
+  localDevSeedPassword:
+    process.env.LOCAL_DEV_SEED_PASSWORD ||
+    (process.env.NODE_ENV === "production" ? "" : "BlipOutLocal123"),
   authCookieName: process.env.AUTH_COOKIE_NAME || "blipout_session",
   enableDevAuthBypass: process.env.ENABLE_DEV_AUTH_BYPASS === "true",
   captchaEnabled: process.env.CAPTCHA_ENABLED === "true",

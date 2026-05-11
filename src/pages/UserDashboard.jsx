@@ -3812,7 +3812,7 @@ const UserDashboard = () => {
 
     return (
       <div
-        className={`rounded-2xl shadow-sm overflow-hidden transition-all duration-200 dark:border-white/10 dark:bg-[linear-gradient(180deg,rgba(30,22,51,0.96),rgba(15,12,28,0.94))] dark:text-[#eee9ff] ${variantClasses[variant]} ${onClick ? "cursor-pointer hover:shadow-md" : ""} ${className}`}
+        className={`rounded-2xl shadow-sm overflow-hidden transition-all duration-200 ${variantClasses[variant]} ${onClick ? "cursor-pointer hover:shadow-md" : ""} ${className}`}
         onClick={onClick}
         role={onClick ? "button" : undefined}
         tabIndex={onClick ? 0 : undefined}
@@ -3845,17 +3845,17 @@ const UserDashboard = () => {
     type = "button",
     ariaLabel
   }) => {
-    const baseClasses = "rounded-2xl transition-all duration-150 flex items-center justify-center focus:outline-none focus:ring-2 focus:ring-offset-2 dark:focus:ring-offset-[#0d0b18]";
+    const baseClasses = "rounded-2xl transition-all duration-150 flex items-center justify-center focus:outline-none focus:ring-2 focus:ring-offset-2";
 
     const variantClasses = {
       primary: "bg-[#6c5ce7] hover:bg-[#5847dc] text-white shadow-sm focus:ring-[#6c5ce7]",
-      secondary: "bg-[linear-gradient(180deg,#ffffff_0%,#f2efff_100%)] hover:bg-[#ede9ff] text-[#1e1633] border border-[#d8d3ff] focus:ring-[#6c5ce7] dark:bg-[linear-gradient(180deg,#241d3d_0%,#171225_100%)] dark:text-[#eee9ff] dark:border-white/10",
+      secondary: "bg-[linear-gradient(180deg,#ffffff_0%,#f2efff_100%)] hover:bg-[#ede9ff] text-[#1e1633] border border-[#d8d3ff] focus:ring-[#6c5ce7]",
       success: "bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm focus:ring-emerald-500",
-      outlined: "bg-white/90 hover:bg-[#f2efff] text-[#1e1633] border border-[#1e1633]/14 focus:ring-[#6c5ce7] dark:bg-white/5 dark:text-[#eee9ff] dark:border-white/10 dark:hover:bg-white/10",
+      outlined: "bg-white/90 hover:bg-[#f2efff] text-[#1e1633] border border-[#1e1633]/14 focus:ring-[#6c5ce7]",
       danger: "bg-red-500 hover:bg-red-600 text-white shadow-sm focus:ring-red-500",
-      ghost: "bg-transparent hover:bg-[#f3efff] text-[#1e1633] dark:text-[#eee9ff] dark:hover:bg-white/10",
-      accent1: "bg-[#f3efff] hover:bg-[#e8e2ff] text-[#6c5ce7] focus:ring-[#6c5ce7] dark:bg-[#2a2350] dark:text-[#b9adff]",
-      accent2: "bg-[#eef3ff] hover:bg-[#e2ebff] text-[#3498db] focus:ring-[#3498db] dark:bg-[#13233a] dark:text-[#9bd0ff]",
+      ghost: "bg-transparent hover:bg-[#f3efff] text-[#1e1633]",
+      accent1: "bg-[#f3efff] hover:bg-[#e8e2ff] text-[#6c5ce7] focus:ring-[#6c5ce7]",
+      accent2: "bg-[#eef3ff] hover:bg-[#e2ebff] text-[#3498db] focus:ring-[#3498db]",
     };
 
     const sizeClasses = {
@@ -4115,7 +4115,7 @@ const UserDashboard = () => {
                 href={buildStoreWhatsAppShareUrl(store)}
                 target="_blank"
                 rel="noreferrer"
-                className="flex min-h-[44px] flex-1 items-center justify-center rounded-2xl border border-[#25d366]/30 bg-[#ecfff4] px-3 py-2 text-sm font-bold text-[#128c4b] transition hover:bg-[#dbffe9] dark:border-[#25d366]/30 dark:bg-[#123322] dark:text-[#9ff2bf]"
+                className="flex min-h-[44px] flex-1 items-center justify-center rounded-2xl border border-[#25d366]/30 bg-[#ecfff4] px-3 py-2 text-sm font-bold text-[#128c4b] transition hover:bg-[#dbffe9]"
               >
                 <MessageSquare size={14} className="mr-2" />
                 WhatsApp
@@ -8465,7 +8465,7 @@ const UserDashboard = () => {
   }, [activeTab, isSearching]);
 
   return (
-    <div className="user-dashboard min-h-screen overflow-x-hidden bg-[linear-gradient(180deg,#f7f5ff_0%,#eef1ff_100%)] font-['Instrument_Sans',sans-serif] text-[#171b1a] dark:bg-[linear-gradient(180deg,#0d0b18_0%,#171225_100%)] dark:text-[#eee9ff]">
+    <div className="user-dashboard min-h-screen overflow-x-hidden bg-[linear-gradient(180deg,#f7f5ff_0%,#eef1ff_100%)] font-['Instrument_Sans',sans-serif] text-[#171b1a]">
       <AppShellTopBar />
       {/* Header with enhanced accessibility and mobile responsiveness */}
       <header className="sticky top-0 z-30 hidden border-b border-[#1e1633]/8 bg-[rgba(245,246,250,0.94)] px-4 py-3 backdrop-blur-xl sm:block sm:px-6">
