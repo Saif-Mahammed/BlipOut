@@ -3129,10 +3129,10 @@ const StoreOwnerDashboard = () => {
         </Card>
 
         {/* Main Dashboard Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
+        <div className="grid grid-cols-1 gap-4 sm:gap-6">
           {/* Orders Management */}
-          <div className="lg:col-span-1 space-y-4 sm:space-y-6">
-            <Card className="overflow-hidden border border-gray-100 hover:border-gray-200 transition-all duration-200 shadow-sm hover:shadow">
+          <div className="grid grid-cols-1 gap-4 sm:gap-6 xl:grid-cols-[minmax(0,1.1fr)_minmax(300px,0.9fr)]">
+            <Card className="min-h-[360px] overflow-hidden border border-gray-100 shadow-sm transition-all duration-200 hover:border-gray-200 hover:shadow">
               <CardHeader className="pb-2 px-4 sm:px-6 pt-4 sm:pt-5">
                 <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
                   <CardTitle className="text-xl sm:text-2xl font-bold">Orders</CardTitle>
@@ -3753,7 +3753,7 @@ const StoreOwnerDashboard = () => {
             </Card>
 
             {/* Store Status Card */}
-            <Card className="overflow-hidden border border-gray-200 hover:border-gray-300 transition-all duration-200 shadow-sm hover:shadow">
+            <Card className="overflow-hidden border border-gray-200 shadow-sm transition-all duration-200 hover:border-gray-300 hover:shadow">
               <CardHeader className="pb-2 sm:pb-3 px-4 sm:px-6 pt-4 sm:pt-5 border-b border-gray-100 flex flex-row items-center justify-between">
                 <CardTitle className="text-lg sm:text-xl font-bold">Store Status</CardTitle>
                 <Badge className="bg-purple-100 text-purple-800 px-2 py-0.5 text-xs font-medium">
@@ -3853,9 +3853,9 @@ const StoreOwnerDashboard = () => {
           </div>
 
           {/* Map and Analytics */}
-          <div className="lg:col-span-2 space-y-6">
-            <Card>
-              <CardHeader className="pb-0">
+          <div className="space-y-6">
+            <Card className="overflow-hidden border border-[#4f46e5]/10 bg-white shadow-[0_18px_42px_rgba(30,22,51,0.07)]">
+              <CardHeader className="px-4 py-4 sm:px-6">
                 <div className="flex justify-between items-center flex-wrap gap-2">
                   <CardTitle className="text-xl">Live Operations Map</CardTitle>
                   <div className="flex flex-wrap gap-2">
@@ -4041,7 +4041,7 @@ const StoreOwnerDashboard = () => {
                 </div>
               )}
 
-              <CardContent className="p-0 h-[300px] sm:h-[500px]">
+              <CardContent className="h-[320px] overflow-hidden p-0 sm:h-[420px] xl:h-[460px]">
                 {storeSettings.deliveryRadius > 0 ? (
                   isLoading ? (
                     <div className="h-full w-full bg-gray-100 flex justify-center items-center">

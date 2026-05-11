@@ -53,6 +53,18 @@ function removeDarkModePreference() {
   }
   document.documentElement.classList.remove("dark");
   document.documentElement.style.colorScheme = "light";
+  document.documentElement.dataset.theme = "light";
+  document.documentElement.dataset.blipoutTheme = "light";
+  const keepLightOnly = () => {
+    document.documentElement.classList.remove("dark");
+    document.documentElement.style.colorScheme = "light";
+    document.documentElement.dataset.theme = "light";
+    document.documentElement.dataset.blipoutTheme = "light";
+  };
+  new MutationObserver(keepLightOnly).observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["class", "data-theme", "data-blipout-theme", "style"],
+  });
 }
 
 function safeStorageGet(storage, key) {
