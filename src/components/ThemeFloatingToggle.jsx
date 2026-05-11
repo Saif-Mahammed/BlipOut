@@ -2,6 +2,8 @@ import { faCircleHalfStroke, faDesktop, faMoon, faSun } from "@fortawesome/free-
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { useTheme } from "next-themes";
 import { motion as Motion } from "framer-motion";
+import { useEffect } from "react";
+import { applyBlipOutColors } from "@/lib/colors";
 
 export default function ThemeFloatingToggle() {
   const { theme = "system", resolvedTheme, setTheme } = useTheme();
@@ -10,6 +12,10 @@ export default function ThemeFloatingToggle() {
     { id: "light", label: "Light", icon: faSun },
     { id: "dark", label: "Dark", icon: faMoon },
   ];
+
+  useEffect(() => {
+    applyBlipOutColors(theme);
+  }, [theme, resolvedTheme]);
 
   return (
     <Motion.div
@@ -26,10 +32,13 @@ export default function ThemeFloatingToggle() {
           <button
             key={option.id}
             type="button"
-            onClick={() => setTheme(option.id)}
+            onClick={() => {
+              applyBlipOutColors(option.id);
+              setTheme(option.id);
+            }}
             className={`inline-flex min-h-9 items-center gap-2 rounded-full px-3 text-xs font-semibold transition-colors ${
               isActive
-                ? "bg-[var(--color-primary)] text-white"
+                ? "bg-[var(--color-primary)] text-white shadow-sm"
                 : "text-[var(--color-muted)] hover:bg-[color-mix(in_srgb,var(--color-primary)_10%,transparent)] hover:text-[var(--color-text)]"
             }`}
             aria-pressed={isActive}

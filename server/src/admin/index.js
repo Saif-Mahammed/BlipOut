@@ -960,9 +960,29 @@ router.patch("/disputes/:id/resolve", auditLog("update_disputes_id_resolve"), as
 router.get("/delivery-partners", async (req, res) => {
   const { rows } = await query(
     `
-      select dp.*, p.full_name, p.email
+      select
+        dp.*,
+        p.full_name,
+        p.email,
+        coalesce(active_orders.count, 0)::int as active_order_count,
+        coalesce(completed_orders.count, 0)::int as completed_order_count
       from delivery_partners dp
       join profiles p on p.id=dp.user_id
+      left join lateral (
+        select count(*)::int as count
+        from orders o
+        where o.delivery_partner_id = dp.id
+          and o.deleted_at is null
+          and lower(o.status) not in ('delivered', 'completed', 'cancelled', 'canceled', 'failed')
+      ) active_orders on true
+      left join lateral (
+        select count(*)::int as count
+        from orders o
+        where o.delivery_partner_id = dp.id
+          and o.deleted_at is null
+          and lower(o.status) in ('delivered', 'completed')
+          and o.updated_at >= now() - interval '30 days'
+      ) completed_orders on true
       order by dp.created_at desc
       limit 100
     `,

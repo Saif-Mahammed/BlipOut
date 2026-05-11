@@ -315,19 +315,19 @@ function LaunchOfferBanner() {
     <FadeUp>
       <Link
         to={ROUTES.SIGNUP}
-        className="group flex w-full min-w-0 items-start gap-3 rounded-[1.35rem] border border-[#6c5ce7]/30 bg-white/96 p-3.5 shadow-[0_18px_44px_rgba(30,22,51,0.14)] ring-1 ring-white/70 backdrop-blur transition hover:-translate-y-0.5 hover:border-[#6c5ce7]/60 hover:shadow-[0_26px_64px_rgba(108,92,231,0.2)] sm:max-w-[34rem] sm:gap-4 sm:rounded-[1.75rem] sm:p-5 lg:max-w-[39rem]"
+        className="group flex w-full min-w-0 items-start gap-3 rounded-[1.35rem] border border-[color-mix(in_srgb,var(--color-primary)_32%,transparent)] bg-[color-mix(in_srgb,var(--color-surface)_96%,transparent)] p-3.5 shadow-[var(--brand-shadow)] ring-1 ring-white/55 backdrop-blur transition hover:-translate-y-0.5 hover:border-[color-mix(in_srgb,var(--color-primary)_62%,transparent)] hover:shadow-[var(--brand-shadow)] sm:max-w-[34rem] sm:gap-4 sm:rounded-[1.75rem] sm:p-5 lg:max-w-[39rem]"
       >
-        <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-[#f1eeff] text-[#6c5ce7] transition group-hover:bg-[#6c5ce7] group-hover:text-white sm:size-14 sm:rounded-[1.25rem]">
+        <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-[var(--brand-coral-muted)] text-[var(--color-primary)] transition group-hover:bg-[var(--color-primary)] group-hover:text-[var(--color-surface)] sm:size-14 sm:rounded-[1.25rem]">
           <Gift size={23} />
         </span>
         <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-          <span className="inline-flex max-w-full rounded-full bg-[#6c5ce7] px-2.5 py-1 text-[0.62rem] font-black uppercase tracking-[0.13em] text-white sm:px-3.5 sm:text-[0.72rem] sm:tracking-[0.16em]">
+          <span className="inline-flex max-w-full rounded-full bg-[var(--color-primary)] px-2.5 py-1 text-[0.62rem] font-black uppercase tracking-[0.13em] text-[var(--color-surface)] sm:px-3.5 sm:text-[0.72rem] sm:tracking-[0.16em]">
             Launch offer live
           </span>
-          <span className="mt-2 block text-lg font-black leading-6 text-[#1e1633] sm:text-xl">
+          <span className="mt-2 block text-lg font-black leading-6 text-[var(--color-text)] sm:text-xl">
             First working month free
           </span>
-          <span className="mt-1 block text-sm font-semibold leading-6 text-[#5e627d] sm:text-base sm:leading-7">
+          <span className="mt-1 block text-sm font-semibold leading-6 text-[var(--color-muted)] sm:text-base sm:leading-7">
             Stores and street vendors activate free from {launchOffer.starts} to {launchOffer.ends}. Customers stay free.
           </span>
         </span>
@@ -383,8 +383,8 @@ export default function App() {
   const closeMobile = () => setMobileOpen(false);
 
   return (
-    <div className="min-h-screen overflow-x-clip bg-[#f5f6fa] font-sans text-[#1e1633] safe-area-inset-top safe-area-inset-bottom">
-      <header className="sticky top-0 z-30 border-b border-[#1e1633]/8 bg-white/88 backdrop-blur-xl">
+    <div className="min-h-screen overflow-x-clip bg-[var(--color-bg)] font-sans text-[var(--color-text)] safe-area-inset-top safe-area-inset-bottom">
+      <header className="sticky top-0 z-30 border-b border-[var(--color-border)] bg-[color-mix(in_srgb,var(--color-surface)_88%,transparent)] backdrop-blur-xl">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
           <Link to={ROUTES.HOME} aria-label="BlipOut home">
             <BlipOutWordmark />
@@ -475,11 +475,11 @@ export default function App() {
       </AnimatePresence>
 
       <main>
-        <section id="shop" className="relative px-4 pb-12 pt-7 sm:px-6 sm:pb-16 lg:px-8 lg:pt-12">
-          <div className="absolute inset-0 -z-10 bg-[radial-gradient(circle_at_78%_16%,rgba(108,92,231,0.2),transparent_30%),linear-gradient(180deg,#fff_0%,#f7f4ff_68%,#f5f6fa_100%)]" />
+        <section id="shop" className="relative px-4 pb-12 pt-7 sm:px-6 sm:pb-16 lg:px-8 lg:pt-10">
+          <div className="absolute inset-0 -z-10 bg-[radial-gradient(circle_at_78%_16%,color-mix(in_srgb,var(--color-primary)_20%,transparent),transparent_30%),linear-gradient(180deg,color-mix(in_srgb,var(--color-surface)_94%,var(--color-bg))_0%,color-mix(in_srgb,var(--color-primary)_7%,var(--color-bg))_68%,var(--color-bg)_100%)]" />
           {freeMonthOfferActive ? (
-            <div className="mx-auto mb-7 w-full max-w-7xl min-w-0 lg:pointer-events-none lg:absolute lg:inset-x-0 lg:top-5 lg:z-20 lg:mb-0 lg:px-8">
-              <div className="lg:pointer-events-auto lg:ml-auto lg:w-fit">
+            <div className="mx-auto mb-7 w-full max-w-7xl min-w-0">
+              <div className="ml-auto w-full lg:w-fit">
                 <LaunchOfferBanner />
               </div>
             </div>

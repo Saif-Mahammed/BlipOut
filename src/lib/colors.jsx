@@ -27,31 +27,31 @@ export const BLIPOUT_COLORS = {
     brandShadow: "0 24px 80px rgba(30, 22, 51, 0.16)",
   },
   dark: {
-    colorPrimary: "#d1c7bd",
-    colorBg: "#131313",
-    colorSurface: "#20201f",
-    colorText: "#e5e2e1",
-    colorMuted: "#cec5bc",
-    colorBorder: "#4c463f",
-    brandInk: "#e5e2e1",
-    brandPlum: "#eee3d9",
-    brandViolet: "#d1c7bd",
-    brandVioletSoft: "#bacbba",
-    brandSky: "#d8e6fe",
-    brandGreen: "#bacbba",
+    colorPrimary: "#6c5ce7",
+    colorBg: "#0d0b14",
+    colorSurface: "#1e1633",
+    colorText: "#f5f6fa",
+    colorMuted: "#c7c2e5",
+    colorBorder: "rgba(245, 246, 250, 0.14)",
+    brandInk: "#f5f6fa",
+    brandPlum: "#1e1633",
+    brandViolet: "#6c5ce7",
+    brandVioletSoft: "#b9adff",
+    brandSky: "#8cc8ff",
+    brandGreen: "#66e0a3",
     brandAmber: "#facc15",
-    brandRed: "#ffb4ab",
-    brandCream: "#131313",
-    brandFog: "#cec5bc",
-    brandSurface: "rgba(32, 32, 31, 0.92)",
-    brandSurfaceStrong: "#20201f",
-    brandCharcoal: "#e5e2e1",
-    brandCharcoalSoft: "#cec5bc",
-    brandBorder: "#4c463f",
-    brandCoral: "#d1c7bd",
-    brandCoralSoft: "#eee3d9",
-    brandCoralMuted: "rgba(209, 199, 189, 0.14)",
-    brandShadow: "0 0 24px rgba(0, 0, 0, 0.15)",
+    brandRed: "#ff8b8b",
+    brandCream: "#0d0b14",
+    brandFog: "#9d98bd",
+    brandSurface: "rgba(30, 22, 51, 0.92)",
+    brandSurfaceStrong: "#1e1633",
+    brandCharcoal: "#f5f6fa",
+    brandCharcoalSoft: "#c7c2e5",
+    brandBorder: "rgba(245, 246, 250, 0.14)",
+    brandCoral: "#6c5ce7",
+    brandCoralSoft: "#b9adff",
+    brandCoralMuted: "rgba(108, 92, 231, 0.2)",
+    brandShadow: "0 28px 80px rgba(0, 0, 0, 0.42)",
   },
 };
 
@@ -85,22 +85,31 @@ const CSS_TOKEN_NAMES = {
 
 export function applyBlipOutColors(mode = "system") {
   if (typeof document === "undefined") return;
+  const normalizedMode = ["light", "dark", "system"].includes(mode) ? mode : "system";
   const prefersDark =
     typeof window !== "undefined" &&
     window.matchMedia?.("(prefers-color-scheme: dark)")?.matches;
+  const htmlIsDark = document.documentElement.classList.contains("dark");
   const isDark =
-    mode === "dark" ||
-    (mode === "system" && (document.documentElement.classList.contains("dark") || prefersDark));
+    normalizedMode === "dark" ||
+    (normalizedMode === "system" && (htmlIsDark || prefersDark));
   const palette = isDark ? BLIPOUT_COLORS.dark : BLIPOUT_COLORS.light;
 
   Object.entries(CSS_TOKEN_NAMES).forEach(([key, cssToken]) => {
     document.documentElement.style.setProperty(cssToken, palette[key]);
   });
+
+  document.documentElement.style.colorScheme = isDark ? "dark" : "light";
+  document.documentElement.dataset.blipoutPalette = isDark ? "dark" : "light";
 }
 
 export function installBlipOutColorSync() {
   if (typeof window === "undefined") return () => {};
-  const apply = () => applyBlipOutColors("system");
+  const getSelectedTheme = () => {
+    const storedTheme = window.localStorage?.getItem("blipout_theme") || window.localStorage?.getItem("theme");
+    return ["light", "dark", "system"].includes(storedTheme) ? storedTheme : "system";
+  };
+  const apply = () => applyBlipOutColors(getSelectedTheme());
   apply();
 
   const media = window.matchMedia?.("(prefers-color-scheme: dark)");
@@ -110,9 +119,11 @@ export function installBlipOutColorSync() {
     attributes: true,
     attributeFilter: ["class"],
   });
+  window.addEventListener("storage", apply);
 
   return () => {
     media?.removeEventListener?.("change", apply);
+    window.removeEventListener("storage", apply);
     observer.disconnect();
   };
 }

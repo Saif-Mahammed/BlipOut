@@ -2172,6 +2172,12 @@ const UserDashboard = () => {
   }, [showToast]);
 
   const requestUserLocation = useCallback(() => {
+    const locationOptions = {
+      enableHighAccuracy: true,
+      timeout: 12000,
+      maximumAge: 60000
+    };
+
     const handleLocationSuccess = (position) => {
       const userCoords = normalizeGeolocationPosition(position);
 
@@ -2183,35 +2189,38 @@ const UserDashboard = () => {
       setMapCenter([userCoords.latitude, userCoords.longitude]);
     };
 
-    const handleLocationError = () => {
+    const handleLocationError = (error) => {
+      const denied = error?.code === error?.PERMISSION_DENIED || error?.code === 1;
+      const timedOut = error?.code === error?.TIMEOUT || error?.code === 3;
+      const unavailable = error?.code === error?.POSITION_UNAVAILABLE || error?.code === 2;
+      const message = denied
+        ? "Location permission is blocked. Enable location for BlipOut, then tap Share Location again."
+        : timedOut
+          ? "Location took too long. Move to a clearer signal area and try again."
+          : unavailable
+            ? "Your device could not provide a location right now. Please try again."
+            : "Location is not available on this device right now.";
       setLocationDenied(true);
-      setLocationLabel("Location unavailable");
+      setLocationLabel(denied ? "Location blocked" : "Location unavailable");
       userLocationRef.current = null;
       setUserLocation(null);
       setMapCenter(null);
       setNearbyStores([]);
       setLoading(false);
+      showToast(message, "error");
     };
 
-    if (navigator.geolocation) {
+    if (typeof navigator !== "undefined" && navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         handleLocationSuccess,
         handleLocationError,
-        {
-          enableHighAccuracy: true,
-          timeout: 15000,
-          maximumAge: 0
-        }
+        locationOptions
       );
 
       const watchId = navigator.geolocation.watchPosition(
         handleLocationSuccess,
         () => {},
-        {
-          enableHighAccuracy: true,
-          timeout: 20000,
-          maximumAge: 15000
-        }
+        locationOptions
       );
 
       return () => navigator.geolocation.clearWatch(watchId);
@@ -2220,7 +2229,7 @@ const UserDashboard = () => {
     }
 
     return undefined;
-  }, []);
+  }, [showToast]);
 
   // Performance-optimized fetch user location and initialize data
   useEffect(() => {
