@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { Building2, Compass, Eye, EyeOff, Loader2, ShoppingCart, Truck } from "lucide-react";
-import { useAuth, useHostedAuthActions, useUser } from "@/lib/auth";
+import { useAuth, useHostedAuthActions } from "@/lib/auth";
 import { getFriendlyErrorMessage } from "@/lib/error-utils";
 import { AuthShell } from "@/components/brand/AuthShell";
 import { Badge } from "@/components/ui/badge";
@@ -9,7 +9,6 @@ import {
   ROUTES,
   STORAGE_KEYS,
   USER_ROLES,
-  getDashboardRoute,
   normalizeRole,
 } from "@/lib/app-config";
 
@@ -92,9 +91,7 @@ function safeLocalStorageSet(key, value) {
 }
 
 export default function Login({ role: initialRole }) {
-  const navigate = useNavigate();
   const { isSignedIn } = useAuth();
-  const { user } = useUser();
   const { login } = useHostedAuthActions();
   const role = normalizeRole(initialRole) || USER_ROLES.CUSTOMER;
   const [isRedirecting, setIsRedirecting] = useState(false);
@@ -109,25 +106,8 @@ export default function Login({ role: initialRole }) {
   }, [role]);
 
   useEffect(() => {
-    if (!isSignedIn || !user) {
-      return;
-    }
-
-    const userRole = normalizeRole(
-      user?.publicMetadata?.role ||
-        safeLocalStorageGet(STORAGE_KEYS.USER_ROLE) ||
-        USER_ROLES.CUSTOMER
-    );
-
-    safeLocalStorageSet(STORAGE_KEYS.USER_ROLE, userRole);
-    setIsRedirecting(true);
-
-    const timer = window.setTimeout(() => {
-      navigate(getDashboardRoute(userRole));
-    }, 900);
-
-    return () => window.clearTimeout(timer);
-  }, [isSignedIn, navigate, user]);
+    setIsRedirecting(false);
+  }, [role]);
 
   const currentMeta = useMemo(() => roleMeta[role], [role]);
 
@@ -164,7 +144,7 @@ export default function Login({ role: initialRole }) {
       compactMobile
     >
       {isRedirecting && isSignedIn ? (
-        <div className="rounded-[1.7rem] bg-[linear-gradient(135deg,#1e1633_0%,#2a2147_58%,#6c5ce7_100%)] px-6 py-7 text-[#f5f6fa]">
+        <div className="rounded-[1.7rem] bg-[linear-gradient(135deg,#131b2e_0%,#283044_58%,#4f46e5_100%)] px-6 py-7 text-[#faf8ff]">
           <Badge className="rounded-full bg-white/10 px-3 py-1 text-[0.68rem] uppercase tracking-[0.22em] text-[#f8f1ea]">
             Signed in
           </Badge>
@@ -177,7 +157,7 @@ export default function Login({ role: initialRole }) {
         </div>
       ) : (
         <div className="px-0 pb-20 sm:px-0 sm:pb-8">
-          <div className="mx-auto w-full max-w-md rounded-[1.45rem] border border-[#1e1633]/8 bg-[linear-gradient(180deg,rgba(255,255,255,0.99),rgba(247,245,255,0.96))] p-4 shadow-[0_18px_46px_rgba(30,22,51,0.08)] sm:rounded-[2rem] sm:p-6">
+          <div className="mx-auto w-full max-w-md rounded-[1.45rem] border border-[#131b2e]/8 bg-[linear-gradient(180deg,rgba(255,255,255,0.99),rgba(247,245,255,0.96))] p-4 shadow-[0_18px_46px_rgba(30,22,51,0.08)] sm:rounded-[2rem] sm:p-6">
             <div className="flex items-center gap-3">
               <img
                 src="/blipout-logo-mark.jpg"
@@ -185,10 +165,10 @@ export default function Login({ role: initialRole }) {
                 className="h-12 w-12 rounded-2xl object-cover shadow-[0_10px_24px_rgba(30,22,51,0.1)]"
               />
               <div className="min-w-0">
-                <h2 className="text-xl font-black leading-tight text-[#1e1633] sm:text-2xl">
+                <h2 className="text-xl font-black leading-tight text-[#131b2e] sm:text-2xl">
                   Welcome back
                 </h2>
-                <p className="mt-0.5 text-sm text-[#6f7291]">
+                <p className="mt-0.5 text-sm text-[#464555]">
                   Sign in to continue
                 </p>
               </div>
@@ -196,7 +176,7 @@ export default function Login({ role: initialRole }) {
 
             <nav
               aria-label="Choose sign in role"
-              className="mt-4 grid grid-cols-4 gap-1 rounded-2xl bg-[#f4f2ff] p-1 text-[0.72rem] font-bold leading-none shadow-inner shadow-[#1e1633]/5 sm:text-[0.78rem]"
+              className="mt-4 grid grid-cols-4 gap-1 rounded-2xl bg-[#f2f3ff] p-1 text-[0.72rem] font-bold leading-none shadow-inner shadow-[#131b2e]/5 sm:text-[0.78rem]"
             >
               {loginTabs.map((item) => (
                 <Link
@@ -204,8 +184,8 @@ export default function Login({ role: initialRole }) {
                   to={item.route}
                   className={`flex h-10 min-w-0 items-center justify-center rounded-xl px-1.5 text-center transition-colors sm:h-11 sm:rounded-full sm:px-4 ${
                     role === item.role
-                      ? "bg-white text-[#1e1633] shadow-[0_10px_24px_rgba(30,22,51,0.1)]"
-                      : "text-[#6f7291] hover:text-[#1e1633]"
+                      ? "bg-white text-[#131b2e] shadow-[0_10px_24px_rgba(30,22,51,0.1)]"
+                      : "text-[#464555] hover:text-[#131b2e]"
                   }`}
                   aria-current={role === item.role ? "page" : undefined}
                 >
@@ -232,7 +212,7 @@ export default function Login({ role: initialRole }) {
               }}
             >
               <label className="block">
-                <span className="mb-2 block text-sm font-medium text-[#4f5270]">Email</span>
+                <span className="mb-2 block text-sm font-medium text-[#464555]">Email</span>
                 <input
                   type="email"
                   name="email"
@@ -248,7 +228,7 @@ export default function Login({ role: initialRole }) {
               </label>
               <div className="relative">
                 <label className="block">
-                  <span className="mb-2 block text-sm font-medium text-[#4f5270]">Password</span>
+                  <span className="mb-2 block text-sm font-medium text-[#464555]">Password</span>
                   <input
                     type={showPassword ? "text" : "password"}
                     name="password"
@@ -263,7 +243,7 @@ export default function Login({ role: initialRole }) {
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
-                  className="absolute right-2 top-[calc(50%+14px)] flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-[#6f7291] transition-colors hover:bg-[#f1eeff] hover:text-[#1e1633] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6c5ce7]/30"
+                  className="absolute right-2 top-[calc(50%+14px)] flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-[#464555] transition-colors hover:bg-[#e2e7ff] hover:text-[#131b2e] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4f46e5]/30"
                   aria-label={showPassword ? "Hide password" : "Show password"}
                 >
                   {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
@@ -273,33 +253,33 @@ export default function Login({ role: initialRole }) {
               <button
                 type="submit"
                 disabled={loginLoading}
-                className="mt-4 w-full rounded-2xl bg-[#6c5ce7] py-3 font-semibold text-white transition-colors hover:bg-[#5b4bd6] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#6c5ce7]/20 disabled:cursor-not-allowed disabled:opacity-55"
+                className="mt-4 w-full rounded-2xl bg-[#4f46e5] py-3 font-semibold text-white transition-colors hover:bg-[#3525cd] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#4f46e5]/20 disabled:cursor-not-allowed disabled:opacity-55"
               >
                 {loginLoading ? <Loader2 className="mr-2 inline size-4 animate-spin" /> : null}
                 {loginLoading ? "Signing in…" : "Sign In"}
               </button>
-              <p className="text-center text-[11px] leading-5 text-[#6f7291] sm:text-xs">
+              <p className="text-center text-[11px] leading-5 text-[#464555] sm:text-xs">
                 WhatsApp OTP is only used once during signup phone verification.
               </p>
             </form>
 
             {role !== USER_ROLES.LOCAL_MOBILITY_PROVIDER && (
-              <div className="mt-3 text-center text-sm text-[#6f7291]">
-                <Link className="font-semibold text-[#6c5ce7]" to="/forgot-password">
+              <div className="mt-3 text-center text-sm text-[#464555]">
+                <Link className="font-semibold text-[#4f46e5]" to="/forgot-password">
                   Forgot password?
                 </Link>
               </div>
             )}
 
             {role === USER_ROLES.LOCAL_MOBILITY_PROVIDER ? (
-              <p className="mt-4 text-center text-sm text-[#8a8fab]">
+              <p className="mt-4 text-center text-sm text-[#777587]">
                 Credentials are issued by BlipOut.<br />
                 Contact your supervisor if you need access.
               </p>
             ) : (
-              <div className="mt-5 text-center text-sm text-[#6f7291]">
+              <div className="mt-5 text-center text-sm text-[#464555]">
                 Don’t have an account?{" "}
-                <Link className="font-semibold text-[#6c5ce7]" to="/signup">
+                <Link className="font-semibold text-[#4f46e5]" to="/signup">
                   Sign up
                 </Link>
               </div>

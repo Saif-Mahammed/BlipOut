@@ -5,7 +5,7 @@ const GoogleMap = React.lazy(() => import("@/components/GoogleMap"));
 function MapFallback({ className = "h-full w-full" }) {
   return (
     <div
-      className={`${className} grid place-items-center bg-[#f7f5ff] text-sm font-semibold text-[#6f7291]`}
+      className={`${className} grid place-items-center bg-[#f2f3ff] text-sm font-semibold text-[#464555]`}
     >
       Loading map...
     </div>

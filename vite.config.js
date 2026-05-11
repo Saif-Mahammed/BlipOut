@@ -39,7 +39,7 @@ function spaStaticFallbackPlugin() {
         fs.mkdirSync(directory, { recursive: true });
         fs.writeFileSync(
           path.join(directory, "index.html"),
-          `<!doctype html><html><head><meta charset="utf-8"><title>BlipOut</title><script>sessionStorage.setItem("blipout_static_route","${routePath}"+location.search+location.hash);location.replace("/");</script></head><body><a href="/">Continue to BlipOut</a></body></html>`,
+          `<!doctype html><html><head><meta charset="utf-8"><title>BlipOut</title><script>sessionStorage.setItem("blipout_static_route","${routePath}"+location.search+location.hash);location.replace("/?blipout_refresh="+Date.now());</script></head><body><a href="/">Continue to BlipOut</a></body></html>`,
         );
       }
     },

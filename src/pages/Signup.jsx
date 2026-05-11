@@ -259,7 +259,7 @@ export default function Signup() {
             initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -14 }}
-            className="rounded-[1.7rem] bg-[linear-gradient(135deg,#1e1633_0%,#2a2147_58%,#6c5ce7_100%)] px-6 py-7 text-[#f5f6fa]"
+            className="rounded-[1.7rem] bg-[linear-gradient(135deg,#131b2e_0%,#283044_58%,#4f46e5_100%)] px-6 py-7 text-[#faf8ff]"
           >
             <Badge className="rounded-full bg-white/10 px-3 py-1 text-[0.68rem] uppercase tracking-[0.22em] text-[#f8f1ea]">
               Welcome
@@ -279,8 +279,8 @@ export default function Signup() {
             exit={{ opacity: 0, y: -14 }}
             className="grid gap-4"
           >
-            <div className="mx-auto w-full max-w-sm rounded-[2rem] border border-[#1e1633]/8 bg-white p-6 shadow-[0_24px_60px_rgba(30,22,51,0.08)]">
-              <div className="mb-5 rounded-[1.5rem] border border-[#6c5ce7]/20 bg-[linear-gradient(135deg,#6c5ce7_0%,#8b5cf6_56%,#1e1633_100%)] p-4 text-white shadow-[0_18px_42px_rgba(108,92,231,0.28)]">
+            <div className="mx-auto w-full max-w-sm rounded-[2rem] border border-[#131b2e]/8 bg-white p-6 shadow-[0_24px_60px_rgba(30,22,51,0.08)]">
+              <div className="mb-5 rounded-[1.5rem] border border-[#4f46e5]/20 bg-[linear-gradient(135deg,#4f46e5_0%,#8b5cf6_56%,#131b2e_100%)] p-4 text-white shadow-[0_18px_42px_rgba(108,92,231,0.28)]">
                 <div className="flex items-start gap-3">
                   <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-white/16">
                     <Gift size={20} />
@@ -303,10 +303,10 @@ export default function Signup() {
                 alt="BlipOut logo"
                 className="mx-auto h-14 w-14 rounded-2xl object-cover"
               />
-              <h2 className="mt-5 text-center text-2xl font-bold text-[#1e1633]">
+              <h2 className="mt-5 text-center text-2xl font-bold text-[#131b2e]">
                 Create account
               </h2>
-              <p className="mt-1 text-center text-sm text-[#6f7291]">
+              <p className="mt-1 text-center text-sm text-[#464555]">
                 Choose your account type and get started
               </p>
 
@@ -328,14 +328,14 @@ export default function Signup() {
                   placeholder="Full name"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  className="w-full rounded-2xl border border-[#1e1633]/10 px-4 py-3 focus:border-[#6c5ce7] focus:outline-none"
+                  className="w-full rounded-2xl border border-[#131b2e]/10 px-4 py-3 focus:border-[#4f46e5] focus:outline-none"
                 />
                 <input
                   type="email"
                   placeholder="Email address"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full rounded-2xl border border-[#1e1633]/10 px-4 py-3 focus:border-[#6c5ce7] focus:outline-none"
+                  className="w-full rounded-2xl border border-[#131b2e]/10 px-4 py-3 focus:border-[#4f46e5] focus:outline-none"
                 />
                 <div className="relative">
                   <input
@@ -343,12 +343,12 @@ export default function Signup() {
                     placeholder="Password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="w-full rounded-2xl border border-[#1e1633]/10 px-4 py-3 pr-12 focus:border-[#6c5ce7] focus:outline-none"
+                    className="w-full rounded-2xl border border-[#131b2e]/10 px-4 py-3 pr-12 focus:border-[#4f46e5] focus:outline-none"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
-                    className="absolute right-2 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-[#6f7291] transition-colors hover:bg-[#f1eeff] hover:text-[#1e1633] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6c5ce7]/30"
+                    className="absolute right-2 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-[#464555] transition-colors hover:bg-[#e2e7ff] hover:text-[#131b2e] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4f46e5]/30"
                     aria-label={showPassword ? "Hide password" : "Show password"}
                   >
                     {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
@@ -360,10 +360,10 @@ export default function Signup() {
                 {phoneOtpSent ? (
                   <div className="space-y-4">
                     <div>
-                      <p className="text-sm font-semibold text-[#1e1633]">
+                      <p className="text-sm font-semibold text-[#131b2e]">
                         Enter the 6-digit code sent to +91 {phone}
                       </p>
-                      <p className="mt-1 text-xs text-[#6f7291]">
+                      <p className="mt-1 text-xs text-[#464555]">
                         OTP verifies your phone once. Future sign-ins use your email and password.
                       </p>
                     </div>
@@ -374,7 +374,7 @@ export default function Signup() {
                   type="button"
                   onClick={handleSendSignupOtp}
                   disabled={signupLoading || phone.length !== 10 || (phoneOtpSent && resendTimer > 0)}
-                  className="w-full rounded-2xl border border-[#1e1633]/10 bg-white py-3 text-sm font-semibold text-[#1e1633] disabled:opacity-55"
+                  className="w-full rounded-2xl border border-[#131b2e]/10 bg-white py-3 text-sm font-semibold text-[#131b2e] disabled:opacity-55"
                 >
                   {phoneOtpSent
                     ? resendTimer > 0
@@ -391,12 +391,12 @@ export default function Signup() {
                       setResendTimer(0);
                       setSignupError("");
                     }}
-                    className="w-full py-2 text-sm font-semibold text-[#6f7291] hover:text-[#1e1633]"
+                    className="w-full py-2 text-sm font-semibold text-[#464555] hover:text-[#131b2e]"
                   >
                     Change number
                   </button>
                 ) : (
-                  <p className="text-center text-xs font-medium text-[#6f7291]">
+                  <p className="text-center text-xs font-medium text-[#464555]">
                     A 6-digit code will be sent to WhatsApp for first-time verification only.
                   </p>
                 )}
@@ -417,8 +417,8 @@ export default function Signup() {
                       }}
                       className={`min-h-20 rounded-2xl px-2 py-3 text-xs font-semibold leading-tight transition-colors sm:px-3 ${
                         selectedRole === id
-                          ? "bg-[#6c5ce7] text-white"
-                          : "bg-[#f1eeff] text-[#6c5ce7]"
+                          ? "bg-[#4f46e5] text-white"
+                          : "bg-[#e2e7ff] text-[#4f46e5]"
                       }`}
                       aria-label={label}
                     >
@@ -436,12 +436,12 @@ export default function Signup() {
                     !phoneOtpSent ||
                     phoneOtpValue.length !== 6
                   }
-                  className="mt-4 w-full rounded-2xl bg-[#6c5ce7] py-3 font-semibold text-white transition-colors hover:bg-[#5b4bd6] disabled:cursor-not-allowed disabled:opacity-55"
+                  className="mt-4 w-full rounded-2xl bg-[#4f46e5] py-3 font-semibold text-white transition-colors hover:bg-[#3525cd] disabled:cursor-not-allowed disabled:opacity-55"
                 >
                   {signupLoading ? "Creating account..." : "Create account"}
                 </button>
 
-                <div className="mt-4 grid gap-2 rounded-2xl border border-[#1e1633]/8 bg-[#fbfbff] p-3 text-xs leading-5 text-[#6f7291]">
+                <div className="mt-4 grid gap-2 rounded-2xl border border-[#131b2e]/8 bg-[#ffffff] p-3 text-xs leading-5 text-[#464555]">
                   {[
                     ["terms", acceptedTerms, "Terms & Conditions"],
                     ["privacy", acceptedPrivacy, "Privacy Policy"],
@@ -450,28 +450,28 @@ export default function Signup() {
                       key={type}
                       type="button"
                       onClick={() => openLegalModal(type)}
-                      className="flex min-h-11 items-center justify-between gap-3 rounded-xl bg-white px-3 py-2 text-left transition-colors hover:bg-[#f7f5ff]"
+                      className="flex min-h-11 items-center justify-between gap-3 rounded-xl bg-white px-3 py-2 text-left transition-colors hover:bg-[#f2f3ff]"
                     >
-                      <span className="font-semibold text-[#1e1633]">{label}</span>
+                      <span className="font-semibold text-[#131b2e]">{label}</span>
                       {accepted ? (
                         <span className="inline-flex items-center gap-1 font-semibold text-[#16a34a]">
                           <CheckCircle2 size={15} /> Accepted
                         </span>
                       ) : (
-                        <span className="font-semibold text-[#6c5ce7]">Open and accept</span>
+                        <span className="font-semibold text-[#4f46e5]">Open and accept</span>
                       )}
                     </button>
                   ))}
                 </div>
               </form>
 
-              <div className="mt-5 text-center text-sm text-[#6f7291]">
+              <div className="mt-5 text-center text-sm text-[#464555]">
                 Already have an account?{" "}
-                <Link className="font-semibold text-[#6c5ce7]" to="/login">
+                <Link className="font-semibold text-[#4f46e5]" to="/login">
                   Sign in
                 </Link>
               </div>
-              <p className="mt-3 text-center text-xs font-semibold leading-5 text-[#8a8fab]">
+              <p className="mt-3 text-center text-xs font-semibold leading-5 text-[#777587]">
                 Delivery partners do not self-register. Use the rider login after BlipOut operations gives you credentials.
               </p>
             </div>
@@ -481,7 +481,7 @@ export default function Signup() {
       <AnimatePresence>
         {activeLegal ? (
           <motion.div
-            className="fixed inset-0 z-[100] grid place-items-center bg-[#1e1633]/45 px-4 backdrop-blur-sm"
+            className="fixed inset-0 z-[100] grid place-items-center bg-[#131b2e]/45 px-4 backdrop-blur-sm"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -492,13 +492,13 @@ export default function Signup() {
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: 18, opacity: 0 }}
             >
-              <div className="flex items-center gap-3 border-b border-[#1e1633]/8 p-5">
-                <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#f1eeff] text-[#6c5ce7]">
+              <div className="flex items-center gap-3 border-b border-[#131b2e]/8 p-5">
+                <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#e2e7ff] text-[#4f46e5]">
                   <activeLegal.Icon size={20} />
                 </span>
                 <div>
-                  <h3 className="text-lg font-bold text-[#1e1633]">{activeLegal.title}</h3>
-                  <p className="text-xs text-[#6f7291]">Scroll to the bottom to accept.</p>
+                  <h3 className="text-lg font-bold text-[#131b2e]">{activeLegal.title}</h3>
+                  <p className="text-xs text-[#464555]">Scroll to the bottom to accept.</p>
                 </div>
               </div>
               <div
@@ -513,15 +513,15 @@ export default function Signup() {
                 {activeLegal.body.map((paragraph) => (
                   <p key={paragraph} className="mb-4">{paragraph}</p>
                 ))}
-                <p className="font-semibold text-[#1e1633]">
+                <p className="font-semibold text-[#131b2e]">
                   End of {activeLegal.title}. Please accept only if you understand and agree.
                 </p>
               </div>
-              <div className="flex flex-col gap-2 border-t border-[#1e1633]/8 p-5 sm:flex-row sm:justify-end">
+              <div className="flex flex-col gap-2 border-t border-[#131b2e]/8 p-5 sm:flex-row sm:justify-end">
                 <button
                   type="button"
                   onClick={() => setLegalModal(null)}
-                  className="min-h-11 rounded-2xl border border-[#1e1633]/10 px-5 text-sm font-semibold text-[#1e1633]"
+                  className="min-h-11 rounded-2xl border border-[#131b2e]/10 px-5 text-sm font-semibold text-[#131b2e]"
                 >
                   Close
                 </button>
@@ -529,7 +529,7 @@ export default function Signup() {
                   type="button"
                   onClick={acceptLegalModal}
                   disabled={!legalScrolledToBottom}
-                  className="min-h-11 rounded-2xl bg-[#6c5ce7] px-5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+                  className="min-h-11 rounded-2xl bg-[#4f46e5] px-5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   I Accept
                 </button>
@@ -561,7 +561,7 @@ function PasswordStrength({ password }) {
           <div key={i} className={`h-1 flex-1 rounded-full ${i <= score ? color : "bg-gray-200"}`} />
         ))}
       </div>
-      <p className="mt-1 text-xs text-[#6f7291]">{label}</p>
+      <p className="mt-1 text-xs text-[#464555]">{label}</p>
     </div>
   );
 }

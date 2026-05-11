@@ -132,6 +132,22 @@ if (typeof window !== "undefined") {
       event.preventDefault();
     }
   });
+
+  window.addEventListener(
+    "error",
+    (event) => {
+      const target = event.target;
+      const tagName = target?.tagName;
+      const failedSource = target?.src || target?.href || "";
+      const failedAsset =
+        ["SCRIPT", "LINK"].includes(tagName) &&
+        /\/assets\/.+\.(js|css)$/i.test(failedSource);
+      if (failedAsset && recoverFromAssetLoadFailure(new Error(`Failed to load asset: ${failedSource}`))) {
+        event.preventDefault();
+      }
+    },
+    true,
+  );
 }
 
 class RuntimeErrorBoundary extends React.Component {
@@ -176,21 +192,21 @@ class RuntimeErrorBoundary extends React.Component {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="flex min-h-screen items-center justify-center bg-[#f5f6fa] px-5 py-8">
-          <div className="w-full max-w-md rounded-[1.75rem] border border-[#1e1633]/8 bg-white p-6 text-center shadow-[0_24px_60px_rgba(30,22,51,0.08)] sm:p-8">
-            <p className="text-xs font-semibold uppercase tracking-[0.26em] text-[#6c5ce7] sm:text-sm">
+        <div className="flex min-h-screen items-center justify-center bg-[#faf8ff] px-5 py-8">
+          <div className="w-full max-w-md rounded-[1.75rem] border border-[#131b2e]/8 bg-white p-6 text-center shadow-[0_24px_60px_rgba(30,22,51,0.08)] sm:p-8">
+            <p className="text-xs font-semibold uppercase tracking-[0.26em] text-[#4f46e5] sm:text-sm">
               BlipOut
             </p>
-            <h1 className="mt-3 text-2xl font-bold leading-tight text-[#1e1633]">
+            <h1 className="mt-3 text-2xl font-bold leading-tight text-[#131b2e]">
               Refresh this screen
             </h1>
-            <p className="mt-3 text-sm leading-7 text-[#6f7291]">
+            <p className="mt-3 text-sm leading-7 text-[#464555]">
               BlipOut caught a temporary display problem and sent a report. Refresh once to continue.
             </p>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="mt-6 inline-flex min-h-11 w-full items-center justify-center rounded-full bg-[#6c5ce7] px-5 text-sm font-bold text-white shadow-[0_16px_34px_rgba(108,92,231,0.26)] sm:w-auto"
+              className="mt-6 inline-flex min-h-11 w-full items-center justify-center rounded-full bg-[#4f46e5] px-5 text-sm font-bold text-white shadow-[0_16px_34px_rgba(108,92,231,0.26)] sm:w-auto"
             >
               Refresh app
             </button>
@@ -204,15 +220,15 @@ class RuntimeErrorBoundary extends React.Component {
 }
 
 const RouteLoader = () => (
-  <div className="flex min-h-screen items-center justify-center bg-[#f5f6fa] px-6">
-    <div className="rounded-[2rem] border border-[#1e1633]/8 bg-[linear-gradient(180deg,rgba(255,255,255,0.96),rgba(245,246,250,0.9))] px-8 py-10 text-center shadow-[0_24px_60px_rgba(30,22,51,0.1)]">
-      <p className="text-sm font-semibold uppercase tracking-[0.3em] text-[#6c5ce7]">
+  <div className="flex min-h-screen items-center justify-center bg-[#faf8ff] px-6">
+    <div className="rounded-[2rem] border border-[#131b2e]/8 bg-[linear-gradient(180deg,rgba(255,255,255,0.96),rgba(245,246,250,0.9))] px-8 py-10 text-center shadow-[0_24px_60px_rgba(30,22,51,0.1)]">
+      <p className="text-sm font-semibold uppercase tracking-[0.3em] text-[#4f46e5]">
         BlipOut
       </p>
-      <h1 className="mt-3 text-2xl font-semibold tracking-[-0.04em] text-[#1e1633]">
+      <h1 className="mt-3 text-2xl font-semibold tracking-[-0.04em] text-[#131b2e]">
         Preparing your route
       </h1>
-      <p className="mt-3 text-sm leading-7 text-[#6f7291]">
+      <p className="mt-3 text-sm leading-7 text-[#464555]">
         We&apos;re checking your session and taking you to the right screen.
       </p>
     </div>
@@ -271,26 +287,12 @@ const ProtectedRoute = ({ children, requiredRole, allowedRoles }) => {
 
 const AuthRoute = ({ element }) => {
   const { isLoaded, isSignedIn } = useAuth();
-  const { user } = useUser();
 
   if (!isLoaded) {
     return <RouteLoader />;
   }
 
-  if (isSignedIn) {
-    const snapshotRole = user?.role || user?.publicMetadata?.role;
-    const userRole =
-      snapshotRole
-        ? normalizeRole(snapshotRole)
-        : normalizeRole(safeStorageGet(window.localStorage, STORAGE_KEYS.USER_ROLE));
-    if (
-      userRole === USER_ROLES.CUSTOMER &&
-      safeStorageGet(window.localStorage, STORAGE_KEYS.ONBOARDING_DONE) !== "true"
-    ) {
-      return <Navigate to={ROUTES.CUSTOMER_ONBOARDING} replace />;
-    }
-    return <Navigate to={getDashboardRoute(userRole)} replace />;
-  }
+  void isSignedIn;
 
   return element;
 };

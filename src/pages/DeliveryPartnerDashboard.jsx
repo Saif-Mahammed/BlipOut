@@ -126,8 +126,8 @@ function statusMeta(status) {
     case "out_for_delivery":
       return {
         label: "On route",
-        chip: "border-[#d7d3fb] bg-[#f1eeff] text-[#5d4ad8]",
-        accent: "bg-[#6C5CE7]",
+        chip: "border-[#d7d3fb] bg-[#e2e7ff] text-[#5d4ad8]",
+        accent: "bg-[#4f46e5]",
         help: "Package is with the rider and moving to the customer.",
       };
     case "delivered":
@@ -140,7 +140,7 @@ function statusMeta(status) {
     default:
       return {
         label: normalizeStatus(status),
-        chip: "border-[#d8dcf0] bg-[#f5f6fa] text-[#6f7291]",
+        chip: "border-[#d8dcf0] bg-[#faf8ff] text-[#464555]",
         accent: "bg-[#A0A4B8]",
         help: "Follow the next step shown on the order card.",
       };
@@ -751,22 +751,22 @@ export default function DeliveryPartnerDashboard() {
   const detailResolvedNavigationUrl = detailNavigationUrl || detailAddressNavigationUrl;
 
   return (
-    <div className="min-h-screen bg-[linear-gradient(180deg,#fafbff_0%,#f4f5fb_40%,#eeedff_100%)] text-[#1E1633]">
+    <div className="min-h-screen bg-[linear-gradient(180deg,#fafbff_0%,#f4f5fb_40%,#eeedff_100%)] text-[#131b2e]">
       <AppShellTopBar />
-      <header className="sticky top-0 z-20 hidden border-b border-[#6c5ce7]/10 bg-[rgba(255,255,255,0.94)] px-4 py-3 backdrop-blur-lg sm:block sm:px-6">
+      <header className="sticky top-0 z-20 hidden border-b border-[#4f46e5]/10 bg-[rgba(255,255,255,0.94)] px-4 py-3 backdrop-blur-lg sm:block sm:px-6">
         <div className="mx-auto flex max-w-[1680px] flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <button
             type="button"
             onClick={() => navigate(ROUTES.HOME)}
-            className="flex items-center rounded-2xl px-2 py-1 transition-colors hover:bg-[#ede9ff]"
+            className="flex items-center rounded-2xl px-2 py-1 transition-colors hover:bg-[#e2dfff]"
           >
             <div className="flex items-center gap-3">
               <BlipOutWordmark className="scale-[0.78] origin-left" />
               <div className="text-left">
-                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#464555]">
                   Delivery Partner
                 </p>
-                <h1 className="text-xl font-semibold tracking-[-0.04em] text-[#1E1633]">
+                <h1 className="text-xl font-semibold tracking-[-0.04em] text-[#131b2e]">
                   {getDashboardGreeting(dashboardName, "rider")}
                 </h1>
               </div>
@@ -816,7 +816,7 @@ export default function DeliveryPartnerDashboard() {
               value: summary.active,
               note: "Trips currently on your route",
               renderIcon: () => <Truck size={20} />,
-              iconTone: "bg-[#f1eeff] text-[#6C5CE7]",
+              iconTone: "bg-[#e2e7ff] text-[#4f46e5]",
             },
             {
               label: "Route payout",
@@ -830,33 +830,33 @@ export default function DeliveryPartnerDashboard() {
               value: formatCurrency(summary.completedPayout),
               note: "Completed delivery earnings",
               renderIcon: () => <CheckCircle2 size={20} />,
-              iconTone: "bg-[#eef3ff] text-[#3498DB]",
+              iconTone: "bg-[#eef3ff] text-[#06b6d4]",
             },
           ].map(({ label, value, note, renderIcon, iconTone }) => (
-            <Card key={label} className="border border-[#6c5ce7]/10 bg-white shadow-sm">
+            <Card key={label} className="border border-[#4f46e5]/10 bg-white shadow-sm">
               <CardContent className="flex items-center gap-4 p-5">
                 <div className={`flex h-12 w-12 items-center justify-center rounded-2xl ${iconTone}`}>
                   {renderIcon()}
                 </div>
                 <div>
-                  <p className="text-sm text-[#6f7291]">{label}</p>
-                  <p className="text-2xl font-semibold text-[#1E1633]">{value}</p>
-                  <p className="mt-1 text-xs text-[#8a8fab]">{note}</p>
+                  <p className="text-sm text-[#464555]">{label}</p>
+                  <p className="text-2xl font-semibold text-[#131b2e]">{value}</p>
+                  <p className="mt-1 text-xs text-[#777587]">{note}</p>
                 </div>
               </CardContent>
             </Card>
           ))}
         </section>
 
-        <section className="mt-4 rounded-[24px] border border-[#6c5ce7]/10 bg-white p-4 shadow-sm">
+        <section className="mt-4 rounded-[24px] border border-[#4f46e5]/10 bg-white p-4 shadow-sm">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-3">
               <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#edf9f1] text-[#1f8f4f]">
                 <MapPin size={18} />
               </div>
               <div>
-                <p className="text-sm font-semibold text-[#1E1633]">Live rider location</p>
-                <p className="mt-1 text-sm text-[#6f7291]">{partnerLocationStatus}</p>
+                <p className="text-sm font-semibold text-[#131b2e]">Live rider location</p>
+                <p className="mt-1 text-sm text-[#464555]">{partnerLocationStatus}</p>
               </div>
             </div>
             {partnerLocation ? (
@@ -870,16 +870,16 @@ export default function DeliveryPartnerDashboard() {
           </div>
         </section>
 
-        <section className="mt-6 rounded-[28px] border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#f8f7ff_100%)] p-4 shadow-[0_18px_42px_rgba(30,22,51,0.08)]">
+        <section className="mt-6 rounded-[28px] border border-[#4f46e5]/10 bg-[linear-gradient(180deg,#ffffff_0%,#f8f7ff_100%)] p-4 shadow-[0_18px_42px_rgba(30,22,51,0.08)]">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#8a8fab]">
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#777587]">
                 Work faster
               </p>
-              <h2 className="mt-2 text-xl font-semibold text-[#1E1633]">
+              <h2 className="mt-2 text-xl font-semibold text-[#131b2e]">
                 Jump into the next delivery step
               </h2>
-              <p className="mt-1 text-sm text-[#6f7291]">
+              <p className="mt-1 text-sm text-[#464555]">
                 Designed for one-handed mobile use: claim, navigate, prove, and close without hunting for the next action.
               </p>
             </div>
@@ -887,25 +887,25 @@ export default function DeliveryPartnerDashboard() {
               <button
                 type="button"
                 onClick={() => setActiveTab("available")}
-                className="rounded-2xl border border-[#6c5ce7]/10 bg-white px-4 py-4 text-left transition-all hover:-translate-y-0.5 hover:shadow-sm"
+                className="rounded-2xl border border-[#4f46e5]/10 bg-white px-4 py-4 text-left transition-all hover:-translate-y-0.5 hover:shadow-sm"
               >
                 <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#fff4de] text-[#F39C12]">
                   <Package size={18} />
                 </div>
-                <p className="mt-3 font-semibold text-[#1E1633]">Review ready pickups</p>
-                <p className="mt-1 text-sm text-[#6f7291]">{summary.available} waiting to be claimed</p>
+                <p className="mt-3 font-semibold text-[#131b2e]">Review ready pickups</p>
+                <p className="mt-1 text-sm text-[#464555]">{summary.available} waiting to be claimed</p>
               </button>
 
               <button
                 type="button"
                 onClick={() => setActiveTab("active")}
-                className="rounded-2xl border border-[#6c5ce7]/10 bg-white px-4 py-4 text-left transition-all hover:-translate-y-0.5 hover:shadow-sm"
+                className="rounded-2xl border border-[#4f46e5]/10 bg-white px-4 py-4 text-left transition-all hover:-translate-y-0.5 hover:shadow-sm"
               >
-                <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#f1eeff] text-[#6C5CE7]">
+                <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#e2e7ff] text-[#4f46e5]">
                   <Truck size={18} />
                 </div>
-                <p className="mt-3 font-semibold text-[#1E1633]">Continue active runs</p>
-                <p className="mt-1 text-sm text-[#6f7291]">{summary.active} deliveries currently on route</p>
+                <p className="mt-3 font-semibold text-[#131b2e]">Continue active runs</p>
+                <p className="mt-1 text-sm text-[#464555]">{summary.active} deliveries currently on route</p>
               </button>
 
               <button
@@ -919,43 +919,43 @@ export default function DeliveryPartnerDashboard() {
                   setActiveTab(focusOrder.delivery_partner_id ? "active" : "available");
                   loadOrderDetails(focusOrder);
                 }}
-                className="rounded-2xl border border-[#6c5ce7]/10 bg-white px-4 py-4 text-left transition-all hover:-translate-y-0.5 hover:shadow-sm"
+                className="rounded-2xl border border-[#4f46e5]/10 bg-white px-4 py-4 text-left transition-all hover:-translate-y-0.5 hover:shadow-sm"
               >
-                <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#eef3ff] text-[#3498DB]">
+                <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#eef3ff] text-[#06b6d4]">
                   <Route size={18} />
                 </div>
-                <p className="mt-3 font-semibold text-[#1E1633]">Open navigation</p>
-                <p className="mt-1 text-sm text-[#6f7291]">Jump straight into the next route details</p>
+                <p className="mt-3 font-semibold text-[#131b2e]">Open navigation</p>
+                <p className="mt-1 text-sm text-[#464555]">Jump straight into the next route details</p>
               </button>
 
               <button
                 type="button"
                 onClick={() => setPartnerChatOpen(true)}
-                className="rounded-2xl border border-[#6c5ce7]/10 bg-white px-4 py-4 text-left transition-all hover:-translate-y-0.5 hover:shadow-sm"
+                className="rounded-2xl border border-[#4f46e5]/10 bg-white px-4 py-4 text-left transition-all hover:-translate-y-0.5 hover:shadow-sm"
               >
                 <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#edf9f1] text-[#2ECC71]">
                   <Bot size={18} />
                 </div>
-                <p className="mt-3 font-semibold text-[#1E1633]">Ask rider assistant</p>
-                <p className="mt-1 text-sm text-[#6f7291]">Get quick help for proofs, notes, and handovers</p>
+                <p className="mt-3 font-semibold text-[#131b2e]">Ask rider assistant</p>
+                <p className="mt-1 text-sm text-[#464555]">Get quick help for proofs, notes, and handovers</p>
               </button>
             </div>
           </div>
         </section>
 
         <section className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-[1.6fr_1fr]">
-          <Card className="border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_100%)] shadow-[0_18px_42px_rgba(30,22,51,0.08)]">
+          <Card className="border border-[#4f46e5]/10 bg-[linear-gradient(180deg,#ffffff_0%,#faf8ff_100%)] shadow-[0_18px_42px_rgba(30,22,51,0.08)]">
             <CardHeader className="pb-3">
-              <CardTitle className="text-2xl font-semibold text-[#1E1633]">
+              <CardTitle className="text-2xl font-semibold text-[#131b2e]">
                 Delivery Board
               </CardTitle>
-              <CardDescription className="text-[#6f7291]">
+              <CardDescription className="text-[#464555]">
                 Claim ready pickups, move them to the route, upload proof, and close each handover cleanly.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-5">
               {notification ? (
-                <div className="rounded-2xl border border-[#6c5ce7]/14 bg-[#f3f0ff] px-4 py-3 text-sm text-[#4b4484]">
+                <div className="rounded-2xl border border-[#4f46e5]/14 bg-[#f3f0ff] px-4 py-3 text-sm text-[#4b4484]">
                   {notification}
                 </div>
               ) : null}
@@ -968,8 +968,8 @@ export default function DeliveryPartnerDashboard() {
                     onClick={() => setActiveTab(tab.id)}
                     className={`rounded-full px-4 py-2.5 text-sm font-medium transition-colors ${
                       activeTab === tab.id
-                        ? "bg-[#6C5CE7] text-white"
-                        : "border border-[#6c5ce7]/10 bg-white text-[#6f7291]"
+                        ? "bg-[#4f46e5] text-white"
+                        : "border border-[#4f46e5]/10 bg-white text-[#464555]"
                     }`}
                   >
                     {tab.label}
@@ -991,18 +991,18 @@ export default function DeliveryPartnerDashboard() {
                     return (
                       <Card
                         key={order.id}
-                        className="border border-[#6c5ce7]/10 bg-white shadow-sm transition-transform hover:-translate-y-0.5"
+                        className="border border-[#4f46e5]/10 bg-white shadow-sm transition-transform hover:-translate-y-0.5"
                       >
                         <CardContent className="p-5">
                           <div className="flex items-start justify-between gap-3">
                             <div>
-                              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#8a8fab]">
+                              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#777587]">
                                 {order.order_number}
                               </p>
-                              <h3 className="mt-2 text-lg font-semibold text-[#1E1633]">
+                              <h3 className="mt-2 text-lg font-semibold text-[#131b2e]">
                                 {store?.business_name || store?.name || "Local store pickup"}
                               </h3>
-                              <p className="mt-1 text-sm text-[#6f7291]">
+                              <p className="mt-1 text-sm text-[#464555]">
                                 {meta.help}
                               </p>
                             </div>
@@ -1012,27 +1012,27 @@ export default function DeliveryPartnerDashboard() {
                           </div>
 
                           <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
-                            <div className="rounded-2xl bg-[#f5f6fa] px-3 py-3">
-                              <p className="text-xs uppercase tracking-[0.14em] text-[#8a8fab]">
+                            <div className="rounded-2xl bg-[#faf8ff] px-3 py-3">
+                              <p className="text-xs uppercase tracking-[0.14em] text-[#777587]">
                                 Your payout
                               </p>
-                              <p className="mt-1 font-semibold text-[#1E1633]">
+                              <p className="mt-1 font-semibold text-[#131b2e]">
                                 ₹{Math.round(order.delivery_partner_payout_amount || 0)}
                               </p>
                             </div>
-                            <div className="rounded-2xl bg-[#f5f6fa] px-3 py-3">
-                              <p className="text-xs uppercase tracking-[0.14em] text-[#8a8fab]">
+                            <div className="rounded-2xl bg-[#faf8ff] px-3 py-3">
+                              <p className="text-xs uppercase tracking-[0.14em] text-[#777587]">
                                 Status
                               </p>
-                              <p className="mt-1 font-semibold text-[#1E1633]">
+                              <p className="mt-1 font-semibold text-[#131b2e]">
                                 {meta.label}
                               </p>
                             </div>
                           </div>
 
-                          <div className="mt-4 space-y-2 text-sm text-[#6f7291]">
+                          <div className="mt-4 space-y-2 text-sm text-[#464555]">
                             <div className="flex items-center gap-2">
-                              <Clock3 size={15} className="text-[#6C5CE7]" />
+                              <Clock3 size={15} className="text-[#4f46e5]" />
                               <span>Created {formatTime(order.created_at)}</span>
                             </div>
                             <div className="flex items-center gap-2">
@@ -1040,7 +1040,7 @@ export default function DeliveryPartnerDashboard() {
                               <span>{buildPickupAddress(order, store)}</span>
                             </div>
                             <div className="flex items-center gap-2">
-                              <Route size={15} className="text-[#3498DB]" />
+                              <Route size={15} className="text-[#06b6d4]" />
                               <span>{buildDropAddress(order)}</span>
                             </div>
                           </div>
@@ -1079,13 +1079,13 @@ export default function DeliveryPartnerDashboard() {
                 ) : (
                   <Card className="border border-dashed border-[#d8dcf0] bg-white lg:col-span-2">
                     <CardContent className="p-10 text-center">
-                      <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-3xl bg-[#f1eeff] text-[#6C5CE7]">
+                      <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-3xl bg-[#e2e7ff] text-[#4f46e5]">
                         <Truck size={24} />
                       </div>
-                      <h3 className="mt-4 text-lg font-semibold text-[#1E1633]">
+                      <h3 className="mt-4 text-lg font-semibold text-[#131b2e]">
                         No deliveries available right now
                       </h3>
-                      <p className="mt-2 text-sm text-[#6f7291]">
+                      <p className="mt-2 text-sm text-[#464555]">
                         Check back soon. New pickup-ready orders will appear here automatically.
                       </p>
                     </CardContent>
@@ -1095,12 +1095,12 @@ export default function DeliveryPartnerDashboard() {
             </CardContent>
           </Card>
 
-          <Card className="border border-[#6c5ce7]/10 bg-white shadow-sm">
+          <Card className="border border-[#4f46e5]/10 bg-white shadow-sm">
             <CardHeader>
-              <CardTitle className="text-xl font-semibold text-[#1E1633]">
+              <CardTitle className="text-xl font-semibold text-[#131b2e]">
                 Rider playbook
               </CardTitle>
-              <CardDescription className="text-[#6f7291]">
+              <CardDescription className="text-[#464555]">
                 Keep every order simple: claim, open details, upload proof, add a note, and complete the handover.
               </CardDescription>
             </CardHeader>
@@ -1134,13 +1134,13 @@ export default function DeliveryPartnerDashboard() {
               ].map((item) => (
                 <div
                   key={item.title}
-                  className="rounded-2xl border border-[#6c5ce7]/10 bg-[#f8f9ff] p-4"
+                  className="rounded-2xl border border-[#4f46e5]/10 bg-[#f8f9ff] p-4"
                 >
                   <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${item.tone}`}>
                     Step
                   </span>
-                  <h3 className="mt-3 font-semibold text-[#1E1633]">{item.title}</h3>
-                  <p className="mt-2 text-sm text-[#6f7291]">{item.body}</p>
+                  <h3 className="mt-3 font-semibold text-[#131b2e]">{item.title}</h3>
+                  <p className="mt-2 text-sm text-[#464555]">{item.body}</p>
                 </div>
               ))}
             </CardContent>
@@ -1149,8 +1149,8 @@ export default function DeliveryPartnerDashboard() {
       </main>
 
       <Dialog open={Boolean(selectedOrder)} onOpenChange={(open) => !open && setSelectedOrder(null)}>
-        <DialogContent className="max-h-[88vh] w-[calc(100vw-1rem)] overflow-y-auto rounded-[28px] border border-[#6c5ce7]/10 bg-white p-0 shadow-2xl sm:max-w-3xl">
-          <DialogHeader className="border-b border-[#6c5ce7]/10 px-4 py-4 sm:px-6 sm:py-5">
+        <DialogContent className="max-h-[88vh] w-[calc(100vw-1rem)] overflow-y-auto rounded-[28px] border border-[#4f46e5]/10 bg-white p-0 shadow-2xl sm:max-w-3xl">
+          <DialogHeader className="border-b border-[#4f46e5]/10 px-4 py-4 sm:px-6 sm:py-5">
             <DialogTitle>
               {detailOrder ? `Order #${String(detailOrder.id || "").slice(-6).toUpperCase()}` : "Delivery order"}
             </DialogTitle>
@@ -1161,23 +1161,23 @@ export default function DeliveryPartnerDashboard() {
 
           {detailsLoading || !detailOrder ? (
             <div className="space-y-3 py-6">
-              <div className="h-20 rounded-2xl bg-[#f5f6fa]" />
-              <div className="h-36 rounded-2xl bg-[#f5f6fa]" />
-              <div className="h-24 rounded-2xl bg-[#f5f6fa]" />
+              <div className="h-20 rounded-2xl bg-[#faf8ff]" />
+              <div className="h-36 rounded-2xl bg-[#faf8ff]" />
+              <div className="h-24 rounded-2xl bg-[#faf8ff]" />
             </div>
           ) : (
             <div className="grid gap-5 px-4 py-4 sm:px-6 sm:py-5 lg:grid-cols-[1.05fr_0.95fr]">
               <div className="space-y-4">
-                <div className="rounded-3xl border border-[#6c5ce7]/10 bg-[#f8f9ff] p-4">
+                <div className="rounded-3xl border border-[#4f46e5]/10 bg-[#f8f9ff] p-4">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#8a8fab]">
+                      <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#777587]">
                         Pickup store
                       </p>
-                      <h3 className="mt-2 text-lg font-semibold text-[#1E1633]">
+                      <h3 className="mt-2 text-lg font-semibold text-[#131b2e]">
                         {detailStore?.business_name || detailStore?.name || "Local store"}
                       </h3>
-                      <p className="mt-1 text-sm text-[#6f7291]">
+                      <p className="mt-1 text-sm text-[#464555]">
                         {buildPickupAddress(detailOrder, detailStore)}
                       </p>
                     </div>
@@ -1186,30 +1186,30 @@ export default function DeliveryPartnerDashboard() {
                     </Badge>
                   </div>
                   <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                    <div className="rounded-2xl bg-white p-3 ring-1 ring-[#6c5ce7]/10">
-                      <p className="text-xs uppercase tracking-[0.14em] text-[#8a8fab]">
+                    <div className="rounded-2xl bg-white p-3 ring-1 ring-[#4f46e5]/10">
+                      <p className="text-xs uppercase tracking-[0.14em] text-[#777587]">
                         Customer drop
                       </p>
-                      <p className="mt-1 text-sm font-medium text-[#1E1633]">
+                      <p className="mt-1 text-sm font-medium text-[#131b2e]">
                         {buildDropAddress(detailOrder)}
                       </p>
                     </div>
-                    <div className="rounded-2xl bg-white p-3 ring-1 ring-[#6c5ce7]/10">
-                      <p className="text-xs uppercase tracking-[0.14em] text-[#8a8fab]">
+                    <div className="rounded-2xl bg-white p-3 ring-1 ring-[#4f46e5]/10">
+                      <p className="text-xs uppercase tracking-[0.14em] text-[#777587]">
                         Your payout
                       </p>
-                      <p className="mt-1 text-sm font-medium text-[#1E1633]">
+                      <p className="mt-1 text-sm font-medium text-[#131b2e]">
                         ₹{Math.round(detailOrder.delivery_partner_payout_amount || 0)}
                       </p>
                     </div>
                   </div>
                 </div>
 
-                <div className="rounded-3xl border border-[#6c5ce7]/10 bg-white p-4">
+                <div className="rounded-3xl border border-[#4f46e5]/10 bg-white p-4">
                   <div className="flex items-center justify-between gap-3">
                     <div>
-                      <h3 className="font-semibold text-[#1E1633]">Order items</h3>
-                      <p className="text-sm text-[#6f7291]">
+                      <h3 className="font-semibold text-[#131b2e]">Order items</h3>
+                      <p className="text-sm text-[#464555]">
                         Quick glance before pickup or handover.
                       </p>
                     </div>
@@ -1219,17 +1219,17 @@ export default function DeliveryPartnerDashboard() {
                     {(orderDetails?.items || []).map((item) => (
                       <div
                         key={item.id}
-                        className="flex items-center justify-between rounded-2xl bg-[#f5f6fa] px-3 py-3"
+                        className="flex items-center justify-between rounded-2xl bg-[#faf8ff] px-3 py-3"
                       >
                         <div>
-                          <p className="font-medium text-[#1E1633]">
+                          <p className="font-medium text-[#131b2e]">
                             {item.product_name_snapshot}
                           </p>
-                          <p className="text-sm text-[#6f7291]">
+                          <p className="text-sm text-[#464555]">
                             Qty {item.quantity}
                           </p>
                         </div>
-                        <p className="font-semibold text-[#2A2147]">
+                        <p className="font-semibold text-[#283044]">
                           {formatCurrency(item.total_amount)}
                         </p>
                       </div>
@@ -1239,7 +1239,7 @@ export default function DeliveryPartnerDashboard() {
 
                 {detailStoreLocation && detailDeliveryLocation ? (
                   <div className="mt-4 space-y-3">
-                    <div className="overflow-hidden rounded-2xl border border-[#6c5ce7]/10 bg-white" style={{ height: 220 }}>
+                    <div className="overflow-hidden rounded-2xl border border-[#4f46e5]/10 bg-white" style={{ height: 220 }}>
                       <MapContainer
                         center={[
                           (detailStoreLocation.lat + detailDeliveryLocation.lat) / 2,
@@ -1261,17 +1261,17 @@ export default function DeliveryPartnerDashboard() {
                             [detailStoreLocation.lat, detailStoreLocation.lng],
                             [detailDeliveryLocation.lat, detailDeliveryLocation.lng],
                           ]}
-                          color="#6c5ce7"
+                          color="#4f46e5"
                           weight={3}
                           dashArray="6 4"
                         />
                       </MapContainer>
                     </div>
-                    <div className="rounded-2xl border border-[#6c5ce7]/10 bg-[#f8f9ff] p-4">
+                    <div className="rounded-2xl border border-[#4f46e5]/10 bg-[#f8f9ff] p-4">
                       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <div>
-                          <h3 className="font-semibold text-[#1E1633]">Turn-by-turn navigation</h3>
-                          <p className="mt-1 text-sm text-[#6f7291]">
+                          <h3 className="font-semibold text-[#131b2e]">Turn-by-turn navigation</h3>
+                          <p className="mt-1 text-sm text-[#464555]">
                             Open driving directions from the pickup store to the customer drop point.
                           </p>
                         </div>
@@ -1298,19 +1298,19 @@ export default function DeliveryPartnerDashboard() {
 	                        Download printable bill
 	                      </Button>
 	                      <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                        <div className="rounded-2xl bg-white px-3 py-3 ring-1 ring-[#6c5ce7]/10">
-                          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#8a8fab]">
+                        <div className="rounded-2xl bg-white px-3 py-3 ring-1 ring-[#4f46e5]/10">
+                          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#777587]">
                             Pickup
                           </p>
-                          <p className="mt-1 text-sm font-medium text-[#1E1633]">
+                          <p className="mt-1 text-sm font-medium text-[#131b2e]">
                             {detailPickupAddress}
                           </p>
                         </div>
-                        <div className="rounded-2xl bg-white px-3 py-3 ring-1 ring-[#6c5ce7]/10">
-                          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#8a8fab]">
+                        <div className="rounded-2xl bg-white px-3 py-3 ring-1 ring-[#4f46e5]/10">
+                          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#777587]">
                             Drop
                           </p>
-                          <p className="mt-1 text-sm font-medium text-[#1E1633]">
+                          <p className="mt-1 text-sm font-medium text-[#131b2e]">
                             {detailDropAddress}
                           </p>
                         </div>
@@ -1321,11 +1321,11 @@ export default function DeliveryPartnerDashboard() {
 
                 {!detailStoreLocation || !detailDeliveryLocation ? (
                   detailResolvedNavigationUrl ? (
-                    <div className="mt-4 rounded-2xl border border-[#6c5ce7]/10 bg-[#f8f9ff] p-4">
+                    <div className="mt-4 rounded-2xl border border-[#4f46e5]/10 bg-[#f8f9ff] p-4">
                       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <div>
-                          <h3 className="font-semibold text-[#1E1633]">Turn-by-turn navigation</h3>
-                          <p className="mt-1 text-sm text-[#6f7291]">
+                          <h3 className="font-semibold text-[#131b2e]">Turn-by-turn navigation</h3>
+                          <p className="mt-1 text-sm text-[#464555]">
                             Open driving directions using the pickup and drop addresses.
                           </p>
                         </div>
@@ -1354,17 +1354,17 @@ export default function DeliveryPartnerDashboard() {
                   ) : null
                 ) : null}
 
-                <div className="rounded-3xl border border-[#6c5ce7]/10 bg-white p-4">
+                <div className="rounded-3xl border border-[#4f46e5]/10 bg-white p-4">
                   <div className="flex items-center justify-between gap-3">
                     <div>
-                      <h3 className="font-semibold text-[#1E1633]">Proofs</h3>
-                      <p className="text-sm text-[#6f7291]">
+                      <h3 className="font-semibold text-[#131b2e]">Proofs</h3>
+                      <p className="text-sm text-[#464555]">
                         Attach pickup or handover proof straight from the device camera.
                       </p>
                     </div>
                     <label
                       htmlFor="proof-upload"
-                      className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-[#6c5ce7] py-3 text-sm font-semibold text-white transition-colors hover:bg-[#5b4bd6]"
+                      className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-[#4f46e5] py-3 text-sm font-semibold text-white transition-colors hover:bg-[#3525cd]"
                     >
                       {proofUploading ? (
                         <Loader2 size={16} className="mr-2 animate-spin" />
@@ -1388,9 +1388,9 @@ export default function DeliveryPartnerDashboard() {
                         orderDetails.proofs.map((proof) => (
                           <div
                             key={proof.id}
-                            className="rounded-2xl border border-[#6c5ce7]/10 bg-[#f8f9ff] p-3"
+                            className="rounded-2xl border border-[#4f46e5]/10 bg-[#f8f9ff] p-3"
                           >
-                            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#8a8fab]">
+                            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#777587]">
                               {proof.proof_type === "pickup_photo" ? "Pickup photo"
                                 : proof.proof_type === "delivery_photo" ? "Delivery photo"
                                 : proof.proof_type === "handover_photo" ? "Handover photo"
@@ -1401,7 +1401,7 @@ export default function DeliveryPartnerDashboard() {
                               <img
                                 src={proof.file_url}
                                 alt="Delivery proof"
-                                className="mt-3 h-36 w-full rounded-2xl border border-[#6c5ce7]/10 object-cover"
+                                className="mt-3 h-36 w-full rounded-2xl border border-[#4f46e5]/10 object-cover"
                                 loading="lazy"
                                 decoding="async"
                                 onError={(e) => {
@@ -1409,13 +1409,13 @@ export default function DeliveryPartnerDashboard() {
                                 }}
                               />
                             ) : null}
-                          <p className="mt-2 text-xs text-[#8a8fab]">
+                          <p className="mt-2 text-xs text-[#777587]">
                             Captured {formatTime(proof.created_at)}
                           </p>
                         </div>
                       ))
                     ) : (
-                      <div className="rounded-2xl border border-dashed border-[#d8dcf0] bg-[#fafbff] p-4 text-sm text-[#6f7291] sm:col-span-2">
+                      <div className="rounded-2xl border border-dashed border-[#d8dcf0] bg-[#fafbff] p-4 text-sm text-[#464555] sm:col-span-2">
                         No proof uploaded yet. Use the upload button to capture pickup or handover.
                       </div>
                     )}
@@ -1424,9 +1424,9 @@ export default function DeliveryPartnerDashboard() {
               </div>
 
               <div className="space-y-4">
-                <div className="rounded-3xl border border-[#6c5ce7]/10 bg-white p-4">
-                  <h3 className="font-semibold text-[#1E1633]">Next action</h3>
-                  <p className="mt-2 text-sm text-[#6f7291]">
+                <div className="rounded-3xl border border-[#4f46e5]/10 bg-white p-4">
+                  <h3 className="font-semibold text-[#131b2e]">Next action</h3>
+                  <p className="mt-2 text-sm text-[#464555]">
                     Keep the workflow simple and move the delivery only one stage at a time.
                   </p>
                   {buildActionConfig(
@@ -1497,9 +1497,9 @@ export default function DeliveryPartnerDashboard() {
                   )}
                 </div>
 
-                <div className="rounded-3xl border border-[#6c5ce7]/10 bg-white p-4">
-                  <h3 className="font-semibold text-[#1E1633]">Rider notes</h3>
-                  <p className="mt-2 text-sm text-[#6f7291]">
+                <div className="rounded-3xl border border-[#4f46e5]/10 bg-white p-4">
+                  <h3 className="font-semibold text-[#131b2e]">Rider notes</h3>
+                  <p className="mt-2 text-sm text-[#464555]">
                     Add a short update for the store or customer if anything changes on the route.
                   </p>
 
@@ -1511,19 +1511,19 @@ export default function DeliveryPartnerDashboard() {
                             key={comment.id}
                             className="flex items-start gap-2"
                           >
-                            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#6c5ce7] text-xs font-semibold text-white">
+                            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#4f46e5] text-xs font-semibold text-white">
                               {(comment.author || "U").charAt(0).toUpperCase()}
                             </div>
-                            <div className="rounded-2xl rounded-tl-none bg-[#f1eeff] px-3 py-2">
-                              <p className="text-sm text-[#1e1633]">{comment.message}</p>
-                              <p className="mt-0.5 text-[10px] text-[#8a8fab]">
+                            <div className="rounded-2xl rounded-tl-none bg-[#e2e7ff] px-3 py-2">
+                              <p className="text-sm text-[#131b2e]">{comment.message}</p>
+                              <p className="mt-0.5 text-[10px] text-[#777587]">
                                 {formatTime(comment.created_at)}
                               </p>
                             </div>
                           </div>
                         ))
                       ) : (
-                        <div className="rounded-2xl border border-dashed border-[#d8dcf0] bg-white px-3 py-4 text-sm text-[#6f7291]">
+                        <div className="rounded-2xl border border-dashed border-[#d8dcf0] bg-white px-3 py-4 text-sm text-[#464555]">
                           No rider notes yet.
                         </div>
                       )}
@@ -1535,7 +1535,7 @@ export default function DeliveryPartnerDashboard() {
                       value={commentMessage}
                       onChange={(event) => setCommentMessage(event.target.value)}
                       placeholder="Share a pickup or delivery note"
-                      className="flex-1 rounded-2xl border border-[#d8dcf0] bg-white px-3 py-2.5 text-sm text-[#1E1633] outline-none transition-colors focus:border-[#6C5CE7] focus:ring-2 focus:ring-[#6C5CE7]/15"
+                      className="flex-1 rounded-2xl border border-[#d8dcf0] bg-white px-3 py-2.5 text-sm text-[#131b2e] outline-none transition-colors focus:border-[#4f46e5] focus:ring-2 focus:ring-[#4f46e5]/15"
                     />
                     <Button type="submit" disabled={sendingComment || !commentMessage.trim()}>
                       {sendingComment ? (
@@ -1564,7 +1564,7 @@ export default function DeliveryPartnerDashboard() {
       </Dialog>
 
       <Dialog open={showDisputeModal} onOpenChange={setShowDisputeModal}>
-        <DialogContent className="max-w-lg rounded-[28px] border border-[#6c5ce7]/10 bg-white p-6 shadow-2xl">
+        <DialogContent className="max-w-lg rounded-[28px] border border-[#4f46e5]/10 bg-white p-6 shadow-2xl">
           <DialogHeader>
             <DialogTitle>Raise a dispute</DialogTitle>
             <DialogDescription>Describe the issue. Our team will review within 24 hours.</DialogDescription>
@@ -1574,7 +1574,7 @@ export default function DeliveryPartnerDashboard() {
               placeholder="e.g. Customer was unreachable, wrong address, damaged item..."
               value={disputeReason}
               onChange={(e) => setDisputeReason(e.target.value)}
-              className="mt-4 w-full resize-none rounded-2xl border border-[#1e1633]/10 px-4 py-3 text-sm focus:border-[#6c5ce7] focus:outline-none"
+              className="mt-4 w-full resize-none rounded-2xl border border-[#131b2e]/10 px-4 py-3 text-sm focus:border-[#4f46e5] focus:outline-none"
             />
             <button
               disabled={!disputeReason.trim() || disputeLoading}
@@ -1601,7 +1601,7 @@ export default function DeliveryPartnerDashboard() {
                   setDisputeLoading(false);
                 }
               }}
-              className="mt-3 w-full rounded-2xl bg-[#6c5ce7] py-3 text-sm font-semibold text-white transition-colors hover:bg-[#5b4bd6] disabled:opacity-50"
+              className="mt-3 w-full rounded-2xl bg-[#4f46e5] py-3 text-sm font-semibold text-white transition-colors hover:bg-[#3525cd] disabled:opacity-50"
             >
               {disputeLoading ? "Submitting..." : "Submit dispute"}
             </button>
@@ -1609,14 +1609,14 @@ export default function DeliveryPartnerDashboard() {
       </Dialog>
 
       {photoModal ? (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#1e1633]/60 px-4">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#131b2e]/60 px-4">
           <div className="w-full max-w-md rounded-[28px] bg-white p-5 shadow-2xl">
-            <h2 className="text-xl font-bold text-[#1e1633]">
+            <h2 className="text-xl font-bold text-[#131b2e]">
               {photoModal.type === "dropoff"
                 ? "Take a photo of the delivered items"
                 : "Take a photo of the package before you leave"}
             </h2>
-            <p className="mt-2 text-sm text-[#6f7291]">
+            <p className="mt-2 text-sm text-[#464555]">
               This proof is attached to the order before the status changes.
             </p>
             <input
@@ -1624,12 +1624,12 @@ export default function DeliveryPartnerDashboard() {
               accept="image/*"
               capture="environment"
               onChange={(event) => setPhotoFile(event.target.files?.[0] || null)}
-              className="mt-5 w-full rounded-2xl border border-[#1e1633]/10 px-4 py-3"
+              className="mt-5 w-full rounded-2xl border border-[#131b2e]/10 px-4 py-3"
             />
             <div className="mt-5 grid gap-2 sm:grid-cols-2">
               <button
                 type="button"
-                className="min-h-12 rounded-2xl border border-[#1e1633]/10 px-4 font-semibold"
+                className="min-h-12 rounded-2xl border border-[#131b2e]/10 px-4 font-semibold"
                 onClick={() => {
                   setPhotoModal(null);
                   setPhotoFile(null);
@@ -1640,7 +1640,7 @@ export default function DeliveryPartnerDashboard() {
               <button
                 type="button"
                 disabled={!photoFile || photoUploading}
-                className="min-h-12 rounded-2xl bg-[#6c5ce7] px-4 font-semibold text-white disabled:opacity-50"
+                className="min-h-12 rounded-2xl bg-[#4f46e5] px-4 font-semibold text-white disabled:opacity-50"
                 onClick={submitPhotoProof}
               >
                 {photoUploading
@@ -1655,7 +1655,7 @@ export default function DeliveryPartnerDashboard() {
       ) : null}
 
       <Dialog open={partnerChatOpen} onOpenChange={setPartnerChatOpen}>
-        <DialogContent className="flex max-w-[calc(100vw-1rem)] flex-col rounded-[28px] border border-[#6c5ce7]/10 bg-white p-0 shadow-2xl sm:max-w-xl" style={{ height: "min(540px, 80vh)" }}>
+        <DialogContent className="flex max-w-[calc(100vw-1rem)] flex-col rounded-[28px] border border-[#4f46e5]/10 bg-white p-0 shadow-2xl sm:max-w-xl" style={{ height: "min(540px, 80vh)" }}>
           <DialogHeader>
             <div className="px-4 pt-4 sm:px-6 sm:pt-5">
             <DialogTitle>Rider assistant</DialogTitle>
@@ -1671,15 +1671,15 @@ export default function DeliveryPartnerDashboard() {
                 className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
               >
                 {msg.role !== "user" && (
-                  <div className="mr-2 h-7 w-7 shrink-0 rounded-full bg-[#6c5ce7] flex items-center justify-center self-end text-xs font-bold text-white">
+                  <div className="mr-2 h-7 w-7 shrink-0 rounded-full bg-[#4f46e5] flex items-center justify-center self-end text-xs font-bold text-white">
                     B
                   </div>
                 )}
                 <div
                   className={`max-w-[80%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
                     msg.role === "user"
-                      ? "rounded-br-sm bg-[#6c5ce7] text-white"
-                      : "rounded-bl-sm border border-[#6c5ce7]/10 bg-white text-[#1e1633] shadow-sm"
+                      ? "rounded-br-sm bg-[#4f46e5] text-white"
+                      : "rounded-bl-sm border border-[#4f46e5]/10 bg-white text-[#131b2e] shadow-sm"
                   }`}
                 >
                   {msg.content || msg.text || msg.message}
@@ -1688,21 +1688,21 @@ export default function DeliveryPartnerDashboard() {
             ))}
             {partnerChatLoading && (
               <div className="flex justify-start">
-                <div className="mr-2 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#6c5ce7] text-xs font-bold text-white">
+                <div className="mr-2 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#4f46e5] text-xs font-bold text-white">
                   B
                 </div>
-                <div className="rounded-2xl rounded-bl-sm border border-[#6c5ce7]/10 bg-white px-4 py-2.5 shadow-sm">
+                <div className="rounded-2xl rounded-bl-sm border border-[#4f46e5]/10 bg-white px-4 py-2.5 shadow-sm">
                   <div className="flex items-center gap-1 h-4">
-                    <span className="h-2 w-2 rounded-full bg-[#6c5ce7] animate-bounce" style={{ animationDelay: "0ms" }} />
-                    <span className="h-2 w-2 rounded-full bg-[#6c5ce7] animate-bounce" style={{ animationDelay: "150ms" }} />
-                    <span className="h-2 w-2 rounded-full bg-[#6c5ce7] animate-bounce" style={{ animationDelay: "300ms" }} />
+                    <span className="h-2 w-2 rounded-full bg-[#4f46e5] animate-bounce" style={{ animationDelay: "0ms" }} />
+                    <span className="h-2 w-2 rounded-full bg-[#4f46e5] animate-bounce" style={{ animationDelay: "150ms" }} />
+                    <span className="h-2 w-2 rounded-full bg-[#4f46e5] animate-bounce" style={{ animationDelay: "300ms" }} />
                   </div>
                 </div>
               </div>
             )}
           </div>
           <form
-            className="flex gap-2 border-t border-[#6c5ce7]/10 px-4 py-3 sm:px-6"
+            className="flex gap-2 border-t border-[#4f46e5]/10 px-4 py-3 sm:px-6"
             onSubmit={handlePartnerChatSubmit}
           >
             <input
@@ -1711,12 +1711,12 @@ export default function DeliveryPartnerDashboard() {
               value={partnerChatInput}
               onChange={(event) => setPartnerChatInput(event.target.value)}
               onKeyDown={(e) => e.key === "Enter" && handlePartnerChatSubmit(e)}
-              className="flex-1 rounded-full border border-[#1e1633]/10 bg-[#f5f3ff] px-4 py-2.5 text-sm focus:border-[#6c5ce7] focus:outline-none"
+              className="flex-1 rounded-full border border-[#131b2e]/10 bg-[#f5f3ff] px-4 py-2.5 text-sm focus:border-[#4f46e5] focus:outline-none"
             />
             <button
               type="submit"
               disabled={partnerChatLoading || !partnerChatInput.trim()}
-              className="h-10 w-10 shrink-0 rounded-full bg-[#6c5ce7] flex items-center justify-center text-white transition-colors hover:bg-[#5b4bd6] disabled:opacity-50"
+              className="h-10 w-10 shrink-0 rounded-full bg-[#4f46e5] flex items-center justify-center text-white transition-colors hover:bg-[#3525cd] disabled:opacity-50"
             >
               <Send size={16} />
             </button>

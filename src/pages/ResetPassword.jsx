@@ -62,14 +62,14 @@ export default function ResetPassword() {
     >
       <form
         onSubmit={handleSubmit}
-        className="mx-auto w-full max-w-md rounded-[2rem] border border-[#1e1633]/8 bg-white p-6 shadow-[0_24px_60px_rgba(30,22,51,0.08)]"
+        className="mx-auto w-full max-w-md rounded-[2rem] border border-[#131b2e]/8 bg-white p-6 shadow-[0_24px_60px_rgba(30,22,51,0.08)]"
       >
         <img
           src="/blipout-logo-mark.jpg"
           alt="BlipOut logo"
           className="mx-auto h-14 w-14 rounded-2xl object-cover"
         />
-        <h2 className="mt-5 text-center text-2xl font-bold text-[#1e1633]">
+        <h2 className="mt-5 text-center text-2xl font-bold text-[#131b2e]">
           Reset password
         </h2>
         <div className="mt-6 space-y-4">
@@ -99,14 +99,14 @@ export default function ResetPassword() {
         <Button
           type="submit"
           disabled={isLoading}
-          className="mt-5 w-full rounded-2xl bg-[#6c5ce7] text-white hover:bg-[#5b4bd6]"
+          className="mt-5 w-full rounded-2xl bg-[#4f46e5] text-white hover:bg-[#3525cd]"
         >
           {isLoading ? <Loader2 className="mr-2 size-4 animate-spin" /> : null}
           {isLoading ? "Please wait..." : "Update Password"}
         </Button>
         <Link
           to={ROUTES.LOGIN_CUSTOMER}
-          className="mt-4 block text-center text-sm font-semibold text-[#6c5ce7]"
+          className="mt-4 block text-center text-sm font-semibold text-[#4f46e5]"
         >
           Back to sign in
         </Link>
@@ -134,7 +134,7 @@ function PasswordStrength({ password }) {
           <div key={i} className={`h-1 flex-1 rounded-full ${i <= score ? color : "bg-gray-200"}`} />
         ))}
       </div>
-      <p className="mt-1 text-xs text-[#6f7291]">{label}</p>
+      <p className="mt-1 text-xs text-[#464555]">{label}</p>
     </div>
   );
 }
@@ -156,7 +156,7 @@ function PasswordField({ id, label, value, onChange, showPassword, setShowPasswo
         <button
           type="button"
           onClick={() => setShowPassword((current) => !current)}
-          className="absolute right-1 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-full text-[#6f7291] hover:bg-[#f1eeff]"
+          className="absolute right-1 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-full text-[#464555] hover:bg-[#e2e7ff]"
           aria-label={showPassword ? "Hide password" : "Show password"}
         >
           {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}

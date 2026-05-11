@@ -86,12 +86,12 @@ export default function Community() {
   const freeMonthOfferActive = isFreeMonthOfferActive(platformConfig);
 
   return (
-    <div className="min-h-screen bg-[#f7f5ff] text-[#1e1633]">
-      <header className="sticky top-0 z-20 border-b border-[#1e1633]/8 bg-white/90 px-4 py-3 backdrop-blur-xl">
+    <div className="min-h-screen bg-[#f2f3ff] text-[#131b2e]">
+      <header className="sticky top-0 z-20 border-b border-[#131b2e]/8 bg-white/90 px-4 py-3 backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
           <button
             onClick={() => navigate(-1)}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#1e1633]/10 bg-white"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#131b2e]/10 bg-white"
             aria-label="Back"
           >
             <ArrowLeft size={18} />
@@ -99,7 +99,7 @@ export default function Community() {
           <BlipOutWordmark className="scale-90" />
           <button
             onClick={() => navigate("/user-dashboard")}
-            className="rounded-full bg-[#6c5ce7] px-4 py-2 text-sm font-semibold text-white"
+            className="rounded-full bg-[#4f46e5] px-4 py-2 text-sm font-semibold text-white"
           >
             Shop
           </button>
@@ -109,31 +109,31 @@ export default function Community() {
       <main className="mx-auto max-w-6xl px-4 py-8">
         <div className="mb-6 grid gap-5 lg:grid-cols-[1.35fr_0.65fr] lg:items-end">
           <div>
-            <p className="text-sm font-semibold uppercase tracking-[0.18em] text-[#6c5ce7]">
+            <p className="text-sm font-semibold uppercase tracking-[0.18em] text-[#4f46e5]">
               Community
             </p>
             <h1 className="mt-2 text-3xl font-bold sm:text-5xl">Official BlipOut updates</h1>
-            <p className="mt-3 max-w-2xl text-sm font-semibold leading-6 text-[#6f7291]">
+            <p className="mt-3 max-w-2xl text-sm font-semibold leading-6 text-[#464555]">
               Product announcements, launch offer details, store guidance, rider notes, and support information from the BlipOut team.
             </p>
           </div>
           {freeMonthOfferActive ? (
-            <div className="rounded-[28px] border border-[#6c5ce7]/18 bg-white p-5 shadow-[0_18px_48px_rgba(30,22,51,0.08)]">
+            <div className="rounded-[28px] border border-[#4f46e5]/18 bg-white p-5 shadow-[0_18px_48px_rgba(30,22,51,0.08)]">
               <div className="flex items-center gap-3">
-                <span className="flex size-11 items-center justify-center rounded-2xl bg-[#f1eeff] text-[#6c5ce7]">
+                <span className="flex size-11 items-center justify-center rounded-2xl bg-[#e2e7ff] text-[#4f46e5]">
                   <Gift size={22} />
                 </span>
                 <div>
-                  <p className="text-sm font-black text-[#1e1633]">Launch offer</p>
-                  <p className="text-xs font-semibold text-[#6f7291]">{launchOffer.starts} to {launchOffer.ends}</p>
+                  <p className="text-sm font-black text-[#131b2e]">Launch offer</p>
+                  <p className="text-xs font-semibold text-[#464555]">{launchOffer.starts} to {launchOffer.ends}</p>
                 </div>
               </div>
-              <p className="mt-4 text-sm font-semibold leading-6 text-[#4f5270]">
+              <p className="mt-4 text-sm font-semibold leading-6 text-[#464555]">
                     Launch offer live: first working month free for store owners and street vendors. Customers use BlipOut free.
               </p>
               <div className="mt-4 grid grid-cols-2 gap-2 text-xs font-black">
-                <Link to={ROUTES.SIGNUP} className="rounded-2xl bg-[#6c5ce7] px-4 py-3 text-center text-white">Activate</Link>
-                <a href="tel:7989228853" className="rounded-2xl border border-[#1e1633]/10 bg-white px-4 py-3 text-center text-[#1e1633]">Call</a>
+                <Link to={ROUTES.SIGNUP} className="rounded-2xl bg-[#4f46e5] px-4 py-3 text-center text-white">Activate</Link>
+                <a href="tel:7989228853" className="rounded-2xl border border-[#131b2e]/10 bg-white px-4 py-3 text-center text-[#131b2e]">Call</a>
               </div>
             </div>
           ) : null}
@@ -141,23 +141,23 @@ export default function Community() {
 
         <div className="mb-8 grid gap-3 md:grid-cols-3">
           {officialCards.filter((card) => !card.offerOnly || freeMonthOfferActive).map((card) => (
-            <article key={card.title} className="rounded-[24px] border border-[#1e1633]/8 bg-white p-5 shadow-sm">
-              <h2 className="text-base font-black text-[#1e1633]">{card.title}</h2>
-              <p className="mt-2 text-sm font-semibold leading-6 text-[#6f7291]">{card.copy}</p>
+            <article key={card.title} className="rounded-[24px] border border-[#131b2e]/8 bg-white p-5 shadow-sm">
+              <h2 className="text-base font-black text-[#131b2e]">{card.title}</h2>
+              <p className="mt-2 text-sm font-semibold leading-6 text-[#464555]">{card.copy}</p>
             </article>
           ))}
         </div>
 
-        <div className="mb-8 flex flex-col gap-3 rounded-[24px] border border-[#1e1633]/8 bg-[#1e1633] p-5 text-white sm:flex-row sm:items-center sm:justify-between">
+        <div className="mb-8 flex flex-col gap-3 rounded-[24px] border border-[#131b2e]/8 bg-[#131b2e] p-5 text-white sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="text-sm font-black">Contact BlipOut</p>
             <p className="mt-1 text-sm font-semibold text-white/70">For onboarding, subscriptions, support, and launch questions.</p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <a href="tel:7989228853" className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-black text-[#1e1633]">
+            <a href="tel:7989228853" className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-black text-[#131b2e]">
               <Phone size={15} /> 7989228853
             </a>
-            <a href="mailto:contact@blipout.com" className="inline-flex items-center gap-2 rounded-full bg-[#6c5ce7] px-4 py-2 text-sm font-black text-white">
+            <a href="mailto:contact@blipout.com" className="inline-flex items-center gap-2 rounded-full bg-[#4f46e5] px-4 py-2 text-sm font-black text-white">
               <Mail size={15} /> contact@blipout.com
             </a>
           </div>
@@ -166,7 +166,7 @@ export default function Community() {
         <div className="mb-6 flex gap-2 overflow-x-auto pb-2">
           <button
             onClick={() => setSelectedTag("")}
-            className={`rounded-full px-4 py-2 text-sm font-semibold ${!selectedTag ? "bg-[#1e1633] text-white" : "bg-white text-[#6f7291]"}`}
+            className={`rounded-full px-4 py-2 text-sm font-semibold ${!selectedTag ? "bg-[#131b2e] text-white" : "bg-white text-[#464555]"}`}
           >
             All
           </button>
@@ -174,7 +174,7 @@ export default function Community() {
             <button
               key={tag}
               onClick={() => setSelectedTag(tag)}
-              className={`inline-flex items-center gap-1 rounded-full px-4 py-2 text-sm font-semibold ${selectedTag === tag ? "bg-[#6c5ce7] text-white" : "bg-white text-[#6f7291]"}`}
+              className={`inline-flex items-center gap-1 rounded-full px-4 py-2 text-sm font-semibold ${selectedTag === tag ? "bg-[#4f46e5] text-white" : "bg-white text-[#464555]"}`}
             >
               <Tag size={13} />
               {tag}
@@ -194,7 +194,7 @@ export default function Community() {
               {posts.map((post) => (
               <article
                 key={post.id}
-                className="flex min-h-[250px] flex-col rounded-lg border border-[#1e1633]/8 bg-white p-5 shadow-sm"
+                className="flex min-h-[250px] flex-col rounded-lg border border-[#131b2e]/8 bg-white p-5 shadow-sm"
               >
                 {post.image_url ? (
                   <img
@@ -206,7 +206,7 @@ export default function Community() {
                   />
                 ) : null}
                 <h2 className="text-lg font-bold">{post.title}</h2>
-                <p className="mt-2 flex-1 text-sm leading-6 text-[#6f7291]">{post.excerpt}</p>
+                <p className="mt-2 flex-1 text-sm leading-6 text-[#464555]">{post.excerpt}</p>
                 <div className="mt-4 flex items-center justify-between gap-3 text-xs text-[#8b8fa8]">
                   <span>{post.author_name}</span>
                   <span className="inline-flex items-center gap-1">
@@ -216,7 +216,7 @@ export default function Community() {
                 </div>
                 <button
                   onClick={() => setSelectedPost(post)}
-                  className="mt-4 rounded-full border border-[#6c5ce7]/20 px-4 py-2 text-sm font-semibold text-[#6c5ce7]"
+                  className="mt-4 rounded-full border border-[#4f46e5]/20 px-4 py-2 text-sm font-semibold text-[#4f46e5]"
                 >
                   Read more
                 </button>
@@ -225,9 +225,9 @@ export default function Community() {
             </div>
           ) : (
             <div className="rounded-[28px] border border-dashed border-[#d8dcf0] bg-white px-6 py-12 text-center">
-              <MessageSquareText className="mx-auto size-10 text-[#6c5ce7]" />
-              <h2 className="mt-4 text-xl font-semibold text-[#1e1633]">Official posts are coming soon</h2>
-              <p className="mt-2 text-sm text-[#6f7291]">
+              <MessageSquareText className="mx-auto size-10 text-[#4f46e5]" />
+              <h2 className="mt-4 text-xl font-semibold text-[#131b2e]">Official posts are coming soon</h2>
+              <p className="mt-2 text-sm text-[#464555]">
                 BlipOut community posts are published by the admin team. Check back here for launch notes, seller guidance, and product updates.
               </p>
             </div>
@@ -243,7 +243,7 @@ export default function Community() {
           >
             <button
               onClick={() => setSelectedPost(null)}
-              className="float-right rounded-full p-2 hover:bg-[#f5f6fa]"
+              className="float-right rounded-full p-2 hover:bg-[#faf8ff]"
               aria-label="Close"
             >
               <X size={18} />

@@ -51,25 +51,25 @@ export default function DpdpNoticeGate() {
   if (!isVisible) return null;
 
   return (
-    <div className="fixed inset-0 z-[180] flex items-end bg-[#1e1633]/55 px-3 pb-3 pt-16 backdrop-blur-sm sm:items-center sm:justify-center sm:p-6">
+    <div className="fixed inset-0 z-[180] flex items-end bg-[#131b2e]/55 px-3 pb-3 pt-16 backdrop-blur-sm sm:items-center sm:justify-center sm:p-6">
       <section
         role="dialog"
         aria-modal="true"
         aria-labelledby="dpdp-notice-title"
-        className="w-full max-w-xl rounded-[2rem] border border-white/70 bg-white p-5 text-[#1e1633] shadow-[0_32px_90px_rgba(30,22,51,0.28)] sm:p-7"
+        className="w-full max-w-xl rounded-[2rem] border border-white/70 bg-white p-5 text-[#131b2e] shadow-[0_32px_90px_rgba(30,22,51,0.28)] sm:p-7"
       >
-        <p className="text-xs font-black uppercase tracking-[0.2em] text-[#6c5ce7]">
+        <p className="text-xs font-black uppercase tracking-[0.2em] text-[#4f46e5]">
           Data Processing Notice
         </p>
         <h2 id="dpdp-notice-title" className="mt-3 text-2xl font-black">
           How BlipOut uses your data
         </h2>
-        <p className="mt-3 text-sm font-semibold leading-6 text-[#6f7291]">
+        <p className="mt-3 text-sm font-semibold leading-6 text-[#464555]">
           Under India&apos;s DPDP Act, we explain the data used to run your account and orders in plain language.
         </p>
         <div className="mt-5 grid gap-3">
           {noticeItems.map((item) => (
-            <p key={item} className="rounded-2xl bg-[#f7f5ff] px-4 py-3 text-sm font-semibold leading-6 text-[#322657]">
+            <p key={item} className="rounded-2xl bg-[#f2f3ff] px-4 py-3 text-sm font-semibold leading-6 text-[#322657]">
               {item}
             </p>
           ))}
@@ -78,7 +78,7 @@ export default function DpdpNoticeGate() {
           type="button"
           onClick={acceptNotice}
           disabled={isSubmitting}
-          className="mt-5 flex min-h-12 w-full items-center justify-center rounded-full bg-[#6c5ce7] px-5 text-sm font-black text-white shadow-[0_18px_38px_rgba(108,92,231,0.28)] disabled:cursor-not-allowed disabled:opacity-70"
+          className="mt-5 flex min-h-12 w-full items-center justify-center rounded-full bg-[#4f46e5] px-5 text-sm font-black text-white shadow-[0_18px_38px_rgba(108,92,231,0.28)] disabled:cursor-not-allowed disabled:opacity-70"
         >
           {isSubmitting ? "Saving..." : "I understand"}
         </button>

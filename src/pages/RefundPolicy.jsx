@@ -24,41 +24,41 @@ export default function RefundPolicy() {
   const navigate = useNavigate();
 
   return (
-    <main className="min-h-screen bg-[#f5f6fa] px-4 py-8 text-[#36314f] sm:py-12">
+    <main className="min-h-screen bg-[#faf8ff] px-4 py-8 text-[#36314f] sm:py-12">
       <article className="mx-auto max-w-4xl rounded-lg border border-[#e7e5f2] bg-white p-5 shadow-[0_18px_50px_rgba(27,20,51,0.08)] sm:p-8">
-        <nav aria-label="Breadcrumb" className="mb-6 flex items-center gap-2 text-sm text-[#6f7291]">
-          <Link to="/" className="hover:text-[#6c5ce7]">Home</Link>
+        <nav aria-label="Breadcrumb" className="mb-6 flex items-center gap-2 text-sm text-[#464555]">
+          <Link to="/" className="hover:text-[#4f46e5]">Home</Link>
           <span>/</span>
-          <span className="font-semibold text-[#1e1633]">Refund Policy</span>
+          <span className="font-semibold text-[#131b2e]">Refund Policy</span>
         </nav>
         <button
-          className="min-h-12 rounded-full border border-[#dedbef] px-5 font-semibold text-[#1e1633] transition hover:border-[#6c5ce7] hover:text-[#6c5ce7]"
+          className="min-h-12 rounded-full border border-[#dedbef] px-5 font-semibold text-[#131b2e] transition hover:border-[#4f46e5] hover:text-[#4f46e5]"
           onClick={() => navigate(-1)}
           type="button"
         >
           Back
         </button>
 
-        <p className="mt-7 text-xs font-bold uppercase tracking-[0.22em] text-[#6c5ce7]">
+        <p className="mt-7 text-xs font-bold uppercase tracking-[0.22em] text-[#4f46e5]">
           Effective 11 May 2026
         </p>
-        <h1 className="mt-3 text-4xl font-semibold tracking-[-0.04em] text-[#1e1633] sm:text-5xl">
+        <h1 className="mt-3 text-4xl font-semibold tracking-[-0.04em] text-[#131b2e] sm:text-5xl">
           Cancellation and Refund Policy
         </h1>
-        <p className="mt-4 max-w-3xl text-base leading-8 text-[#6f7291]">
+        <p className="mt-4 max-w-3xl text-base leading-8 text-[#464555]">
           This policy explains when a BlipOut order can be cancelled, how refunds are reviewed, and how approved refunds are credited.
         </p>
 
         <div className="mt-8 grid gap-4">
           {sections.map((section) => (
-            <section key={section.title} className="rounded-2xl border border-[#e7e5f2] bg-[#fbfbff] p-5">
-              <h2 className="text-xl font-bold text-[#1e1633]">{section.title}</h2>
-              <p className="mt-3 text-sm leading-7 text-[#5e627d]">{section.body}</p>
+            <section key={section.title} className="rounded-2xl border border-[#e7e5f2] bg-[#ffffff] p-5">
+              <h2 className="text-xl font-bold text-[#131b2e]">{section.title}</h2>
+              <p className="mt-3 text-sm leading-7 text-[#464555]">{section.body}</p>
             </section>
           ))}
         </div>
 
-        <p className="mt-8 rounded-2xl bg-[#f1eeff] p-5 text-sm font-semibold leading-7 text-[#322657]">
+        <p className="mt-8 rounded-2xl bg-[#e2e7ff] p-5 text-sm font-semibold leading-7 text-[#322657]">
           For refund help, raise an in-app support request from the order details screen or contact contact@blipout.com with your order number.
         </p>
       </article>

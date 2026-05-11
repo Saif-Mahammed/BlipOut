@@ -40,29 +40,29 @@ const previewStores = ["Open stores", "Live stock", "Order status"];
 function PhonePreview() {
   return (
     <div className="relative mx-auto w-full max-w-[340px] sm:max-w-[360px]">
-      <div className="absolute -right-8 top-10 hidden h-72 w-36 rounded-full bg-[#6c5ce7]/18 blur-3xl sm:block" />
-      <div className="relative rounded-[2rem] border-[8px] border-[#14101f] bg-[#fbfbff] p-3 shadow-[0_30px_78px_rgba(30,22,51,0.24)] sm:rounded-[2.3rem] sm:border-[10px] sm:p-4">
+      <div className="absolute -right-8 top-10 hidden h-72 w-36 rounded-full bg-[#4f46e5]/18 blur-3xl sm:block" />
+      <div className="relative rounded-[2rem] border-[8px] border-[#14101f] bg-[#ffffff] p-3 shadow-[0_30px_78px_rgba(30,22,51,0.24)] sm:rounded-[2.3rem] sm:border-[10px] sm:p-4">
         <div className="absolute left-1/2 top-2 h-5 w-24 -translate-x-1/2 rounded-full bg-[#14101f] sm:h-6 sm:w-28" />
         <div className="pt-7 sm:pt-8">
           <div className="flex items-start justify-between">
             <div>
-              <p className="text-lg font-bold text-[#1e1633]">
+              <p className="text-lg font-bold text-[#131b2e]">
                 Hello there
               </p>
-              <p className="mt-2 text-xs font-semibold text-[#6f7291]">Delivering to</p>
-              <button className="mt-0.5 inline-flex min-h-10 items-center gap-1 rounded-full pr-2 text-sm font-black text-[#1e1633]">
+              <p className="mt-2 text-xs font-semibold text-[#464555]">Delivering to</p>
+              <button className="mt-0.5 inline-flex min-h-10 items-center gap-1 rounded-full pr-2 text-sm font-black text-[#131b2e]">
                 Home
                 <span aria-hidden="true">⌄</span>
               </button>
             </div>
-            <button className="relative flex size-11 items-center justify-center rounded-full border border-[#1e1633]/10 bg-white shadow-[0_12px_28px_rgba(30,22,51,0.08)]">
+            <button className="relative flex size-11 items-center justify-center rounded-full border border-[#131b2e]/10 bg-white shadow-[0_12px_28px_rgba(30,22,51,0.08)]">
               <Bell size={18} />
               <span className="absolute right-2 top-2 size-2.5 rounded-full bg-[#ef4444]" />
             </button>
           </div>
 
-          <div className="mt-5 flex min-h-12 items-center gap-3 rounded-2xl border border-[#1e1633]/10 bg-white px-4 text-sm font-semibold text-[#9a9fbc] shadow-[0_12px_28px_rgba(30,22,51,0.06)]">
-            <Search className="shrink-0 text-[#1e1633]" size={18} />
+          <div className="mt-5 flex min-h-12 items-center gap-3 rounded-2xl border border-[#131b2e]/10 bg-white px-4 text-sm font-semibold text-[#9a9fbc] shadow-[0_12px_28px_rgba(30,22,51,0.06)]">
+            <Search className="shrink-0 text-[#131b2e]" size={18} />
             Search products or stores
           </div>
 
@@ -90,11 +90,11 @@ function PhonePreview() {
 
           <div className="mt-4 grid grid-cols-4 gap-2">
             {categories.map(({ Icon, label }) => (
-              <div key={label} className="rounded-2xl border border-[#1e1633]/8 bg-white p-2 text-center shadow-[0_10px_24px_rgba(30,22,51,0.05)]">
-                <span className="mx-auto flex size-8 items-center justify-center rounded-xl bg-[#f4f1ff] text-[#6c5ce7]">
+              <div key={label} className="rounded-2xl border border-[#131b2e]/8 bg-white p-2 text-center shadow-[0_10px_24px_rgba(30,22,51,0.05)]">
+                <span className="mx-auto flex size-8 items-center justify-center rounded-xl bg-[#f4f1ff] text-[#4f46e5]">
                   <Icon size={16} />
                 </span>
-                <p className="mt-1 truncate text-[0.68rem] font-bold text-[#4f5270]">
+                <p className="mt-1 truncate text-[0.68rem] font-bold text-[#464555]">
                   {label}
                 </p>
               </div>
@@ -102,25 +102,25 @@ function PhonePreview() {
           </div>
 
           <div className="mt-5 flex items-center justify-between">
-            <h2 className="text-base font-bold text-[#1e1633]">
+            <h2 className="text-base font-bold text-[#131b2e]">
               Store discovery
             </h2>
-            <span className="text-xs font-black text-[#6c5ce7]">Live</span>
+            <span className="text-xs font-black text-[#4f46e5]">Live</span>
           </div>
           <div className="mt-3 grid grid-cols-3 gap-2">
             {previewStores.map((item) => (
-              <div key={item} className="rounded-2xl border border-[#1e1633]/8 bg-white p-2 shadow-[0_12px_26px_rgba(30,22,51,0.06)]">
-                <div className="flex h-16 items-center justify-center rounded-xl bg-[#f1eeff] text-[#6c5ce7]">
+              <div key={item} className="rounded-2xl border border-[#131b2e]/8 bg-white p-2 shadow-[0_12px_26px_rgba(30,22,51,0.06)]">
+                <div className="flex h-16 items-center justify-center rounded-xl bg-[#e2e7ff] text-[#4f46e5]">
                   <CheckCircle2 size={22} />
                 </div>
-                <p className="mt-2 text-center text-[0.68rem] font-black leading-4 text-[#1e1633]">{item}</p>
+                <p className="mt-2 text-center text-[0.68rem] font-black leading-4 text-[#131b2e]">{item}</p>
               </div>
             ))}
           </div>
 
-          <div className="mt-5 grid grid-cols-4 border-t border-[#1e1633]/8 pt-3 text-center text-[0.68rem] font-bold text-[#6f7291]">
+          <div className="mt-5 grid grid-cols-4 border-t border-[#131b2e]/8 pt-3 text-center text-[0.68rem] font-bold text-[#464555]">
             {["Home", "Orders", "Wallet", "Profile"].map((item, index) => (
-              <span key={item} className={index === 0 ? "text-[#6c5ce7]" : ""}>
+              <span key={item} className={index === 0 ? "text-[#4f46e5]" : ""}>
                 {item}
               </span>
             ))}
@@ -297,12 +297,12 @@ function PwaInstallPrompt() {
   if (!visible) return null;
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-50 border-t border-[#1e1633]/8 bg-white px-4 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-3 shadow-[0_-18px_44px_rgba(30,22,51,0.14)] md:hidden">
+    <div className="fixed inset-x-0 bottom-0 z-50 border-t border-[#131b2e]/8 bg-white px-4 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-3 shadow-[0_-18px_44px_rgba(30,22,51,0.14)] md:hidden">
       <div className="mx-auto flex max-w-md items-center gap-3">
         <img src="/blipout-logo-mark.jpg" alt="BlipOut logo" className="size-10 rounded-xl object-cover" />
-        <p className="flex-1 text-sm font-bold leading-5 text-[#1e1633]">Add to home screen for the best experience</p>
-        <button type="button" onClick={install} className="rounded-full bg-[#6c5ce7] px-4 py-2 text-xs font-black text-white">Install</button>
-        <button type="button" onClick={dismiss} aria-label="Dismiss install prompt" className="flex size-9 items-center justify-center rounded-full text-[#6f7291] hover:bg-[#f1eeff]">
+        <p className="flex-1 text-sm font-bold leading-5 text-[#131b2e]">Add to home screen for the best experience</p>
+        <button type="button" onClick={install} className="rounded-full bg-[#4f46e5] px-4 py-2 text-xs font-black text-white">Install</button>
+        <button type="button" onClick={dismiss} aria-label="Dismiss install prompt" className="flex size-9 items-center justify-center rounded-full text-[#464555] hover:bg-[#e2e7ff]">
           <X size={17} />
         </button>
       </div>
@@ -388,7 +388,7 @@ export default function App() {
   const grievanceOfficerName = platformConfig?.grievance_officer_name || "BlipOut Grievance Officer";
   const grievanceOfficerEmail = platformConfig?.grievance_officer_email || "contact@blipout.com";
   const navClass = (id) =>
-    `transition hover:text-[#6c5ce7] ${activeSection === id ? "text-[#6c5ce7]" : ""}`;
+    `transition hover:text-[#4f46e5] ${activeSection === id ? "text-[#4f46e5]" : ""}`;
   const closeMobile = () => setMobileOpen(false);
 
   return (
@@ -398,19 +398,19 @@ export default function App() {
           <Link to={ROUTES.HOME} aria-label="BlipOut home">
             <BlipOutWordmark />
           </Link>
-          <nav className="hidden items-center gap-7 text-sm font-bold text-[#4f5270] md:flex">
+          <nav className="hidden items-center gap-7 text-sm font-bold text-[#464555] md:flex">
             <a className={navClass("shop")} href="#shop" aria-current={activeSection === "shop" ? "page" : undefined}>Shop</a>
             <a className={navClass("how-it-works")} href="#how-it-works" aria-current={activeSection === "how-it-works" ? "page" : undefined}>How it works</a>
-            <Link className="transition hover:text-[#6c5ce7]" to={ROUTES.PRIVACY}>Privacy</Link>
+            <Link className="transition hover:text-[#4f46e5]" to={ROUTES.PRIVACY}>Privacy</Link>
           </nav>
           <div className="hidden items-center gap-3 md:flex">
-            <Link className="text-sm font-bold text-[#4f5270] transition hover:text-[#6c5ce7]" to={ROUTES.LOGIN_CUSTOMER}>Log in</Link>
-            <Link className="inline-flex min-h-11 items-center gap-2 rounded-full border border-[#1e1633]/10 bg-white px-4 text-sm font-bold text-[#1e1633] shadow-[0_14px_32px_rgba(30,22,51,0.08)] transition hover:border-[#6c5ce7]/30 hover:text-[#6c5ce7]" to={shoppingRoute}>
+            <Link className="text-sm font-bold text-[#464555] transition hover:text-[#4f46e5]" to={ROUTES.LOGIN_CUSTOMER}>Log in</Link>
+            <Link className="inline-flex min-h-11 items-center gap-2 rounded-full border border-[#131b2e]/10 bg-white px-4 text-sm font-bold text-[#131b2e] shadow-[0_14px_32px_rgba(30,22,51,0.08)] transition hover:border-[#4f46e5]/30 hover:text-[#4f46e5]" to={shoppingRoute}>
               Start Shopping
               <ArrowRight size={16} />
             </Link>
           </div>
-          <button type="button" onClick={() => setMobileOpen(true)} className="flex size-11 items-center justify-center rounded-full border border-[#1e1633]/10 bg-white text-[#1e1633] shadow-sm md:hidden" aria-label="Open navigation">
+          <button type="button" onClick={() => setMobileOpen(true)} className="flex size-11 items-center justify-center rounded-full border border-[#131b2e]/10 bg-white text-[#131b2e] shadow-sm md:hidden" aria-label="Open navigation">
             <Menu size={21} />
           </button>
         </div>
@@ -419,7 +419,7 @@ export default function App() {
       <AnimatePresence>
         {mobileOpen ? (
           <motion.div
-            className="fixed inset-0 z-[140] flex items-end bg-[#1e1633]/38 px-3 pb-3 pt-16 backdrop-blur-sm md:hidden"
+            className="fixed inset-0 z-[140] flex items-end bg-[#131b2e]/38 px-3 pb-3 pt-16 backdrop-blur-sm md:hidden"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -434,9 +434,9 @@ export default function App() {
               onClick={(event) => event.stopPropagation()}
               aria-label="Mobile navigation"
             >
-              <div className="flex items-center justify-between border-b border-[#1e1633]/8 px-4 py-3">
+              <div className="flex items-center justify-between border-b border-[#131b2e]/8 px-4 py-3">
                 <BlipOutWordmark className="scale-90 origin-left" />
-                <button type="button" onClick={closeMobile} aria-label="Close navigation" className="flex size-10 items-center justify-center rounded-full bg-[#f1eeff] text-[#1e1633]">
+                <button type="button" onClick={closeMobile} aria-label="Close navigation" className="flex size-10 items-center justify-center rounded-full bg-[#e2e7ff] text-[#131b2e]">
                   <X size={19} />
                 </button>
               </div>
@@ -444,7 +444,7 @@ export default function App() {
                 <Link
                   onClick={closeMobile}
                   to={shoppingRoute}
-                  className="flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-[#6c5ce7] px-5 text-sm font-black !text-white shadow-[0_18px_38px_rgba(108,92,231,0.28)]"
+                  className="flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-[#4f46e5] px-5 text-sm font-black !text-white shadow-[0_18px_38px_rgba(108,92,231,0.28)]"
                 >
                   Start Shopping
                   <ArrowRight size={17} />
@@ -458,23 +458,23 @@ export default function App() {
                       key={label}
                       onClick={closeMobile}
                       href={href}
-                      className="rounded-2xl border border-[#1e1633]/10 bg-[#fbfbff] p-3 text-left"
+                      className="rounded-2xl border border-[#131b2e]/10 bg-[#ffffff] p-3 text-left"
                     >
-                      <Icon className="text-[#6c5ce7]" size={18} />
-                      <span className="mt-2 block text-sm font-black text-[#1e1633]">{label}</span>
-                      <span className="block text-xs font-semibold text-[#6f7291]">{sub}</span>
+                      <Icon className="text-[#4f46e5]" size={18} />
+                      <span className="mt-2 block text-sm font-black text-[#131b2e]">{label}</span>
+                      <span className="block text-xs font-semibold text-[#464555]">{sub}</span>
                     </a>
                   ))}
                 </div>
                 <div className="grid grid-cols-2 gap-2">
-                  <Link onClick={closeMobile} to={ROUTES.LOGIN_CUSTOMER} className="flex min-h-11 items-center justify-center rounded-full border border-[#1e1633]/10 bg-white px-4 text-sm font-bold text-[#1e1633]">
+                  <Link onClick={closeMobile} to={ROUTES.LOGIN_CUSTOMER} className="flex min-h-11 items-center justify-center rounded-full border border-[#131b2e]/10 bg-white px-4 text-sm font-bold text-[#131b2e]">
                     Log in
                   </Link>
-                  <Link onClick={closeMobile} to={ROUTES.SIGNUP} className="flex min-h-11 items-center justify-center rounded-full bg-[#1e1633] px-4 text-sm font-bold !text-white">
+                  <Link onClick={closeMobile} to={ROUTES.SIGNUP} className="flex min-h-11 items-center justify-center rounded-full bg-[#131b2e] px-4 text-sm font-bold !text-white">
                     <span className="text-white">Sign up</span>
                   </Link>
                 </div>
-                <Link onClick={closeMobile} to={ROUTES.PRIVACY} className="text-center text-xs font-bold text-[#6f7291]">
+                <Link onClick={closeMobile} to={ROUTES.PRIVACY} className="text-center text-xs font-bold text-[#464555]">
                   Privacy policy
                 </Link>
               </div>
@@ -485,12 +485,12 @@ export default function App() {
 
       <main>
         {announcements.length ? (
-          <section className="border-b border-[#6c5ce7]/15 bg-[#f1eeff] px-4 py-3 text-[#1e1633]">
+          <section className="border-b border-[#4f46e5]/15 bg-[#e2e7ff] px-4 py-3 text-[#131b2e]">
             <div className="mx-auto flex max-w-7xl flex-col gap-1 sm:flex-row sm:items-center sm:justify-center sm:gap-3">
-              <span className="text-sm font-black uppercase tracking-[0.16em] text-[#6c5ce7]">
+              <span className="text-sm font-black uppercase tracking-[0.16em] text-[#4f46e5]">
                 {announcements[0].title}
               </span>
-              <span className="text-sm font-semibold text-[#4f5270]">
+              <span className="text-sm font-semibold text-[#464555]">
                 {announcements[0].body}
               </span>
             </div>
@@ -507,23 +507,23 @@ export default function App() {
           ) : null}
           <div className="mx-auto grid w-full max-w-7xl items-center gap-9 lg:grid-cols-[1fr_1fr] xl:grid-cols-[1fr_1.35fr]">
             <div className="w-full min-w-0 max-w-[calc(100vw-2rem)] sm:max-w-3xl">
-              <h1 className="max-w-[calc(100vw-2rem)] text-balance text-[2.35rem] font-bold leading-[1.04] text-[#1e1633] sm:max-w-none sm:text-6xl lg:text-7xl">
+              <h1 className="max-w-[calc(100vw-2rem)] text-balance text-[2.35rem] font-bold leading-[1.04] text-[#131b2e] sm:max-w-none sm:text-6xl lg:text-7xl">
                 Order from your neighbourhood
               </h1>
-              <p className="mt-5 max-w-[21rem] text-base font-semibold leading-7 text-[#4f5270] sm:max-w-[36rem] sm:text-xl sm:leading-8">
+              <p className="mt-5 max-w-[21rem] text-base font-semibold leading-7 text-[#464555] sm:max-w-[36rem] sm:text-xl sm:leading-8">
                 Local shopping, secure payments, store dashboards, and delivery tracking in one clean app.
               </p>
-              <div className="mt-4 flex flex-wrap items-center gap-3 text-xs font-semibold text-[#5e627d]">
+              <div className="mt-4 flex flex-wrap items-center gap-3 text-xs font-semibold text-[#464555]">
                 <span className="flex items-center gap-1.5"><ShieldCheck size={14} className="text-green-500" /> Secure payments</span>
-                <span className="flex items-center gap-1.5"><CheckCircle2 size={14} className="text-[#6c5ce7]" /> Live order status</span>
-                <span className="flex items-center gap-1.5"><Truck size={14} className="text-[#6c5ce7]" /> Verified rider access</span>
+                <span className="flex items-center gap-1.5"><CheckCircle2 size={14} className="text-[#4f46e5]" /> Live order status</span>
+                <span className="flex items-center gap-1.5"><Truck size={14} className="text-[#4f46e5]" /> Verified rider access</span>
               </div>
               <div className="mt-5 flex flex-col gap-3 sm:flex-row">
-                <Link className="inline-flex min-h-14 items-center justify-center gap-2 rounded-full bg-[#6c5ce7] px-8 text-base font-black !text-white shadow-[0_20px_44px_rgba(108,92,231,0.28)] transition hover:bg-[#5b4bd6]" to={shoppingRoute}>
+                <Link className="inline-flex min-h-14 items-center justify-center gap-2 rounded-full bg-[#4f46e5] px-8 text-base font-black !text-white shadow-[0_20px_44px_rgba(108,92,231,0.28)] transition hover:bg-[#3525cd]" to={shoppingRoute}>
                   Start Shopping
                   <ArrowRight size={18} />
                 </Link>
-                <Link className="inline-flex min-h-14 items-center justify-center gap-2 rounded-full border border-[#1e1633]/10 bg-white px-7 text-base font-black text-[#1e1633] transition hover:border-[#6c5ce7]/40 hover:text-[#6c5ce7]" to={ROUTES.SIGNUP}>
+                <Link className="inline-flex min-h-14 items-center justify-center gap-2 rounded-full border border-[#131b2e]/10 bg-white px-7 text-base font-black text-[#131b2e] transition hover:border-[#4f46e5]/40 hover:text-[#4f46e5]" to={ROUTES.SIGNUP}>
                   Customer or store signup
                 </Link>
               </div>
@@ -534,9 +534,9 @@ export default function App() {
                   { label: "Delivery Partner", desc: "Ops-issued login", to: ROUTES.LOGIN_PARTNER },
                   { label: "Street Vendor", desc: "Broadcast live", to: ROUTES.SIGNUP },
                 ].map(({ label, desc, to }) => (
-                  <Link key={label} to={to} className="inline-flex flex-col rounded-2xl border border-[#1e1633]/10 bg-white px-4 py-2 shadow-sm transition hover:border-[#6c5ce7]/40 hover:shadow-md">
-                    <span className="text-xs font-black text-[#1e1633]">{label}</span>
-                    <span className="text-[0.7rem] font-semibold text-[#6f7291]">{desc}</span>
+                  <Link key={label} to={to} className="inline-flex flex-col rounded-2xl border border-[#131b2e]/10 bg-white px-4 py-2 shadow-sm transition hover:border-[#4f46e5]/40 hover:shadow-md">
+                    <span className="text-xs font-black text-[#131b2e]">{label}</span>
+                    <span className="text-[0.7rem] font-semibold text-[#464555]">{desc}</span>
                   </Link>
                 ))}
               </div>
@@ -547,12 +547,12 @@ export default function App() {
                 <FadeUp>
                   <div className="hidden rounded-[2rem] bg-white/82 p-5 shadow-[0_24px_70px_rgba(30,22,51,0.12)] backdrop-blur xl:block">
                     <div className="rounded-[1.5rem] bg-[linear-gradient(180deg,#f5f0ff,#fff)] p-5">
-                      <Store className="text-[#6c5ce7]" size={32} />
+                      <Store className="text-[#4f46e5]" size={32} />
                       <h2 className="mt-5 text-2xl font-bold">Local stores first.</h2>
-                      <p className="mt-2 text-sm font-semibold leading-6 text-[#6f7291]">Clean browsing, fast cart access, and order tracking without extra noise.</p>
+                      <p className="mt-2 text-sm font-semibold leading-6 text-[#464555]">Clean browsing, fast cart access, and order tracking without extra noise.</p>
                       <div className="mt-5 grid gap-2">
                         {["Fresh products", "Nearby sellers", "Live support"].map((item) => (
-                          <div key={item} className="flex items-center gap-2 text-sm font-bold text-[#2a2147]">
+                          <div key={item} className="flex items-center gap-2 text-sm font-bold text-[#283044]">
                             <CheckMark />
                             {item}
                           </div>
@@ -567,13 +567,13 @@ export default function App() {
           </div>
         </section>
 
-        <section className="border-y border-[#1e1633]/8 bg-white">
+        <section className="border-y border-[#131b2e]/8 bg-white">
           <div className="mx-auto grid max-w-7xl auto-cols-[minmax(260px,1fr)] grid-flow-col overflow-x-auto md:grid-flow-row md:grid-cols-4">
             {platformFacts.map((fact, index) => (
               <FadeUp key={fact.title} delay={index * 0.04}>
                 <div className="min-h-44 px-6 py-6">
-                  <p className="text-base font-black text-[#1e1633]">{fact.title}</p>
-                  <p className="mt-3 text-sm font-semibold leading-6 text-[#6f7291]">{fact.body}</p>
+                  <p className="text-base font-black text-[#131b2e]">{fact.title}</p>
+                  <p className="mt-3 text-sm font-semibold leading-6 text-[#464555]">{fact.body}</p>
                 </div>
               </FadeUp>
             ))}
@@ -583,25 +583,25 @@ export default function App() {
         <section id="how-it-works" className="bg-white px-4 py-16 sm:px-6 lg:px-8">
           <div className="mx-auto max-w-7xl">
             <div className="max-w-2xl">
-              <h2 className="text-3xl font-bold text-[#1e1633] sm:text-4xl">How it works</h2>
-              <p className="mt-3 text-base font-medium leading-7 text-[#5e627d]">A faster local shopping flow, built around where you actually are.</p>
+              <h2 className="text-3xl font-bold text-[#131b2e] sm:text-4xl">How it works</h2>
+              <p className="mt-3 text-base font-medium leading-7 text-[#464555]">A faster local shopping flow, built around where you actually are.</p>
             </div>
             <div className="mt-10 grid gap-6">
               {howItWorks.map(({ Icon, title, body }, index) => (
                 <FadeUp key={title} delay={index * 0.05}>
-                  <article className="grid gap-5 rounded-[2rem] border border-[#1e1633]/8 bg-[#fbfbff] p-5 shadow-[0_18px_44px_rgba(30,22,51,0.06)] md:grid-cols-[1fr_320px] md:items-center md:p-7">
+                  <article className="grid gap-5 rounded-[2rem] border border-[#131b2e]/8 bg-[#ffffff] p-5 shadow-[0_18px_44px_rgba(30,22,51,0.06)] md:grid-cols-[1fr_320px] md:items-center md:p-7">
                     <div className="flex gap-5">
-                      <span className="flex size-16 shrink-0 items-center justify-center rounded-full bg-[#6c5ce7] text-2xl font-black text-white">{index + 1}</span>
+                      <span className="flex size-16 shrink-0 items-center justify-center rounded-full bg-[#4f46e5] text-2xl font-black text-white">{index + 1}</span>
                       <div>
-                        <h3 className="text-2xl font-black text-[#1e1633]">{title}</h3>
-                        <p className="mt-3 text-sm font-medium leading-7 text-[#5e627d] sm:text-base">{body}</p>
+                        <h3 className="text-2xl font-black text-[#131b2e]">{title}</h3>
+                        <p className="mt-3 text-sm font-medium leading-7 text-[#464555] sm:text-base">{body}</p>
                       </div>
                     </div>
-                    <div className="flex min-h-36 items-center justify-center rounded-[1.5rem] bg-white text-[#6c5ce7] shadow-inner">
-                      <div className="relative flex size-24 items-center justify-center rounded-[2rem] bg-[#f1eeff]">
+                    <div className="flex min-h-36 items-center justify-center rounded-[1.5rem] bg-white text-[#4f46e5] shadow-inner">
+                      <div className="relative flex size-24 items-center justify-center rounded-[2rem] bg-[#e2e7ff]">
                         <Icon size={38} />
-                        <span className="absolute -right-4 -top-3 rounded-full bg-[#1e1633] px-3 py-1 text-xs font-black text-white">Live</span>
-                        <span className="absolute -bottom-3 -left-5 rounded-full border border-[#1e1633]/8 bg-white px-3 py-2 text-xs font-black text-[#1e1633]">Nearby</span>
+                        <span className="absolute -right-4 -top-3 rounded-full bg-[#131b2e] px-3 py-1 text-xs font-black text-white">Live</span>
+                        <span className="absolute -bottom-3 -left-5 rounded-full border border-[#131b2e]/8 bg-white px-3 py-2 text-xs font-black text-[#131b2e]">Nearby</span>
                       </div>
                     </div>
                   </article>
@@ -611,26 +611,26 @@ export default function App() {
           </div>
         </section>
 
-        <section className="bg-[#f5f6fa] px-4 py-16 sm:px-6 lg:px-8">
+        <section className="bg-[#faf8ff] px-4 py-16 sm:px-6 lg:px-8">
           <div className="mx-auto max-w-7xl">
-            <h2 className="max-w-3xl text-3xl font-bold text-[#1e1633] sm:text-4xl">Built for every role in your neighbourhood</h2>
+            <h2 className="max-w-3xl text-3xl font-bold text-[#131b2e] sm:text-4xl">Built for every role in your neighbourhood</h2>
             <div className="mt-8 grid auto-cols-[minmax(280px,1fr)] grid-flow-col gap-4 overflow-x-auto pb-2 lg:grid-flow-row lg:grid-cols-2 lg:overflow-visible lg:pb-0">
               {roleCards.map(({ role, Icon, benefits, cta, to }, index) => (
                 <FadeUp key={role} delay={index * 0.04}>
-                  <article className="h-full rounded-[2rem] border border-[#1e1633]/8 bg-white p-6 shadow-[0_18px_44px_rgba(30,22,51,0.07)]">
+                  <article className="h-full rounded-[2rem] border border-[#131b2e]/8 bg-white p-6 shadow-[0_18px_44px_rgba(30,22,51,0.07)]">
                     <div className="flex items-center gap-3">
-                      <span className="flex size-12 items-center justify-center rounded-full bg-[#6c5ce7] text-white"><Icon size={24} /></span>
-                      <h3 className="text-xl font-black text-[#1e1633]">{role}</h3>
+                      <span className="flex size-12 items-center justify-center rounded-full bg-[#4f46e5] text-white"><Icon size={24} /></span>
+                      <h3 className="text-xl font-black text-[#131b2e]">{role}</h3>
                     </div>
                     <div className="mt-5 grid gap-3">
                       {benefits.map((benefit) => (
-                        <p key={benefit} className="flex gap-2 text-sm font-semibold leading-6 text-[#4f5270]">
+                        <p key={benefit} className="flex gap-2 text-sm font-semibold leading-6 text-[#464555]">
                           <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-green-500" />
                           {benefit}
                         </p>
                       ))}
                     </div>
-                    <Link to={to} className="mt-6 inline-flex items-center gap-1 text-sm font-black text-[#6c5ce7]">
+                    <Link to={to} className="mt-6 inline-flex items-center gap-1 text-sm font-black text-[#4f46e5]">
                       {cta}
                       <ChevronRight size={16} />
                     </Link>
@@ -643,16 +643,16 @@ export default function App() {
 
         <section className="bg-white px-4 py-16 sm:px-6 lg:px-8">
           <div className="mx-auto max-w-7xl">
-            <h2 className="text-3xl font-bold text-[#1e1633] sm:text-4xl">Built to feel dependable</h2>
+            <h2 className="text-3xl font-bold text-[#131b2e] sm:text-4xl">Built to feel dependable</h2>
             <div className="mt-8 grid gap-4 lg:grid-cols-3">
               {trustPoints.map(({ title, body, Icon }, index) => (
                 <FadeUp key={title} delay={index * 0.05}>
-                  <article className="h-full rounded-[2rem] border border-[#1e1633]/8 bg-white p-6 shadow-[0_18px_44px_rgba(30,22,51,0.07)]">
-                    <div className="flex size-12 items-center justify-center rounded-2xl bg-[#f1eeff] text-[#6c5ce7]">
+                  <article className="h-full rounded-[2rem] border border-[#131b2e]/8 bg-white p-6 shadow-[0_18px_44px_rgba(30,22,51,0.07)]">
+                    <div className="flex size-12 items-center justify-center rounded-2xl bg-[#e2e7ff] text-[#4f46e5]">
                       <Icon size={24} />
                     </div>
-                    <h3 className="mt-5 text-xl font-black text-[#1e1633]">{title}</h3>
-                    <p className="mt-3 text-sm font-semibold leading-7 text-[#4f5270]">{body}</p>
+                    <h3 className="mt-5 text-xl font-black text-[#131b2e]">{title}</h3>
+                    <p className="mt-3 text-sm font-semibold leading-7 text-[#464555]">{body}</p>
                   </article>
                 </FadeUp>
               ))}
@@ -660,11 +660,11 @@ export default function App() {
           </div>
         </section>
 
-        <section className="bg-[#f5f6fa] px-4 py-16 sm:px-6 lg:px-8">
+        <section className="bg-[#faf8ff] px-4 py-16 sm:px-6 lg:px-8">
           <div className="mx-auto max-w-3xl">
-            <h2 className="text-center text-3xl font-bold text-[#1e1633] sm:text-4xl">Common questions</h2>
+            <h2 className="text-center text-3xl font-bold text-[#131b2e] sm:text-4xl">Common questions</h2>
             <FadeUp>
-              <Accordion type="single" collapsible className="mt-8 rounded-[2rem] border border-[#1e1633]/8 bg-white px-5 shadow-[0_18px_44px_rgba(30,22,51,0.06)]">
+              <Accordion type="single" collapsible className="mt-8 rounded-[2rem] border border-[#131b2e]/8 bg-white px-5 shadow-[0_18px_44px_rgba(30,22,51,0.06)]">
                 {faqs.map(([question, answer], index) => (
                   <AccordionItem key={question} value={`item-${index}`}>
                     <AccordionTrigger>{question}</AccordionTrigger>
@@ -680,17 +680,17 @@ export default function App() {
           <div className="mx-auto max-w-7xl">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
               <div>
-                <h2 className="text-xl font-black text-[#1e1633]">BlipOut workflows</h2>
-                <p className="mt-1 text-sm font-semibold text-[#6f7291]">Official updates, launch offer details, and role guidance live in Community.</p>
+                <h2 className="text-xl font-black text-[#131b2e]">BlipOut workflows</h2>
+                <p className="mt-1 text-sm font-semibold text-[#464555]">Official updates, launch offer details, and role guidance live in Community.</p>
               </div>
-              <Link to={ROUTES.COMMUNITY} className="text-sm font-black text-[#6c5ce7]">Open community</Link>
+              <Link to={ROUTES.COMMUNITY} className="text-sm font-black text-[#4f46e5]">Open community</Link>
             </div>
             <FadeUp>
               <div className="mt-4 grid auto-cols-[minmax(260px,1fr)] grid-flow-col gap-4 overflow-x-auto pb-2 md:grid-flow-row md:grid-cols-3 md:overflow-visible md:pb-0">
                 {workflowNotes.map((post) => (
                   <Link key={post.title} to={ROUTES.COMMUNITY} className="rounded-2xl bg-white px-5 py-4 shadow-sm transition hover:shadow-md">
-                    <span className="rounded-full bg-[#6c5ce7] px-3 py-1 text-xs font-black text-white">{post.tag}</span>
-                    <p className="mt-3 text-base font-black leading-6 text-[#1e1633]">{post.title}</p>
+                    <span className="rounded-full bg-[#4f46e5] px-3 py-1 text-xs font-black text-white">{post.tag}</span>
+                    <p className="mt-3 text-base font-black leading-6 text-[#131b2e]">{post.title}</p>
                   </Link>
                 ))}
               </div>
@@ -699,11 +699,11 @@ export default function App() {
         </section>
       </main>
 
-      <footer className="border-t border-[#1e1633]/8 bg-white px-4 py-10 sm:px-6 lg:px-8">
-        <div className="mx-auto grid max-w-7xl grid-cols-2 gap-8 text-sm font-semibold text-[#5e627d] lg:grid-cols-4">
+      <footer className="border-t border-[#131b2e]/8 bg-white px-4 py-10 sm:px-6 lg:px-8">
+        <div className="mx-auto grid max-w-7xl grid-cols-2 gap-8 text-sm font-semibold text-[#464555] lg:grid-cols-4">
           <div className="col-span-2 lg:col-span-1">
             <BlipOutWordmark />
-            <p className="mt-4 text-[#1e1633]">Hyperlocal commerce, delivered.</p>
+            <p className="mt-4 text-[#131b2e]">Hyperlocal commerce, delivered.</p>
             <p className="mt-3">© 2026 BlipOut</p>
           </div>
           <FooterLinks title="Platform" links={[
@@ -726,10 +726,10 @@ export default function App() {
             ["Delivery Partner T&C", ROUTES.TERMS_PARTNER],
             ["Vendor T&C", ROUTES.TERMS_THELA],
           ]} />
-          <div className="col-span-2 rounded-2xl border border-[#1e1633]/8 bg-[#fbfbff] p-4 lg:col-span-4">
-            <h3 className="text-xs font-black uppercase tracking-[0.18em] text-[#1e1633]">Grievance Officer</h3>
-            <p className="mt-2 text-[#1e1633]">{grievanceOfficerName}</p>
-            <a className="mt-1 inline-block hover:text-[#6c5ce7]" href={`mailto:${grievanceOfficerEmail}`}>
+          <div className="col-span-2 rounded-2xl border border-[#131b2e]/8 bg-[#ffffff] p-4 lg:col-span-4">
+            <h3 className="text-xs font-black uppercase tracking-[0.18em] text-[#131b2e]">Grievance Officer</h3>
+            <p className="mt-2 text-[#131b2e]">{grievanceOfficerName}</p>
+            <a className="mt-1 inline-block hover:text-[#4f46e5]" href={`mailto:${grievanceOfficerEmail}`}>
               {grievanceOfficerEmail}
             </a>
           </div>
@@ -743,12 +743,12 @@ export default function App() {
 function FooterLinks({ title, links }) {
   return (
     <nav className="grid gap-2">
-      <h3 className="text-xs font-black uppercase tracking-[0.18em] text-[#1e1633]">{title}</h3>
+      <h3 className="text-xs font-black uppercase tracking-[0.18em] text-[#131b2e]">{title}</h3>
       {links.map(([label, to]) => (
         to.startsWith("mailto:") || to.startsWith("tel:") ? (
-          <a key={label} className="hover:text-[#6c5ce7]" href={to}>{label}</a>
+          <a key={label} className="hover:text-[#4f46e5]" href={to}>{label}</a>
         ) : (
-          <Link key={label} className="hover:text-[#6c5ce7]" to={to}>{label}</Link>
+          <Link key={label} className="hover:text-[#4f46e5]" to={to}>{label}</Link>
         )
       ))}
     </nav>
@@ -757,7 +757,7 @@ function FooterLinks({ title, links }) {
 
 function CheckMark() {
   return (
-    <span className="flex size-5 items-center justify-center rounded-full bg-[#6c5ce7] text-[0.66rem] font-black text-white">
+    <span className="flex size-5 items-center justify-center rounded-full bg-[#4f46e5] text-[0.66rem] font-black text-white">
       ✓
     </span>
   );

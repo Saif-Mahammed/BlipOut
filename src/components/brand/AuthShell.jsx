@@ -29,7 +29,7 @@ export function AuthShell({
   children,
 }) {
   return (
-    <AmbientBackdrop className="min-h-screen bg-[#f5f6fa] text-[#1e1633]">
+    <AmbientBackdrop className="min-h-screen bg-[#faf8ff] text-[#131b2e]">
       <div className="relative mx-auto flex min-h-screen max-w-7xl flex-col px-4 py-4 sm:px-6 sm:py-5 lg:px-8 safe-area-inset-top safe-area-inset-bottom">
         <MotionDiv
           className="flex min-w-0 items-center justify-between gap-3"
@@ -65,10 +65,10 @@ export function AuthShell({
               {eyebrow}
             </Badge>
 
-            <h1 className="mt-6 max-w-4xl text-balance break-words font-display text-[2.55rem] font-semibold leading-[1.03] text-[#1e1633] sm:text-[3.65rem] xl:text-[4.35rem]">
+            <h1 className="mt-6 max-w-4xl text-balance break-words font-display text-[2.55rem] font-semibold leading-[1.03] text-[#131b2e] sm:text-[3.65rem] xl:text-[4.35rem]">
               {title}
             </h1>
-            <p className="mt-6 max-w-full break-words text-base leading-8 text-[#6f7291] [overflow-wrap:anywhere] sm:max-w-2xl sm:text-lg">
+            <p className="mt-6 max-w-full break-words text-base leading-8 text-[#464555] [overflow-wrap:anywhere] sm:max-w-2xl sm:text-lg">
               {description}
             </p>
 
@@ -79,27 +79,27 @@ export function AuthShell({
                     key={card.title}
                     className={
                       card.variant === "launch"
-                        ? "rounded-[1.65rem] border border-[#6c5ce7]/24 bg-[linear-gradient(135deg,#ffffff_0%,#f3efff_58%,#ffffff_100%)] px-5 py-5 shadow-[0_22px_54px_rgba(108,92,231,0.16)] ring-1 ring-white/80"
+                        ? "rounded-[1.65rem] border border-[#4f46e5]/24 bg-[linear-gradient(135deg,#ffffff_0%,#f3efff_58%,#ffffff_100%)] px-5 py-5 shadow-[0_22px_54px_rgba(108,92,231,0.16)] ring-1 ring-white/80"
                         : "paper-panel px-5 py-5"
                     }
                   >
                     <p
                       className={`text-xs font-semibold uppercase tracking-[0.18em] ${
-                        card.variant === "launch" ? "text-[#6c5ce7]" : "text-[#6f7291]"
+                        card.variant === "launch" ? "text-[#4f46e5]" : "text-[#464555]"
                       }`}
                     >
                       {card.kicker || card.title}
                     </p>
                     {card.kicker ? (
-                      <p className="mt-2 text-lg font-black leading-6 text-[#1e1633]">
+                      <p className="mt-2 text-lg font-black leading-6 text-[#131b2e]">
                         {card.title}
                       </p>
                     ) : null}
-                    <p className="mt-3 text-sm font-semibold leading-7 text-[#6f7291]">
+                    <p className="mt-3 text-sm font-semibold leading-7 text-[#464555]">
                       {card.body}
                     </p>
                     {card.footer ? (
-                      <p className="mt-4 rounded-full bg-white px-3 py-2 text-center text-xs font-black text-[#1e1633] shadow-sm">
+                      <p className="mt-4 rounded-full bg-white px-3 py-2 text-center text-xs font-black text-[#131b2e] shadow-sm">
                         {card.footer}
                       </p>
                     ) : null}
@@ -116,7 +116,7 @@ export function AuthShell({
             custom={0.14}
             className="relative mx-auto min-w-0 w-full max-w-2xl lg:mx-0"
           >
-            <div className="pulse-glow pointer-events-none absolute inset-x-8 top-10 h-full rounded-[2rem] bg-[#6c5ce7]/14 blur-3xl sm:inset-x-12" />
+            <div className="pulse-glow pointer-events-none absolute inset-x-8 top-10 h-full rounded-[2rem] bg-[#4f46e5]/14 blur-3xl sm:inset-x-12" />
             <div className={`premium-panel relative overflow-hidden border-white/65 bg-[linear-gradient(180deg,rgba(255,255,255,0.96),rgba(245,246,250,0.92))] ${compactMobile ? "p-4 sm:p-6 lg:p-9" : "p-5 sm:p-7 lg:p-9"}`}>
               <div className="absolute inset-x-0 top-0 h-px bg-[linear-gradient(90deg,transparent,rgba(108,92,231,0.35),transparent)]" />
 
@@ -126,10 +126,10 @@ export function AuthShell({
                 </Badge>
               </div>
 
-              <h2 className={`${compactMobile ? "mt-3 text-[1.35rem] sm:mt-5 sm:text-[1.7rem] lg:text-[2rem]" : "mt-5 text-[1.55rem] sm:text-[2rem]"} text-balance font-semibold leading-tight text-[#1e1633]`}>
+              <h2 className={`${compactMobile ? "mt-3 text-[1.35rem] sm:mt-5 sm:text-[1.7rem] lg:text-[2rem]" : "mt-5 text-[1.55rem] sm:text-[2rem]"} text-balance font-semibold leading-tight text-[#131b2e]`}>
                 {panelTitle}
               </h2>
-              <p className={`${compactMobile ? "mt-2 text-sm leading-6 sm:mt-4 sm:leading-7" : "mt-4 text-sm leading-7 sm:text-base"} max-w-full break-words text-[#6f7291] [overflow-wrap:anywhere]`}>
+              <p className={`${compactMobile ? "mt-2 text-sm leading-6 sm:mt-4 sm:leading-7" : "mt-4 text-sm leading-7 sm:text-base"} max-w-full break-words text-[#464555] [overflow-wrap:anywhere]`}>
                 {panelBody}
               </p>
 

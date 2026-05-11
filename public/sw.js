@@ -1,8 +1,27 @@
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open("blipout-offline-v1").then((cache) => cache.addAll(["/offline.html", "/favicon.jpg"]))
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.map((key) => caches.delete(key))))
+      .then(() => caches.open("blipout-offline-v2"))
+      .then((cache) => cache.addAll(["/offline.html", "/favicon.jpg"]))
   );
   self.skipWaiting();
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((key) => key !== "blipout-offline-v2")
+            .map((key) => caches.delete(key)),
+        ),
+      )
+      .then(() => self.clients.claim())
+  );
 });
 
 self.addEventListener("push", (event) => {
@@ -25,9 +44,14 @@ self.addEventListener("notificationclick", (event) => {
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   const request = event.request;
+  if (/\/assets\/.+\.(js|css)$/i.test(new URL(request.url).pathname)) {
+    event.respondWith(fetch(request, { cache: "no-store" }));
+    return;
+  }
+
   if (request.mode === "navigate") {
     event.respondWith(
-      fetch(request).catch(() => caches.match("/offline.html"))
+      fetch(request, { cache: "no-store" }).catch(() => caches.match("/offline.html"))
     );
     return;
   }

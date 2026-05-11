@@ -6,21 +6,21 @@ import { cva } from "class-variance-authority";
 import { cn } from "@/lib/utils"
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full text-sm font-semibold transition-[background-color,border-color,color,box-shadow,transform,opacity] duration-200 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-visible:ring-[3px] focus-visible:ring-[#6c5ce7]/25 [text-rendering:geometricPrecision] [-webkit-font-smoothing:antialiased] touch-manipulation",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full text-sm font-semibold transition-[background-color,border-color,color,box-shadow,transform,opacity] duration-200 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-visible:ring-[3px] focus-visible:ring-[#4f46e5]/25 [text-rendering:geometricPrecision] [-webkit-font-smoothing:antialiased] touch-manipulation",
   {
     variants: {
       variant: {
         default:
-          "bg-[#6c5ce7] !text-[#f5f6fa] shadow-[0_18px_40px_rgba(108,92,231,0.28)] hover:-translate-y-0.5 hover:bg-[#5b4ed0]",
+          "bg-[#4f46e5] !text-[#faf8ff] shadow-[0_18px_40px_rgba(108,92,231,0.28)] hover:-translate-y-0.5 hover:bg-[#3525cd]",
         destructive:
           "bg-[#e74c3c] text-white shadow-[0_12px_28px_rgba(231,76,60,0.24)] hover:-translate-y-0.5 hover:bg-[#d8402e]",
         outline:
-          "border border-[#1e1633]/10 bg-white/82 text-[#1e1633] shadow-sm hover:-translate-y-0.5 hover:bg-white",
+          "border border-[#131b2e]/10 bg-white/82 text-[#131b2e] shadow-sm hover:-translate-y-0.5 hover:bg-white",
         secondary:
-          "bg-[#2a2147] text-[#f5f6fa] shadow-[0_16px_34px_rgba(42,33,71,0.24)] hover:-translate-y-0.5 hover:bg-[#211a38]",
+          "bg-[#283044] text-[#faf8ff] shadow-[0_16px_34px_rgba(42,33,71,0.24)] hover:-translate-y-0.5 hover:bg-[#211a38]",
         ghost:
-          "text-[#6f7291] hover:bg-white/70 hover:text-[#1e1633]",
-        link: "text-[#1e1633] underline-offset-4 hover:text-[#6c5ce7] hover:underline",
+          "text-[#464555] hover:bg-white/70 hover:text-[#131b2e]",
+        link: "text-[#131b2e] underline-offset-4 hover:text-[#4f46e5] hover:underline",
       },
       size: {
         default: "h-11 px-5 py-2.5 has-[>svg]:px-4",

@@ -85,11 +85,11 @@ function currency(value) {
 }
 
 function createThelaCartIcon(isLive) {
-  const bodyColor = isLive ? "#f59e0b" : "#6c5ce7";
+  const bodyColor = isLive ? "#f59e0b" : "#4f46e5";
   const canopyColor = isLive ? "#facc15" : "#c4b5fd";
   return {
     url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
-      `<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72" viewBox="0 0 72 72"><filter id="s" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="6" stdDeviation="5" flood-color="#1e1633" flood-opacity=".22"/></filter><g filter="url(#s)"><circle cx="36" cy="36" r="27" fill="white"/><path d="M18 28h36l-5-10H23z" fill="${canopyColor}"/><path d="M21 29h30v19H21z" rx="4" fill="${bodyColor}"/><path d="M51 35h7v13h-7z" fill="${bodyColor}"/><circle cx="27" cy="52" r="5" fill="#1e1633"/><circle cx="51" cy="52" r="5" fill="#1e1633"/><path d="M27 22v26M45 22v26" stroke="#1e1633" stroke-width="3" stroke-linecap="round"/></g></svg>`
+      `<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72" viewBox="0 0 72 72"><filter id="s" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="6" stdDeviation="5" flood-color="#131b2e" flood-opacity=".22"/></filter><g filter="url(#s)"><circle cx="36" cy="36" r="27" fill="white"/><path d="M18 28h36l-5-10H23z" fill="${canopyColor}"/><path d="M21 29h30v19H21z" rx="4" fill="${bodyColor}"/><path d="M51 35h7v13h-7z" fill="${bodyColor}"/><circle cx="27" cy="52" r="5" fill="#131b2e"/><circle cx="51" cy="52" r="5" fill="#131b2e"/><path d="M27 22v26M45 22v26" stroke="#131b2e" stroke-width="3" stroke-linecap="round"/></g></svg>`
     )}`,
     scaledSize: { width: 48, height: 48 },
     anchor: { x: 24, y: 48 },
@@ -98,9 +98,9 @@ function createThelaCartIcon(isLive) {
 
 function EmptyState({ title, body }) {
   return (
-    <div className="rounded-[28px] border border-[#1e1633]/10 bg-[#faf9ff] px-5 py-10 text-center">
-      <p className="text-lg font-semibold text-[#1e1633]">{title}</p>
-      <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#6f7291]">{body}</p>
+    <div className="rounded-[28px] border border-[#131b2e]/10 bg-[#faf9ff] px-5 py-10 text-center">
+      <p className="text-lg font-semibold text-[#131b2e]">{title}</p>
+      <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#464555]">{body}</p>
     </div>
   );
 }
@@ -379,29 +379,29 @@ export default function ThelaDashboard() {
   );
 
   return (
-    <main className="min-h-screen bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_72%)] px-4 py-5 pb-24 text-[#1e1633] sm:px-6">
+    <main className="min-h-screen bg-[linear-gradient(180deg,#ffffff_0%,#faf8ff_72%)] px-4 py-5 pb-24 text-[#131b2e] sm:px-6">
       <AppShellTopBar />
       <section className="mx-auto max-w-7xl">
-        <header className="rounded-[32px] border border-[#1e1633]/10 bg-white/92 p-5 shadow-[0_24px_70px_rgba(30,22,51,0.08)] sm:p-6">
+        <header className="rounded-[32px] border border-[#131b2e]/10 bg-white/92 p-5 shadow-[0_24px_70px_rgba(30,22,51,0.08)] sm:p-6">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#6c5ce7]">Vendor dashboard</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#4f46e5]">Vendor dashboard</p>
               <h1 className="mt-2 text-3xl font-semibold sm:text-5xl">
                 {getDashboardGreeting(vendorName, "vendor")}
               </h1>
-              <p className="mt-3 max-w-2xl text-sm leading-6 text-[#6f7291]">
+              <p className="mt-3 max-w-2xl text-sm leading-6 text-[#464555]">
                 Broadcast your location, handle stop requests, review wallet activity, and keep your mobile catalog tidy.
               </p>
             </div>
-            <button className="inline-flex min-h-12 items-center justify-center rounded-full border border-[#1e1633]/10 px-5 text-sm font-semibold transition-colors hover:bg-[#f7f5ff]" onClick={signOut}>
+            <button className="inline-flex min-h-12 items-center justify-center rounded-full border border-[#131b2e]/10 px-5 text-sm font-semibold transition-colors hover:bg-[#f2f3ff]" onClick={signOut}>
               <LogOut className="mr-2 size-4" /> Sign out
             </button>
           </div>
           <div className="mt-6 grid gap-3 sm:grid-cols-3">
             {stats.map(({ label, value, icon: Icon }) => (
-              <div key={label} className="rounded-3xl border border-[#6c5ce7]/10 bg-[#faf9ff] p-4">
-                <Icon className="text-[#6c5ce7]" size={20} />
-                <p className="mt-3 text-xs font-semibold uppercase tracking-[0.16em] text-[#8a8fab]">{label}</p>
+              <div key={label} className="rounded-3xl border border-[#4f46e5]/10 bg-[#faf9ff] p-4">
+                <Icon className="text-[#4f46e5]" size={20} />
+                <p className="mt-3 text-xs font-semibold uppercase tracking-[0.16em] text-[#777587]">{label}</p>
                 <p className="mt-1 text-2xl font-semibold">{value}</p>
               </div>
             ))}
@@ -419,13 +419,13 @@ export default function ThelaDashboard() {
           </div>
         ) : null}
 
-        <section className="mt-5 rounded-[32px] border border-[#1e1633]/10 bg-white/92 p-5 shadow-[0_18px_46px_rgba(30,22,51,0.06)] sm:p-6">
+        <section className="mt-5 rounded-[32px] border border-[#131b2e]/10 bg-white/92 p-5 shadow-[0_18px_46px_rgba(30,22,51,0.06)] sm:p-6">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#8a8fab]">Setup checklist</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#777587]">Setup checklist</p>
               <h2 className="mt-1 text-2xl font-semibold">Broadcast, payments, and requests in one flow</h2>
             </div>
-            <p className="text-sm font-semibold text-[#6f7291]">
+            <p className="text-sm font-semibold text-[#464555]">
               {vendorSetupChecklist.filter((item) => item.done).length}/{vendorSetupChecklist.length} complete
             </p>
           </div>
@@ -437,26 +437,26 @@ export default function ThelaDashboard() {
                   key={item.label}
                   type="button"
                   onClick={() => setActiveTab(item.tab)}
-                  className="min-h-[132px] rounded-[24px] border border-[#6c5ce7]/10 bg-[#faf9ff] p-4 text-left transition-all hover:-translate-y-0.5 hover:border-[#6c5ce7]/25 hover:shadow-[0_14px_30px_rgba(30,22,51,0.08)] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7]/25"
+                  className="min-h-[132px] rounded-[24px] border border-[#4f46e5]/10 bg-[#faf9ff] p-4 text-left transition-all hover:-translate-y-0.5 hover:border-[#4f46e5]/25 hover:shadow-[0_14px_30px_rgba(30,22,51,0.08)] focus:outline-none focus:ring-2 focus:ring-[#4f46e5]/25"
                 >
                   <span className={`inline-flex h-9 w-9 items-center justify-center rounded-full ${item.done ? "bg-[#e9f8ef] text-[#1f8f4f]" : "bg-[#fff7e8] text-[#b66b07]"}`}>
                     {item.done ? <CheckCircle2 size={17} /> : <Icon size={17} />}
                   </span>
                   <span className="mt-3 block text-sm font-semibold">{item.label}</span>
-                  <span className="mt-1 block text-xs leading-5 text-[#6f7291]">{item.detail}</span>
-                  <span className="mt-2 inline-flex text-xs font-bold text-[#6c5ce7]">{item.cta}</span>
+                  <span className="mt-1 block text-xs leading-5 text-[#464555]">{item.detail}</span>
+                  <span className="mt-2 inline-flex text-xs font-bold text-[#4f46e5]">{item.cta}</span>
                 </button>
               );
             })}
           </div>
         </section>
 
-        <nav aria-label="Main navigation" className="mt-5 flex gap-2 overflow-x-auto rounded-[24px] border border-[#1e1633]/10 bg-white/80 p-2 shadow-[0_16px_40px_rgba(30,22,51,0.06)]">
+        <nav aria-label="Main navigation" className="mt-5 flex gap-2 overflow-x-auto rounded-[24px] border border-[#131b2e]/10 bg-white/80 p-2 shadow-[0_16px_40px_rgba(30,22,51,0.06)]">
           {tabs.map((tab) => (
             <button
               key={tab}
               className={`min-h-11 shrink-0 rounded-2xl px-4 text-sm font-semibold transition-colors ${
-                activeTab === tab ? "bg-[#6c5ce7] text-white" : "text-[#6f7291] hover:bg-[#f7f5ff] hover:text-[#1e1633]"
+                activeTab === tab ? "bg-[#4f46e5] text-white" : "text-[#464555] hover:bg-[#f2f3ff] hover:text-[#131b2e]"
               }`}
               onClick={() => setActiveTab(tab)}
             >
@@ -465,7 +465,7 @@ export default function ThelaDashboard() {
           ))}
         </nav>
 
-        <section className="mt-5 rounded-[32px] border border-[#1e1633]/10 bg-white/94 p-5 shadow-[0_24px_70px_rgba(30,22,51,0.08)] sm:p-6">
+        <section className="mt-5 rounded-[32px] border border-[#131b2e]/10 bg-white/94 p-5 shadow-[0_24px_70px_rgba(30,22,51,0.08)] sm:p-6">
           {activeTab === "Go Live" ? (
             <div className="grid gap-6 lg:grid-cols-[1fr_0.95fr]">
               <div>
@@ -473,7 +473,7 @@ export default function ThelaDashboard() {
                   {active ? `Active until ${formatDate(expiresAt)}` : "Access expired"}
                 </span>
                 <h2 className="mt-5 text-3xl font-semibold leading-tight">Go live when you are ready to serve nearby customers.</h2>
-                <p className="mt-3 max-w-2xl text-sm leading-6 text-[#6f7291]">
+                <p className="mt-3 max-w-2xl text-sm leading-6 text-[#464555]">
                   Your location is shared only while the broadcast is active. Customers nearby can send a stop request from their app.
                 </p>
                 <div className="mt-7">
@@ -488,16 +488,16 @@ export default function ThelaDashboard() {
                   )}
                 </div>
               </div>
-              <div className="rounded-[28px] border border-[#6c5ce7]/10 bg-[#faf9ff] p-5">
-                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#8a8fab]">Broadcast status</p>
+              <div className="rounded-[28px] border border-[#4f46e5]/10 bg-[#faf9ff] p-5">
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#777587]">Broadcast status</p>
                 <div className="mt-5 flex items-center gap-3">
                   <span className={`h-3 w-3 rounded-full ${isLive ? "bg-emerald-500" : "bg-[#d1d5db]"}`} />
                   <p className="text-lg font-semibold">{isLive ? "Live now" : "Not broadcasting"}</p>
                 </div>
-                <p className="mt-3 text-sm leading-6 text-[#6f7291]">
+                <p className="mt-3 text-sm leading-6 text-[#464555]">
                   {isLive ? "Nearby customers can discover you and request a stop." : "Start a broadcast only when you are physically available."}
                 </p>
-                <div className="mt-5 overflow-hidden rounded-[24px] border border-[#6c5ce7]/10 bg-white">
+                <div className="mt-5 overflow-hidden rounded-[24px] border border-[#4f46e5]/10 bg-white">
                   {broadcastLocation ? (
                     <MapContainer
                       center={[broadcastLocation.lat, broadcastLocation.lon]}
@@ -515,11 +515,11 @@ export default function ThelaDashboard() {
                       <Circle
                         center={[broadcastLocation.lat, broadcastLocation.lon]}
                         radius={3000}
-                        pathOptions={{ color: "#6c5ce7", fillColor: "#6c5ce7", fillOpacity: 0.12 }}
+                        pathOptions={{ color: "#4f46e5", fillColor: "#4f46e5", fillOpacity: 0.12 }}
                       />
                     </MapContainer>
                   ) : (
-                    <div className="grid h-[280px] place-items-center px-6 text-center text-sm font-semibold text-[#6f7291]">
+                    <div className="grid h-[280px] place-items-center px-6 text-center text-sm font-semibold text-[#464555]">
                       Start broadcasting to show your live 3km customer radius.
                     </div>
                   )}
@@ -530,14 +530,14 @@ export default function ThelaDashboard() {
 
           {activeTab === "Stop Requests" ? (
             <div className="space-y-4">
-              <button className="inline-flex min-h-11 items-center rounded-full border border-[#1e1633]/10 px-4 text-sm font-semibold hover:bg-[#f7f5ff]" onClick={load}>
+              <button className="inline-flex min-h-11 items-center rounded-full border border-[#131b2e]/10 px-4 text-sm font-semibold hover:bg-[#f2f3ff]" onClick={load}>
                 <RefreshCw className="mr-2 size-4" /> Refresh
               </button>
               {requests.length ? requests.map((request) => (
-                <div key={request.id} className="rounded-[24px] border border-[#1e1633]/10 p-4">
+                <div key={request.id} className="rounded-[24px] border border-[#131b2e]/10 p-4">
                   <p className="font-semibold">{request.customer_name || "Customer"}</p>
-                  <p className="text-sm text-[#6f7291]">{formatDate(request.created_at)}</p>
-                  <button className="mt-3 min-h-11 rounded-full bg-[#6c5ce7] px-5 text-sm font-semibold text-white" onClick={() => updateThelaStopRequest(request.id, { status: "acknowledged" }).then(load)}>
+                  <p className="text-sm text-[#464555]">{formatDate(request.created_at)}</p>
+                  <button className="mt-3 min-h-11 rounded-full bg-[#4f46e5] px-5 text-sm font-semibold text-white" onClick={() => updateThelaStopRequest(request.id, { status: "acknowledged" }).then(load)}>
                     On my way
                   </button>
                 </div>
@@ -547,16 +547,16 @@ export default function ThelaDashboard() {
 
           {activeTab === "Inventory" ? (
             <div>
-              <form className="grid gap-3 rounded-[24px] border border-[#1e1633]/10 p-4 md:grid-cols-[1fr_140px_140px_auto]" onSubmit={addItem}>
+              <form className="grid gap-3 rounded-[24px] border border-[#131b2e]/10 p-4 md:grid-cols-[1fr_140px_140px_auto]" onSubmit={addItem}>
                 <input
-                  className="rounded-2xl border border-[#1e1633]/10 px-4 py-3 text-sm focus:border-[#6c5ce7] focus:outline-none"
+                  className="rounded-2xl border border-[#131b2e]/10 px-4 py-3 text-sm focus:border-[#4f46e5] focus:outline-none"
                   value={newItem.name}
                   onChange={(event) => setNewItem((current) => ({ ...current, name: event.target.value }))}
                   placeholder="Item name"
                   required
                 />
                 <input
-                  className="rounded-2xl border border-[#1e1633]/10 px-4 py-3 text-sm focus:border-[#6c5ce7] focus:outline-none"
+                  className="rounded-2xl border border-[#131b2e]/10 px-4 py-3 text-sm focus:border-[#4f46e5] focus:outline-none"
                   min="0"
                   step="0.01"
                   type="number"
@@ -567,7 +567,7 @@ export default function ThelaDashboard() {
                   required
                 />
                 <input
-                  className="rounded-2xl border border-[#1e1633]/10 px-4 py-3 text-sm focus:border-[#6c5ce7] focus:outline-none"
+                  className="rounded-2xl border border-[#131b2e]/10 px-4 py-3 text-sm focus:border-[#4f46e5] focus:outline-none"
                   min="0"
                   step="1"
                   type="number"
@@ -577,16 +577,16 @@ export default function ThelaDashboard() {
                   placeholder="Stock"
                   required
                 />
-                <button className="inline-flex min-h-12 items-center justify-center rounded-full bg-[#6c5ce7] px-5 text-sm font-semibold text-white" type="submit">
+                <button className="inline-flex min-h-12 items-center justify-center rounded-full bg-[#4f46e5] px-5 text-sm font-semibold text-white" type="submit">
                   <Plus className="mr-2 size-4" /> Add item
                 </button>
               </form>
               <div className="mt-4 grid gap-3">
                 {items.length ? items.map((item) => (
-                  <div key={item.id} className="flex flex-col gap-3 rounded-[24px] border border-[#1e1633]/10 p-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div key={item.id} className="flex flex-col gap-3 rounded-[24px] border border-[#131b2e]/10 p-4 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                       <p className="font-semibold">{item.name}</p>
-                      <p className="text-sm text-[#6f7291]">{currency(item.price)} · Stock {item.stock}</p>
+                      <p className="text-sm text-[#464555]">{currency(item.price)} · Stock {item.stock}</p>
                     </div>
                     <button className="min-h-10 rounded-full border border-[#dc2626]/20 px-4 text-sm font-semibold text-[#dc2626]" type="button" onClick={() => removeItem(item)}>
                       Delete
@@ -594,19 +594,19 @@ export default function ThelaDashboard() {
                   </div>
                 )) : <EmptyState title="No catalog items yet" body="Add the first item when your real catalog is ready. Empty catalogs stay private and clean." />}
               </div>
-              <div className="mt-6 rounded-[24px] border border-[#1e1633]/10 p-4">
+              <div className="mt-6 rounded-[24px] border border-[#131b2e]/10 p-4">
                 <p className="font-semibold">Reservation requests</p>
-                <p className="mt-1 text-sm text-[#6f7291]">Customers can pre-book low-stock or sold-out items from your mobile catalog.</p>
+                <p className="mt-1 text-sm text-[#464555]">Customers can pre-book low-stock or sold-out items from your mobile catalog.</p>
                 <div className="mt-4 grid gap-3">
                   {reservations.length ? reservations.map((reservation) => (
                     <div key={reservation.id} className="rounded-2xl bg-[#faf9ff] px-4 py-3">
                       <p className="font-semibold">{reservation.product_name}</p>
-                      <p className="text-sm text-[#6f7291]">
+                      <p className="text-sm text-[#464555]">
                         {reservation.customer_name || "Customer"} reserved {reservation.quantity} · stock {reservation.product_stock_qty}
                       </p>
                     </div>
                   )) : (
-                    <p className="rounded-2xl bg-[#faf9ff] px-4 py-3 text-sm text-[#6f7291]">No reservations yet.</p>
+                    <p className="rounded-2xl bg-[#faf9ff] px-4 py-3 text-sm text-[#464555]">No reservations yet.</p>
                   )}
                 </div>
               </div>
@@ -615,18 +615,18 @@ export default function ThelaDashboard() {
 
           {activeTab === "Earnings" ? (
             <div className="grid gap-4 lg:grid-cols-[0.8fr_1.2fr]">
-              <div className="rounded-[24px] border border-[#1e1633]/10 p-5">
-                <Wallet className="mb-4 text-[#6c5ce7]" />
-                <p className="text-sm text-[#6f7291]">Legacy wallet balance</p>
+              <div className="rounded-[24px] border border-[#131b2e]/10 p-5">
+                <Wallet className="mb-4 text-[#4f46e5]" />
+                <p className="text-sm text-[#464555]">Legacy wallet balance</p>
                 <p className="mt-1 text-2xl font-semibold">{currency(earnings.total)}</p>
-                <p className="mt-3 text-sm text-[#6f7291]">New customer payments require Razorpay Route payout setup.</p>
+                <p className="mt-3 text-sm text-[#464555]">New customer payments require Razorpay Route payout setup.</p>
               </div>
-              <div className="rounded-[24px] border border-[#1e1633]/10 p-5">
+              <div className="rounded-[24px] border border-[#131b2e]/10 p-5">
                 <p className="font-semibold">Razorpay seller payout setup</p>
-                <p className="mt-1 text-sm text-[#6f7291]">
+                <p className="mt-1 text-sm text-[#464555]">
                   Add your Route linked account id so customer payments can transfer to your seller account.
                 </p>
-                <div className="mt-3 inline-flex rounded-full bg-[#f1eeff] px-3 py-1 text-xs font-semibold text-[#5b4bd6]">
+                <div className="mt-3 inline-flex rounded-full bg-[#e2e7ff] px-3 py-1 text-xs font-semibold text-[#3525cd]">
                   {payoutSetup?.payoutSetupStatus === "active" ? "Route payout active" : "Route payout setup needed"}
                 </div>
                 <div className="mt-4 grid gap-3">
@@ -637,10 +637,10 @@ export default function ThelaDashboard() {
                     ["bankAccountNumber", "Bank account number", payoutSetup?.payoutBankAccountLast4 ? `Saved ending ${payoutSetup.payoutBankAccountLast4}` : "Account number"],
                     ["ifsc", "IFSC", payoutSetup?.payoutIfscLast4 ? `Saved ending ${payoutSetup.payoutIfscLast4}` : "IFSC"],
                   ].map(([key, label, placeholder]) => (
-                    <label key={key} className="text-xs font-semibold uppercase tracking-[0.14em] text-[#6f7291]">
+                    <label key={key} className="text-xs font-semibold uppercase tracking-[0.14em] text-[#464555]">
                       {label}
                       <input
-                        className="mt-1 w-full rounded-2xl border border-[#1e1633]/10 px-4 py-3 text-sm normal-case tracking-normal focus:border-[#6c5ce7] focus:outline-none"
+                        className="mt-1 w-full rounded-2xl border border-[#131b2e]/10 px-4 py-3 text-sm normal-case tracking-normal focus:border-[#4f46e5] focus:outline-none"
                         value={payoutDraft[key] || ""}
                         placeholder={placeholder}
                         onChange={(event) => setPayoutDraft((current) => ({ ...current, [key]: event.target.value }))}
@@ -649,7 +649,7 @@ export default function ThelaDashboard() {
                   ))}
                 </div>
                 <button
-                  className="mt-4 min-h-12 rounded-full bg-[#6c5ce7] px-6 text-sm font-semibold text-white disabled:opacity-60"
+                  className="mt-4 min-h-12 rounded-full bg-[#4f46e5] px-6 text-sm font-semibold text-white disabled:opacity-60"
                   type="button"
                   disabled={payoutSaving}
                   onClick={savePayoutSetup}
@@ -662,24 +662,24 @@ export default function ThelaDashboard() {
 
           {activeTab === "Access" ? (
             <div className="max-w-2xl">
-              <CheckCircle2 className="mb-4 text-[#6c5ce7]" />
+              <CheckCircle2 className="mb-4 text-[#4f46e5]" />
               <h2 className="text-3xl font-semibold leading-tight">{active ? "Access active" : "Access expired"}</h2>
               {freeMonthOfferActive ? (
                 <div className="mt-4 rounded-[24px] border border-[#22c55e]/20 bg-[#f7fdf8] p-5">
                   <span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-[#16a34a]">
                     New vendor offer
                   </span>
-                  <p className="mt-4 text-sm text-[#6f7291]">
+                  <p className="mt-4 text-sm text-[#464555]">
                     <span className="font-mono line-through text-[#9ca3af]">₹99/month</span>{" "}
                     <span className="text-2xl font-bold text-[#22c55e]">FREE</span>
                   </p>
-                  <p className="mt-2 text-sm font-semibold text-[#1e1633]">
+                  <p className="mt-2 text-sm font-semibold text-[#131b2e]">
                     Free for your first working month from 15/05/2026 to 15/06/2026.
                   </p>
                 </div>
               ) : null}
-              <p className="mt-3 text-sm leading-6 text-[#6f7291]">Renewals keep location broadcasting enabled for nearby customers.</p>
-              <button className="mt-6 min-h-12 rounded-full bg-[#6c5ce7] px-6 text-sm font-semibold text-white" onClick={renew}>
+              <p className="mt-3 text-sm leading-6 text-[#464555]">Renewals keep location broadcasting enabled for nearby customers.</p>
+              <button className="mt-6 min-h-12 rounded-full bg-[#4f46e5] px-6 text-sm font-semibold text-white" onClick={renew}>
                 Renew - ₹99
               </button>
             </div>

@@ -18,7 +18,7 @@ function toneForType(type) {
     return "border-rose-200 bg-rose-50 text-rose-900";
   }
 
-  return "border-[#d8dcf0] bg-white text-[#1e1633]";
+  return "border-[#d8dcf0] bg-white text-[#131b2e]";
 }
 
 export function ToastProvider({ children }) {

@@ -71,13 +71,13 @@ export default function CookieConsentBanner() {
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 28 }}
           transition={{ duration: 0.25 }}
-          className="fixed inset-x-2 bottom-2 z-[110] rounded-2xl border border-[#1e1633]/10 bg-white px-2.5 py-2 text-[#1e1633] shadow-[0_-18px_45px_rgba(30,22,51,0.08)] sm:inset-x-0 sm:bottom-0 sm:rounded-none sm:border-x-0 sm:border-b-0 sm:px-4 sm:py-4"
+          className="fixed inset-x-2 bottom-2 z-[110] rounded-2xl border border-[#131b2e]/10 bg-white px-2.5 py-2 text-[#131b2e] shadow-[0_-18px_45px_rgba(30,22,51,0.08)] sm:inset-x-0 sm:bottom-0 sm:rounded-none sm:border-x-0 sm:border-b-0 sm:px-4 sm:py-4"
         >
           <div className="mx-auto grid max-w-6xl gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
             <div>
               <p className="min-w-0 flex-1 text-[11px] leading-4 sm:text-sm sm:leading-6">
                 Necessary cookies keep sign-in, checkout, and security working. Analytics and marketing stay off unless you choose them.{" "}
-                <Link className="font-semibold text-[#6c5ce7]" to={ROUTES.PRIVACY_POLICY}>
+                <Link className="font-semibold text-[#4f46e5]" to={ROUTES.PRIVACY_POLICY}>
                   Privacy policy
                 </Link>
               </p>
@@ -88,7 +88,7 @@ export default function CookieConsentBanner() {
                     ["analytics", "Analytics", "Helps improve product quality.", false],
                     ["marketing", "Marketing", "Allows optional campaign measurement.", false],
                   ].map(([id, label, help, locked]) => (
-                    <label key={id} className="flex items-start gap-2 rounded-xl border border-[#1e1633]/10 bg-[#fbfbff] p-3">
+                    <label key={id} className="flex items-start gap-2 rounded-xl border border-[#131b2e]/10 bg-[#ffffff] p-3">
                       <input
                         type="checkbox"
                         checked={Boolean(preferences[id])}
@@ -102,8 +102,8 @@ export default function CookieConsentBanner() {
                         className="mt-1"
                       />
                       <span>
-                        <span className="block font-bold text-[#1e1633]">{label}</span>
-                        <span className="block text-[#6f7291]">{help}</span>
+                        <span className="block font-bold text-[#131b2e]">{label}</span>
+                        <span className="block text-[#464555]">{help}</span>
                       </span>
                     </label>
                   ))}
@@ -138,7 +138,7 @@ export default function CookieConsentBanner() {
               <Button
                 type="button"
                 onClick={() => persistConsent({ necessary: true, analytics: true, marketing: true })}
-                className="h-11 w-full max-w-full min-w-0 !shrink rounded-xl bg-[#6c5ce7] px-2 text-[11px] leading-tight !text-white !whitespace-normal hover:bg-[#5b4bd6] sm:w-auto sm:rounded-full sm:px-5 sm:text-sm"
+                className="h-11 w-full max-w-full min-w-0 !shrink rounded-xl bg-[#4f46e5] px-2 text-[11px] leading-tight !text-white !whitespace-normal hover:bg-[#3525cd] sm:w-auto sm:rounded-full sm:px-5 sm:text-sm"
               >
                 Accept All
               </Button>

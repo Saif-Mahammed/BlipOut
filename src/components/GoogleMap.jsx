@@ -57,7 +57,7 @@ export default function GoogleMap({
 
   if (!apiKey) {
     return (
-      <div className={`grid place-items-center bg-[#f7f5ff] px-4 text-center text-sm text-[#6f7291] ${className}`}>
+      <div className={`grid place-items-center bg-[#f2f3ff] px-4 text-center text-sm text-[#464555] ${className}`}>
         <span>Map key missing. Location: {center.lat.toFixed(5)}, {center.lng.toFixed(5)}</span>
       </div>
     );
@@ -100,7 +100,7 @@ export default function GoogleMap({
         >
           {activeMarkerIndex === index && (marker.popup || marker.title) ? (
             <InfoWindow onCloseClick={() => setActiveMarkerIndex(null)}>
-              <div className="max-w-[220px] text-sm text-[#1e1633]">
+              <div className="max-w-[220px] text-sm text-[#131b2e]">
                 {marker.popup || marker.title}
               </div>
             </InfoWindow>
@@ -113,9 +113,9 @@ export default function GoogleMap({
           center={circle.center}
           radius={circle.radius}
           options={{
-            fillColor: circle.pathOptions?.fillColor || "#6c5ce7",
+            fillColor: circle.pathOptions?.fillColor || "#4f46e5",
             fillOpacity: circle.pathOptions?.fillOpacity ?? 0.08,
-            strokeColor: circle.pathOptions?.color || "#6c5ce7",
+            strokeColor: circle.pathOptions?.color || "#4f46e5",
             strokeOpacity: 0.65,
             strokeWeight: circle.pathOptions?.weight || 1,
           }}
@@ -126,7 +126,7 @@ export default function GoogleMap({
           key={`${polyline.path.map((point) => `${point.lat},${point.lng}`).join("|")}-${index}`}
           path={polyline.path}
           options={{
-            strokeColor: polyline.pathOptions?.color || "#6c5ce7",
+            strokeColor: polyline.pathOptions?.color || "#4f46e5",
             strokeOpacity: polyline.pathOptions?.opacity ?? 0.9,
             strokeWeight: polyline.pathOptions?.weight || 3,
             clickable: false,

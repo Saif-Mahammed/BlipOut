@@ -373,17 +373,17 @@ export default function StoreOwnerOnboarding() {
   };
 
   return (
-    <div className="min-h-screen bg-[linear-gradient(180deg,#f5f6fa_0%,#ffffff_100%)] px-4 py-8 sm:px-6">
-      <div className="mx-auto max-w-5xl rounded-[36px] border border-[#1e1633]/8 bg-white/92 p-6 shadow-[0_28px_70px_rgba(30,22,51,0.08)] sm:p-8 lg:p-10">
+    <div className="min-h-screen bg-[linear-gradient(180deg,#faf8ff_0%,#ffffff_100%)] px-4 py-8 sm:px-6">
+      <div className="mx-auto max-w-5xl rounded-[36px] border border-[#131b2e]/8 bg-white/92 p-6 shadow-[0_28px_70px_rgba(30,22,51,0.08)] sm:p-8 lg:p-10">
         <OnboardingProgress current={step} total={5} />
         <div className="mb-8">
-          <div className="flex h-16 w-16 items-center justify-center rounded-[24px] bg-[#f1eeff] text-[#6c5ce7]">
+          <div className="flex h-16 w-16 items-center justify-center rounded-[24px] bg-[#e2e7ff] text-[#4f46e5]">
             <StoreIcon size={28} />
           </div>
-          <h1 className="mt-5 text-3xl font-semibold tracking-[-0.05em] text-[#1e1633] sm:text-5xl">
+          <h1 className="mt-5 text-3xl font-semibold tracking-[-0.05em] text-[#131b2e] sm:text-5xl">
             Set up your store
           </h1>
-          <p className="mt-3 text-sm leading-7 text-[#6f7291]">
+          <p className="mt-3 text-sm leading-7 text-[#464555]">
             Add the essentials once, then we&apos;ll take you straight into store operations.
           </p>
         </div>
@@ -395,12 +395,12 @@ export default function StoreOwnerOnboarding() {
               value={form.storeName}
               onChange={(event) => setForm((current) => ({ ...current, storeName: event.target.value }))}
               placeholder="Store name"
-              className="rounded-2xl border border-[#1e1633]/10 px-4 py-3 focus:border-[#6c5ce7] focus:outline-none"
+              className="rounded-2xl border border-[#131b2e]/10 px-4 py-3 focus:border-[#4f46e5] focus:outline-none"
             />
             <select
               value={form.category}
               onChange={(event) => setForm((current) => ({ ...current, category: event.target.value }))}
-              className="rounded-2xl border border-[#1e1633]/10 px-4 py-3 focus:border-[#6c5ce7] focus:outline-none"
+              className="rounded-2xl border border-[#131b2e]/10 px-4 py-3 focus:border-[#4f46e5] focus:outline-none"
             >
               {categoryOptions.map((option) => (
                 <option key={option} value={option}>
@@ -409,7 +409,7 @@ export default function StoreOwnerOnboarding() {
               ))}
             </select>
             <div className="md:col-span-2">
-              <p className="mb-2 text-sm font-semibold text-[#1e1633]">Store type</p>
+              <p className="mb-2 text-sm font-semibold text-[#131b2e]">Store type</p>
               <div className="grid gap-3 sm:grid-cols-2">
                 {vendorTypeOptions.map((option) => (
                   <button
@@ -418,12 +418,12 @@ export default function StoreOwnerOnboarding() {
                     onClick={() => setForm((current) => ({ ...current, vendorType: option.value }))}
                     className={`rounded-2xl border px-4 py-3 text-left transition-colors ${
                       selectedVendorType === option.value
-                        ? "border-[#6c5ce7] bg-[#f4f1ff] text-[#1e1633]"
-                        : "border-[#1e1633]/10 bg-white text-[#4c4863] hover:bg-[#faf9ff]"
+                        ? "border-[#4f46e5] bg-[#f4f1ff] text-[#131b2e]"
+                        : "border-[#131b2e]/10 bg-white text-[#4c4863] hover:bg-[#faf9ff]"
                     }`}
                   >
                     <span className="block font-bold">{option.label}</span>
-                    <span className="mt-1 block text-xs leading-5 text-[#6f7291]">{option.description}</span>
+                    <span className="mt-1 block text-xs leading-5 text-[#464555]">{option.description}</span>
                   </button>
                 ))}
               </div>
@@ -432,21 +432,21 @@ export default function StoreOwnerOnboarding() {
               value={form.description}
               onChange={(event) => setForm((current) => ({ ...current, description: event.target.value.slice(0, 200) }))}
               placeholder="Short store description"
-              className="min-h-[120px] rounded-2xl border border-[#1e1633]/10 px-4 py-3 focus:border-[#6c5ce7] focus:outline-none md:col-span-2"
+              className="min-h-[120px] rounded-2xl border border-[#131b2e]/10 px-4 py-3 focus:border-[#4f46e5] focus:outline-none md:col-span-2"
             />
             <input
               type="text"
               value={form.phone}
               onChange={(event) => setForm((current) => ({ ...current, phone: event.target.value }))}
               placeholder="Store phone number"
-              className="rounded-2xl border border-[#1e1633]/10 px-4 py-3 focus:border-[#6c5ce7] focus:outline-none"
+              className="rounded-2xl border border-[#131b2e]/10 px-4 py-3 focus:border-[#4f46e5] focus:outline-none"
             />
             <input
               type="email"
               value={form.email}
               onChange={(event) => setForm((current) => ({ ...current, email: event.target.value }))}
               placeholder="Store email"
-              className="rounded-2xl border border-[#1e1633]/10 px-4 py-3 focus:border-[#6c5ce7] focus:outline-none"
+              className="rounded-2xl border border-[#131b2e]/10 px-4 py-3 focus:border-[#4f46e5] focus:outline-none"
             />
           </div>
         ) : null}
@@ -454,17 +454,17 @@ export default function StoreOwnerOnboarding() {
         {step === 2 ? (
           <div className="space-y-4">
             <div className="relative">
-              <Search size={16} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#8a8fab]" />
+              <Search size={16} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#777587]" />
               <input
                 type="text"
                 value={searchTerm}
                 onChange={(event) => setSearchTerm(event.target.value)}
                 placeholder="Search your store address"
-                className="w-full rounded-2xl border border-[#1e1633]/10 py-3 pl-11 pr-4 focus:border-[#6c5ce7] focus:outline-none"
+                className="w-full rounded-2xl border border-[#131b2e]/10 py-3 pl-11 pr-4 focus:border-[#4f46e5] focus:outline-none"
               />
             </div>
 
-            {searching ? <p className="text-sm text-[#6f7291]">Searching addresses...</p> : null}
+            {searching ? <p className="text-sm text-[#464555]">Searching addresses...</p> : null}
 
             {searchResults.length ? (
               <div className="space-y-2">
@@ -473,7 +473,7 @@ export default function StoreOwnerOnboarding() {
                     key={`${result.lat}-${result.lon}-${result.display_name}`}
                     type="button"
                     onClick={() => applyGeocodeResult(result)}
-                    className="w-full rounded-2xl border border-[#6c5ce7]/10 bg-[#faf9ff] px-4 py-3 text-left transition-colors hover:bg-[#f3f0ff]"
+                    className="w-full rounded-2xl border border-[#4f46e5]/10 bg-[#faf9ff] px-4 py-3 text-left transition-colors hover:bg-[#f3f0ff]"
                   >
                     {result.display_name}
                   </button>
@@ -481,9 +481,9 @@ export default function StoreOwnerOnboarding() {
               </div>
             ) : null}
 
-            {locationMessage ? <p className="text-sm text-[#6f7291]">{locationMessage}</p> : null}
+            {locationMessage ? <p className="text-sm text-[#464555]">{locationMessage}</p> : null}
 
-            <div className="overflow-hidden rounded-[28px] border border-[#6c5ce7]/10">
+            <div className="overflow-hidden rounded-[28px] border border-[#4f46e5]/10">
               {mapPosition ? (
                 <GoogleMap
                   center={mapPosition}
@@ -496,7 +496,7 @@ export default function StoreOwnerOnboarding() {
                             center: mapPosition,
                             radius: Math.max(Number(mapPosition.accuracy), 25),
                             pathOptions: {
-                              fillColor: "#38bdf8",
+                              fillColor: "#06b6d4",
                               fillOpacity: 0.1,
                               color: "#0284c7",
                               weight: 1,
@@ -517,13 +517,13 @@ export default function StoreOwnerOnboarding() {
                   }
                 />
               ) : (
-                <div className="grid h-[320px] place-items-center bg-[#f7f5ff] px-6 text-center">
+                <div className="grid h-[320px] place-items-center bg-[#f2f3ff] px-6 text-center">
                   <div>
-                    <MapPin className="mx-auto text-[#6c5ce7]" size={28} />
-                    <p className="mt-3 text-sm font-semibold text-[#1e1633]">
+                    <MapPin className="mx-auto text-[#4f46e5]" size={28} />
+                    <p className="mt-3 text-sm font-semibold text-[#131b2e]">
                       {locatingStore ? "Finding your precise location..." : "Search your store address"}
                     </p>
-                    <p className="mt-2 text-sm leading-6 text-[#6f7291]">
+                    <p className="mt-2 text-sm leading-6 text-[#464555]">
                       {locatingStore
                         ? "The map will center on your GPS position instead of a preselected city."
                         : "No random city is selected. Pick an address result to place the map pin."}
@@ -533,7 +533,7 @@ export default function StoreOwnerOnboarding() {
               )}
             </div>
 
-            <div className="rounded-2xl bg-[#f7f5ff] px-4 py-3 text-sm text-[#4b4484]">
+            <div className="rounded-2xl bg-[#f2f3ff] px-4 py-3 text-sm text-[#4b4484]">
               <span className="font-semibold">Selected address:</span>{" "}
               {form.address?.formattedAddress || "Search for an address or drag the pin to the exact storefront."}
             </div>
@@ -545,10 +545,10 @@ export default function StoreOwnerOnboarding() {
             {form.hours.map((entry, index) => (
               <div
                 key={entry.day}
-                className="grid gap-3 rounded-2xl border border-[#1e1633]/8 bg-[#faf9ff] px-4 py-3 sm:grid-cols-[80px_100px_1fr_1fr]"
+                className="grid gap-3 rounded-2xl border border-[#131b2e]/8 bg-[#faf9ff] px-4 py-3 sm:grid-cols-[80px_100px_1fr_1fr]"
               >
-                <p className="font-semibold text-[#1e1633]">{entry.day}</p>
-                <label className="flex items-center gap-2 text-sm text-[#6f7291]">
+                <p className="font-semibold text-[#131b2e]">{entry.day}</p>
+                <label className="flex items-center gap-2 text-sm text-[#464555]">
                   <input
                     type="checkbox"
                     checked={entry.enabled}
@@ -561,14 +561,14 @@ export default function StoreOwnerOnboarding() {
                   value={entry.open}
                   disabled={!entry.enabled}
                   onChange={(event) => handleHourChange(index, { open: event.target.value })}
-                  className="rounded-xl border border-[#1e1633]/10 px-3 py-2 focus:border-[#6c5ce7] focus:outline-none disabled:opacity-50"
+                  className="rounded-xl border border-[#131b2e]/10 px-3 py-2 focus:border-[#4f46e5] focus:outline-none disabled:opacity-50"
                 />
                 <input
                   type="time"
                   value={entry.close}
                   disabled={!entry.enabled}
                   onChange={(event) => handleHourChange(index, { close: event.target.value })}
-                  className="rounded-xl border border-[#1e1633]/10 px-3 py-2 focus:border-[#6c5ce7] focus:outline-none disabled:opacity-50"
+                  className="rounded-xl border border-[#131b2e]/10 px-3 py-2 focus:border-[#4f46e5] focus:outline-none disabled:opacity-50"
                 />
               </div>
             ))}
@@ -587,7 +587,7 @@ export default function StoreOwnerOnboarding() {
                 }))
               }
               placeholder="Product name"
-              className="rounded-2xl border border-[#1e1633]/10 px-4 py-3 focus:border-[#6c5ce7] focus:outline-none"
+              className="rounded-2xl border border-[#131b2e]/10 px-4 py-3 focus:border-[#4f46e5] focus:outline-none"
             />
             <input
               type="number"
@@ -599,7 +599,7 @@ export default function StoreOwnerOnboarding() {
                 }))
               }
               placeholder="Price"
-              className="rounded-2xl border border-[#1e1633]/10 px-4 py-3 focus:border-[#6c5ce7] focus:outline-none"
+              className="rounded-2xl border border-[#131b2e]/10 px-4 py-3 focus:border-[#4f46e5] focus:outline-none"
             />
             <input
               type="text"
@@ -611,7 +611,7 @@ export default function StoreOwnerOnboarding() {
                 }))
               }
               placeholder="Category"
-              className="rounded-2xl border border-[#1e1633]/10 px-4 py-3 focus:border-[#6c5ce7] focus:outline-none"
+              className="rounded-2xl border border-[#131b2e]/10 px-4 py-3 focus:border-[#4f46e5] focus:outline-none"
             />
             <input
               type="number"
@@ -623,7 +623,7 @@ export default function StoreOwnerOnboarding() {
                 }))
               }
               placeholder="Stock quantity"
-              className="rounded-2xl border border-[#1e1633]/10 px-4 py-3 focus:border-[#6c5ce7] focus:outline-none"
+              className="rounded-2xl border border-[#131b2e]/10 px-4 py-3 focus:border-[#4f46e5] focus:outline-none"
             />
             <input
               type="url"
@@ -635,7 +635,7 @@ export default function StoreOwnerOnboarding() {
                 }))
               }
               placeholder="Optional image URL"
-              className="rounded-2xl border border-[#1e1633]/10 px-4 py-3 focus:border-[#6c5ce7] focus:outline-none md:col-span-2"
+              className="rounded-2xl border border-[#131b2e]/10 px-4 py-3 focus:border-[#4f46e5] focus:outline-none md:col-span-2"
             />
           </div>
         ) : null}
@@ -644,7 +644,7 @@ export default function StoreOwnerOnboarding() {
           <button
             type="button"
             onClick={() => setStep((current) => Math.max(1, current - 1))}
-            className="inline-flex min-h-12 items-center justify-center rounded-2xl border border-[#1e1633]/10 bg-white px-5 py-3 text-sm font-semibold text-[#1e1633] transition-colors hover:bg-[#f7f5ff] disabled:cursor-not-allowed disabled:opacity-45"
+            className="inline-flex min-h-12 items-center justify-center rounded-2xl border border-[#131b2e]/10 bg-white px-5 py-3 text-sm font-semibold text-[#131b2e] transition-colors hover:bg-[#f2f3ff] disabled:cursor-not-allowed disabled:opacity-45"
             disabled={step === 1 || submitting}
           >
             Back
@@ -655,7 +655,7 @@ export default function StoreOwnerOnboarding() {
               <button
                 type="button"
                 onClick={() => setStep((current) => Math.min(5, current + 1))}
-                className="inline-flex min-h-12 items-center justify-center rounded-2xl bg-[#6c5ce7] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#5b4bd6]"
+                className="inline-flex min-h-12 items-center justify-center rounded-2xl bg-[#4f46e5] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#3525cd]"
               >
                 Continue
               </button>
@@ -665,7 +665,7 @@ export default function StoreOwnerOnboarding() {
                   type="button"
                   onClick={() => goLive(true)}
                   disabled={submitting}
-                  className="rounded-2xl border border-[#1e1633]/10 bg-white px-5 py-3 text-sm font-semibold text-[#1e1633] transition-colors hover:bg-[#f7f5ff] disabled:opacity-60"
+                  className="rounded-2xl border border-[#131b2e]/10 bg-white px-5 py-3 text-sm font-semibold text-[#131b2e] transition-colors hover:bg-[#f2f3ff] disabled:opacity-60"
                 >
                   Go Live Without Catalog
                 </button>
@@ -673,18 +673,18 @@ export default function StoreOwnerOnboarding() {
                   type="button"
                   onClick={() => setStep(5)}
                   disabled={submitting}
-                  className="inline-flex items-center justify-center rounded-2xl bg-[#6c5ce7] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#5b4bd6] disabled:opacity-60"
+                  className="inline-flex items-center justify-center rounded-2xl bg-[#4f46e5] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#3525cd] disabled:opacity-60"
                 >
                   {submitting ? <Loader2 size={16} className="mr-2 animate-spin" /> : null}
                   {activationDueToday === 0 ? "Review Free Activation" : "Review Activation Fee"}
                 </button>
               </>
             ) : (
-              <div className="w-full rounded-[28px] border border-[#1e1633]/10 bg-white p-5 shadow-[0_18px_42px_rgba(30,22,51,0.08)] sm:w-[420px]">
+              <div className="w-full rounded-[28px] border border-[#131b2e]/10 bg-white p-5 shadow-[0_18px_42px_rgba(30,22,51,0.08)] sm:w-[420px]">
                 <div className="flex items-start justify-between gap-4">
                   <div>
                     <h2 className="text-xl font-bold">Activate Your Store</h2>
-                    <p className="mt-1 text-sm text-[#6f7291]">
+                    <p className="mt-1 text-sm text-[#464555]">
                       {activationDueToday === 0
                         ? isBigStore && launchFreeEnabled
                           ? `New vendor offer active ${LAUNCH_OFFER_DATES}.`
@@ -702,7 +702,7 @@ export default function StoreOwnerOnboarding() {
                   {activationDueToday === 0 ? (
                     <>
                       <div className="flex items-baseline justify-between rounded-2xl bg-[#f7fdf8] px-4 py-3">
-                        <span className="text-[#6f7291]">
+                        <span className="text-[#464555]">
                           {isBigStore ? (
                             <>
                               <span className="font-mono line-through text-[#9ca3af]">₹499</span>{" "}
@@ -714,7 +714,7 @@ export default function StoreOwnerOnboarding() {
                         </span>
                         <b className="text-2xl font-bold text-[#22c55e]">FREE</b>
                       </div>
-                      <p className="text-sm font-semibold text-[#1e1633]">
+                      <p className="text-sm font-semibold text-[#131b2e]">
                         {isBigStore
                           ? "₹499/month after the first working month when subscriptions are enabled."
                           : "Kirana subscription billing is currently disabled for launch."}
@@ -743,7 +743,7 @@ export default function StoreOwnerOnboarding() {
                     </>
                   )}
                 </div>
-                <p className="mt-3 text-xs text-[#6f7291]">
+                <p className="mt-3 text-xs text-[#464555]">
                   {launchFreeEnabled
                     ? "Your store setup is saved now. This offer is controlled by BlipOut launch settings."
                     : "The activation fee is non-refundable. Your store goes live immediately after successful payment."}
@@ -752,7 +752,7 @@ export default function StoreOwnerOnboarding() {
                   type="button"
                   onClick={activationDueToday === 0 ? () => goLive(false) : payAndGoLive}
                   disabled={submitting}
-                  className="mt-4 min-h-12 w-full rounded-2xl bg-[#6c5ce7] px-5 text-sm font-semibold text-white disabled:opacity-60"
+                  className="mt-4 min-h-12 w-full rounded-2xl bg-[#4f46e5] px-5 text-sm font-semibold text-white disabled:opacity-60"
                 >
                   {submitting ? <Loader2 size={16} className="mr-2 inline animate-spin" /> : null}
                   {activationDueToday === 0 ? "Activate Free & Continue" : `Pay ₹${activationDueToday.toFixed(0)} & Continue`}
@@ -769,13 +769,13 @@ export default function StoreOwnerOnboarding() {
 function OnboardingProgress({ current, total }) {
   return (
     <div className="mb-8">
-      <div className="mb-2 flex items-center justify-between text-xs font-semibold text-[#6f7291]">
+      <div className="mb-2 flex items-center justify-between text-xs font-semibold text-[#464555]">
         <span>Step {current} of {total}</span>
         <span>{Math.round((current / total) * 100)}% complete</span>
       </div>
       <div className="h-1.5 w-full rounded-full bg-[#e8e5f7]">
         <div
-          className="h-full rounded-full bg-[#6c5ce7] transition-all duration-500"
+          className="h-full rounded-full bg-[#4f46e5] transition-all duration-500"
           style={{ width: `${(current / total) * 100}%` }}
         />
       </div>

@@ -112,40 +112,40 @@ export default function PrivacyPolicy() {
   const reserveCookieSpace = !hasCookieConsent;
 
   return (
-    <main className={`min-h-screen bg-[#f5f6fa] px-4 pt-6 text-[#36314f] sm:pt-10 ${reserveCookieSpace ? "pb-24 sm:pb-28" : "pb-6 sm:pb-10"}`}>
+    <main className={`min-h-screen bg-[#faf8ff] px-4 pt-6 text-[#36314f] sm:pt-10 ${reserveCookieSpace ? "pb-24 sm:pb-28" : "pb-6 sm:pb-10"}`}>
       <article className="mx-auto max-w-4xl rounded-lg border border-[#e7e5f2] bg-white p-5 shadow-[0_18px_50px_rgba(27,20,51,0.08)] sm:p-8">
-        <nav aria-label="Breadcrumb" className="mb-6 flex items-center gap-2 text-sm text-[#6f7291]">
-          <Link to="/" className="hover:text-[#6c5ce7]">Home</Link>
+        <nav aria-label="Breadcrumb" className="mb-6 flex items-center gap-2 text-sm text-[#464555]">
+          <Link to="/" className="hover:text-[#4f46e5]">Home</Link>
           <span>/</span>
-          <span className="font-semibold text-[#1e1633]">Privacy Policy</span>
+          <span className="font-semibold text-[#131b2e]">Privacy Policy</span>
         </nav>
         <button
-          className="min-h-12 rounded-full border border-[#dedbef] px-5 font-semibold text-[#1e1633] transition hover:border-[#6c5ce7] hover:text-[#6c5ce7]"
+          className="min-h-12 rounded-full border border-[#dedbef] px-5 font-semibold text-[#131b2e] transition hover:border-[#4f46e5] hover:text-[#4f46e5]"
           onClick={() => navigate(-1)}
           type="button"
         >
           Back
         </button>
 
-        <p className="mt-7 text-xs font-bold uppercase tracking-[0.22em] text-[#6c5ce7]">
+        <p className="mt-7 text-xs font-bold uppercase tracking-[0.22em] text-[#4f46e5]">
           Version 1.2 - Effective 9 May 2026
         </p>
-        <h1 className="mt-3 text-4xl font-semibold tracking-[-0.04em] text-[#1e1633] sm:text-5xl">
+        <h1 className="mt-3 text-4xl font-semibold tracking-[-0.04em] text-[#131b2e] sm:text-5xl">
           BlipOut Privacy Policy
         </h1>
-        <p className="mt-4 max-w-3xl text-base leading-8 text-[#6f7291]">
+        <p className="mt-4 max-w-3xl text-base leading-8 text-[#464555]">
           BlipOut operates a hyperlocal local-discovery, ordering, BlipOut-managed
           delivery, support, wallet, payout, and vendor management platform. This
           policy explains what information we collect, how we use it, and how you
           can request deletion of your data.
         </p>
-        <p className="mt-3 max-w-3xl text-base leading-8 text-[#6f7291]">
+        <p className="mt-3 max-w-3xl text-base leading-8 text-[#464555]">
           Anyone who creates a BlipOut account, lists a store, accepts delivery
           work, contacts support, or uses BlipOut must accept this Privacy
           Policy together with the applicable Terms before using the service.
         </p>
         <Link
-          className={`mt-5 inline-flex min-h-12 items-center justify-center rounded-2xl bg-[#1e1633] px-5 font-bold text-white transition hover:bg-[#2a2147] ${reserveCookieSpace ? "mb-14 sm:mb-0" : ""}`}
+          className={`mt-5 inline-flex min-h-12 items-center justify-center rounded-2xl bg-[#131b2e] px-5 font-bold text-white transition hover:bg-[#283044] ${reserveCookieSpace ? "mb-14 sm:mb-0" : ""}`}
           to={ROUTES.DELETE_ACCOUNT}
         >
           Request account deletion
@@ -154,7 +154,7 @@ export default function PrivacyPolicy() {
         <div className="mt-8 space-y-7">
           {sections.map((section) => (
             <section key={section.title}>
-              <h2 className="text-xl font-semibold tracking-[-0.02em] text-[#1e1633]">
+              <h2 className="text-xl font-semibold tracking-[-0.02em] text-[#131b2e]">
                 {section.title}
               </h2>
               <div className="mt-3 space-y-3 text-base leading-8 text-[#4c4863]">

@@ -4,11 +4,11 @@ import { normalizeIndianMobileInput } from "./phone-utils";
 export function PhoneInput({ value, onChange, autoFocus = false }) {
   return (
     <label className="block">
-      <span className="mb-2 block text-sm font-medium text-[#4f5270]">
+      <span className="mb-2 block text-sm font-medium text-[#464555]">
         Mobile number
       </span>
-      <div className="flex overflow-hidden rounded-2xl border border-[#1e1633]/10 bg-white shadow-[0_10px_24px_rgba(30,22,51,0.04)] focus-within:border-[#6c5ce7] focus-within:ring-4 focus-within:ring-[#6c5ce7]/10">
-        <span className="flex min-h-12 shrink-0 items-center border-r border-[#1e1633]/8 bg-[#f7f5ff] px-3 text-sm font-bold text-[#1e1633]">
+      <div className="flex overflow-hidden rounded-2xl border border-[#131b2e]/10 bg-white shadow-[0_10px_24px_rgba(30,22,51,0.04)] focus-within:border-[#4f46e5] focus-within:ring-4 focus-within:ring-[#4f46e5]/10">
+        <span className="flex min-h-12 shrink-0 items-center border-r border-[#131b2e]/8 bg-[#f2f3ff] px-3 text-sm font-bold text-[#131b2e]">
           🇮🇳 +91
         </span>
         <input
@@ -20,7 +20,7 @@ export function PhoneInput({ value, onChange, autoFocus = false }) {
           placeholder="98XXXXXXXX"
           value={value}
           onChange={(event) => onChange(normalizeIndianMobileInput(event.target.value))}
-          className="min-h-12 w-full border-0 bg-white px-4 font-mono text-base font-semibold text-[#1e1633] outline-none"
+          className="min-h-12 w-full border-0 bg-white px-4 font-mono text-base font-semibold text-[#131b2e] outline-none"
           aria-label="Mobile number"
         />
       </div>
@@ -77,8 +77,8 @@ export function OtpInput({ value, onChange, disabled = false }) {
           }}
           className={`h-14 w-11 rounded-xl border-2 text-center text-xl font-bold outline-none transition ${
             digit
-              ? "border-[#6c5ce7] bg-[#f3f0ff] text-[#1e1633]"
-              : "border-[#1e1633]/10 bg-white text-[#1e1633] focus:border-[#6c5ce7]"
+              ? "border-[#4f46e5] bg-[#f3f0ff] text-[#131b2e]"
+              : "border-[#131b2e]/10 bg-white text-[#131b2e] focus:border-[#4f46e5]"
           } disabled:opacity-60`}
           aria-label={`OTP digit ${index + 1}`}
         />

@@ -16,9 +16,9 @@ export default function NotFound() {
   }, []);
 
   return (
-    <main className="relative min-h-screen overflow-hidden bg-[#f5f6fa] px-5 py-6 text-[#1e1633]">
+    <main className="relative min-h-screen overflow-hidden bg-[#faf8ff] px-5 py-6 text-[#131b2e]">
       <motion.div
-        className="absolute inset-0 -z-10 bg-[linear-gradient(135deg,#f5f6fa_0%,#ffffff_45%,#eeeaff_100%)]"
+        className="absolute inset-0 -z-10 bg-[linear-gradient(135deg,#faf8ff_0%,#ffffff_45%,#eeeaff_100%)]"
         animate={{ backgroundPosition: ["0% 0%", "100% 100%", "0% 0%"] }}
         transition={{ duration: 9, repeat: Infinity, ease: "easeInOut" }}
         style={{ backgroundSize: "180% 180%" }}
@@ -31,25 +31,25 @@ export default function NotFound() {
           transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
           className="flex flex-1 items-center justify-center py-12"
         >
-          <div className="w-full max-w-xl rounded-[2rem] border border-[#1e1633]/8 bg-white px-6 py-10 text-center shadow-[0_24px_60px_rgba(30,22,51,0.08)] sm:px-10">
+          <div className="w-full max-w-xl rounded-[2rem] border border-[#131b2e]/8 bg-white px-6 py-10 text-center shadow-[0_24px_60px_rgba(30,22,51,0.08)] sm:px-10">
             <motion.p
               animate={{ y: [0, -10, 0] }}
               transition={{ duration: 1.8, repeat: Infinity, ease: "easeInOut" }}
-              className="font-display text-[5.5rem] font-black leading-none tracking-normal text-[#6c5ce7] sm:text-[7rem]"
+              className="font-display text-[5.5rem] font-black leading-none tracking-normal text-[#4f46e5] sm:text-[7rem]"
             >
               404
             </motion.p>
-            <h1 className="mt-4 text-3xl font-bold text-[#1e1633]">
+            <h1 className="mt-4 text-3xl font-bold text-[#131b2e]">
               Page not found
             </h1>
-            <p className="mx-auto mt-3 max-w-md text-sm leading-7 text-[#6f7291] sm:text-base">
+            <p className="mx-auto mt-3 max-w-md text-sm leading-7 text-[#464555] sm:text-base">
               This page may have moved, expired, or never existed. Let&apos;s get you back to BlipOut.
             </p>
             <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
               <Button
                 type="button"
                 onClick={() => navigate(ROUTES.HOME)}
-                className="rounded-full bg-[#6c5ce7] px-6 text-white hover:bg-[#5b4bd6]"
+                className="rounded-full bg-[#4f46e5] px-6 text-white hover:bg-[#3525cd]"
               >
                 <Home className="size-4" />
                 Go Home

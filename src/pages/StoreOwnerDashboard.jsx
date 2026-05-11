@@ -145,7 +145,7 @@ const warningStoreIcon = "warning-store";
 
 const buildInventoryEmojiPlaceholder = (glyph = "BL") =>
   `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96"><rect width="96" height="96" rx="24" fill="#f5f6fa"/><rect x="8" y="8" width="80" height="80" rx="20" fill="#f1eeff"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" font-family="Outfit, Arial, sans-serif" font-size="24" font-weight="700" letter-spacing="2" fill="#6c5ce7">${glyph}</text></svg>`
+    `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96"><rect width="96" height="96" rx="24" fill="#faf8ff"/><rect x="8" y="8" width="80" height="80" rx="20" fill="#e2e7ff"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" font-family="Outfit, Arial, sans-serif" font-size="24" font-weight="700" letter-spacing="2" fill="#4f46e5">${glyph}</text></svg>`
   )}`;
 
 const KNOWN_INVENTORY_IMAGE_OVERRIDES = {
@@ -2409,18 +2409,18 @@ const StoreOwnerDashboard = () => {
 
   // Theme colors stay light-only while the retired dark classes remain inert.
   const theme = {
-    primary: "bg-[#6c5ce7] hover:bg-[#5b4ed0]",
-    secondary: "bg-[#ede9ff] hover:bg-[#e3ddff]",
+    primary: "bg-[#4f46e5] hover:bg-[#3525cd]",
+    secondary: "bg-[#e2dfff] hover:bg-[#c3c0ff]",
     accent: "bg-[#f3f0ff] hover:bg-[#e8e3ff]",
     warning: "bg-[#fff1df] hover:bg-[#ffe7ca]",
-    background: "bg-[#f5f6fa]",
-    text: "text-[#1e1633]",
-    muted: "text-[#6f7291]",
+    background: "bg-[#faf8ff]",
+    text: "text-[#131b2e]",
+    muted: "text-[#464555]",
     card: "bg-white",
-    border: "border-[#1e1633]/8",
-    input: "bg-white border-[#1e1633]/10",
-    primaryText: "text-[#6c5ce7]",
-    secondaryText: "text-[#6c5ce7]",
+    border: "border-[#131b2e]/8",
+    input: "bg-white border-[#131b2e]/10",
+    primaryText: "text-[#4f46e5]",
+    secondaryText: "text-[#4f46e5]",
     accentText: "text-[#4b4484]",
     warningText: "text-[#9a6400]",
   };
@@ -2494,7 +2494,7 @@ const StoreOwnerDashboard = () => {
       case "high":
         return "bg-rose-100 text-rose-800";
       case "medium":
-        return "bg-[#ede9ff] text-[#6c5ce7]";
+        return "bg-[#e2dfff] text-[#4f46e5]";
       default:
         return "bg-[#f3f0ff] text-[#4b4484]";
     }
@@ -2506,7 +2506,7 @@ const StoreOwnerDashboard = () => {
       case "High":
         return "bg-rose-100 text-rose-800";
       case "Medium":
-        return "bg-[#ede9ff] text-[#6c5ce7]";
+        return "bg-[#e2dfff] text-[#4f46e5]";
       default:
         return "bg-[#f3f0ff] text-[#4b4484]";
     }
@@ -2516,7 +2516,7 @@ const StoreOwnerDashboard = () => {
   const getStatusBadgeColor = (status) => {
     switch (status) {
       case "Pending":
-        return "bg-[#ede9ff] text-[#6c5ce7]";
+        return "bg-[#e2dfff] text-[#4f46e5]";
       case "Accepted":
         return "bg-[#f3f0ff] text-[#4b4484]";
       case "Preparing":
@@ -2526,7 +2526,7 @@ const StoreOwnerDashboard = () => {
       case "Out for Delivery":
         return "bg-blue-100 text-blue-800";
       case "Completed":
-        return "bg-[#6c5ce7] text-white";
+        return "bg-[#4f46e5] text-white";
       default:
         return "bg-[#f3f0ff] text-[#4b4484]";
     }
@@ -2550,13 +2550,13 @@ const StoreOwnerDashboard = () => {
   const getMaintenanceStatusColor = (status) => {
     switch (status) {
       case "Good":
-        return "bg-[#ece8ff] text-[#5b4bd6]";
+        return "bg-[#ece8ff] text-[#3525cd]";
       case "Needs Attention":
         return "bg-[#fff4e6] text-[#b66b07]";
       case "Critical":
         return "bg-rose-100 text-rose-800";
       default:
-        return "bg-[#f5f6fa] text-[#6f7291]";
+        return "bg-[#faf8ff] text-[#464555]";
     }
   };
 
@@ -2717,21 +2717,21 @@ const StoreOwnerDashboard = () => {
       <div className="space-y-6">
         {/* Stats Overview */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 sm:gap-5">
-          <Card className="h-full overflow-hidden border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_100%)] shadow-[0_18px_42px_rgba(30,22,51,0.07)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_24px_56px_rgba(30,22,51,0.1)]">
+          <Card className="h-full overflow-hidden border border-[#4f46e5]/10 bg-[linear-gradient(180deg,#ffffff_0%,#faf8ff_100%)] shadow-[0_18px_42px_rgba(30,22,51,0.07)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_24px_56px_rgba(30,22,51,0.1)]">
             <div className="p-4 sm:p-5 flex flex-col h-full">
               <div className="mb-1 sm:mb-2">
                 <div className="flex items-center gap-2">
-                  <div className="rounded-xl bg-[#f1eeff] p-2">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4 text-[#6c5ce7]">
+                  <div className="rounded-xl bg-[#e2e7ff] p-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4 text-[#4f46e5]">
                       <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.857-9.809a.75.75 0 00-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 10-1.06 1.061l2.5 2.5a.75.75 0 001.137-.089l4-5.5z" clipRule="evenodd" />
                     </svg>
                   </div>
-                  <CardDescription className="text-xs sm:text-sm font-medium text-[#6f7291]">
+                  <CardDescription className="text-xs sm:text-sm font-medium text-[#464555]">
                     Today's Orders
                   </CardDescription>
                 </div>
               </div>
-              <CardTitle className="mb-auto text-2xl font-bold text-[#1e1633] sm:text-3xl md:text-4xl">
+              <CardTitle className="mb-auto text-2xl font-bold text-[#131b2e] sm:text-3xl md:text-4xl">
                 {isLoading ? (
                   <Skeleton className="h-8 sm:h-10 w-16 sm:w-20 bg-gray-200" />
                 ) : (
@@ -2739,12 +2739,12 @@ const StoreOwnerDashboard = () => {
                 )}
               </CardTitle>
               <div className="text-xs sm:text-sm mt-2 sm:mt-3 flex justify-between items-center">
-                <span className="font-medium text-[#6f7291]">
+                <span className="font-medium text-[#464555]">
                   Pending today
                 </span>
                 <Badge
                   variant="outline"
-                  className="whitespace-nowrap border-[#d8d3ff] bg-[#f1eeff] px-1.5 py-0.5 text-xs text-[#5b4bd6]"
+                  className="whitespace-nowrap border-[#c7c4d8] bg-[#e2e7ff] px-1.5 py-0.5 text-xs text-[#3525cd]"
                 >
                   {isLoading ? (
                     <Skeleton className="h-3 sm:h-4 w-6 sm:w-8 bg-gray-200" />
@@ -2756,7 +2756,7 @@ const StoreOwnerDashboard = () => {
             </div>
           </Card>
 
-          <Card className="h-full overflow-hidden border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_100%)] shadow-[0_18px_42px_rgba(30,22,51,0.07)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_24px_56px_rgba(30,22,51,0.1)]">
+          <Card className="h-full overflow-hidden border border-[#4f46e5]/10 bg-[linear-gradient(180deg,#ffffff_0%,#faf8ff_100%)] shadow-[0_18px_42px_rgba(30,22,51,0.07)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_24px_56px_rgba(30,22,51,0.1)]">
             <div className="p-4 sm:p-5 flex flex-col h-full">
               <div className="mb-1 sm:mb-2">
                 <div className="flex items-center gap-2">
@@ -2766,12 +2766,12 @@ const StoreOwnerDashboard = () => {
                       <path fillRule="evenodd" d="M.664 10.59a1.651 1.651 0 010-1.186A10.004 10.004 0 0110 3c4.257 0 7.893 2.66 9.336 6.41.147.381.146.804 0 1.186A10.004 10.004 0 0110 17c-4.257 0-7.893-2.66-9.336-6.41zM14 10a4 4 0 11-8 0 4 4 0 018 0z" clipRule="evenodd" />
                     </svg>
                   </div>
-                  <CardDescription className="text-xs sm:text-sm font-medium text-[#6f7291]">
+                  <CardDescription className="text-xs sm:text-sm font-medium text-[#464555]">
                     Today's Revenue
                   </CardDescription>
                 </div>
               </div>
-              <CardTitle className="mb-auto text-2xl font-bold text-[#1e1633] sm:text-3xl md:text-4xl">
+              <CardTitle className="mb-auto text-2xl font-bold text-[#131b2e] sm:text-3xl md:text-4xl">
                 {isLoading ? (
                   <Skeleton className="h-8 sm:h-10 w-16 sm:w-20 bg-gray-200" />
                 ) : (
@@ -2779,7 +2779,7 @@ const StoreOwnerDashboard = () => {
                 )}
               </CardTitle>
               <div className="text-xs sm:text-sm mt-2 sm:mt-3 flex justify-between items-center">
-                <span className="font-medium text-[#6f7291]">Active orders</span>
+                <span className="font-medium text-[#464555]">Active orders</span>
                 <Badge
                   className={`py-0.5 px-1.5 text-xs whitespace-nowrap ${
                     isLoading
@@ -2797,7 +2797,7 @@ const StoreOwnerDashboard = () => {
             </div>
           </Card>
 
-          <Card className="h-full overflow-hidden border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_100%)] shadow-[0_18px_42px_rgba(30,22,51,0.07)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_24px_56px_rgba(30,22,51,0.1)]">
+          <Card className="h-full overflow-hidden border border-[#4f46e5]/10 bg-[linear-gradient(180deg,#ffffff_0%,#faf8ff_100%)] shadow-[0_18px_42px_rgba(30,22,51,0.07)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_24px_56px_rgba(30,22,51,0.1)]">
             <div className="p-4 sm:p-5 flex flex-col h-full">
               <div className="mb-1 sm:mb-2">
                 <div className="flex items-center gap-2">
@@ -2806,12 +2806,12 @@ const StoreOwnerDashboard = () => {
                       <path d="M10 2a1 1 0 00-1 1v1.07A7.002 7.002 0 003 11a7 7 0 1014 0 7.002 7.002 0 00-6-6.93V3a1 1 0 00-1-1z" />
                     </svg>
                   </div>
-                  <CardDescription className="text-xs sm:text-sm font-medium text-[#6f7291]">
+                  <CardDescription className="text-xs sm:text-sm font-medium text-[#464555]">
                     Wallet Balance
                   </CardDescription>
                 </div>
               </div>
-              <CardTitle className="mb-auto text-2xl font-bold text-[#1e1633] sm:text-3xl md:text-4xl">
+              <CardTitle className="mb-auto text-2xl font-bold text-[#131b2e] sm:text-3xl md:text-4xl">
                 {isLoading ? (
                   <Skeleton className="h-8 sm:h-10 w-24 bg-gray-200" />
                 ) : (
@@ -2831,7 +2831,7 @@ const StoreOwnerDashboard = () => {
                     {linkedCapturedWalletOrders.length === 1 ? "" : "s"}
                   </Badge>
                 </div>
-                <p className="text-[#6f7291]">
+                <p className="text-[#464555]">
                   {latestLinkedWalletOrder
                     ? `${latestLinkedWalletOrder.customer} paid ${latestLinkedWalletOrder.totalAmount || `₹${Number(latestLinkedWalletOrder.price || 0).toLocaleString("en-IN")}`} from the BlipOut wallet.`
                     : "New wallet payments from your live store appear here instantly."}
@@ -2840,21 +2840,21 @@ const StoreOwnerDashboard = () => {
             </div>
           </Card>
 
-          <Card className="h-full overflow-hidden border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_100%)] shadow-[0_18px_42px_rgba(30,22,51,0.07)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_24px_56px_rgba(30,22,51,0.1)]">
+          <Card className="h-full overflow-hidden border border-[#4f46e5]/10 bg-[linear-gradient(180deg,#ffffff_0%,#faf8ff_100%)] shadow-[0_18px_42px_rgba(30,22,51,0.07)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_24px_56px_rgba(30,22,51,0.1)]">
             <div className="p-4 sm:p-5 flex flex-col h-full">
               <div className="mb-1 sm:mb-2">
                 <div className="flex items-center gap-2">
-                  <div className="rounded-xl bg-[#f1eeff] p-2">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4 text-[#6c5ce7]">
+                  <div className="rounded-xl bg-[#e2e7ff] p-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4 text-[#4f46e5]">
                       <path fillRule="evenodd" d="M1 11.27c0-.246.033-.492.099-.73l1.523-5.521A2.75 2.75 0 015.273 3h9.454a2.75 2.75 0 012.651 2.019l1.523 5.52c.066.239.099.485.099.732V15a2 2 0 01-2 2H3a2 2 0 01-2-2v-3.73zm3.068-5.852A1.25 1.25 0 015.273 4.5h9.454a1.25 1.25 0 011.205.918l1.523 5.52c.006.02.01.041.015.062H3.53a1.053 1.053 0 00.015-.062l1.523-5.52z" clipRule="evenodd" />
                     </svg>
                   </div>
-                  <CardDescription className="text-xs sm:text-sm font-medium text-[#6f7291]">
+                  <CardDescription className="text-xs sm:text-sm font-medium text-[#464555]">
                     Available Products
                   </CardDescription>
                 </div>
               </div>
-              <CardTitle className="mb-2 text-2xl font-bold text-[#1e1633] sm:text-3xl md:text-4xl">
+              <CardTitle className="mb-2 text-2xl font-bold text-[#131b2e] sm:text-3xl md:text-4xl">
                 {isLoading ? (
                   <Skeleton className="h-8 sm:h-10 w-16 sm:w-20 bg-gray-200" />
                 ) : (
@@ -2871,7 +2871,7 @@ const StoreOwnerDashboard = () => {
                         availableProducts > 8
                           ? "bg-[#2ecc71]"
                           : availableProducts > 4
-                            ? "bg-[#6c5ce7]"
+                            ? "bg-[#4f46e5]"
                             : "bg-rose-500"
                       }`}
                       style={{ width: `${Math.round(((inventory.length ? availableProducts / inventory.length : 0)) * 100)}%` }}
@@ -2879,7 +2879,7 @@ const StoreOwnerDashboard = () => {
                   </div>
                 )}
                 <div className="text-xs sm:text-sm flex justify-between items-center">
-                  <span className="font-medium text-[#6f7291]">
+                  <span className="font-medium text-[#464555]">
                     Stock Status
                   </span>
                   <span className="font-semibold">
@@ -2890,7 +2890,7 @@ const StoreOwnerDashboard = () => {
                     )}
                   </span>
                 </div>
-                <div className="text-[11px] text-[#8a8fab]">
+                <div className="text-[11px] text-[#777587]">
                   Settled wallet receipts: ₹{linkedWalletEarnings.settled.toLocaleString("en-IN")}
                 </div>
               </div>
@@ -2898,19 +2898,19 @@ const StoreOwnerDashboard = () => {
           </Card>
         </div>
 
-        <Card className="border border-[#6c5ce7]/10 bg-white p-5 shadow-[0_18px_42px_rgba(30,22,51,0.06)]">
+        <Card className="border border-[#4f46e5]/10 bg-white p-5 shadow-[0_18px_42px_rgba(30,22,51,0.06)]">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#464555]">
                 Launch checklist
               </p>
-              <h3 className="mt-2 text-xl font-semibold text-[#1e1633]">
+              <h3 className="mt-2 text-xl font-semibold text-[#131b2e]">
                 Your store is {ownerOnboardingChecklist.percent}% ready
               </h3>
             </div>
             <div className="h-2 w-full overflow-hidden rounded-full bg-[#ece8ff] lg:w-64">
               <div
-                className="h-full rounded-full bg-[#6c5ce7]"
+                className="h-full rounded-full bg-[#4f46e5]"
                 style={{ width: `${ownerOnboardingChecklist.percent}%` }}
               />
             </div>
@@ -2921,7 +2921,7 @@ const StoreOwnerDashboard = () => {
                 key={item.label}
                 type="button"
                 onClick={() => handleOwnerChecklistAction(item)}
-                className="flex min-h-[116px] items-start gap-3 rounded-2xl border border-[#6c5ce7]/10 bg-[#faf9ff] px-4 py-3 text-left transition-all hover:-translate-y-0.5 hover:border-[#6c5ce7]/25 hover:shadow-[0_14px_30px_rgba(30,22,51,0.08)] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7]/30"
+                className="flex min-h-[116px] items-start gap-3 rounded-2xl border border-[#4f46e5]/10 bg-[#faf9ff] px-4 py-3 text-left transition-all hover:-translate-y-0.5 hover:border-[#4f46e5]/25 hover:shadow-[0_14px_30px_rgba(30,22,51,0.08)] focus:outline-none focus:ring-2 focus:ring-[#4f46e5]/30"
               >
                 <span
                   className={`flex h-8 w-8 items-center justify-center rounded-full ${
@@ -2931,13 +2931,13 @@ const StoreOwnerDashboard = () => {
                   {item.done ? <CheckCircle size={16} /> : <AlertTriangle size={16} />}
                 </span>
                 <span className="min-w-0">
-                  <span className="block text-sm font-semibold text-[#1e1633]">
+                  <span className="block text-sm font-semibold text-[#131b2e]">
                     {item.label}
                   </span>
-                  <span className="mt-1 block text-xs leading-5 text-[#6f7291]">
+                  <span className="mt-1 block text-xs leading-5 text-[#464555]">
                     {item.detail}
                   </span>
-                  <span className="mt-2 inline-flex text-xs font-bold text-[#6c5ce7]">
+                  <span className="mt-2 inline-flex text-xs font-bold text-[#4f46e5]">
                     {item.cta}
                   </span>
                 </span>
@@ -2946,12 +2946,12 @@ const StoreOwnerDashboard = () => {
           </div>
         </Card>
 
-        <Card className="border border-[#6c5ce7]/10 bg-white p-5">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
+        <Card className="border border-[#4f46e5]/10 bg-white p-5">
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#464555]">
             Customer ratings
           </p>
           <div className="mt-3 flex items-center gap-3">
-            <p className="text-4xl font-bold text-[#1e1633]">
+            <p className="text-4xl font-bold text-[#131b2e]">
               {storeSettings.rating || "4.5"}
             </p>
             <div>
@@ -2965,20 +2965,20 @@ const StoreOwnerDashboard = () => {
                   />
                 ))}
               </div>
-              <p className="mt-0.5 text-xs text-[#6f7291]">
+              <p className="mt-0.5 text-xs text-[#464555]">
                 Based on {completedOrders} orders
               </p>
             </div>
           </div>
         </Card>
 
-        <Card className="border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#f8f7ff_100%)] p-5 shadow-[0_18px_42px_rgba(30,22,51,0.07)]">
+        <Card className="border border-[#4f46e5]/10 bg-[linear-gradient(180deg,#ffffff_0%,#f8f7ff_100%)] p-5 shadow-[0_18px_42px_rgba(30,22,51,0.07)]">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#464555]">
                 Work faster
               </p>
-              <h3 className="mt-2 text-xl font-semibold text-[#1e1633]">
+              <h3 className="mt-2 text-xl font-semibold text-[#131b2e]">
                 Jump into the next store task
               </h3>
             </div>
@@ -2988,52 +2988,52 @@ const StoreOwnerDashboard = () => {
                   setActiveTab("orders");
                   setOrdersTab("pending");
                 }}
-                className="rounded-2xl border border-[#6c5ce7]/10 bg-white px-4 py-4 text-left transition-all hover:-translate-y-0.5 hover:shadow-sm"
+                className="rounded-2xl border border-[#4f46e5]/10 bg-white px-4 py-4 text-left transition-all hover:-translate-y-0.5 hover:shadow-sm"
               >
                 <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#fff7e8] text-[#b66b07]">
                   <AlertTriangle size={18} />
                 </div>
-                <p className="mt-3 font-semibold text-[#1e1633]">Review pending orders</p>
-                <p className="mt-1 text-sm text-[#6f7291]">
+                <p className="mt-3 font-semibold text-[#131b2e]">Review pending orders</p>
+                <p className="mt-1 text-sm text-[#464555]">
                   {orders.filter((order) => order.status === "Pending" || order.status === "pending").length} waiting for action
                 </p>
               </button>
 
               <button
                 onClick={() => setActiveTab("inventory")}
-                className="rounded-2xl border border-[#6c5ce7]/10 bg-white px-4 py-4 text-left transition-all hover:-translate-y-0.5 hover:shadow-sm"
+                className="rounded-2xl border border-[#4f46e5]/10 bg-white px-4 py-4 text-left transition-all hover:-translate-y-0.5 hover:shadow-sm"
               >
                 <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#eef9f1] text-[#1f8f4f]">
                   <CheckCircle size={18} />
                 </div>
-                <p className="mt-3 font-semibold text-[#1e1633]">Update inventory</p>
-                <p className="mt-1 text-sm text-[#6f7291]">
+                <p className="mt-3 font-semibold text-[#131b2e]">Update inventory</p>
+                <p className="mt-1 text-sm text-[#464555]">
                   Keep products, stock, and pricing accurate
                 </p>
               </button>
 
               <button
                 onClick={() => setActiveTab("settings")}
-                className="rounded-2xl border border-[#6c5ce7]/10 bg-white px-4 py-4 text-left transition-all hover:-translate-y-0.5 hover:shadow-sm"
+                className="rounded-2xl border border-[#4f46e5]/10 bg-white px-4 py-4 text-left transition-all hover:-translate-y-0.5 hover:shadow-sm"
               >
-                <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#f1eeff] text-[#6c5ce7]">
+                <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#e2e7ff] text-[#4f46e5]">
                   <Sparkles size={18} />
                 </div>
-                <p className="mt-3 font-semibold text-[#1e1633]">Publish store status</p>
-                <p className="mt-1 text-sm text-[#6f7291]">
+                <p className="mt-3 font-semibold text-[#131b2e]">Publish store status</p>
+                <p className="mt-1 text-sm text-[#464555]">
                   Update neighbourhood messaging and store visibility
                 </p>
               </button>
 
               <button
                 onClick={() => setOwnerChatOpen(true)}
-                className="rounded-2xl border border-[#6c5ce7]/10 bg-white px-4 py-4 text-left transition-all hover:-translate-y-0.5 hover:shadow-sm"
+                className="rounded-2xl border border-[#4f46e5]/10 bg-white px-4 py-4 text-left transition-all hover:-translate-y-0.5 hover:shadow-sm"
               >
-                <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#eef3ff] text-[#3498db]">
+                <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#eef3ff] text-[#06b6d4]">
                   <MessageSquare size={18} />
                 </div>
-                <p className="mt-3 font-semibold text-[#1e1633]">Ask assistant</p>
-                <p className="mt-1 text-sm text-[#6f7291]">
+                <p className="mt-3 font-semibold text-[#131b2e]">Ask assistant</p>
+                <p className="mt-1 text-sm text-[#464555]">
                   Get help with pricing, stock, or order handling
                 </p>
               </button>
@@ -3058,19 +3058,19 @@ const StoreOwnerDashboard = () => {
                     <TabsList className="grid h-auto w-full grid-cols-3 rounded-2xl bg-[#f3f0ff] p-1">
                       <TabsTrigger
                         value="pending"
-                        className="rounded-xl text-xs font-medium data-[state=active]:bg-white data-[state=active]:text-[#1e1633] sm:text-sm"
+                        className="rounded-xl text-xs font-medium data-[state=active]:bg-white data-[state=active]:text-[#131b2e] sm:text-sm"
                       >
                         Pending
                       </TabsTrigger>
                       <TabsTrigger
                         value="active"
-                        className="rounded-xl text-xs font-medium data-[state=active]:bg-white data-[state=active]:text-[#1e1633] sm:text-sm"
+                        className="rounded-xl text-xs font-medium data-[state=active]:bg-white data-[state=active]:text-[#131b2e] sm:text-sm"
                       >
                         Active
                       </TabsTrigger>
                       <TabsTrigger
                         value="completed"
-                        className="rounded-xl text-xs font-medium data-[state=active]:bg-white data-[state=active]:text-[#1e1633] sm:text-sm"
+                        className="rounded-xl text-xs font-medium data-[state=active]:bg-white data-[state=active]:text-[#131b2e] sm:text-sm"
                       >
                         History
                       </TabsTrigger>
@@ -3332,7 +3332,7 @@ const StoreOwnerDashboard = () => {
                                 <div className="flex items-center border-t border-gray-200">
                                   <Button
                                     size="sm"
-                                    className="flex-1 m-0 rounded-none py-3 h-auto text-sm font-semibold bg-[#6c5ce7] hover:bg-[#5b4ed0] text-white"
+                                    className="flex-1 m-0 rounded-none py-3 h-auto text-sm font-semibold bg-[#4f46e5] hover:bg-[#3525cd] text-white"
                                     onClick={() => handleAccept(order.id)}
                                   >
                                     Accept
@@ -3516,14 +3516,14 @@ const StoreOwnerDashboard = () => {
                       ) : (
                         <div className="flex flex-col items-center justify-center py-14 text-center">
                           <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#f0eefa]">
-                            <Inbox className="h-8 w-8 text-[#6c5ce7]" />
+                            <Inbox className="h-8 w-8 text-[#4f46e5]" />
                           </div>
-                          <h3 className="mt-4 text-base font-semibold text-[#1e1633]">
+                          <h3 className="mt-4 text-base font-semibold text-[#131b2e]">
                             {linkedCapturedWalletOrders.length > 0
                               ? "No active orders yet"
                               : "No active orders right now"}
                           </h3>
-                          <p className="mt-1.5 max-w-xs text-sm text-[#6f7291]">
+                          <p className="mt-1.5 max-w-xs text-sm text-[#464555]">
                             {linkedCapturedWalletOrders.length > 0
                               ? "Your latest wallet order is waiting in Pending."
                               : "New orders will appear here as customers place them."}
@@ -4234,19 +4234,19 @@ const StoreOwnerDashboard = () => {
         })()}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#8a8fab]">
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#777587]">
               Inventory workspace
             </p>
-            <h2 className="mt-2 text-xl font-bold text-[#1e1633] sm:text-3xl">
+            <h2 className="mt-2 text-xl font-bold text-[#131b2e] sm:text-3xl">
               Inventory Management
             </h2>
-            <p className="mt-1 text-sm text-[#6f7291]">
+            <p className="mt-1 text-sm text-[#464555]">
               Keep products, stock levels, and pricing accurate across every customer surface.
             </p>
           </div>
           <Button
             onClick={() => setShowAddProductModal(true)}
-            className="w-full bg-[#6c5ce7] px-4 py-2 text-sm font-medium text-white hover:bg-[#5b4bd6] sm:w-auto sm:px-6 sm:py-3 sm:text-base"
+            className="w-full bg-[#4f46e5] px-4 py-2 text-sm font-medium text-white hover:bg-[#3525cd] sm:w-auto sm:px-6 sm:py-3 sm:text-base"
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -4291,7 +4291,7 @@ const StoreOwnerDashboard = () => {
         )}
 
         <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-          <Card className="border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#fbfaff_100%)] shadow-sm">
+          <Card className="border border-[#4f46e5]/10 bg-[linear-gradient(180deg,#ffffff_0%,#fbfaff_100%)] shadow-sm">
             <CardHeader className="pb-2">
               <CardDescription className="text-base font-medium text-gray-600">
                 In Stock Products
@@ -4317,7 +4317,7 @@ const StoreOwnerDashboard = () => {
             </CardContent>
           </Card>
 
-          <Card className="border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#fbfaff_100%)] shadow-sm">
+          <Card className="border border-[#4f46e5]/10 bg-[linear-gradient(180deg,#ffffff_0%,#fbfaff_100%)] shadow-sm">
             <CardHeader className="pb-2">
               <CardDescription className="text-base font-medium text-gray-600">
                 Low Stock Products
@@ -4343,7 +4343,7 @@ const StoreOwnerDashboard = () => {
             </CardContent>
           </Card>
 
-          <Card className="border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#fbfaff_100%)] shadow-sm">
+          <Card className="border border-[#4f46e5]/10 bg-[linear-gradient(180deg,#ffffff_0%,#fbfaff_100%)] shadow-sm">
             <CardHeader className="pb-2">
               <CardDescription className="text-base font-medium text-gray-600">
                 Out of Stock Products
@@ -4370,7 +4370,7 @@ const StoreOwnerDashboard = () => {
           </Card>
         </div>
 
-        <Card className="border border-[#6c5ce7]/10 bg-white shadow-[0_18px_42px_rgba(30,22,51,0.06)]">
+        <Card className="border border-[#4f46e5]/10 bg-white shadow-[0_18px_42px_rgba(30,22,51,0.06)]">
           <CardHeader className="pb-3">
             <CardTitle className="text-xl sm:text-2xl font-bold text-[#2b3939]">
               Product Inventory
@@ -4443,7 +4443,7 @@ const StoreOwnerDashboard = () => {
                   {inventory.map((product) => (
                     <div
                       key={product.id}
-                      className="rounded-3xl border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#faf8ff_100%)] p-4 shadow-sm"
+                      className="rounded-3xl border border-[#4f46e5]/10 bg-[linear-gradient(180deg,#ffffff_0%,#faf8ff_100%)] p-4 shadow-sm"
                     >
                       <div className="flex items-start gap-3">
                         {product.imageUrl ? (
@@ -4466,11 +4466,11 @@ const StoreOwnerDashboard = () => {
                         <div className="min-w-0 flex-1">
                           <div className="flex items-start justify-between gap-3">
                             <div className="min-w-0">
-                              <p className="truncate font-semibold text-[#1e1633]">{product.name}</p>
+                              <p className="truncate font-semibold text-[#131b2e]">{product.name}</p>
                               {product.localName ? (
-                                <p className="text-sm font-medium text-[#6c5ce7]">{product.localName}</p>
+                                <p className="text-sm font-medium text-[#4f46e5]">{product.localName}</p>
                               ) : null}
-                              <p className="text-xs text-[#8a8fab]">
+                              <p className="text-xs text-[#777587]">
                                 PRD-{String(product.id || product.backendProductId || "").slice(-6).toUpperCase()}
                               </p>
                             </div>
@@ -4479,17 +4479,17 @@ const StoreOwnerDashboard = () => {
                             </Badge>
                           </div>
                           <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
-                            <div className="rounded-2xl bg-[#f5f6fa] px-3 py-2.5">
-                              <p className="text-[11px] uppercase tracking-[0.14em] text-[#8a8fab]">Category</p>
-                              <p className="mt-1 font-medium text-[#1e1633]">{product.category}</p>
+                            <div className="rounded-2xl bg-[#faf8ff] px-3 py-2.5">
+                              <p className="text-[11px] uppercase tracking-[0.14em] text-[#777587]">Category</p>
+                              <p className="mt-1 font-medium text-[#131b2e]">{product.category}</p>
                             </div>
-                            <div className="rounded-2xl bg-[#f5f6fa] px-3 py-2.5">
-                              <p className="text-[11px] uppercase tracking-[0.14em] text-[#8a8fab]">Price</p>
-                              <p className="mt-1 font-medium text-[#1e1633]">{product.price}</p>
+                            <div className="rounded-2xl bg-[#faf8ff] px-3 py-2.5">
+                              <p className="text-[11px] uppercase tracking-[0.14em] text-[#777587]">Price</p>
+                              <p className="mt-1 font-medium text-[#131b2e]">{product.price}</p>
                             </div>
                           </div>
                           <div className="mt-4">
-                            <div className="mb-1 flex items-center justify-between text-xs font-medium text-[#6f7291]">
+                            <div className="mb-1 flex items-center justify-between text-xs font-medium text-[#464555]">
                               <span>Stock level</span>
                               <span>{product.stockLevel}%</span>
                             </div>
@@ -4498,13 +4498,13 @@ const StoreOwnerDashboard = () => {
                               className="h-2.5"
                               indicatorclassname={
                                 product.stockLevel > 50
-                                  ? "bg-[#6c5ce7]"
+                                  ? "bg-[#4f46e5]"
                                   : product.stockLevel > 20
                                     ? "bg-[#f39c12]"
                                     : "bg-rose-600"
                               }
                             />
-                            <p className="mt-2 text-xs text-[#8a8fab]">
+                            <p className="mt-2 text-xs text-[#777587]">
                               Last restocked {product.lastRestocked || "Recently"}
                             </p>
                           </div>
@@ -4609,14 +4609,14 @@ const StoreOwnerDashboard = () => {
                 </div>
               ) : (
                 <div className="rounded-[28px] border border-dashed border-[#d8dcf0] bg-white p-8 text-center">
-                  <Package className="mx-auto size-10 text-[#6c5ce7]" />
-                  <h3 className="mt-4 text-lg font-semibold text-[#1e1633]">
+                  <Package className="mx-auto size-10 text-[#4f46e5]" />
+                  <h3 className="mt-4 text-lg font-semibold text-[#131b2e]">
                     You haven&apos;t added any products yet.
                   </h3>
-                  <p className="mt-2 text-sm text-[#6f7291]">
+                  <p className="mt-2 text-sm text-[#464555]">
                     Add your first product to get started.
                   </p>
-                  <Button className="mt-5 rounded-full bg-[#6c5ce7] text-white" onClick={() => setShowAddProductModal(true)}>
+                  <Button className="mt-5 rounded-full bg-[#4f46e5] text-white" onClick={() => setShowAddProductModal(true)}>
                     Add Product
                   </Button>
                 </div>
@@ -4689,7 +4689,7 @@ const StoreOwnerDashboard = () => {
                                 {product.name}
                               </p>
                               {product.localName ? (
-                                <p className="text-xs sm:text-sm font-medium text-[#6c5ce7]">
+                                <p className="text-xs sm:text-sm font-medium text-[#4f46e5]">
                                   {product.localName}
                                 </p>
                               ) : null}
@@ -4835,14 +4835,14 @@ const StoreOwnerDashboard = () => {
                     )) : (
                       <TableRow>
                         <TableCell colSpan={7} className="py-12 text-center">
-                          <Package className="mx-auto size-10 text-[#6c5ce7]" />
-                          <h3 className="mt-4 text-lg font-semibold text-[#1e1633]">
+                          <Package className="mx-auto size-10 text-[#4f46e5]" />
+                          <h3 className="mt-4 text-lg font-semibold text-[#131b2e]">
                             You haven&apos;t added any products yet.
                           </h3>
-                          <p className="mt-2 text-sm text-[#6f7291]">
+                          <p className="mt-2 text-sm text-[#464555]">
                             Add your first product to get started.
                           </p>
-                          <Button className="mt-5 rounded-full bg-[#6c5ce7] text-white" onClick={() => setShowAddProductModal(true)}>
+                          <Button className="mt-5 rounded-full bg-[#4f46e5] text-white" onClick={() => setShowAddProductModal(true)}>
                             Add Product
                           </Button>
                         </TableCell>
@@ -4977,7 +4977,7 @@ const StoreOwnerDashboard = () => {
                   </TableHeader>
                   <TableBody>
                     <TableRow>
-                      <TableCell colSpan={6} className="py-10 text-center text-sm text-[#6f7291]">
+                      <TableCell colSpan={6} className="py-10 text-center text-sm text-[#464555]">
                         Supplier records will appear after real suppliers are added.
                       </TableCell>
                     </TableRow>
@@ -4995,10 +4995,10 @@ const StoreOwnerDashboard = () => {
   const renderSettingsContent = () => {
     return (
       <div className="space-y-6">
-        <div className="mb-6 flex items-center justify-between rounded-2xl border border-[#6c5ce7]/10 bg-white px-5 py-4">
+        <div className="mb-6 flex items-center justify-between rounded-2xl border border-[#4f46e5]/10 bg-white px-5 py-4">
           <div>
-            <p className="font-semibold text-[#1e1633]">Store visibility</p>
-            <p className="mt-0.5 text-sm text-[#6f7291]">
+            <p className="font-semibold text-[#131b2e]">Store visibility</p>
+            <p className="mt-0.5 text-sm text-[#464555]">
               {storeSettings.isOpen !== false
                 ? "Your store is visible to customers"
                 : "Your store is hidden from customers"}
@@ -5007,8 +5007,8 @@ const StoreOwnerDashboard = () => {
           <button
             onClick={() => handleStoreVisibilityToggle(storeSettings.isOpen === false)}
             disabled={!backendOnline || !backendStoreId || isStoreVisibilitySaving}
-            className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2 ${
-              storeSettings.isOpen !== false ? "bg-[#6c5ce7]" : "bg-[#d1d5db]"
+            className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-[#4f46e5] focus:ring-offset-2 ${
+              storeSettings.isOpen !== false ? "bg-[#4f46e5]" : "bg-[#d1d5db]"
             } disabled:cursor-not-allowed disabled:opacity-50`}
             role="switch"
             aria-checked={storeSettings.isOpen !== false}
@@ -5020,15 +5020,15 @@ const StoreOwnerDashboard = () => {
             />
           </button>
         </div>
-        <div className="rounded-2xl border border-[#6c5ce7]/10 bg-white p-5">
+        <div className="rounded-2xl border border-[#4f46e5]/10 bg-white p-5">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <p className="font-semibold text-[#1e1633]">Neighbourhood status update</p>
-              <p className="mt-1 text-sm text-[#6f7291]">
+              <p className="font-semibold text-[#131b2e]">Neighbourhood status update</p>
+              <p className="mt-1 text-sm text-[#464555]">
                 Publish a short Street Status story that customers can open from the home feed.
               </p>
             </div>
-            <span className="rounded-full bg-[#f1eeff] px-3 py-1 text-xs font-semibold text-[#5b4bd6]">
+            <span className="rounded-full bg-[#e2e7ff] px-3 py-1 text-xs font-semibold text-[#3525cd]">
               Live on customer side
             </span>
           </div>
@@ -5043,8 +5043,8 @@ const StoreOwnerDashboard = () => {
                   }
                   className={`w-full rounded-2xl border px-4 py-3 text-left text-sm font-semibold transition-colors ${
                     storeStatusDraft.status === label
-                      ? "border-[#6c5ce7] bg-[#f1eeff] text-[#5b4bd6]"
-                      : "border-[#1e1633]/10 bg-[#fafafe] text-[#1e1633] hover:bg-[#f7f5ff]"
+                      ? "border-[#4f46e5] bg-[#e2e7ff] text-[#3525cd]"
+                      : "border-[#131b2e]/10 bg-[#fafafe] text-[#131b2e] hover:bg-[#f2f3ff]"
                   }`}
                 >
                   {label}
@@ -5053,7 +5053,7 @@ const StoreOwnerDashboard = () => {
             </div>
             <div className="space-y-3">
               <div>
-                <label className="text-xs font-semibold uppercase tracking-[0.14em] text-[#6f7291]">
+                <label className="text-xs font-semibold uppercase tracking-[0.14em] text-[#464555]">
                   Status title
                 </label>
                 <input
@@ -5066,11 +5066,11 @@ const StoreOwnerDashboard = () => {
                     }))
                   }
                   placeholder="Example: Fresh greens arrived this evening"
-                  className="mt-1 w-full rounded-xl border border-[#1e1633]/10 px-4 py-2.5 text-sm focus:border-[#6c5ce7] focus:outline-none"
+                  className="mt-1 w-full rounded-xl border border-[#131b2e]/10 px-4 py-2.5 text-sm focus:border-[#4f46e5] focus:outline-none"
                 />
               </div>
               <div>
-                <label className="text-xs font-semibold uppercase tracking-[0.14em] text-[#6f7291]">
+                <label className="text-xs font-semibold uppercase tracking-[0.14em] text-[#464555]">
                   Story text
                 </label>
                 <textarea
@@ -5083,12 +5083,12 @@ const StoreOwnerDashboard = () => {
                     }))
                   }
                   placeholder="Tell customers what is fresh, fast, or worth checking first."
-                  className="mt-1 w-full rounded-2xl border border-[#1e1633]/10 px-4 py-3 text-sm focus:border-[#6c5ce7] focus:outline-none resize-none"
+                  className="mt-1 w-full rounded-2xl border border-[#131b2e]/10 px-4 py-3 text-sm focus:border-[#4f46e5] focus:outline-none resize-none"
                 />
               </div>
               <div className="grid gap-3 md:grid-cols-[160px_1fr]">
                 <div>
-                  <label className="text-xs font-semibold uppercase tracking-[0.14em] text-[#6f7291]">
+                  <label className="text-xs font-semibold uppercase tracking-[0.14em] text-[#464555]">
                     Media type
                   </label>
                   <select
@@ -5099,14 +5099,14 @@ const StoreOwnerDashboard = () => {
                         mediaType: event.target.value,
                       }))
                     }
-                    className="mt-1 w-full rounded-xl border border-[#1e1633]/10 px-4 py-2.5 text-sm focus:border-[#6c5ce7] focus:outline-none"
+                    className="mt-1 w-full rounded-xl border border-[#131b2e]/10 px-4 py-2.5 text-sm focus:border-[#4f46e5] focus:outline-none"
                   >
                     <option value="image">Image</option>
                     <option value="video">Video</option>
                   </select>
                 </div>
                 <div>
-                  <label className="text-xs font-semibold uppercase tracking-[0.14em] text-[#6f7291]">
+                  <label className="text-xs font-semibold uppercase tracking-[0.14em] text-[#464555]">
                     Media URL
                   </label>
                   <input
@@ -5119,11 +5119,11 @@ const StoreOwnerDashboard = () => {
                       }))
                     }
                     placeholder="Paste an image or video URL for the status card"
-                    className="mt-1 w-full rounded-xl border border-[#1e1633]/10 px-4 py-2.5 text-sm focus:border-[#6c5ce7] focus:outline-none"
+                    className="mt-1 w-full rounded-xl border border-[#131b2e]/10 px-4 py-2.5 text-sm focus:border-[#4f46e5] focus:outline-none"
                   />
                 </div>
               </div>
-              <div className="rounded-2xl border border-[#6c5ce7]/10 bg-[#f7f5ff] p-4">
+              <div className="rounded-2xl border border-[#4f46e5]/10 bg-[#f2f3ff] p-4">
                 {(() => {
                   const previewMedia = normalizeStatusMedia(
                     storeStatusDraft.mediaType,
@@ -5132,7 +5132,7 @@ const StoreOwnerDashboard = () => {
 
                   return (
                     <>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#8a8fab]">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#777587]">
                   Preview
                 </p>
                 {previewMedia ? (
@@ -5154,7 +5154,7 @@ const StoreOwnerDashboard = () => {
                         className="h-48 w-full object-cover"
                       />
                     ) : previewMedia.kind === "unsupported" ? (
-                      <div className="flex h-48 items-center justify-center bg-[#1e1633] px-6 text-center text-sm font-medium text-white/88">
+                      <div className="flex h-48 items-center justify-center bg-[#131b2e] px-6 text-center text-sm font-medium text-white/88">
                         This link is not a direct video file or supported embed. Use a YouTube, Vimeo, or direct MP4/WebM link.
                       </div>
                     ) : (
@@ -5166,13 +5166,13 @@ const StoreOwnerDashboard = () => {
                     )}
                   </div>
                 ) : null}
-                <p className="mt-2 inline-flex rounded-full bg-[#ece8ff] px-3 py-1 text-xs font-semibold text-[#5b4bd6]">
+                <p className="mt-2 inline-flex rounded-full bg-[#ece8ff] px-3 py-1 text-xs font-semibold text-[#3525cd]">
                   {storeStatusDraft.status}
                 </p>
-                <h4 className="mt-3 text-base font-semibold text-[#1e1633]">
+                <h4 className="mt-3 text-base font-semibold text-[#131b2e]">
                   {storeStatusDraft.title || "Your next status headline"}
                 </h4>
-                <p className="mt-2 text-sm leading-6 text-[#6f7291]">
+                <p className="mt-2 text-sm leading-6 text-[#464555]">
                   {storeStatusDraft.body || "Your neighbourhood update will show here."}
                 </p>
                     </>
@@ -5210,24 +5210,24 @@ const StoreOwnerDashboard = () => {
                     showToast("Could not save store status update.", "error");
                   }
                 }}
-                className="rounded-2xl bg-[#6c5ce7] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#5b4bd6]"
+                className="rounded-2xl bg-[#4f46e5] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#3525cd]"
               >
                 Publish status update
               </button>
             </div>
           </div>
         </div>
-        <div className="mt-4 rounded-2xl border border-[#6c5ce7]/10 bg-white p-5">
-          <p className="font-semibold text-[#1e1633]">Payout details</p>
-          <p className="mt-1 text-sm text-[#6f7291]">
+        <div className="mt-4 rounded-2xl border border-[#4f46e5]/10 bg-white p-5">
+          <p className="font-semibold text-[#131b2e]">Payout details</p>
+          <p className="mt-1 text-sm text-[#464555]">
             Customer Razorpay payments use your Razorpay Route linked account. Complete this setup before accepting direct seller payments.
           </p>
-          <div className="mt-3 inline-flex rounded-full bg-[#f1eeff] px-3 py-1 text-xs font-semibold text-[#5b4bd6]">
+          <div className="mt-3 inline-flex rounded-full bg-[#e2e7ff] px-3 py-1 text-xs font-semibold text-[#3525cd]">
             {payoutSetup?.payoutSetupStatus === "active" ? "Route payout active" : "Route payout setup needed"}
           </div>
           <div className="mt-4 space-y-3">
             <div>
-              <label className="text-xs font-semibold uppercase tracking-[0.14em] text-[#6f7291]">
+              <label className="text-xs font-semibold uppercase tracking-[0.14em] text-[#464555]">
                 Razorpay linked account id
               </label>
               <input
@@ -5240,11 +5240,11 @@ const StoreOwnerDashboard = () => {
                     razorpayRouteAccountId: e.target.value,
                   }))
                 }
-                className="mt-1 w-full rounded-xl border border-[#1e1633]/10 px-4 py-2.5 text-sm focus:border-[#6c5ce7] focus:outline-none"
+                className="mt-1 w-full rounded-xl border border-[#131b2e]/10 px-4 py-2.5 text-sm focus:border-[#4f46e5] focus:outline-none"
               />
             </div>
             <div>
-              <label className="text-xs font-semibold uppercase tracking-[0.14em] text-[#6f7291]">
+              <label className="text-xs font-semibold uppercase tracking-[0.14em] text-[#464555]">
                 UPI ID
               </label>
               <input
@@ -5257,11 +5257,11 @@ const StoreOwnerDashboard = () => {
                     upiId: e.target.value,
                   }))
                 }
-                className="mt-1 w-full rounded-xl border border-[#1e1633]/10 px-4 py-2.5 text-sm focus:border-[#6c5ce7] focus:outline-none"
+                className="mt-1 w-full rounded-xl border border-[#131b2e]/10 px-4 py-2.5 text-sm focus:border-[#4f46e5] focus:outline-none"
               />
             </div>
             <div>
-              <label className="text-xs font-semibold uppercase tracking-[0.14em] text-[#6f7291]">
+              <label className="text-xs font-semibold uppercase tracking-[0.14em] text-[#464555]">
                 Account holder name
               </label>
               <input
@@ -5274,12 +5274,12 @@ const StoreOwnerDashboard = () => {
                     accountName: e.target.value,
                   }))
                 }
-                className="mt-1 w-full rounded-xl border border-[#1e1633]/10 px-4 py-2.5 text-sm focus:border-[#6c5ce7] focus:outline-none"
+                className="mt-1 w-full rounded-xl border border-[#131b2e]/10 px-4 py-2.5 text-sm focus:border-[#4f46e5] focus:outline-none"
               />
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label className="text-xs font-semibold uppercase tracking-[0.14em] text-[#6f7291]">
+                <label className="text-xs font-semibold uppercase tracking-[0.14em] text-[#464555]">
                   Bank account number
                 </label>
                 <input
@@ -5292,11 +5292,11 @@ const StoreOwnerDashboard = () => {
                       bankAccountNumber: e.target.value,
                     }))
                   }
-                  className="mt-1 w-full rounded-xl border border-[#1e1633]/10 px-4 py-2.5 text-sm focus:border-[#6c5ce7] focus:outline-none"
+                  className="mt-1 w-full rounded-xl border border-[#131b2e]/10 px-4 py-2.5 text-sm focus:border-[#4f46e5] focus:outline-none"
                 />
               </div>
               <div>
-                <label className="text-xs font-semibold uppercase tracking-[0.14em] text-[#6f7291]">
+                <label className="text-xs font-semibold uppercase tracking-[0.14em] text-[#464555]">
                   IFSC
                 </label>
                 <input
@@ -5309,13 +5309,13 @@ const StoreOwnerDashboard = () => {
                       ifsc: e.target.value,
                     }))
                   }
-                  className="mt-1 w-full rounded-xl border border-[#1e1633]/10 px-4 py-2.5 text-sm focus:border-[#6c5ce7] focus:outline-none"
+                  className="mt-1 w-full rounded-xl border border-[#131b2e]/10 px-4 py-2.5 text-sm focus:border-[#4f46e5] focus:outline-none"
                 />
               </div>
             </div>
           </div>
-          <div className="mt-4 rounded-xl bg-[#f1eeff] px-4 py-3">
-            <p className="text-xs font-medium text-[#5b4bd6]">
+          <div className="mt-4 rounded-xl bg-[#e2e7ff] px-4 py-3">
+            <p className="text-xs font-medium text-[#3525cd]">
               The linked account id must come from Razorpay Route. Customer order checkout is blocked until this is active.
             </p>
           </div>
@@ -5323,26 +5323,26 @@ const StoreOwnerDashboard = () => {
             type="button"
             onClick={handleSavePayoutSetup}
             disabled={isSavingPayoutSetup}
-            className="mt-4 rounded-2xl bg-[#6c5ce7] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#5b4bd6] disabled:cursor-not-allowed disabled:opacity-70"
+            className="mt-4 rounded-2xl bg-[#4f46e5] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#3525cd] disabled:cursor-not-allowed disabled:opacity-70"
           >
             {isSavingPayoutSetup ? "Saving..." : "Save payout setup"}
           </button>
         </div>
-        <div className="mt-4 rounded-2xl border border-[#6c5ce7]/10 bg-white p-5">
-          <p className="font-semibold text-[#1e1633]">Reservation requests</p>
-          <p className="mt-1 text-sm text-[#6f7291]">
+        <div className="mt-4 rounded-2xl border border-[#4f46e5]/10 bg-white p-5">
+          <p className="font-semibold text-[#131b2e]">Reservation requests</p>
+          <p className="mt-1 text-sm text-[#464555]">
             Customers can reserve low-stock or sold-out items so your team can keep them aside.
           </p>
           <div className="mt-4 space-y-3">
             {ownerReservations.length ? ownerReservations.map((reservation) => (
-              <div key={reservation.id} className="rounded-xl border border-[#1e1633]/10 px-4 py-3">
-                <p className="font-semibold text-[#1e1633]">{reservation.product_name}</p>
-                <p className="mt-1 text-sm text-[#6f7291]">
+              <div key={reservation.id} className="rounded-xl border border-[#131b2e]/10 px-4 py-3">
+                <p className="font-semibold text-[#131b2e]">{reservation.product_name}</p>
+                <p className="mt-1 text-sm text-[#464555]">
                   {reservation.customer_name || "Customer"} reserved {reservation.quantity} · stock now {reservation.product_stock_qty}
                 </p>
               </div>
             )) : (
-              <p className="rounded-xl bg-[#f5f6fa] px-4 py-3 text-sm text-[#6f7291]">
+              <p className="rounded-xl bg-[#faf8ff] px-4 py-3 text-sm text-[#464555]">
                 No reservation requests yet.
               </p>
             )}
@@ -5847,7 +5847,7 @@ const StoreOwnerDashboard = () => {
               type="button"
               onClick={() => handleStoreVisibilityToggle(true)}
               disabled={!backendOnline || !backendStoreId || isStoreVisibilitySaving}
-              className="inline-flex min-h-10 items-center justify-center rounded-full bg-[#6c5ce7] px-4 text-sm font-bold text-white shadow-sm transition hover:bg-[#5b4ed0] disabled:cursor-not-allowed disabled:opacity-55 sm:ml-auto"
+              className="inline-flex min-h-10 items-center justify-center rounded-full bg-[#4f46e5] px-4 text-sm font-bold text-white shadow-sm transition hover:bg-[#3525cd] disabled:cursor-not-allowed disabled:opacity-55 sm:ml-auto"
             >
               {isStoreVisibilitySaving ? "Opening..." : "Open store"}
             </button>
@@ -5876,7 +5876,7 @@ const StoreOwnerDashboard = () => {
                 today.setHours(0, 0, 0, 0);
                 return d >= today;
               }).length,
-              color: "bg-[#f1eeff] text-[#5b4bd6]",
+              color: "bg-[#e2e7ff] text-[#3525cd]",
             },
           ].map((s) => (
             <div key={s.label} className={`rounded-2xl px-4 py-3 text-center ${s.color}`}>
@@ -5887,12 +5887,12 @@ const StoreOwnerDashboard = () => {
         </div>
 
         <div>
-          <p className="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
+          <p className="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-[#464555]">
             Needs action
           </p>
           {pendingOrders.length === 0 ? (
-            <div className="rounded-2xl border border-[#6c5ce7]/10 bg-white px-4 py-8 text-center">
-              <p className="text-sm font-medium text-[#6f7291]">
+            <div className="rounded-2xl border border-[#4f46e5]/10 bg-white px-4 py-8 text-center">
+              <p className="text-sm font-medium text-[#464555]">
                 No pending orders · Your store is ready
               </p>
             </div>
@@ -5904,14 +5904,14 @@ const StoreOwnerDashboard = () => {
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="truncate font-semibold text-[#1e1633]">
+                    <p className="truncate font-semibold text-[#131b2e]">
                       {order.customer || "Customer"}
                     </p>
-                    <p className="mt-0.5 text-sm text-[#6f7291]">
+                    <p className="mt-0.5 text-sm text-[#464555]">
                       {(order.items || []).slice(0, 3).map((i) => i.name || i.item).join(", ")}
                       {(order.items || []).length > 3 ? ` +${(order.items || []).length - 3} more` : ""}
                     </p>
-                    <p className="mt-1 text-xs text-[#8a8fab]">
+                    <p className="mt-1 text-xs text-[#777587]">
                       {order.totalAmount || order.amount || ""}
                       {order.createdAt || order.created_at
                         ? ` · ${Math.round(
@@ -5923,7 +5923,7 @@ const StoreOwnerDashboard = () => {
                   <div className="flex shrink-0 flex-col gap-2">
                     <button
                       onClick={() => handleAccept(order.id)}
-                      className="rounded-xl bg-[#6c5ce7] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#5b4bd6]"
+                      className="rounded-xl bg-[#4f46e5] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#3525cd]"
                     >
                       Accept
                     </button>
@@ -5942,7 +5942,7 @@ const StoreOwnerDashboard = () => {
 
         {activeOwnerOrders.length > 0 && (
           <div>
-            <p className="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
+            <p className="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-[#464555]">
               In progress
             </p>
             {activeOwnerOrders.map((order) => (
@@ -5952,10 +5952,10 @@ const StoreOwnerDashboard = () => {
               >
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="truncate font-semibold text-[#1e1633]">
+                    <p className="truncate font-semibold text-[#131b2e]">
                       {order.customer || "Customer"}
                     </p>
-                    <p className="mt-0.5 text-xs text-[#6f7291]">{order.status}</p>
+                    <p className="mt-0.5 text-xs text-[#464555]">{order.status}</p>
                   </div>
                   {(order.status === "confirmed" ||
                     order.status === "Confirmed" ||
@@ -5974,7 +5974,7 @@ const StoreOwnerDashboard = () => {
                           showToast("Could not update order status.", "error");
                         }
                       }}
-                      className="shrink-0 rounded-xl bg-[#1e1633] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#2a2147]"
+                      className="shrink-0 rounded-xl bg-[#131b2e] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#283044]"
                     >
                       Mark Ready
                     </button>
@@ -5986,21 +5986,21 @@ const StoreOwnerDashboard = () => {
         )}
 
         <div>
-          <p className="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
+          <p className="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-[#464555]">
             Completed · Last 7 days
           </p>
           {recentCompleted.length === 0 ? (
-            <p className="text-sm text-[#8a8fab]">No completed orders in the last 7 days.</p>
+            <p className="text-sm text-[#777587]">No completed orders in the last 7 days.</p>
           ) : (
             recentCompleted.map((order) => (
               <div
                 key={order.id}
-                className="mb-2 flex items-center justify-between rounded-xl border border-[#6c5ce7]/8 bg-white px-4 py-3 text-sm"
+                className="mb-2 flex items-center justify-between rounded-xl border border-[#4f46e5]/8 bg-white px-4 py-3 text-sm"
               >
-                <span className="max-w-[60%] truncate font-medium text-[#1e1633]">
+                <span className="max-w-[60%] truncate font-medium text-[#131b2e]">
                   {order.customer || "Customer"}
                 </span>
-                <span className="text-[#6f7291]">{order.totalAmount || order.amount || ""}</span>
+                <span className="text-[#464555]">{order.totalAmount || order.amount || ""}</span>
               </div>
             ))
           )}
@@ -6026,10 +6026,10 @@ const StoreOwnerDashboard = () => {
   };
 
   return (
-    <div className="store-owner-dashboard min-h-screen max-w-[100vw] overflow-x-hidden bg-[linear-gradient(180deg,#f7f5ff_0%,#eef1ff_100%)] font-['Instrument_Sans',sans-serif] text-[#171b1a] safe-area-inset-bottom touch-manipulation">
+    <div className="store-owner-dashboard min-h-screen max-w-[100vw] overflow-x-hidden bg-[linear-gradient(180deg,#f2f3ff_0%,#eef1ff_100%)] font-['Instrument_Sans',sans-serif] text-[#171b1a] safe-area-inset-bottom touch-manipulation">
       <AppShellTopBar />
       {/* Header - Mobile Optimized */}
-      <header className="safe-area-inset-top sticky top-0 z-40 hidden border-b border-[#1e1633]/8 bg-[rgba(245,246,250,0.92)] px-3 py-2 shadow-[0_18px_45px_rgba(30,22,51,0.08)] backdrop-blur-xl sm:block sm:p-4">
+      <header className="safe-area-inset-top sticky top-0 z-40 hidden border-b border-[#131b2e]/8 bg-[rgba(245,246,250,0.92)] px-3 py-2 shadow-[0_18px_45px_rgba(30,22,51,0.08)] backdrop-blur-xl sm:block sm:p-4">
         <div className="mx-auto flex max-w-[1680px] flex-wrap items-center justify-between gap-3">
           <div className="min-w-0 flex flex-1 items-center">
             <Button
@@ -6056,23 +6056,23 @@ const StoreOwnerDashboard = () => {
             </Button>
             <button
               onClick={() => setActiveTab("dashboard")}
-              className="flex min-w-0 items-center truncate rounded-xl px-2 py-1 transition-colors hover:bg-[#f1eeff] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2"
+              className="flex min-w-0 items-center truncate rounded-xl px-2 py-1 transition-colors hover:bg-[#e2e7ff] focus:outline-none focus:ring-2 focus:ring-[#4f46e5] focus:ring-offset-2"
               aria-label="Go to store dashboard"
             >
               <div className="flex min-w-0 items-center gap-4">
                 <BlipOutWordmark className="scale-[0.68] origin-left sm:scale-[0.76]" />
                 <div className="min-w-0">
-                    <h1 className="truncate text-base font-bold text-[#1e1633] sm:text-xl md:text-2xl">
+                    <h1 className="truncate text-base font-bold text-[#131b2e] sm:text-xl md:text-2xl">
                       {getDashboardGreeting(ownerDisplayName, "owner")}
                     </h1>
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="truncate text-xs font-medium text-[#6f7291] sm:text-sm">
+                    <p className="truncate text-xs font-medium text-[#464555] sm:text-sm">
                       {storeName}
                     </p>
                     <span
                       className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                         backendOnline
-                          ? "bg-[#ece8ff] text-[#5b4bd6]"
+                          ? "bg-[#ece8ff] text-[#3525cd]"
                           : "bg-[#fff1ef] text-[#c04b3e]"
                       }`}
                     >
@@ -6088,7 +6088,7 @@ const StoreOwnerDashboard = () => {
                     >
                       {storeSettings.isOpen !== false ? "Open" : "Closed"}
                     </span>
-                    <span className="hidden text-[11px] font-medium text-[#8a8fab] sm:inline">
+                    <span className="hidden text-[11px] font-medium text-[#777587] sm:inline">
                       {ownerLastSyncedLabel}
                     </span>
                   </div>
@@ -6100,7 +6100,7 @@ const StoreOwnerDashboard = () => {
             <Button
               variant="ghost"
               onClick={refreshOwnerDashboard}
-              className="hidden rounded-full border border-[#6c5ce7]/14 bg-white px-3 py-2 text-xs font-semibold text-[#5b4bd6] shadow-sm hover:bg-[#f4f1ff] sm:flex"
+              className="hidden rounded-full border border-[#4f46e5]/14 bg-white px-3 py-2 text-xs font-semibold text-[#3525cd] shadow-sm hover:bg-[#f4f1ff] sm:flex"
             >
               Refresh
             </Button>
@@ -6136,7 +6136,7 @@ const StoreOwnerDashboard = () => {
                   />
                 </svg>
                 {notificationCount > 0 && (
-                  <span className="absolute top-0 right-0 flex h-6 w-6 items-center justify-center rounded-full bg-[#6c5ce7] text-xs font-bold text-white shadow-sm">
+                  <span className="absolute top-0 right-0 flex h-6 w-6 items-center justify-center rounded-full bg-[#4f46e5] text-xs font-bold text-white shadow-sm">
                     {notificationCount}
                   </span>
                 )}
@@ -6150,7 +6150,7 @@ const StoreOwnerDashboard = () => {
                     onClick={() => setShowNotificationPanel(false)}
                   ></div>
                   
-                  <Card className="absolute right-0 z-50 mt-2 w-[95vw] max-w-[95vw] overflow-hidden rounded-[1.4rem] border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,rgba(255,255,255,0.98),rgba(245,246,250,0.94))] shadow-[0_24px_60px_rgba(30,22,51,0.12)] sm:w-80 sm:max-w-[calc(100vw-2rem)]">
+                  <Card className="absolute right-0 z-50 mt-2 w-[95vw] max-w-[95vw] overflow-hidden rounded-[1.4rem] border border-[#4f46e5]/10 bg-[linear-gradient(180deg,rgba(255,255,255,0.98),rgba(245,246,250,0.94))] shadow-[0_24px_60px_rgba(30,22,51,0.12)] sm:w-80 sm:max-w-[calc(100vw-2rem)]">
                     <CardHeader className="pb-2 sm:pb-3">
                       <div className="flex justify-between items-center">
                   <CardTitle className="text-base font-semibold sm:text-lg">
@@ -6174,7 +6174,7 @@ const StoreOwnerDashboard = () => {
                               key={notification.id}
                               className={`p-3 sm:p-4 ${
                                 notification.read ? "" : "bg-[#f5f2ff]"
-                              } border-b ${theme.border} hover:bg-[#f1eeff]`}
+                              } border-b ${theme.border} hover:bg-[#e2e7ff]`}
                             >
                               <div className="flex items-start">
                                 <div
@@ -6227,7 +6227,7 @@ const StoreOwnerDashboard = () => {
             <div className="flex items-center space-x-1 sm:space-x-2">
                 <Avatar className="h-10 w-10 border-2 border-[#eadfd1] shadow-sm sm:h-12 sm:w-12">
                 <AvatarImage src="" />
-                <AvatarFallback className="bg-[#6c5ce7] text-base font-bold text-white sm:text-lg">
+                <AvatarFallback className="bg-[#4f46e5] text-base font-bold text-white sm:text-lg">
                   {ownerInitial}
                 </AvatarFallback>
               </Avatar>
@@ -6235,7 +6235,7 @@ const StoreOwnerDashboard = () => {
                 <p className="text-sm sm:text-base font-medium">
                   {ownerDisplayName}
                 </p>
-                <p className="text-xs text-[#6f7291] sm:text-sm">Store</p>
+                <p className="text-xs text-[#464555] sm:text-sm">Store</p>
               </div>
             </div>
           </div>
@@ -6248,7 +6248,7 @@ const StoreOwnerDashboard = () => {
           <button
             type="button"
             aria-label="Close sidebar"
-            className="fixed inset-0 z-30 bg-[#1e1633]/30 backdrop-blur-sm md:hidden"
+            className="fixed inset-0 z-30 bg-[#131b2e]/30 backdrop-blur-sm md:hidden"
             onClick={() => setIsSidebarOpen(false)}
           />
         ) : null}
@@ -6260,7 +6260,7 @@ const StoreOwnerDashboard = () => {
             isMobile
               ? "fixed left-0 top-[73px] z-40 h-[calc(100vh-73px)]"
               : "min-h-[calc(100vh-56px)] sm:min-h-[calc(100vh-64px)]"
-          } bg-[linear-gradient(180deg,#f7f5ff_0%,#eef1ff_100%)] shadow-[18px_0_45px_rgba(30,22,51,0.05)] transition-all duration-300 ${
+          } bg-[linear-gradient(180deg,#f2f3ff_0%,#eef1ff_100%)] shadow-[18px_0_45px_rgba(30,22,51,0.05)] transition-all duration-300 ${
             isMobile && !isSidebarOpen ? "hidden" : ""
           }`}
         >
@@ -6449,7 +6449,7 @@ const StoreOwnerDashboard = () => {
 
       {/* Order Details Dialog */}
       <Dialog open={showOrderDetails} onOpenChange={setShowOrderDetails}>
-        <DialogContent className="max-h-[88vh] max-w-[96vw] overflow-y-auto rounded-[28px] border border-[#6c5ce7]/10 bg-white p-0 shadow-2xl sm:max-w-[720px] lg:max-w-[980px]">
+        <DialogContent className="max-h-[88vh] max-w-[96vw] overflow-y-auto rounded-[28px] border border-[#4f46e5]/10 bg-white p-0 shadow-2xl sm:max-w-[720px] lg:max-w-[980px]">
           <DialogHeader>
             <DialogTitle>Order #{selectedOrder?.id} Details</DialogTitle>
           </DialogHeader>
@@ -6648,12 +6648,12 @@ const StoreOwnerDashboard = () => {
                     ) : orderDetailState.comments.length ? (
                       orderDetailState.comments.map((comment) => (
                         <div key={comment.id || comment.created_at} className="my-1 flex items-start gap-2">
-                          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#6c5ce7] text-xs font-bold text-white">
+                          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#4f46e5] text-xs font-bold text-white">
                             {(comment.sender_name || comment.sender_role || "U").charAt(0).toUpperCase()}
                           </div>
-                          <div className="max-w-[85%] rounded-2xl rounded-tl-none bg-[#f1eeff] px-3 py-2">
-                            <p className="text-sm text-[#1e1633]">{comment.message || comment.text}</p>
-                            <p className="mt-0.5 text-[10px] text-[#8a8fab]">
+                          <div className="max-w-[85%] rounded-2xl rounded-tl-none bg-[#e2e7ff] px-3 py-2">
+                            <p className="text-sm text-[#131b2e]">{comment.message || comment.text}</p>
+                            <p className="mt-0.5 text-[10px] text-[#777587]">
                               {comment.created_at
                                 ? new Date(comment.created_at).toLocaleTimeString("en-IN", {
                                     hour: "2-digit",
@@ -6666,9 +6666,9 @@ const StoreOwnerDashboard = () => {
                       ))
                     ) : (
                       <div className="flex flex-col items-center justify-center py-6 text-center">
-                        <MessageSquare className="h-7 w-7 text-[#6c5ce7]/30" />
-                        <p className="mt-2 text-sm font-medium text-[#1e1633]">No messages yet</p>
-                        <p className="mt-1 text-xs text-[#6f7291]">Send a note to the customer below.</p>
+                        <MessageSquare className="h-7 w-7 text-[#4f46e5]/30" />
+                        <p className="mt-2 text-sm font-medium text-[#131b2e]">No messages yet</p>
+                        <p className="mt-1 text-xs text-[#464555]">Send a note to the customer below.</p>
                       </div>
                     )}
                   </div>
@@ -6736,9 +6736,9 @@ const StoreOwnerDashboard = () => {
                       ))
                     ) : (
                       <div className="flex flex-col items-center justify-center py-6 text-center">
-                        <ImageOff className="h-7 w-7 text-[#6c5ce7]/30" />
-                        <p className="mt-2 text-sm font-medium text-[#1e1633]">No proofs yet</p>
-                        <p className="mt-1 text-xs text-[#6f7291]">Upload pickup or handover photos below.</p>
+                        <ImageOff className="h-7 w-7 text-[#4f46e5]/30" />
+                        <p className="mt-2 text-sm font-medium text-[#131b2e]">No proofs yet</p>
+                        <p className="mt-1 text-xs text-[#464555]">Upload pickup or handover photos below.</p>
                       </div>
                     )}
                   </div>
@@ -6771,9 +6771,9 @@ const StoreOwnerDashboard = () => {
                           ))
                         ) : (
                           <div className="flex flex-col items-center justify-center py-6 text-center">
-                            <ShieldOff className="h-7 w-7 text-[#6c5ce7]/30" />
-                            <p className="mt-2 text-sm font-medium text-[#1e1633]">No replies yet</p>
-                            <p className="mt-1 text-xs text-[#6f7291]">Add a clarification or resolution note below.</p>
+                            <ShieldOff className="h-7 w-7 text-[#4f46e5]/30" />
+                            <p className="mt-2 text-sm font-medium text-[#131b2e]">No replies yet</p>
+                            <p className="mt-1 text-xs text-[#464555]">Add a clarification or resolution note below.</p>
                           </div>
                         )}
                       </div>
@@ -6908,7 +6908,7 @@ const StoreOwnerDashboard = () => {
           <DialogHeader>
             <DialogTitle className="flex items-center">
               {selectedLocation?.type ? (
-                <span className="mr-2 rounded-full bg-[#f1eeff] px-2 py-0.5 text-xs font-semibold uppercase text-[#6c5ce7]">
+                <span className="mr-2 rounded-full bg-[#e2e7ff] px-2 py-0.5 text-xs font-semibold uppercase text-[#4f46e5]">
                   {selectedLocation.type}
                 </span>
               ) : null}
@@ -7240,7 +7240,7 @@ const StoreOwnerDashboard = () => {
         <DialogContent className="sm:max-w-[900px] max-h-[90vh] overflow-y-auto bg-white max-w-[95vw]">
           <DialogHeader>
             <DialogTitle className="flex items-center">
-              <span className="mr-2 rounded-full bg-[#f1eeff] px-2 py-0.5 text-xs font-semibold text-[#6c5ce7]">BP</span>
+              <span className="mr-2 rounded-full bg-[#e2e7ff] px-2 py-0.5 text-xs font-semibold text-[#4f46e5]">BP</span>
               Retail Business Partners
             </DialogTitle>
             <DialogDescription>
@@ -7560,27 +7560,27 @@ const StoreOwnerDashboard = () => {
       {/* Add Product Modal */}
       <Dialog open={showAddProductModal} onOpenChange={setShowAddProductModal}>
         <DialogContent className="max-h-[90vh] max-w-[96vw] overflow-y-auto overflow-x-hidden border border-white/12 bg-[linear-gradient(180deg,#f7f8fc_0%,#eef0f9_100%)] sm:max-w-[860px] lg:max-w-[980px]">
-          <DialogHeader className="border-b border-[#1e1633]/10 pb-4">
-            <DialogTitle className="text-xl font-bold text-[#1e1633] sm:text-2xl">
+          <DialogHeader className="border-b border-[#131b2e]/10 pb-4">
+            <DialogTitle className="text-xl font-bold text-[#131b2e] sm:text-2xl">
               Add a Product
             </DialogTitle>
-            <DialogDescription className="text-sm text-[#6f7291] sm:text-base">
+            <DialogDescription className="text-sm text-[#464555] sm:text-base">
               Start with a quick note, voice clip, or camera photo. We&apos;ll help shape it into a clean listing.
             </DialogDescription>
           </DialogHeader>
 
           <Tabs value={addProductTab} onValueChange={setAddProductTab} className="mt-2 min-w-0">
-            <div className="mb-5 rounded-[28px] border border-[#1e1633]/10 bg-white/80 p-4 shadow-[0_16px_40px_rgba(30,22,51,0.08)]">
+            <div className="mb-5 rounded-[28px] border border-[#131b2e]/10 bg-white/80 p-4 shadow-[0_16px_40px_rgba(30,22,51,0.08)]">
               <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                 <div className="max-w-xl">
-                  <div className="inline-flex items-center gap-2 rounded-full bg-[#6c5ce7]/10 px-3 py-1 text-xs font-semibold text-[#6c5ce7]">
+                  <div className="inline-flex items-center gap-2 rounded-full bg-[#4f46e5]/10 px-3 py-1 text-xs font-semibold text-[#4f46e5]">
                     <Sparkles className="size-3.5" />
                     Smart product draft
                   </div>
-                  <h3 className="mt-3 text-lg font-semibold text-[#1e1633]">
+                  <h3 className="mt-3 text-lg font-semibold text-[#131b2e]">
                     Tell BlipOut what you&apos;re adding
                   </h3>
-                  <p className="mt-1 text-sm leading-6 text-[#6f7291]">
+                  <p className="mt-1 text-sm leading-6 text-[#464555]">
                     Type in English or your local language. You can also speak the product out loud or snap a quick photo for the preview.
                   </p>
                 </div>
@@ -7619,7 +7619,7 @@ const StoreOwnerDashboard = () => {
 
               <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(260px,0.65fr)]">
                 <div className="space-y-3">
-                  <Label htmlFor="aiPrompt" className="text-sm font-semibold text-[#1e1633]">
+                  <Label htmlFor="aiPrompt" className="text-sm font-semibold text-[#131b2e]">
                     Quick product note
                   </Label>
                   <Textarea
@@ -7628,16 +7628,16 @@ const StoreOwnerDashboard = () => {
                     value={newProduct.aiPrompt}
                     onChange={handleProductFormChange}
                     placeholder="Example: Fresh tomatoes, Telugu name too, ₹40 per kg, from local farm, bright red and good for curry."
-                    className="min-h-[110px] border-[#1e1633]/10 bg-white/90 text-sm"
+                    className="min-h-[110px] border-[#131b2e]/10 bg-white/90 text-sm"
                   />
-                  <div className="flex flex-wrap gap-2 text-xs text-[#6f7291]">
-                    <span className="rounded-full bg-[#6c5ce7]/10 px-2.5 py-1">English first</span>
-                    <span className="rounded-full bg-[#3498db]/10 px-2.5 py-1">Local name optional</span>
+                  <div className="flex flex-wrap gap-2 text-xs text-[#464555]">
+                    <span className="rounded-full bg-[#4f46e5]/10 px-2.5 py-1">English first</span>
+                    <span className="rounded-full bg-[#06b6d4]/10 px-2.5 py-1">Local name optional</span>
                     <span className="rounded-full bg-[#2ecc71]/10 px-2.5 py-1">Price per unit</span>
                   </div>
                 </div>
 
-                <div className="rounded-[24px] border border-[#1e1633]/10 bg-[linear-gradient(180deg,#2a2147_0%,#1e1633_100%)] p-4 text-[#f5f6fa]">
+                <div className="rounded-[24px] border border-[#131b2e]/10 bg-[linear-gradient(180deg,#283044_0%,#131b2e_100%)] p-4 text-[#faf8ff]">
                   <div className="flex items-center gap-2 text-sm font-semibold">
                     <Languages className="size-4" />
                     Local language
@@ -7709,7 +7709,7 @@ const StoreOwnerDashboard = () => {
                       value={newProduct.name}
                       onChange={handleProductFormChange}
                       placeholder="Fresh Apples"
-                      className="h-10 border-[#1e1633]/10 bg-white"
+                      className="h-10 border-[#131b2e]/10 bg-white"
                     />
                   </div>
 
@@ -7734,7 +7734,7 @@ const StoreOwnerDashboard = () => {
                       value={newProduct.localName}
                       onChange={handleProductFormChange}
                       placeholder="Optional local-language name"
-                      className="h-10 border-[#1e1633]/10 bg-white"
+                      className="h-10 border-[#131b2e]/10 bg-white"
                     />
                   </div>
 
@@ -7748,7 +7748,7 @@ const StoreOwnerDashboard = () => {
                         setNewProduct((prev) => ({ ...prev, category: value }))
                       }
                     >
-                      <SelectTrigger className="h-10 border-[#1e1633]/10 bg-white">
+                      <SelectTrigger className="h-10 border-[#131b2e]/10 bg-white">
                         <SelectValue placeholder="Select a category" />
                       </SelectTrigger>
                       <SelectContent>
@@ -7777,7 +7777,7 @@ const StoreOwnerDashboard = () => {
                       value={newProduct.description}
                       onChange={handleProductFormChange}
                       placeholder="Brief description of the product"
-                      className="min-h-[82px] border-[#1e1633]/10 bg-white text-xs sm:text-sm md:text-base"
+                      className="min-h-[82px] border-[#131b2e]/10 bg-white text-xs sm:text-sm md:text-base"
                     />
                   </div>
                 </div>
@@ -7794,9 +7794,9 @@ const StoreOwnerDashboard = () => {
                       value={newProduct.price}
                       onChange={handleProductFormChange}
                       placeholder="120"
-                      className="h-10 border-[#1e1633]/10 bg-white"
+                      className="h-10 border-[#131b2e]/10 bg-white"
                     />
-                    <p className="text-xs text-[#6f7291]">
+                    <p className="text-xs text-[#464555]">
                       Keep this as the base price for one kg, one litre, one piece, or your selected unit.
                     </p>
                   </div>
@@ -7811,7 +7811,7 @@ const StoreOwnerDashboard = () => {
                         setNewProduct((prev) => ({ ...prev, supplier: value }))
                       }
                     >
-                      <SelectTrigger className="h-10 border-[#1e1633]/10 bg-white">
+                      <SelectTrigger className="h-10 border-[#131b2e]/10 bg-white">
                         <SelectValue placeholder="Select a supplier" />
                       </SelectTrigger>
                       <SelectContent>
@@ -7830,7 +7830,7 @@ const StoreOwnerDashboard = () => {
                       value={newProduct.barcode}
                       onChange={handleProductFormChange}
                       placeholder="Enter barcode or leave empty"
-                      className="h-10 border-[#1e1633]/10 bg-white"
+                      className="h-10 border-[#131b2e]/10 bg-white"
                     />
                   </div>
 
@@ -7846,7 +7846,7 @@ const StoreOwnerDashboard = () => {
                         onChange={handleProductFormChange}
                         placeholder="🥫"
                         maxLength={2}
-                        className="h-10 border-[#1e1633]/10 bg-white text-center text-lg"
+                        className="h-10 border-[#131b2e]/10 bg-white text-center text-lg"
                       />
                     </div>
                     <div className="space-y-1 sm:space-y-2">
@@ -7860,7 +7860,7 @@ const StoreOwnerDashboard = () => {
                           value={newProduct.imageUrl}
                           onChange={handleProductFormChange}
                           placeholder="Paste image URL or use camera"
-                          className="h-10 border-[#1e1633]/10 bg-white text-xs sm:text-sm md:text-base"
+                          className="h-10 border-[#131b2e]/10 bg-white text-xs sm:text-sm md:text-base"
                         />
                         <Button
                           type="button"
@@ -7873,7 +7873,7 @@ const StoreOwnerDashboard = () => {
                         </Button>
                       </div>
                       {newProduct.photoFileName ? (
-                        <p className="text-xs text-[#6f7291]">
+                        <p className="text-xs text-[#464555]">
                           Attached photo: {newProduct.photoFileName}
                         </p>
                       ) : null}
@@ -7887,12 +7887,12 @@ const StoreOwnerDashboard = () => {
               <div className="grid grid-cols-1 gap-4 sm:gap-6 md:grid-cols-2">
                 <div className="space-y-3 sm:space-y-4">
                   <div className="space-y-2">
-                    <Label htmlFor="stockLevel" className="text-xs font-medium text-[#1e1633] sm:text-sm md:text-base">
+                    <Label htmlFor="stockLevel" className="text-xs font-medium text-[#131b2e] sm:text-sm md:text-base">
                       Initial Stock Level (%)
                     </Label>
-                    <div className="rounded-2xl border border-[#1e1633]/10 bg-white p-3 shadow-sm sm:p-4">
+                    <div className="rounded-2xl border border-[#131b2e]/10 bg-white p-3 shadow-sm sm:p-4">
                       <div className="flex items-center justify-between mb-1 sm:mb-2 md:mb-3">
-                        <span className="text-xs font-medium text-[#1e1633] sm:text-sm">
+                        <span className="text-xs font-medium text-[#131b2e] sm:text-sm">
                           Current: {newProduct.stockLevel}%
                         </span>
                         <Badge
@@ -7921,7 +7921,7 @@ const StoreOwnerDashboard = () => {
                           step="5"
                           value={newProduct.stockLevel}
                           onChange={handleProductFormChange}
-                            className="w-full accent-[#6c5ce7]"
+                            className="w-full accent-[#4f46e5]"
                         />
                       </div>
                       <div className="h-1.5 sm:h-2 w-full bg-[#f8f6f0] rounded-full mt-1.5 sm:mt-2 md:mt-3 overflow-hidden">
@@ -7950,7 +7950,7 @@ const StoreOwnerDashboard = () => {
                         value={newProduct.weight}
                         onChange={handleProductFormChange}
                         placeholder="500"
-                        className="h-10 flex-grow border-[#1e1633]/10 bg-white"
+                        className="h-10 flex-grow border-[#131b2e]/10 bg-white"
                       />
                       <Select
                         value={newProduct.weightUnit}
@@ -7961,7 +7961,7 @@ const StoreOwnerDashboard = () => {
                           }))
                         }
                       >
-                        <SelectTrigger className="h-10 w-20 border-[#1e1633]/10 bg-white sm:w-24">
+                        <SelectTrigger className="h-10 w-20 border-[#131b2e]/10 bg-white sm:w-24">
                           <SelectValue placeholder="Unit" />
                         </SelectTrigger>
                         <SelectContent>
@@ -7987,7 +7987,7 @@ const StoreOwnerDashboard = () => {
                       value={newProduct.shelfLife}
                       onChange={handleProductFormChange}
                       placeholder="14 days"
-                      className="h-10 border-[#1e1633]/10 bg-white"
+                      className="h-10 border-[#131b2e]/10 bg-white"
                     />
                   </div>
 
@@ -8027,7 +8027,7 @@ const StoreOwnerDashboard = () => {
                       value={newProduct.storageInstructions}
                       onChange={handleProductFormChange}
                       placeholder="Store in a cool, dry place"
-                      className="min-h-[80px] border-[#1e1633]/10 bg-white text-xs sm:text-sm md:text-base"
+                      className="min-h-[80px] border-[#131b2e]/10 bg-white text-xs sm:text-sm md:text-base"
                     />
                   </div>
 
@@ -8041,7 +8041,7 @@ const StoreOwnerDashboard = () => {
                           featured: checked,
                         }))
                       }
-                      className="data-[state=checked]:bg-[#6c5ce7]"
+                      className="data-[state=checked]:bg-[#4f46e5]"
                     />
                     <Label
                       htmlFor="featured"
@@ -8053,11 +8053,11 @@ const StoreOwnerDashboard = () => {
                 </div>
 
                 <div className="space-y-3 sm:space-y-4">
-                  <div className="rounded-[24px] border border-[#1e1633]/10 bg-white p-3 shadow-sm sm:p-4">
-                    <h3 className="mb-2 text-xs font-medium text-[#1e1633] sm:text-sm md:text-base">
+                  <div className="rounded-[24px] border border-[#131b2e]/10 bg-white p-3 shadow-sm sm:p-4">
+                    <h3 className="mb-2 text-xs font-medium text-[#131b2e] sm:text-sm md:text-base">
                       Product Preview
                     </h3>
-                    <div className="rounded-2xl border border-[#1e1633]/10 bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_100%)] p-3 text-[#1e1633] sm:p-4">
+                    <div className="rounded-2xl border border-[#131b2e]/10 bg-[linear-gradient(180deg,#ffffff_0%,#faf8ff_100%)] p-3 text-[#131b2e] sm:p-4">
                       <div className="flex items-center space-x-2 sm:space-x-3">
                         {newProduct.imageUrl ? (
                           <img
@@ -8072,22 +8072,22 @@ const StoreOwnerDashboard = () => {
                           </div>
                         )}
                         <div>
-                          <h4 className="text-xs font-medium text-[#1e1633] sm:text-sm md:text-base">
+                          <h4 className="text-xs font-medium text-[#131b2e] sm:text-sm md:text-base">
                             {newProduct.name || "Product Name"}
                           </h4>
-                          <p className="text-xs text-[#6f7291] sm:text-sm">
+                          <p className="text-xs text-[#464555] sm:text-sm">
                             {newProduct.category || "Category"}
                           </p>
                           {newProduct.localName ? (
-                            <p className="text-xs font-medium text-[#6c5ce7] sm:text-sm">
+                            <p className="text-xs font-medium text-[#4f46e5] sm:text-sm">
                               {newProduct.localName}
                             </p>
                           ) : null}
                         </div>
                       </div>
-                      <div className="mt-3 rounded-2xl border border-[#1e1633]/10 bg-white p-3">
+                      <div className="mt-3 rounded-2xl border border-[#131b2e]/10 bg-white p-3">
                         <div className="flex justify-between items-center mb-1 sm:mb-2">
-                          <p className="text-xs font-medium text-[#1e1633] sm:text-sm">
+                          <p className="text-xs font-medium text-[#131b2e] sm:text-sm">
                             Price:
                           </p>
                           <p className="text-xs sm:text-sm font-bold">
@@ -8097,7 +8097,7 @@ const StoreOwnerDashboard = () => {
                           </p>
                         </div>
                         <div className="flex justify-between items-center">
-                          <p className="text-xs font-medium text-[#1e1633] sm:text-sm">
+                          <p className="text-xs font-medium text-[#131b2e] sm:text-sm">
                             Stock Level:
                           </p>
                           <p className="text-xs sm:text-sm font-bold">
@@ -8105,7 +8105,7 @@ const StoreOwnerDashboard = () => {
                           </p>
                         </div>
                         {newProduct.featured && (
-                          <Badge className="mt-1.5 bg-[#3498db]/12 text-[#2370a8] hover:bg-[#3498db]/18 sm:mt-2 md:mt-3 text-xs sm:text-sm">
+                          <Badge className="mt-1.5 bg-[#06b6d4]/12 text-[#2370a8] hover:bg-[#06b6d4]/18 sm:mt-2 md:mt-3 text-xs sm:text-sm">
                             Featured Product
                           </Badge>
                         )}
@@ -8117,7 +8117,7 @@ const StoreOwnerDashboard = () => {
             </TabsContent>
           </Tabs>
 
-          <DialogFooter className="mt-3 flex-col gap-2 border-t border-[#1e1633]/10 pt-4 sm:mt-4 sm:flex-row sm:pt-6">
+          <DialogFooter className="mt-3 flex-col gap-2 border-t border-[#131b2e]/10 pt-4 sm:mt-4 sm:flex-row sm:pt-6">
             <Button
               variant="outline"
               onClick={() => {

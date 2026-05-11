@@ -239,7 +239,7 @@ function RatingWidget({ orderId, storeId, onSubmit, onToast, languageCode = "en"
 
   if (submitted) {
     return (
-      <p className="flex items-center gap-1 text-xs text-[#6f7291]">
+      <p className="flex items-center gap-1 text-xs text-[#464555]">
         <CheckCircle size={14} className="text-[#1f8f4f]" />
         {t("THANK_FEEDBACK", languageCode)}
       </p>
@@ -248,7 +248,7 @@ function RatingWidget({ orderId, storeId, onSubmit, onToast, languageCode = "en"
 
   return (
     <div>
-      <p className="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-[#6f7291]">
+      <p className="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-[#464555]">
         {t("RATE_THIS_ORDER", languageCode)}
       </p>
       <div className="mb-3 flex gap-1">
@@ -276,9 +276,9 @@ function RatingWidget({ orderId, storeId, onSubmit, onToast, languageCode = "en"
         placeholder={t("LEAVE_COMMENT", languageCode)}
         rows={2}
         maxLength={250}
-        className="w-full resize-none rounded-xl border border-[#1e1633]/10 px-3 py-2 text-[16px] focus:border-[#6c5ce7] focus:outline-none"
+        className="w-full resize-none rounded-xl border border-[#131b2e]/10 px-3 py-2 text-[16px] focus:border-[#4f46e5] focus:outline-none"
       />
-      <label className="mt-2 flex cursor-pointer items-center justify-between rounded-xl border border-dashed border-[#6c5ce7]/20 px-3 py-2 text-xs text-[#6f7291]">
+      <label className="mt-2 flex cursor-pointer items-center justify-between rounded-xl border border-dashed border-[#4f46e5]/20 px-3 py-2 text-xs text-[#464555]">
         <span>{photo ? photo.name : t("ADD_PHOTO", languageCode)}</span>
         <input
           type="file"
@@ -316,7 +316,7 @@ function RatingWidget({ orderId, storeId, onSubmit, onToast, languageCode = "en"
             onToast?.(t("FEEDBACK_ERROR", languageCode), "error");
           }
         }}
-        className="mt-2 w-full rounded-xl bg-[#6c5ce7] py-2 text-sm font-semibold text-white transition-colors hover:bg-[#5b4bd6] disabled:opacity-40"
+        className="mt-2 w-full rounded-xl bg-[#4f46e5] py-2 text-sm font-semibold text-white transition-colors hover:bg-[#3525cd] disabled:opacity-40"
       >
         {t("SUBMIT_FEEDBACK", languageCode)}
       </button>
@@ -329,7 +329,7 @@ const riderLiveIcon = "rider";
 
 const getSeededPlaceholderImage = (seed, width = 900, height = 700) =>
   `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><defs><linearGradient id="g" x1="0%" x2="100%" y1="0%" y2="100%"><stop offset="0%" stop-color="#ffffff"/><stop offset="100%" stop-color="#eef1ff"/></linearGradient></defs><rect width="${width}" height="${height}" rx="36" fill="url(#g)"/><text x="50%" y="48%" dominant-baseline="middle" text-anchor="middle" font-size="72" fill="#1e1633" font-family="Sora, Manrope, Arial, sans-serif">${String(seed || "BlipOut").slice(0, 18)}</text><text x="50%" y="62%" dominant-baseline="middle" text-anchor="middle" font-size="34" fill="#6c5ce7" font-family="Manrope, Arial, sans-serif">BlipOut local</text></svg>`
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><defs><linearGradient id="g" x1="0%" x2="100%" y1="0%" y2="100%"><stop offset="0%" stop-color="#ffffff"/><stop offset="100%" stop-color="#eef1ff"/></linearGradient></defs><rect width="${width}" height="${height}" rx="36" fill="url(#g)"/><text x="50%" y="48%" dominant-baseline="middle" text-anchor="middle" font-size="72" fill="#131b2e" font-family="Sora, Manrope, Arial, sans-serif">${String(seed || "BlipOut").slice(0, 18)}</text><text x="50%" y="62%" dominant-baseline="middle" text-anchor="middle" font-size="34" fill="#4f46e5" font-family="Manrope, Arial, sans-serif">BlipOut local</text></svg>`
   )}`;
 
 const PRODUCT_IMAGE_OVERRIDES = {
@@ -729,7 +729,7 @@ const UserDashboard = () => {
 
   const buildEmojiPlaceholderImage = useCallback((label) => {
     const cleanLabel = String(label || "BlipOut").slice(0, 18);
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600"><defs><linearGradient id="g" x1="0%" x2="100%" y1="0%" y2="100%"><stop offset="0%" stop-color="#ffffff"/><stop offset="100%" stop-color="#eef1ff"/></linearGradient></defs><rect width="600" height="600" rx="60" fill="url(#g)"/><rect x="48" y="48" width="504" height="504" rx="48" fill="rgba(108,92,231,0.08)"/><text x="50%" y="46%" dominant-baseline="middle" text-anchor="middle" font-size="42" font-family="Outfit, Instrument Sans, Arial, sans-serif" fill="#1e1633">${cleanLabel}</text><text x="50%" y="58%" dominant-baseline="middle" text-anchor="middle" font-size="26" font-family="Instrument Sans, Arial, sans-serif" fill="#6c5ce7">BlipOut local</text></svg>`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600"><defs><linearGradient id="g" x1="0%" x2="100%" y1="0%" y2="100%"><stop offset="0%" stop-color="#ffffff"/><stop offset="100%" stop-color="#eef1ff"/></linearGradient></defs><rect width="600" height="600" rx="60" fill="url(#g)"/><rect x="48" y="48" width="504" height="504" rx="48" fill="rgba(108,92,231,0.08)"/><text x="50%" y="46%" dominant-baseline="middle" text-anchor="middle" font-size="42" font-family="Outfit, Instrument Sans, Arial, sans-serif" fill="#131b2e">${cleanLabel}</text><text x="50%" y="58%" dominant-baseline="middle" text-anchor="middle" font-size="26" font-family="Instrument Sans, Arial, sans-serif" fill="#4f46e5">BlipOut local</text></svg>`;
     return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   }, []);
 
@@ -3368,7 +3368,7 @@ const UserDashboard = () => {
           cart_stores: cartGroups.map((g) => g.storeName).join(", "),
           item_count: String(cartItems.length),
         },
-        theme: { color: "#6c5ce7" },
+        theme: { color: "#4f46e5" },
         modal: {
           ondismiss: () => showToast("Payment cancelled.", "info"),
         },
@@ -3488,7 +3488,7 @@ const UserDashboard = () => {
           email: currentUserProfile.email || "",
           contact: currentUserProfile.phone || "",
         },
-        theme: { color: "#6c5ce7" },
+        theme: { color: "#4f46e5" },
         modal: {
           ondismiss: () => showToast("Payment cancelled.", "info"),
         },
@@ -3802,10 +3802,10 @@ const UserDashboard = () => {
   // Card component with enhanced variants
   const Card = useCallback(({ children, className = "", variant = "default", onClick }) => {
     const variantClasses = {
-      default: "bg-[linear-gradient(180deg,rgba(255,255,255,0.98),rgba(241,237,255,0.92))] border border-[#1e1633]/8",
-      elevated: "bg-[linear-gradient(180deg,rgba(255,255,255,1),rgba(241,237,255,0.94))] border border-[#1e1633]/8 shadow-[0_18px_42px_rgba(30,22,51,0.09)]",
-      highlight: "bg-[linear-gradient(180deg,rgba(255,255,255,1),rgba(241,237,255,0.94))] border border-[#6c5ce7]/26 shadow-[0_18px_42px_rgba(30,22,51,0.11)]",
-      primary: "bg-[linear-gradient(180deg,#ffffff_0%,#f1edff_100%)] border border-[#d8d3ff]",
+      default: "bg-[linear-gradient(180deg,rgba(255,255,255,0.98),rgba(241,237,255,0.92))] border border-[#131b2e]/8",
+      elevated: "bg-[linear-gradient(180deg,rgba(255,255,255,1),rgba(241,237,255,0.94))] border border-[#131b2e]/8 shadow-[0_18px_42px_rgba(30,22,51,0.09)]",
+      highlight: "bg-[linear-gradient(180deg,rgba(255,255,255,1),rgba(241,237,255,0.94))] border border-[#4f46e5]/26 shadow-[0_18px_42px_rgba(30,22,51,0.11)]",
+      primary: "bg-[linear-gradient(180deg,#ffffff_0%,#f1edff_100%)] border border-[#c7c4d8]",
       secondary: "bg-[linear-gradient(180deg,#ffffff_0%,#eef3ff_100%)] border border-[#dbe8ff]",
       accent: "bg-[linear-gradient(180deg,#ffffff_0%,#f7f4ff_100%)] border border-[#e0d9ff]",
     };
@@ -3826,9 +3826,9 @@ const UserDashboard = () => {
   // Chat typing indicator component. Keep it steady so the assistant never feels like it is flickering.
   const TypingIndicator = useCallback(() => (
     <div className="flex items-center space-x-1 py-2 px-3 rounded-2xl bg-[#f2efff] w-fit">
-      <span className="h-2 w-2 rounded-full bg-[#6c5ce7]" />
-      <span className="h-2 w-2 rounded-full bg-[#9b59b6]" />
-      <span className="h-2 w-2 rounded-full bg-[#3498db]" />
+      <span className="h-2 w-2 rounded-full bg-[#4f46e5]" />
+      <span className="h-2 w-2 rounded-full bg-[#7c43ab]" />
+      <span className="h-2 w-2 rounded-full bg-[#06b6d4]" />
     </div>
   ), []);
 
@@ -3848,14 +3848,14 @@ const UserDashboard = () => {
     const baseClasses = "rounded-2xl transition-all duration-150 flex items-center justify-center focus:outline-none focus:ring-2 focus:ring-offset-2";
 
     const variantClasses = {
-      primary: "bg-[#6c5ce7] hover:bg-[#5847dc] text-white shadow-sm focus:ring-[#6c5ce7]",
-      secondary: "bg-[linear-gradient(180deg,#ffffff_0%,#f2efff_100%)] hover:bg-[#ede9ff] text-[#1e1633] border border-[#d8d3ff] focus:ring-[#6c5ce7]",
+      primary: "bg-[#4f46e5] hover:bg-[#5847dc] text-white shadow-sm focus:ring-[#4f46e5]",
+      secondary: "bg-[linear-gradient(180deg,#ffffff_0%,#f2efff_100%)] hover:bg-[#e2dfff] text-[#131b2e] border border-[#c7c4d8] focus:ring-[#4f46e5]",
       success: "bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm focus:ring-emerald-500",
-      outlined: "bg-white/90 hover:bg-[#f2efff] text-[#1e1633] border border-[#1e1633]/14 focus:ring-[#6c5ce7]",
+      outlined: "bg-white/90 hover:bg-[#f2efff] text-[#131b2e] border border-[#131b2e]/14 focus:ring-[#4f46e5]",
       danger: "bg-red-500 hover:bg-red-600 text-white shadow-sm focus:ring-red-500",
-      ghost: "bg-transparent hover:bg-[#f3efff] text-[#1e1633]",
-      accent1: "bg-[#f3efff] hover:bg-[#e8e2ff] text-[#6c5ce7] focus:ring-[#6c5ce7]",
-      accent2: "bg-[#eef3ff] hover:bg-[#e2ebff] text-[#3498db] focus:ring-[#3498db]",
+      ghost: "bg-transparent hover:bg-[#f3efff] text-[#131b2e]",
+      accent1: "bg-[#f3efff] hover:bg-[#e8e2ff] text-[#4f46e5] focus:ring-[#4f46e5]",
+      accent2: "bg-[#eef3ff] hover:bg-[#e2ebff] text-[#06b6d4] focus:ring-[#06b6d4]",
     };
 
     const sizeClasses = {
@@ -3884,25 +3884,25 @@ const UserDashboard = () => {
   // Badge component with enhanced variants
   const Badge = useCallback(({ text, variant = "primary", size = "small", icon, className = "" }) => {
     const variantColors = {
-      primary: "bg-[#1e1633] text-white",
-      secondary: "bg-[#f3efff] text-[#6c5ce7]",
+      primary: "bg-[#131b2e] text-white",
+      secondary: "bg-[#f3efff] text-[#4f46e5]",
       success: "bg-emerald-600 text-white",
       warning: "bg-[#f39c12] text-white",
       danger: "bg-red-500 text-white",
-      info: "bg-[#3498db] text-white",
-      accent1: "bg-[#f3efff] text-[#6c5ce7]",
-      accent2: "bg-[#eef3ff] text-[#3498db]",
+      info: "bg-[#06b6d4] text-white",
+      accent1: "bg-[#f3efff] text-[#4f46e5]",
+      accent2: "bg-[#eef3ff] text-[#06b6d4]",
       grocery: "bg-[#e9fbf1] text-[#2ecc71]",
       produce: "bg-[#e9fbf1] text-[#2ecc71]",
-      dairy: "bg-[#eef3ff] text-[#3498db]",
+      dairy: "bg-[#eef3ff] text-[#06b6d4]",
       bakery: "bg-[#fff4e8] text-[#f39c12]",
-      grains: "bg-[#f3efff] text-[#6c5ce7]",
-      health: "bg-[#eef3ff] text-[#3498db]",
-      household: "bg-[#f5ecff] text-[#9b59b6]",
+      grains: "bg-[#f3efff] text-[#4f46e5]",
+      health: "bg-[#eef3ff] text-[#06b6d4]",
+      household: "bg-[#f5ecff] text-[#7c43ab]",
       snacks: "bg-[#fdecef] text-[#e74c3c]",
-      beverages: "bg-[#edf5ff] text-[#3498db]",
+      beverages: "bg-[#edf5ff] text-[#06b6d4]",
       "street food": "bg-[#fff4e8] text-[#f39c12]",
-      outline: "bg-transparent border border-[#1e1633]/14 text-[#6f7291]",
+      outline: "bg-transparent border border-[#131b2e]/14 text-[#464555]",
     };
 
     const sizeClasses = {
@@ -4429,7 +4429,7 @@ const UserDashboard = () => {
                 </div>
               )}
 
-              <div className="rounded-2xl border border-[#6c5ce7]/10 bg-[#f7f5ff] p-4">
+              <div className="rounded-2xl border border-[#4f46e5]/10 bg-[#f2f3ff] p-4">
                 <div className="flex items-center justify-between gap-4">
                   <div>
                     <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#8c796d]">
@@ -4451,7 +4451,7 @@ const UserDashboard = () => {
                 {/* Primary: Razorpay */}
                 <button
                   type="button"
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#6c5ce7] px-4 py-3.5 text-sm font-semibold text-white shadow-[0_8px_24px_rgba(108,92,231,0.28)] transition-all hover:bg-[#5b4bd6] hover:-translate-y-0.5 active:translate-y-0"
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#4f46e5] px-4 py-3.5 text-sm font-semibold text-white shadow-[0_8px_24px_rgba(108,92,231,0.28)] transition-all hover:bg-[#3525cd] hover:-translate-y-0.5 active:translate-y-0"
                   onClick={() => placeProductOrderWithRazorpay(product, quantity)}
                 >
                   <Zap size={16} />
@@ -4461,7 +4461,7 @@ const UserDashboard = () => {
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    className="flex items-center justify-center gap-1.5 rounded-2xl border border-[#6c5ce7]/20 bg-[#f7f5ff] px-3 py-2.5 text-sm font-semibold text-[#6c5ce7] transition-colors hover:bg-[#ece8ff]"
+                    className="flex items-center justify-center gap-1.5 rounded-2xl border border-[#4f46e5]/20 bg-[#f2f3ff] px-3 py-2.5 text-sm font-semibold text-[#4f46e5] transition-colors hover:bg-[#ece8ff]"
                     onClick={() => placeWalletOrder(product, quantity)}
                   >
                     <Wallet size={15} />
@@ -4469,7 +4469,7 @@ const UserDashboard = () => {
                   </button>
                   <button
                     type="button"
-                    className="flex items-center justify-center gap-1.5 rounded-2xl border border-[#6c5ce7]/20 bg-white px-3 py-2.5 text-sm font-semibold text-[#6c5ce7] transition-colors hover:bg-[#f7f5ff]"
+                    className="flex items-center justify-center gap-1.5 rounded-2xl border border-[#4f46e5]/20 bg-white px-3 py-2.5 text-sm font-semibold text-[#4f46e5] transition-colors hover:bg-[#f2f3ff]"
                     onClick={() => addToCart(product, quantity)}
                   >
                     <ShoppingCart size={15} />
@@ -4492,7 +4492,7 @@ const UserDashboard = () => {
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    className="flex items-center justify-center gap-1.5 rounded-xl border border-[#1e1633]/10 bg-white px-3 py-2 text-xs font-medium text-[#6f7291] transition-colors hover:bg-[#f7f5ff]"
+                    className="flex items-center justify-center gap-1.5 rounded-xl border border-[#131b2e]/10 bg-white px-3 py-2 text-xs font-medium text-[#464555] transition-colors hover:bg-[#f2f3ff]"
                     onClick={() => {
                       onClose();
                       viewStoreDetails(product.storeId);
@@ -4503,7 +4503,7 @@ const UserDashboard = () => {
                   </button>
                   <button
                     type="button"
-                    className="flex items-center justify-center gap-1.5 rounded-xl border border-[#1e1633]/10 bg-white px-3 py-2 text-xs font-medium text-[#6f7291] transition-colors hover:bg-[#f7f5ff]"
+                    className="flex items-center justify-center gap-1.5 rounded-xl border border-[#131b2e]/10 bg-white px-3 py-2 text-xs font-medium text-[#464555] transition-colors hover:bg-[#f2f3ff]"
                     onClick={() => {
                       onClose();
                       triggerAssistantPrompt(
@@ -4542,11 +4542,11 @@ const UserDashboard = () => {
       <Sheet open={showCartSheet} onOpenChange={setShowCartSheet}>
         <SheetContent
           side="right"
-          className="w-full max-w-md border-l border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_100%)] p-0"
+          className="w-full max-w-md border-l border-[#4f46e5]/10 bg-[linear-gradient(180deg,#ffffff_0%,#faf8ff_100%)] p-0"
         >
-          <SheetHeader className="border-b border-[#6c5ce7]/10">
+          <SheetHeader className="border-b border-[#4f46e5]/10">
             <SheetTitle className="text-xl text-[#221814]">{t("YOUR_CART", currentLanguageCode)}</SheetTitle>
-            <SheetDescription className="text-[#6f7291]">
+            <SheetDescription className="text-[#464555]">
               {cartGroups.length
                 ? tf("CART_READY", {
                     count: cartGroups.length,
@@ -4562,7 +4562,7 @@ const UserDashboard = () => {
                 cartGroups.map((group) => (
                   <div
                     key={group.storeId}
-                    className="rounded-[24px] border border-[#6c5ce7]/10 bg-white/85 p-4 shadow-sm"
+                    className="rounded-[24px] border border-[#4f46e5]/10 bg-white/85 p-4 shadow-sm"
                   >
                     <div className="mb-3 flex items-center justify-between gap-3 border-b border-[#efe2d5] pb-3">
                       <div>
@@ -4584,12 +4584,12 @@ const UserDashboard = () => {
                         return (
                           <div
                             key={itemKey}
-                            className="rounded-2xl border border-[#6c5ce7]/10 bg-white/90 p-4 shadow-sm"
+                            className="rounded-2xl border border-[#4f46e5]/10 bg-white/90 p-4 shadow-sm"
                           >
                             <div className="flex items-start justify-between gap-3">
                               <div className="flex min-w-0 items-center gap-3">
-                                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#f1eeff] ring-1 ring-[#6c5ce7]/10">
-                                  <span className="text-sm font-semibold tracking-[0.08em] text-[#6C5CE7]">
+                                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#e2e7ff] ring-1 ring-[#4f46e5]/10">
+                                  <span className="text-sm font-semibold tracking-[0.08em] text-[#4f46e5]">
                                     {String(item.name || "BL").slice(0, 2).toUpperCase()}
                                   </span>
                                 </div>
@@ -4597,7 +4597,7 @@ const UserDashboard = () => {
                                   <p className="truncate font-medium text-[#221814]">
                                     {item.name}
                                   </p>
-                                  <p className="text-sm text-[#6f7291]">{item.price}</p>
+                                  <p className="text-sm text-[#464555]">{item.price}</p>
                                 </div>
                               </div>
                               <button
@@ -4645,13 +4645,13 @@ const UserDashboard = () => {
                 ))
               ) : (
                 <div className="rounded-3xl border border-dashed border-[#d7c7b9] bg-white/70 px-5 py-10 text-center">
-                  <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-3xl bg-[#f1eeff] text-[#6C5CE7] ring-1 ring-[#6c5ce7]/10">
+                  <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-3xl bg-[#e2e7ff] text-[#4f46e5] ring-1 ring-[#4f46e5]/10">
                     <ShoppingCart size={28} />
                   </div>
                   <h3 className="mt-4 text-lg font-semibold text-[#221814]">
                     {t("CART_EMPTY_TITLE", currentLanguageCode)}
                   </h3>
-                  <p className="mt-2 text-sm text-[#6f7291]">
+                  <p className="mt-2 text-sm text-[#464555]">
                     {t("CART_EMPTY_BODY", currentLanguageCode)}
                   </p>
                   <Button
@@ -4669,14 +4669,14 @@ const UserDashboard = () => {
             </div>
           </ScrollArea>
 
-          <SheetFooter className="border-t border-[#6c5ce7]/10 bg-white/80">
+          <SheetFooter className="border-t border-[#4f46e5]/10 bg-white/80">
             <div className="w-full space-y-3">
-              <div className="rounded-2xl border border-[#6c5ce7]/10 bg-[#f7f5ff] p-4">
-                <div className="flex items-center justify-between text-sm text-[#6f7291]">
+              <div className="rounded-2xl border border-[#4f46e5]/10 bg-[#f2f3ff] p-4">
+                <div className="flex items-center justify-between text-sm text-[#464555]">
                   <span>{t("ITEMS_LABEL", currentLanguageCode)}</span>
                   <span>{cartItemCount}</span>
                 </div>
-                <div className="mt-2 flex items-center justify-between text-sm text-[#6f7291]">
+                <div className="mt-2 flex items-center justify-between text-sm text-[#464555]">
                   <span>{t("STORES_LABEL", currentLanguageCode)}</span>
                   <span>{cartGroups.length}</span>
                 </div>
@@ -4690,7 +4690,7 @@ const UserDashboard = () => {
                     value={cartCouponCode}
                     onChange={(event) => setCartCouponCode(event.target.value.toUpperCase())}
                     placeholder={t("APPLY_COUPON", currentLanguageCode)}
-                    className="h-11 min-w-0 flex-1 rounded-xl border border-[#6c5ce7]/10 bg-white px-3 text-[16px] outline-none focus:border-[#6c5ce7]"
+                    className="h-11 min-w-0 flex-1 rounded-xl border border-[#4f46e5]/10 bg-white px-3 text-[16px] outline-none focus:border-[#4f46e5]"
                   />
                   <Button
                     variant="secondary"
@@ -4714,11 +4714,11 @@ const UserDashboard = () => {
                     <span>-₹{cartDiscount.toLocaleString("en-IN")}</span>
                   </div>
                 ) : null}
-                <div className="mt-2 flex justify-between text-sm text-[#6f7291]">
+                <div className="mt-2 flex justify-between text-sm text-[#464555]">
                   <span>{t("PLATFORM_FEE", currentLanguageCode)}</span>
                   <span>₹8</span>
                 </div>
-                <div className="mt-3 flex items-center justify-between border-t border-[#6c5ce7]/10 pt-3 text-base font-bold text-[#221814]">
+                <div className="mt-3 flex items-center justify-between border-t border-[#4f46e5]/10 pt-3 text-base font-bold text-[#221814]">
                   <span>{t("PAYABLE", currentLanguageCode)}</span>
                   <span>₹{cartPayableTotal.toLocaleString("en-IN")}</span>
                 </div>
@@ -4743,7 +4743,7 @@ const UserDashboard = () => {
                 <div className="space-y-2">
                   <button
                     type="button"
-                    className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#6c5ce7] px-4 py-3 text-sm font-semibold text-white shadow-[0_8px_24px_rgba(108,92,231,0.28)] transition-all hover:bg-[#5b4bd6] hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-60"
+                    className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#4f46e5] px-4 py-3 text-sm font-semibold text-white shadow-[0_8px_24px_rgba(108,92,231,0.28)] transition-all hover:bg-[#3525cd] hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-60"
                     onClick={placeCartOrderWithRazorpay}
                   >
                     <Zap size={16} />
@@ -4755,7 +4755,7 @@ const UserDashboard = () => {
                       className={`flex w-full items-center justify-center gap-2 rounded-2xl border px-4 py-3 text-sm font-semibold transition-colors ${
                         cartShortfall > 0
                           ? "border-[#d8c7b8] bg-[#f9f6f3] text-[#a08070] cursor-not-allowed"
-                          : "border-[#6c5ce7]/20 bg-[#f7f5ff] text-[#6c5ce7] hover:bg-[#ece8ff]"
+                          : "border-[#4f46e5]/20 bg-[#f2f3ff] text-[#4f46e5] hover:bg-[#ece8ff]"
                       }`}
                       onClick={cartShortfall > 0 ? undefined : placeCartOrder}
                       disabled={cartShortfall > 0}
@@ -4853,7 +4853,7 @@ const UserDashboard = () => {
           name: currentUserProfile.name || "Customer",
           email: currentUserProfile.email || "",
         },
-        theme: { color: "#6c5ce7" },
+        theme: { color: "#4f46e5" },
         modal: {
           ondismiss: () => showToast("Payment cancelled.", "info"),
         },
@@ -5036,28 +5036,28 @@ const UserDashboard = () => {
 
           <div className="px-6 py-4 border-b border-gray-200 flex items-center overflow-x-auto hide-scrollbar">
             <button
-              className={`px-4 py-2 whitespace-nowrap transition-colors ${activeTab === 'products' ? 'text-[#1e1633] font-medium border-b-2 border-[#6c5ce7]' : 'text-[#6f7291] hover:text-[#1e1633]'}`}
+              className={`px-4 py-2 whitespace-nowrap transition-colors ${activeTab === 'products' ? 'text-[#131b2e] font-medium border-b-2 border-[#4f46e5]' : 'text-[#464555] hover:text-[#131b2e]'}`}
               onClick={() => setActiveTab('products')}
             >
               <ShoppingBag size={18} className="inline mr-2" />
               Products
             </button>
             <button
-              className={`px-4 py-2 whitespace-nowrap transition-colors ${activeTab === 'info' ? 'text-[#1e1633] font-medium border-b-2 border-[#6c5ce7]' : 'text-[#6f7291] hover:text-[#1e1633]'}`}
+              className={`px-4 py-2 whitespace-nowrap transition-colors ${activeTab === 'info' ? 'text-[#131b2e] font-medium border-b-2 border-[#4f46e5]' : 'text-[#464555] hover:text-[#131b2e]'}`}
               onClick={() => setActiveTab('info')}
             >
               <Info size={18} className="inline mr-2" />
               Store Info
             </button>
             <button
-              className={`px-4 py-2 whitespace-nowrap transition-colors ${activeTab === 'reviews' ? 'text-[#1e1633] font-medium border-b-2 border-[#6c5ce7]' : 'text-[#6f7291] hover:text-[#1e1633]'}`}
+              className={`px-4 py-2 whitespace-nowrap transition-colors ${activeTab === 'reviews' ? 'text-[#131b2e] font-medium border-b-2 border-[#4f46e5]' : 'text-[#464555] hover:text-[#131b2e]'}`}
               onClick={() => setActiveTab('reviews')}
             >
               <Star size={18} className="inline mr-2" />
               Reviews
             </button>
             <button
-              className={`px-4 py-2 whitespace-nowrap transition-colors ${activeTab === 'location' ? 'text-[#1e1633] font-medium border-b-2 border-[#6c5ce7]' : 'text-[#6f7291] hover:text-[#1e1633]'}`}
+              className={`px-4 py-2 whitespace-nowrap transition-colors ${activeTab === 'location' ? 'text-[#131b2e] font-medium border-b-2 border-[#4f46e5]' : 'text-[#464555] hover:text-[#131b2e]'}`}
               onClick={() => setActiveTab('location')}
             >
               <MapPin size={18} className="inline mr-2" />
@@ -5070,10 +5070,10 @@ const UserDashboard = () => {
               <>
                 <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
                   <div>
-                    <h2 className="mb-1 text-xl font-semibold text-[#1e1633]">
+                    <h2 className="mb-1 text-xl font-semibold text-[#131b2e]">
                       Available Products
                     </h2>
-                    <p className="text-sm text-[#6f7291]">
+                    <p className="text-sm text-[#464555]">
                       {store.products ? `${store.products.length} products available` : 'No products available'}
                     </p>
                   </div>
@@ -5081,7 +5081,7 @@ const UserDashboard = () => {
                   <div className="flex flex-wrap gap-2">
                     <div className="relative">
                       <select
-                        className="appearance-none rounded-xl border border-[#d8d3ff] bg-[#f8f7ff] py-2 pl-4 pr-10 text-sm text-[#1e1633] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:border-[#6c5ce7]"
+                        className="appearance-none rounded-xl border border-[#c7c4d8] bg-[#f8f7ff] py-2 pl-4 pr-10 text-sm text-[#131b2e] focus:outline-none focus:ring-2 focus:ring-[#4f46e5] focus:border-[#4f46e5]"
                         value={productCategoryFilter}
                         onChange={(e) => setProductCategoryFilter(e.target.value)}
                         aria-label="Filter by category"
@@ -5097,7 +5097,7 @@ const UserDashboard = () => {
 
                     <div className="relative">
                       <select
-                        className="appearance-none rounded-xl border border-[#d8d3ff] bg-[#f8f7ff] py-2 pl-4 pr-10 text-sm text-[#1e1633] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:border-[#6c5ce7]"
+                        className="appearance-none rounded-xl border border-[#c7c4d8] bg-[#f8f7ff] py-2 pl-4 pr-10 text-sm text-[#131b2e] focus:outline-none focus:ring-2 focus:ring-[#4f46e5] focus:border-[#4f46e5]"
                         value={sortProductsBy}
                         onChange={(e) => setSortProductsBy(e.target.value)}
                         aria-label="Sort products"
@@ -5139,8 +5139,8 @@ const UserDashboard = () => {
                 ) : (
                   <div className="text-center py-12">
                     <ShoppingBag size={48} className="mx-auto mb-4 text-[#a0a4b8]" />
-                    <h3 className="mb-1 text-lg font-medium text-[#1e1633]">No products available</h3>
-                    <p className="text-[#6f7291]">This store hasn't added any products yet.</p>
+                    <h3 className="mb-1 text-lg font-medium text-[#131b2e]">No products available</h3>
+                    <p className="text-[#464555]">This store hasn't added any products yet.</p>
                   </div>
                 )}
               </>
@@ -5149,70 +5149,70 @@ const UserDashboard = () => {
             {activeTab === 'info' && (
               <div className="space-y-6">
                 <div>
-                  <h2 className="mb-4 text-xl font-semibold text-[#1e1633]">
+                  <h2 className="mb-4 text-xl font-semibold text-[#131b2e]">
                     About {store.name}
                   </h2>
                   <p className="text-gray-600 mb-4">{store.description}</p>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <Card className="p-4">
-                      <h3 className="mb-3 flex items-center font-medium text-[#1e1633]">
+                      <h3 className="mb-3 flex items-center font-medium text-[#131b2e]">
                         <Info size={16} className="mr-2" />
                         Store Details
                       </h3>
                       <div className="space-y-2 text-sm">
                         <div className="flex justify-between">
                           <span className="text-gray-600">Store Type:</span>
-                          <span className="font-medium text-[#1e1633]">{store.model}</span>
+                          <span className="font-medium text-[#131b2e]">{store.model}</span>
                         </div>
                         <div className="flex justify-between">
                           <span className="text-gray-600">Specialization:</span>
-                          <span className="font-medium text-[#1e1633]">{store.specialization}</span>
+                          <span className="font-medium text-[#131b2e]">{store.specialization}</span>
                         </div>
                         <div className="flex justify-between">
                           <span className="text-gray-600">Years in Business:</span>
-                          <span className="font-medium text-[#1e1633]">{store.businessYears} years</span>
+                          <span className="font-medium text-[#131b2e]">{store.businessYears} years</span>
                         </div>
                         <div className="flex justify-between">
                           <span className="text-gray-600">Owner:</span>
-                          <span className="font-medium text-[#1e1633]">{store.owner}</span>
+                          <span className="font-medium text-[#131b2e]">{store.owner}</span>
                         </div>
                         <div className="flex justify-between">
                           <span className="text-gray-600">Popular For:</span>
-                          <span className="font-medium text-[#1e1633]">{store.popularFor}</span>
+                          <span className="font-medium text-[#131b2e]">{store.popularFor}</span>
                         </div>
                       </div>
                     </Card>
 
                     <Card className="p-4">
-                      <h3 className="mb-3 flex items-center font-medium text-[#1e1633]">
+                      <h3 className="mb-3 flex items-center font-medium text-[#131b2e]">
                         <Clock size={16} className="mr-2" />
                         Business Hours & Services
                       </h3>
                       <div className="space-y-2 text-sm">
                         <div className="flex justify-between">
                           <span className="text-gray-600">Opening Hours:</span>
-                          <span className="font-medium text-[#1e1633]">{store.openHours}</span>
+                          <span className="font-medium text-[#131b2e]">{store.openHours}</span>
                         </div>
                         <div className="flex justify-between">
                           <span className="text-gray-600">Delivery:</span>
-                          <span className="font-medium text-[#1e1633]">{store.delivery}</span>
+                          <span className="font-medium text-[#131b2e]">{store.delivery}</span>
                         </div>
                         <div className="flex justify-between">
                           <span className="text-gray-600">Payment Options:</span>
-                          <span className="font-medium text-[#1e1633]">{store.paymentOptions}</span>
+                          <span className="font-medium text-[#131b2e]">{store.paymentOptions}</span>
                         </div>
                         <div className="flex justify-between">
                           <span className="text-gray-600">Price Range:</span>
-                          <span className="font-medium text-[#1e1633]">{store.priceRange}</span>
+                          <span className="font-medium text-[#131b2e]">{store.priceRange}</span>
                         </div>
                         <div className="flex justify-between">
                           <span className="text-gray-600">Distance:</span>
-                          <span className="font-medium text-[#1e1633]">{store.distance} km</span>
+                          <span className="font-medium text-[#131b2e]">{store.distance} km</span>
                         </div>
                         <div className="flex justify-between">
                           <span className="text-gray-600">ETA:</span>
-                          <span className="font-medium text-[#1e1633]">{store.eta}</span>
+                          <span className="font-medium text-[#131b2e]">{store.eta}</span>
                         </div>
                       </div>
                     </Card>
@@ -5623,24 +5623,24 @@ const UserDashboard = () => {
         {!chatOpen ? (
           <button
             onClick={() => openAssistantChat("")}
-            className="mb-4 flex items-center gap-2.5 rounded-full bg-[#6c5ce7] px-4 py-3 text-white shadow-[0_14px_34px_rgba(108,92,231,0.3)] transition-all hover:bg-[#5b4bd6] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#6c5ce7]"
+            className="mb-4 flex items-center gap-2.5 rounded-full bg-[#4f46e5] px-4 py-3 text-white shadow-[0_14px_34px_rgba(108,92,231,0.3)] transition-all hover:bg-[#3525cd] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#4f46e5]"
             aria-label="Open BlipOut AI chat"
           >
             <div className="relative flex h-7 w-7 items-center justify-center rounded-full bg-white/15">
               <Sparkles size={15} className="text-white" />
-              <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-emerald-400 ring-1 ring-[#6c5ce7]/50" />
+              <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-emerald-400 ring-1 ring-[#4f46e5]/50" />
             </div>
             <span className="text-sm font-semibold tracking-wide pr-0.5">Ask AI</span>
           </button>
         ) : (
           <motion.div
-            className="flex h-[min(620px,78vh)] w-full max-w-[440px] flex-col overflow-hidden rounded-[1.5rem] border border-[#1e1633]/8 bg-white shadow-[0_26px_64px_rgba(30,22,51,0.18)] sm:h-[540px] sm:w-[420px] sm:rounded-[1.75rem]"
+            className="flex h-[min(620px,78vh)] w-full max-w-[440px] flex-col overflow-hidden rounded-[1.5rem] border border-[#131b2e]/8 bg-white shadow-[0_26px_64px_rgba(30,22,51,0.18)] sm:h-[540px] sm:w-[420px] sm:rounded-[1.75rem]"
             initial={{ y: 20, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 20, opacity: 0 }}
             transition={{ type: "spring", damping: 25 }}
           >
-            <div className="flex items-center justify-between bg-[linear-gradient(135deg,#1e1633_0%,#2a2147_52%,#6c5ce7_100%)] p-3 text-white sm:p-4">
+            <div className="flex items-center justify-between bg-[linear-gradient(135deg,#131b2e_0%,#283044_52%,#4f46e5_100%)] p-3 text-white sm:p-4">
               <div className="flex items-center">
                 <Sparkles size={18} className="mr-2 sm:w-5 sm:h-5" />
                 <h3 className="font-medium text-sm sm:text-base">Chat with {assistantName}</h3>
@@ -5656,7 +5656,7 @@ const UserDashboard = () => {
 
             <div
               ref={chatContainerRef}
-              className="flex-1 overflow-y-auto bg-[#f7f5ff] p-3 sm:p-4"
+              className="flex-1 overflow-y-auto bg-[#f2f3ff] p-3 sm:p-4"
             >
               {chatMessages.map((msg) => (
                 <motion.div
@@ -5757,8 +5757,8 @@ const UserDashboard = () => {
                         transition={{ duration: 0.2 }}
                         className={`rounded-xl sm:rounded-2xl p-2 sm:p-3 ${
                           msg.type === "user"
-                            ? "bg-[#6c5ce7] text-white"
-                            : "border border-[#1e1633]/8 bg-white text-[#1e1633]"
+                            ? "bg-[#4f46e5] text-white"
+                            : "border border-[#131b2e]/8 bg-white text-[#131b2e]"
                         } ${msg.isProactive ? "border-l-4 border-l-[#fdd6fd] shadow-md" : ""}`}
                       >
                         <p className="whitespace-pre-line text-xs sm:text-sm">{msg.text}</p>
@@ -5770,7 +5770,7 @@ const UserDashboard = () => {
                               <motion.button
                                 whileHover={{ scale: 1.03 }}
                                 whileTap={{ scale: 0.97 }}
-                                className={`py-1 sm:py-1.5 px-2 sm:px-3 ${msg.secondaryAction ? "flex-1" : "w-full"} rounded-lg bg-[#6c5ce7] text-center text-xs font-medium text-white shadow-sm transition-colors hover:bg-[#5b4bd6] focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-[#6c5ce7] sm:rounded-xl sm:text-sm`}
+                                className={`py-1 sm:py-1.5 px-2 sm:px-3 ${msg.secondaryAction ? "flex-1" : "w-full"} rounded-lg bg-[#4f46e5] text-center text-xs font-medium text-white shadow-sm transition-colors hover:bg-[#3525cd] focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-[#4f46e5] sm:rounded-xl sm:text-sm`}
                                 onClick={msg.action}
                               >
                                 {msg.actionText || "View Details"}
@@ -5781,7 +5781,7 @@ const UserDashboard = () => {
                               <motion.button
                                 whileHover={{ scale: 1.03 }}
                                 whileTap={{ scale: 0.97 }}
-                                className="flex-1 rounded-lg border border-[#d8d3ff] bg-[#f5f3ff] px-2 py-1 text-center text-xs font-medium text-[#1e1633] transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-[#6c5ce7]/20 sm:rounded-xl sm:px-3 sm:py-1.5 sm:text-sm"
+                                className="flex-1 rounded-lg border border-[#c7c4d8] bg-[#f5f3ff] px-2 py-1 text-center text-xs font-medium text-[#131b2e] transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-[#4f46e5]/20 sm:rounded-xl sm:px-3 sm:py-1.5 sm:text-sm"
                                 onClick={msg.secondaryAction}
                               >
                                 {msg.secondaryActionText || "More Options"}
@@ -5818,7 +5818,7 @@ const UserDashboard = () => {
                   <motion.button
                     key={index}
                     onClick={() => handleSuggestionClick(suggestion)}
-                    className="rounded-full bg-[#f5f3ff] px-2 py-1 text-[10px] text-xs text-[#1e1633] transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-1 sm:px-3 sm:text-xs"
+                    className="rounded-full bg-[#f5f3ff] px-2 py-1 text-[10px] text-xs text-[#131b2e] transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-[#4f46e5] focus:ring-offset-1 sm:px-3 sm:text-xs"
                     whileHover={{ scale: 1.05, backgroundColor: '#ece8ff' }}
                     whileTap={{ scale: 0.95 }}
                     initial={{ opacity: 0, y: 10 }}
@@ -5837,14 +5837,14 @@ const UserDashboard = () => {
                   value={currentMessage}
                   onChange={(e) => setCurrentMessage(e.target.value)}
                   placeholder={`Ask the ${assistantName}${userPreferences.favoriteCategories.length > 0 ? ` about ${userPreferences.favoriteCategories[0]}` : " about stores, products, or orders"}…`}
-                  className="flex-1 rounded-lg border border-[#d8d3ff] px-2 py-1.5 text-xs transition-colors focus:border-[#6c5ce7] focus:outline-none focus:ring-1 focus:ring-[#6c5ce7] sm:rounded-xl sm:px-3 sm:py-2 sm:text-sm"
+                  className="flex-1 rounded-lg border border-[#c7c4d8] px-2 py-1.5 text-xs transition-colors focus:border-[#4f46e5] focus:outline-none focus:ring-1 focus:ring-[#4f46e5] sm:rounded-xl sm:px-3 sm:py-2 sm:text-sm"
                   aria-label="Chat message input"
                 />
                 <motion.button
-                  whileHover={{ scale: 1.05, backgroundColor: '#5b4bd6' }}
+                  whileHover={{ scale: 1.05, backgroundColor: '#3525cd' }}
                   whileTap={{ scale: 0.95 }}
                   type="submit"
-                  className="flex items-center justify-center rounded-lg bg-[#6c5ce7] p-1.5 text-white shadow-sm transition-colors hover:bg-[#5b4bd6] focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-[#6c5ce7] sm:rounded-xl sm:p-2"
+                  className="flex items-center justify-center rounded-lg bg-[#4f46e5] p-1.5 text-white shadow-sm transition-colors hover:bg-[#3525cd] focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-[#4f46e5] sm:rounded-xl sm:p-2"
                   aria-label="Send message"
                   disabled={!currentMessage.trim()}
                 >
@@ -5919,7 +5919,7 @@ const UserDashboard = () => {
           animate={{ x: 0, opacity: 1 }}
           exit={{ x: 300, opacity: 0 }}
           transition={{ type: "spring", damping: 25, stiffness: 300 }}
-          className="h-full w-full overflow-y-auto bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_100%)] p-5 shadow-[0_18px_80px_rgba(23,19,16,0.18)] sm:w-[26rem] sm:p-6"
+          className="h-full w-full overflow-y-auto bg-[linear-gradient(180deg,#ffffff_0%,#faf8ff_100%)] p-5 shadow-[0_18px_80px_rgba(23,19,16,0.18)] sm:w-[26rem] sm:p-6"
           onClick={(e) => e.stopPropagation()}
         >
           <div className="flex justify-between items-center mb-6">
@@ -5933,7 +5933,7 @@ const UserDashboard = () => {
             </button>
           </div>
 
-          <div className="mb-5 rounded-[28px] border border-[#6c5ce7]/10 bg-[linear-gradient(135deg,rgba(255,255,255,0.95),rgba(245,234,223,0.92))] p-5 shadow-[0_18px_55px_rgba(33,24,18,0.08)]">
+          <div className="mb-5 rounded-[28px] border border-[#4f46e5]/10 bg-[linear-gradient(135deg,rgba(255,255,255,0.95),rgba(245,234,223,0.92))] p-5 shadow-[0_18px_55px_rgba(33,24,18,0.08)]">
             <div className="flex items-start gap-4">
               <div className="relative shrink-0">
                 <div className="flex h-20 w-20 items-center justify-center rounded-[26px] bg-[linear-gradient(135deg,#1f2b27,#3c5049)] text-3xl font-semibold text-white shadow-[0_14px_30px_rgba(31,43,39,0.2)]">
@@ -5950,7 +5950,7 @@ const UserDashboard = () => {
                     variant="accent1"
                     icon={<CheckCircle size={12} />}
                   />
-                  <span className="rounded-full bg-[#f1eeff] px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#6c5ce7]">
+                  <span className="rounded-full bg-[#e2e7ff] px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#4f46e5]">
                     {t("LOCAL_ACCOUNT", currentLanguageCode)}
                   </span>
                 </div>
@@ -5986,8 +5986,8 @@ const UserDashboard = () => {
             </div>
           </div>
 
-          <Card className="mb-4 rounded-[24px] border border-[#6c5ce7]/10 bg-white/85 p-4 shadow-[0_14px_35px_rgba(27,20,15,0.05)]">
-            <h4 className="mb-3 flex items-center text-sm font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
+          <Card className="mb-4 rounded-[24px] border border-[#4f46e5]/10 bg-white/85 p-4 shadow-[0_14px_35px_rgba(27,20,15,0.05)]">
+            <h4 className="mb-3 flex items-center text-sm font-semibold uppercase tracking-[0.18em] text-[#464555]">
               <FileText size={16} className="mr-2 text-[#ba6a4c]" />
               {t("ACCOUNT_INFO", currentLanguageCode)}
             </h4>
@@ -6001,9 +6001,9 @@ const UserDashboard = () => {
               ].map(([label, value]) => (
                 <div
                   key={label}
-                  className="flex flex-col gap-1 rounded-2xl border border-[#6c5ce7]/10 bg-[#f7f5ff] px-3 py-3 sm:flex-row sm:items-center sm:justify-between"
+                  className="flex flex-col gap-1 rounded-2xl border border-[#4f46e5]/10 bg-[#f2f3ff] px-3 py-3 sm:flex-row sm:items-center sm:justify-between"
                 >
-                  <span className="text-[#6f7291]">{label}</span>
+                  <span className="text-[#464555]">{label}</span>
                   <span className="max-w-full text-left font-medium text-[#221814] sm:max-w-[58%] sm:text-right">
                     {formatRenderableValue(value)}
                   </span>
@@ -6012,8 +6012,8 @@ const UserDashboard = () => {
             </div>
           </Card>
 
-          <Card className="mb-4 rounded-[24px] border border-[#6c5ce7]/10 bg-white/85 p-4 shadow-[0_14px_35px_rgba(27,20,15,0.05)]">
-            <h4 className="mb-3 flex items-center text-sm font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
+          <Card className="mb-4 rounded-[24px] border border-[#4f46e5]/10 bg-white/85 p-4 shadow-[0_14px_35px_rgba(27,20,15,0.05)]">
+            <h4 className="mb-3 flex items-center text-sm font-semibold uppercase tracking-[0.18em] text-[#464555]">
               <Heart size={16} className="mr-2 text-[#ba6a4c]" />
               {t("SAVED_LOCATIONS", currentLanguageCode)}
             </h4>
@@ -6021,7 +6021,7 @@ const UserDashboard = () => {
               {currentUserProfile.savedLocations.map((location, index) => (
                 <motion.div
                   key={index}
-                  className="flex items-center rounded-2xl border border-[#6c5ce7]/10 bg-[#f7f5ff] p-3 transition-colors hover:bg-white"
+                  className="flex items-center rounded-2xl border border-[#4f46e5]/10 bg-[#f2f3ff] p-3 transition-colors hover:bg-white"
                   whileHover={{ x: 5 }}
                 >
                   <div className="mr-3 flex h-10 w-10 items-center justify-center rounded-2xl bg-white shadow-sm">
@@ -6036,7 +6036,7 @@ const UserDashboard = () => {
                 </motion.div>
               ))}
               <button
-                className="mt-2 flex w-full items-center justify-center rounded-2xl border border-dashed border-[#d7c4b8] bg-white/60 p-3 text-sm font-medium text-[#6f7291] transition-colors hover:bg-white hover:text-[#221814]"
+                className="mt-2 flex w-full items-center justify-center rounded-2xl border border-dashed border-[#d7c4b8] bg-white/60 p-3 text-sm font-medium text-[#464555] transition-colors hover:bg-white hover:text-[#221814]"
                 onClick={handleAddSavedLocation}
               >
                 <PlusCircle size={14} className="mr-2" />
@@ -6045,13 +6045,13 @@ const UserDashboard = () => {
             </div>
           </Card>
 
-          <Card className="mb-4 rounded-[24px] border border-[#6c5ce7]/10 bg-white/85 p-4 shadow-[0_14px_35px_rgba(27,20,15,0.05)]">
-            <h4 className="mb-3 flex items-center text-sm font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
+          <Card className="mb-4 rounded-[24px] border border-[#4f46e5]/10 bg-white/85 p-4 shadow-[0_14px_35px_rgba(27,20,15,0.05)]">
+            <h4 className="mb-3 flex items-center text-sm font-semibold uppercase tracking-[0.18em] text-[#464555]">
               <Bell size={16} className="mr-2 text-[#ba6a4c]" />
               {t("PREFERENCES", currentLanguageCode)}
             </h4>
             <div className="space-y-2">
-              <label className="flex flex-col gap-2 rounded-2xl border border-[#6c5ce7]/10 bg-[#f7f5ff] px-3 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
+              <label className="flex flex-col gap-2 rounded-2xl border border-[#4f46e5]/10 bg-[#f2f3ff] px-3 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
                 <span className="font-medium text-gray-700">{t("LANGUAGE", currentLanguageCode)}</span>
                 <select
                   value={currentLanguageCode}
@@ -6062,7 +6062,7 @@ const UserDashboard = () => {
                     updateSessionProfile({ preferredLanguage: languageCode }, "customer").catch(() => {});
                     syncBackendData().catch(() => {});
                   }}
-                  className="h-11 rounded-xl border border-[#6c5ce7]/10 bg-white px-3 text-[16px] text-[#221814] outline-none"
+                  className="h-11 rounded-xl border border-[#4f46e5]/10 bg-white px-3 text-[16px] text-[#221814] outline-none"
                 >
                   {LANGUAGE_OPTIONS.map((option) => (
                     <option key={option.code} value={option.code}>
@@ -6155,7 +6155,7 @@ const UserDashboard = () => {
         onClick={() => setShowProfileEditor(false)}
       >
         <motion.div
-          className="w-full max-w-xl rounded-[28px] border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_100%)] p-6 shadow-[0_24px_80px_rgba(23,19,16,0.2)]"
+          className="w-full max-w-xl rounded-[28px] border border-[#4f46e5]/10 bg-[linear-gradient(180deg,#ffffff_0%,#faf8ff_100%)] p-6 shadow-[0_24px_80px_rgba(23,19,16,0.2)]"
           initial={{ opacity: 0, y: 18, scale: 0.98 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 18, scale: 0.98 }}
@@ -6171,7 +6171,7 @@ const UserDashboard = () => {
               </h3>
             </div>
             <button
-              className="rounded-full p-2 text-[#6f7291] transition hover:bg-white"
+              className="rounded-full p-2 text-[#464555] transition hover:bg-white"
               onClick={() => setShowProfileEditor(false)}
             >
               <X size={18} />
@@ -6200,7 +6200,7 @@ const UserDashboard = () => {
                     }))
                   }
                   placeholder={placeholder}
-                  className="h-12 w-full rounded-2xl border border-[#6c5ce7]/10 bg-white px-4 text-sm text-[#221814] outline-none transition focus:border-[#6c5ce7] focus:ring-2 focus:ring-[#6c5ce7]/20"
+                  className="h-12 w-full rounded-2xl border border-[#4f46e5]/10 bg-white px-4 text-sm text-[#221814] outline-none transition focus:border-[#4f46e5] focus:ring-2 focus:ring-[#4f46e5]/20"
                 />
               </label>
             ))}
@@ -6216,7 +6216,7 @@ const UserDashboard = () => {
                     address: event.target.value,
                   }))
                 }
-                className="min-h-[110px] w-full rounded-2xl border border-[#6c5ce7]/10 bg-white px-4 py-3 text-sm text-[#221814] outline-none transition focus:border-[#6c5ce7] focus:ring-2 focus:ring-[#6c5ce7]/20"
+                className="min-h-[110px] w-full rounded-2xl border border-[#4f46e5]/10 bg-white px-4 py-3 text-sm text-[#221814] outline-none transition focus:border-[#4f46e5] focus:ring-2 focus:ring-[#4f46e5]/20"
               />
             </label>
           </div>
@@ -6287,7 +6287,7 @@ const UserDashboard = () => {
 
           <div className="space-y-3">
             {notificationItems.length === 0 ? (
-              <div className="rounded-2xl border border-[#6c5ce7]/10 bg-[#f7f6ff] p-5 text-sm text-[#6f7291]">
+              <div className="rounded-2xl border border-[#4f46e5]/10 bg-[#f7f6ff] p-5 text-sm text-[#464555]">
                 You do not have any notifications right now.
               </div>
             ) : notificationItems.map((notification) => (
@@ -7360,21 +7360,21 @@ const UserDashboard = () => {
                 <div>Enable location to see stores near you.</div>
                 <button
                   type="button"
-                  className="mt-3 min-h-12 rounded-full bg-[#6c5ce7] px-5 font-semibold text-white"
+                  className="mt-3 min-h-12 rounded-full bg-[#4f46e5] px-5 font-semibold text-white"
                   onClick={requestUserLocation}
                 >
                   Share Location
                 </button>
               </div>
             ) : null}
-            <h2 className="text-2xl font-semibold text-[#1e1633] mb-6">
+            <h2 className="text-2xl font-semibold text-[#131b2e] mb-6">
               Search Nearby Stores
             </h2>
             <div className="relative mb-5">
               <label htmlFor="stores-search" className="sr-only">
                 Search nearby stores
               </label>
-              <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-[#6f7291]" />
+              <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-[#464555]" />
               <input
                 id="stores-search"
                 type="search"
@@ -7382,21 +7382,21 @@ const UserDashboard = () => {
                 value={searchTerm}
                 onChange={(event) => handleSearch(event.target.value)}
                 placeholder="Search stores by name or description"
-                className="input-shell w-full rounded-2xl border border-[#1e1633]/10 bg-white py-3 pl-11 pr-4 text-sm text-[#1e1633] shadow-sm focus:border-[#6c5ce7] focus:outline-none focus:ring-4 focus:ring-[#6c5ce7]/15"
+                className="input-shell w-full rounded-2xl border border-[#131b2e]/10 bg-white py-3 pl-11 pr-4 text-sm text-[#131b2e] shadow-sm focus:border-[#4f46e5] focus:outline-none focus:ring-4 focus:ring-[#4f46e5]/15"
               />
             </div>
             {nearYouStores.length ? (
-              <div className="mb-6 rounded-[28px] border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_100%)] p-4 shadow-[0_16px_36px_rgba(31,24,20,0.05)]">
+              <div className="mb-6 rounded-[28px] border border-[#4f46e5]/10 bg-[linear-gradient(180deg,#ffffff_0%,#faf8ff_100%)] p-4 shadow-[0_16px_36px_rgba(31,24,20,0.05)]">
                 <div className="mb-3 flex items-center justify-between gap-3">
                   <div>
-                    <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
+                    <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#464555]">
                       Near You
                     </p>
-                    <h3 className="mt-1 text-lg font-semibold text-[#1e1633]">
+                    <h3 className="mt-1 text-lg font-semibold text-[#131b2e]">
                       Stores within 1 km
                     </h3>
                   </div>
-                  <span className="rounded-full bg-white px-3 py-1 text-xs font-medium text-[#6f7291] shadow-sm">
+                  <span className="rounded-full bg-white px-3 py-1 text-xs font-medium text-[#464555] shadow-sm">
                     {nearYouStores.length} nearby
                   </span>
                 </div>
@@ -7406,16 +7406,16 @@ const UserDashboard = () => {
                       key={`near-you-${store.id}`}
                       type="button"
                       onClick={() => viewStoreDetails(store.id)}
-                      className="min-w-[220px] rounded-[22px] border border-[#6c5ce7]/10 bg-white/90 p-4 text-left shadow-sm transition-transform hover:-translate-y-0.5"
+                      className="min-w-[220px] rounded-[22px] border border-[#4f46e5]/10 bg-white/90 p-4 text-left shadow-sm transition-transform hover:-translate-y-0.5"
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex min-w-0 items-center gap-3">
-                          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#f1eeff] text-2xl">
+                          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#e2e7ff] text-2xl">
                             {store.emoji || "🏪"}
                           </div>
                           <div className="min-w-0">
-                            <p className="truncate font-semibold text-[#1e1633]">{store.name}</p>
-                            <p className="text-xs text-[#6f7291]">
+                            <p className="truncate font-semibold text-[#131b2e]">{store.name}</p>
+                            <p className="text-xs text-[#464555]">
                               {store.distance} km away
                             </p>
                           </div>
@@ -7424,7 +7424,7 @@ const UserDashboard = () => {
                           Fast
                         </span>
                       </div>
-                      <p className="mt-3 line-clamp-2 text-sm text-[#6f7291]">
+                      <p className="mt-3 line-clamp-2 text-sm text-[#464555]">
                         {store.description}
                       </p>
                     </button>
@@ -7502,10 +7502,10 @@ const UserDashboard = () => {
               </div>
             ) : (
               searchTerm.trim() ? (
-                <div className="rounded-[28px] border border-[#1e1633]/8 bg-white px-6 py-12 text-center shadow-sm">
-                  <Store className="mx-auto size-10 text-[#6c5ce7]" />
-                  <h3 className="mt-4 text-xl font-semibold text-[#1e1633]">No stores found</h3>
-                  <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#6f7291]">
+                <div className="rounded-[28px] border border-[#131b2e]/8 bg-white px-6 py-12 text-center shadow-sm">
+                  <Store className="mx-auto size-10 text-[#4f46e5]" />
+                  <h3 className="mt-4 text-xl font-semibold text-[#131b2e]">No stores found</h3>
+                  <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#464555]">
                     Try a different search term or clear the search to browse nearby stores.
                   </p>
                 </div>
@@ -7559,7 +7559,7 @@ const UserDashboard = () => {
         );
         const renderOrderCard = (order) => (
           <div key={order.id} className="relative overflow-hidden rounded-2xl">
-            <div className="absolute inset-y-0 right-0 flex items-center gap-2 bg-[#f1eeff] px-4 text-xs font-bold text-[#6c5ce7] sm:hidden">
+            <div className="absolute inset-y-0 right-0 flex items-center gap-2 bg-[#e2e7ff] px-4 text-xs font-bold text-[#4f46e5] sm:hidden">
               <button
                 type="button"
                 onClick={() => showToast("Open order details to request cancellation or support.", "info")}
@@ -7655,7 +7655,7 @@ const UserDashboard = () => {
               order.status === "Completed" || order.status === "completed") &&
               order.backendOrderId &&
               order.backendStoreId && (
-              <div className="mt-3 pt-3 border-t border-[#6c5ce7]/10">
+              <div className="mt-3 pt-3 border-t border-[#4f46e5]/10">
                 <RatingWidget
                   orderId={order.backendOrderId || order.id}
                   storeId={order.backendStoreId || order.storeId}
@@ -7666,7 +7666,7 @@ const UserDashboard = () => {
               </div>
             )}
             {(order.status === "Delivered" || order.status === "Completed" || String(order.status).toLowerCase() === "delivered") && (
-              <div className="mt-3 border-t border-[#6c5ce7]/10 pt-3">
+              <div className="mt-3 border-t border-[#4f46e5]/10 pt-3">
                 <Button
                   variant="accent1"
                   className="w-full py-2 text-sm"
@@ -7730,7 +7730,7 @@ const UserDashboard = () => {
                 <>
                   {(orderViewFilter === "all" || orderViewFilter === "active") && activePendingOrders.length ? (
                     <>
-                      <p className="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
+                      <p className="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-[#464555]">
                         Active Orders
                       </p>
                       {activePendingOrders.map((order) => renderOrderCard(order))}
@@ -7738,7 +7738,7 @@ const UserDashboard = () => {
                   ) : null}
                   {(orderViewFilter === "all" || orderViewFilter === "completed") && recentCompletedOrders.length ? (
                     <>
-                      <p className="mb-3 mt-6 text-xs font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
+                      <p className="mb-3 mt-6 text-xs font-semibold uppercase tracking-[0.18em] text-[#464555]">
                         Completed · Last 7 days
                       </p>
                       {recentCompletedOrders.map((order) => renderOrderCard(order))}
@@ -7746,7 +7746,7 @@ const UserDashboard = () => {
                   ) : null}
                   {(orderViewFilter === "all" || orderViewFilter === "completed") && olderCompletedOrders.length ? (
                     <>
-                      <p className="mb-3 mt-6 text-xs font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
+                      <p className="mb-3 mt-6 text-xs font-semibold uppercase tracking-[0.18em] text-[#464555]">
                         Older
                       </p>
                       {olderCompletedOrders.map((order) => renderOrderCard(order))}
@@ -7756,8 +7756,8 @@ const UserDashboard = () => {
               ) : (
                 <Card className="rounded-[28px] border border-dashed border-[#1d1714]/15 bg-white/80 p-8 text-center">
                   <Package size={34} className="mx-auto mb-3 text-[#ba6a4c]" />
-                  <h3 className="text-lg font-semibold text-[#1e1633]">{t("NO_ORDERS_TITLE", currentLanguageCode)}</h3>
-                  <p className="mt-2 text-sm text-[#6f7291]">
+                  <h3 className="text-lg font-semibold text-[#131b2e]">{t("NO_ORDERS_TITLE", currentLanguageCode)}</h3>
+                  <p className="mt-2 text-sm text-[#464555]">
                     {t("NO_ORDERS_BODY", currentLanguageCode)}
                   </p>
                   <Button
@@ -7880,8 +7880,8 @@ const UserDashboard = () => {
               )) : (
                 <Card className="rounded-[28px] border border-dashed border-[#1d1714]/15 bg-white/80 p-8 text-center">
                   <CalendarIcon size={34} className="mx-auto mb-3 text-[#ba6a4c]" />
-                  <h3 className="text-lg font-semibold text-[#1e1633]">No scheduled deliveries yet</h3>
-                  <p className="mt-2 text-sm text-[#6f7291]">
+                  <h3 className="text-lg font-semibold text-[#131b2e]">No scheduled deliveries yet</h3>
+                  <p className="mt-2 text-sm text-[#464555]">
                     Once you place a wallet order, you can track its scheduled progress here.
                   </p>
                   <Button
@@ -7912,7 +7912,7 @@ const UserDashboard = () => {
             <h2 className="text-2xl font-semibold text-[#2b3939] mb-6">
               Your Profile
             </h2>
-            <Card className="mb-6 overflow-hidden rounded-[28px] border border-[#6c5ce7]/10 bg-[linear-gradient(135deg,#ffffff_0%,#f5f6fa_58%,#f1eeff_100%)] p-6 shadow-[0_20px_55px_rgba(31,24,20,0.07)]">
+            <Card className="mb-6 overflow-hidden rounded-[28px] border border-[#4f46e5]/10 bg-[linear-gradient(135deg,#ffffff_0%,#faf8ff_58%,#e2e7ff_100%)] p-6 shadow-[0_20px_55px_rgba(31,24,20,0.07)]">
               <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
                 <div className="flex items-start gap-4">
                   <div className="relative">
@@ -7969,8 +7969,8 @@ const UserDashboard = () => {
               </div>
             </Card>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
-              <Card className="rounded-[24px] border border-[#6c5ce7]/10 bg-white/85 p-5 shadow-[0_16px_42px_rgba(28,21,16,0.05)]">
-                <h3 className="mb-4 flex items-center text-sm font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
+              <Card className="rounded-[24px] border border-[#4f46e5]/10 bg-white/85 p-5 shadow-[0_16px_42px_rgba(28,21,16,0.05)]">
+                <h3 className="mb-4 flex items-center text-sm font-semibold uppercase tracking-[0.18em] text-[#464555]">
                   <FileText size={16} className="mr-2 text-[#ba6a4c]" />
                   Account Information
                 </h3>
@@ -7982,9 +7982,9 @@ const UserDashboard = () => {
                   ].map(([label, value]) => (
                     <div
                       key={label}
-                      className="flex flex-col gap-1 rounded-2xl border border-[#6c5ce7]/10 bg-[#f7f5ff] px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                      className="flex flex-col gap-1 rounded-2xl border border-[#4f46e5]/10 bg-[#f2f3ff] px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
                     >
-                      <span className="text-[#6f7291]">{label}</span>
+                      <span className="text-[#464555]">{label}</span>
                       <span className="max-w-full text-left font-medium text-[#221814] sm:max-w-[55%] sm:text-right">
                         {formatRenderableValue(value)}
                       </span>
@@ -8001,8 +8001,8 @@ const UserDashboard = () => {
                 </Button>
               </Card>
 
-              <Card className="rounded-[24px] border border-[#6c5ce7]/10 bg-white/85 p-5 shadow-[0_16px_42px_rgba(28,21,16,0.05)]">
-                <h3 className="mb-4 flex items-center text-sm font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
+              <Card className="rounded-[24px] border border-[#4f46e5]/10 bg-white/85 p-5 shadow-[0_16px_42px_rgba(28,21,16,0.05)]">
+                <h3 className="mb-4 flex items-center text-sm font-semibold uppercase tracking-[0.18em] text-[#464555]">
                   <Heart size={16} className="mr-2 text-[#ba6a4c]" />
                   Local Preferences
                 </h3>
@@ -8014,9 +8014,9 @@ const UserDashboard = () => {
                   ].map(([label, value]) => (
                     <div
                       key={label}
-                      className="flex flex-col gap-1 rounded-2xl border border-[#6c5ce7]/10 bg-[#f7f5ff] px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                      className="flex flex-col gap-1 rounded-2xl border border-[#4f46e5]/10 bg-[#f2f3ff] px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
                     >
-                      <span className="text-[#6f7291]">{label}</span>
+                      <span className="text-[#464555]">{label}</span>
                       <span className="max-w-full text-left font-medium text-[#221814] sm:max-w-[55%] sm:text-right">
                         {formatRenderableValue(value)}
                       </span>
@@ -8034,8 +8034,8 @@ const UserDashboard = () => {
               </Card>
             </div>
 
-            <Card className="mb-6 rounded-[24px] border border-[#6c5ce7]/10 bg-white/85 p-5 shadow-[0_16px_42px_rgba(28,21,16,0.05)]">
-              <h3 className="mb-4 flex items-center text-sm font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
+            <Card className="mb-6 rounded-[24px] border border-[#4f46e5]/10 bg-white/85 p-5 shadow-[0_16px_42px_rgba(28,21,16,0.05)]">
+              <h3 className="mb-4 flex items-center text-sm font-semibold uppercase tracking-[0.18em] text-[#464555]">
                 <MapPin size={16} className="mr-2 text-[#ba6a4c]" />
                 Saved Locations
               </h3>
@@ -8043,7 +8043,7 @@ const UserDashboard = () => {
                 {currentUserProfile.savedLocations.map((location, index) => (
                   <div
                     key={index}
-                    className="flex items-center justify-between rounded-2xl border border-[#6c5ce7]/10 bg-[#f7f5ff] p-3 transition-colors hover:bg-white"
+                    className="flex items-center justify-between rounded-2xl border border-[#4f46e5]/10 bg-[#f2f3ff] p-3 transition-colors hover:bg-white"
                   >
                     <div className="flex items-center">
                       <div className="mr-3 flex h-10 w-10 items-center justify-center rounded-2xl bg-white">
@@ -8085,10 +8085,10 @@ const UserDashboard = () => {
               </Button>
             </Card>
 
-            <Card className="mb-6 rounded-[24px] border border-[#6c5ce7]/10 bg-white/85 p-5 shadow-[0_16px_42px_rgba(28,21,16,0.05)]">
+            <Card className="mb-6 rounded-[24px] border border-[#4f46e5]/10 bg-white/85 p-5 shadow-[0_16px_42px_rgba(28,21,16,0.05)]">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
-                  <h3 className="flex items-center text-sm font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
+                  <h3 className="flex items-center text-sm font-semibold uppercase tracking-[0.18em] text-[#464555]">
                     <Bell size={16} className="mr-2 text-[#ba6a4c]" />
                     WhatsApp updates
                   </h3>
@@ -8106,11 +8106,11 @@ const UserDashboard = () => {
                   disabled={isWhatsAppPreferenceSaving}
                   className={`flex h-12 min-w-[92px] items-center rounded-full border px-1.5 transition disabled:cursor-not-allowed disabled:opacity-70 ${
                     whatsappNotificationsEnabled
-                      ? "justify-end border-[#6c5ce7]/20 bg-[#6c5ce7]"
-                      : "justify-start border-[#6c5ce7]/10 bg-[#ebe8ff]"
+                      ? "justify-end border-[#4f46e5]/20 bg-[#4f46e5]"
+                      : "justify-start border-[#4f46e5]/10 bg-[#ebe8ff]"
                   }`}
                 >
-                  <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-[#6c5ce7] shadow-sm">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-[#4f46e5] shadow-sm">
                     {isWhatsAppPreferenceSaving ? (
                       <Loader2 size={16} className="animate-spin" />
                     ) : whatsappNotificationsEnabled ? (
@@ -8145,8 +8145,8 @@ const UserDashboard = () => {
               </Button>
             </div>
 
-            <Card className="mb-6 rounded-[24px] border border-[#6c5ce7]/10 bg-[linear-gradient(135deg,#faf4ed_0%,#f4e7da_100%)] p-5 shadow-[0_16px_42px_rgba(28,21,16,0.05)]">
-              <h3 className="mb-3 flex items-center text-sm font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
+            <Card className="mb-6 rounded-[24px] border border-[#4f46e5]/10 bg-[linear-gradient(135deg,#faf4ed_0%,#f4e7da_100%)] p-5 shadow-[0_16px_42px_rgba(28,21,16,0.05)]">
+              <h3 className="mb-3 flex items-center text-sm font-semibold uppercase tracking-[0.18em] text-[#464555]">
                 <HelpCircle size={16} className="mr-2 text-[#ba6a4c]" />
                 Need Help?
               </h3>
@@ -8190,11 +8190,11 @@ const UserDashboard = () => {
       case "wallet":
         return (
           <div>
-            <h2 className="text-2xl font-semibold text-[#1e1633] mb-2">{t("YOUR_WALLET", currentLanguageCode)}</h2>
-            <p className="text-sm text-[#6f7291] mb-6">{t("WALLET_BODY", currentLanguageCode)}</p>
+            <h2 className="text-2xl font-semibold text-[#131b2e] mb-2">{t("YOUR_WALLET", currentLanguageCode)}</h2>
+            <p className="text-sm text-[#464555] mb-6">{t("WALLET_BODY", currentLanguageCode)}</p>
 
             {/* Balance Card */}
-            <div className="mb-6 rounded-[28px] bg-[linear-gradient(135deg,#6c5ce7_0%,#4936c4_100%)] p-6 shadow-[0_20px_55px_rgba(108,92,231,0.32)] text-white">
+            <div className="mb-6 rounded-[28px] bg-[linear-gradient(135deg,#4f46e5_0%,#4936c4_100%)] p-6 shadow-[0_20px_55px_rgba(108,92,231,0.32)] text-white">
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/70 mb-1">{t("AVAILABLE_BALANCE", currentLanguageCode)}</p>
               <p className="text-5xl font-bold tracking-tight mb-1">
                 ₹{walletBalance.toLocaleString("en-IN")}
@@ -8216,8 +8216,8 @@ const UserDashboard = () => {
             </div>
 
             {/* Custom top-up */}
-            <div className="mb-6 rounded-[24px] border border-[#6c5ce7]/10 bg-white p-5 shadow-sm">
-              <h3 className="mb-3 text-sm font-semibold text-[#1e1633]">{t("ADD_CUSTOM_AMOUNT", currentLanguageCode)}</h3>
+            <div className="mb-6 rounded-[24px] border border-[#4f46e5]/10 bg-white p-5 shadow-sm">
+              <h3 className="mb-3 text-sm font-semibold text-[#131b2e]">{t("ADD_CUSTOM_AMOUNT", currentLanguageCode)}</h3>
               <div className="flex gap-2">
                 <input
                   type="number"
@@ -8225,7 +8225,7 @@ const UserDashboard = () => {
                   placeholder={t("ENTER_AMOUNT", currentLanguageCode)}
                   value={walletCustomAmount}
                   onChange={(e) => setWalletCustomAmount(e.target.value)}
-                  className="flex-1 rounded-2xl border border-[#1e1633]/10 px-4 py-2.5 text-sm focus:border-[#6c5ce7] focus:outline-none"
+                  className="flex-1 rounded-2xl border border-[#131b2e]/10 px-4 py-2.5 text-sm focus:border-[#4f46e5] focus:outline-none"
                   min="1"
                 />
                 <button
@@ -8235,7 +8235,7 @@ const UserDashboard = () => {
                     if (v > 0) handleRazorpayTopup(v);
                   }}
                   disabled={Boolean(walletTopupLoadingAmount)}
-                  className="rounded-2xl bg-[#6c5ce7] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#5b4bd6] transition-colors disabled:cursor-not-allowed disabled:opacity-70"
+                  className="rounded-2xl bg-[#4f46e5] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#3525cd] transition-colors disabled:cursor-not-allowed disabled:opacity-70"
                 >
                   {walletTopupLoadingAmount ? "Opening..." : t("ADD", currentLanguageCode)}
                 </button>
@@ -8243,13 +8243,13 @@ const UserDashboard = () => {
             </div>
 
             {/* Transaction History */}
-            <div className="rounded-[28px] border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_100%)] p-5 shadow-[0_18px_45px_rgba(30,22,51,0.08)]">
+            <div className="rounded-[28px] border border-[#4f46e5]/10 bg-[linear-gradient(180deg,#ffffff_0%,#faf8ff_100%)] p-5 shadow-[0_18px_45px_rgba(30,22,51,0.08)]">
               <div className="mb-4 flex items-center justify-between gap-3">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#8a8fab]">{t("TRANSACTION_HISTORY", currentLanguageCode)}</p>
-                  <h3 className="mt-1 text-lg font-semibold text-[#1e1633]">{t("ALL_ACTIVITY", currentLanguageCode)}</h3>
+                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#777587]">{t("TRANSACTION_HISTORY", currentLanguageCode)}</p>
+                  <h3 className="mt-1 text-lg font-semibold text-[#131b2e]">{t("ALL_ACTIVITY", currentLanguageCode)}</h3>
                 </div>
-                <div className="flex items-center gap-1 rounded-full bg-[#f1eeff] px-3 py-1 text-xs font-medium text-[#6c5ce7]">
+                <div className="flex items-center gap-1 rounded-full bg-[#e2e7ff] px-3 py-1 text-xs font-medium text-[#4f46e5]">
                   <Wallet size={12} />
                   {walletTransactions.length} {t("TRANSACTIONS", currentLanguageCode)}
                 </div>
@@ -8289,15 +8289,15 @@ const UserDashboard = () => {
                   return (
                     <div
                       key={transaction.id}
-                      className="flex items-center justify-between rounded-[22px] border border-[#6c5ce7]/10 bg-white/90 px-4 py-3"
+                      className="flex items-center justify-between rounded-[22px] border border-[#4f46e5]/10 bg-white/90 px-4 py-3"
                     >
                       <div className="flex min-w-0 items-center gap-3">
                         <div className={`flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-2xl ${iconBg}`}>
                           {isCredit ? <ArrowRight size={16} className="rotate-[-45deg]" /> : <ShoppingBag size={16} />}
                         </div>
                         <div className="min-w-0">
-                          <p className="truncate font-medium text-[#1E1633]">{label}</p>
-                          <p className="text-xs text-[#8a8fab]">
+                          <p className="truncate font-medium text-[#131b2e]">{label}</p>
+                          <p className="text-xs text-[#777587]">
                             {formatWalletTransactionTime(transaction.created_at)}
                           </p>
                         </div>
@@ -8465,23 +8465,23 @@ const UserDashboard = () => {
   }, [activeTab, isSearching]);
 
   return (
-    <div className="user-dashboard min-h-screen overflow-x-hidden bg-[linear-gradient(180deg,#f7f5ff_0%,#eef1ff_100%)] font-['Instrument_Sans',sans-serif] text-[#171b1a]">
+    <div className="user-dashboard min-h-screen overflow-x-hidden bg-[linear-gradient(180deg,#f2f3ff_0%,#eef1ff_100%)] font-['Instrument_Sans',sans-serif] text-[#171b1a]">
       <AppShellTopBar />
       {/* Header with enhanced accessibility and mobile responsiveness */}
-      <header className="sticky top-0 z-30 hidden border-b border-[#1e1633]/8 bg-[rgba(245,246,250,0.94)] px-4 py-3 backdrop-blur-xl sm:block sm:px-6">
+      <header className="sticky top-0 z-30 hidden border-b border-[#131b2e]/8 bg-[rgba(245,246,250,0.94)] px-4 py-3 backdrop-blur-xl sm:block sm:px-6">
         <div className="container mx-auto flex max-w-[1680px] flex-wrap items-center gap-3">
           <div className="order-1 flex min-w-0 flex-shrink-0 items-center">
             <button
-              className="mr-3 rounded-2xl p-2 transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2 md:hidden"
+              className="mr-3 rounded-2xl p-2 transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-[#4f46e5] focus:ring-offset-2 md:hidden"
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
               aria-label="Toggle mobile menu"
               aria-expanded={isMobileMenuOpen}
               aria-controls="mobile-menu"
             >
-              <Menu size={24} className="text-[#1e1633]" />
+              <Menu size={24} className="text-[#131b2e]" />
             </button>
             <button
-              className="flex items-center rounded-2xl px-1 py-1 transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2"
+              className="flex items-center rounded-2xl px-1 py-1 transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-[#4f46e5] focus:ring-offset-2"
               onClick={() => {
                 setActiveTab("home");
                 setShowProductModal(false);
@@ -8497,9 +8497,9 @@ const UserDashboard = () => {
             <button
               type="button"
               onClick={() => setActiveTab("stores")}
-              className="ml-2 hidden items-center gap-1 rounded-full border border-white/70 bg-white/80 px-3 py-1.5 text-xs font-medium text-[#6f7291] shadow-sm sm:inline-flex"
+              className="ml-2 hidden items-center gap-1 rounded-full border border-white/70 bg-white/80 px-3 py-1.5 text-xs font-medium text-[#464555] shadow-sm sm:inline-flex"
             >
-              <MapPin size={13} className="text-[#6c5ce7]" />
+              <MapPin size={13} className="text-[#4f46e5]" />
               {locationLabel}
             </button>
           </div>
@@ -8509,10 +8509,10 @@ const UserDashboard = () => {
             {["home", "stores", "saved", "orders", "wallet", "profile"].map((tab) => (
               <div key={tab} className="relative">
                 <button
-                  className={`whitespace-nowrap px-3 py-2 rounded-2xl text-sm leading-none transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2 lg:px-4 ${
+                  className={`whitespace-nowrap px-3 py-2 rounded-2xl text-sm leading-none transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-[#4f46e5] focus:ring-offset-2 lg:px-4 ${
                     activeTab === tab
-                      ? "text-[#1e1633] font-medium"
-                      : "text-[#6f7291] hover:text-[#1e1633]"
+                      ? "text-[#131b2e] font-medium"
+                      : "text-[#464555] hover:text-[#131b2e]"
                   }`}
                   onClick={() => {
                     setActiveTab(tab);
@@ -8523,7 +8523,7 @@ const UserDashboard = () => {
                   {activeTab === tab && (
                     <motion.div
                       layoutId="tab-indicator"
-                      className="absolute bottom-0 left-0 right-0 mx-1 h-1 rounded-full bg-[#6c5ce7]"
+                      className="absolute bottom-0 left-0 right-0 mx-1 h-1 rounded-full bg-[#4f46e5]"
                       initial={{ opacity: 0 }}
                       animate={{ opacity: 1 }}
                       transition={{ duration: 0.3 }}
@@ -8553,12 +8553,12 @@ const UserDashboard = () => {
                   placeholder="Search products or stores"
                   value={searchTerm}
                   onChange={(e) => handleSearch(e.target.value)}
-                  className="h-12 w-full rounded-[24px] border border-[#1e1633]/8 bg-white/98 py-3 pl-11 pr-20 text-[15px] shadow-[0_12px_28px_rgba(30,22,51,0.06)] transition-colors placeholder:text-[#9a9fbc] focus:border-[#6c5ce7] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7]/18"
+                  className="h-12 w-full rounded-[24px] border border-[#131b2e]/8 bg-white/98 py-3 pl-11 pr-20 text-[15px] shadow-[0_12px_28px_rgba(30,22,51,0.06)] transition-colors placeholder:text-[#9a9fbc] focus:border-[#4f46e5] focus:outline-none focus:ring-2 focus:ring-[#4f46e5]/18"
                   aria-label="Search"
                 />
                 <Search
                   size={18}
-                  className="absolute left-4 top-1/2 -translate-y-1/2 text-[#8a8fab]"
+                  className="absolute left-4 top-1/2 -translate-y-1/2 text-[#777587]"
                 />
                 {speechRecognitionSupported ? (
                   <button
@@ -8566,7 +8566,7 @@ const UserDashboard = () => {
                     className={`absolute ${searchTerm ? "right-12" : "right-3"} top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full transition-colors ${
                       voiceSearchState === "listening"
                         ? "bg-red-50 text-red-500 ring-4 ring-red-100"
-                        : "text-[#8a8fab] hover:bg-[#f3f0ff] hover:text-[#1e1633]"
+                        : "text-[#777587] hover:bg-[#f3f0ff] hover:text-[#131b2e]"
                     }`}
                     onClick={handleVoiceSearch}
                     title={voiceSearchState === "listening" ? t("LISTENING", currentLanguageCode) : t("VOICE_SEARCH", currentLanguageCode)}
@@ -8582,7 +8582,7 @@ const UserDashboard = () => {
                 {searchTerm ? (
                   <button
                     type="button"
-                    className="absolute right-3 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-[#8a8fab] transition-colors hover:bg-[#f3f0ff] hover:text-[#1e1633]"
+                    className="absolute right-3 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-[#777587] transition-colors hover:bg-[#f3f0ff] hover:text-[#131b2e]"
                     onClick={() => {
                       setSearchTerm("");
                       setIsSearching(false);
@@ -8595,81 +8595,81 @@ const UserDashboard = () => {
               </div>
               <div className="flex items-center gap-1 rounded-full border border-white/60 bg-white/74 p-1 shadow-[0_10px_24px_rgba(30,22,51,0.04)] backdrop-blur-sm">
                 <button
-                  className="relative rounded-full p-2.5 transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2"
+                  className="relative rounded-full p-2.5 transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-[#4f46e5] focus:ring-offset-2"
                   onClick={openCartSheet}
                   aria-label="Open cart"
                 >
-                  <ShoppingCart size={20} className="text-[#1e1633]" />
+                  <ShoppingCart size={20} className="text-[#131b2e]" />
                   {cartItemCount > 0 && (
-                    <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#6c5ce7] px-1 text-[10px] text-white">
+                    <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#4f46e5] px-1 text-[10px] text-white">
                       {cartItemCount}
                     </span>
                   )}
                 </button>
                 <button
-                  className="relative rounded-full p-2.5 transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2"
+                  className="relative rounded-full p-2.5 transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-[#4f46e5] focus:ring-offset-2"
                   onClick={() => setShowNotifications((prev) => !prev)}
                   aria-label="Notifications"
                   aria-expanded={showNotifications}
                   aria-haspopup="true"
                   aria-controls="notifications-menu"
                 >
-                  <Bell size={20} className="text-[#1e1633]" />
+                  <Bell size={20} className="text-[#131b2e]" />
                   {notificationItems.filter((n) => !n.read).length > 0 && (
-                    <span className="absolute -top-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-[#ece8ff] text-xs text-[#5b4bd6]">
+                    <span className="absolute -top-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-[#ece8ff] text-xs text-[#3525cd]">
                       {notificationItems.filter((n) => !n.read).length}
                     </span>
                   )}
                 </button>
                 <button
-                  className="rounded-full p-2.5 transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2"
+                  className="rounded-full p-2.5 transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-[#4f46e5] focus:ring-offset-2"
                   onClick={() => setShowUserProfile((prev) => !prev)}
                   aria-label="User profile"
                   aria-expanded={showUserProfile}
                   aria-haspopup="true"
                   aria-controls="user-menu"
                 >
-                  <User size={20} className="text-[#1e1633]" />
+                  <User size={20} className="text-[#131b2e]" />
                 </button>
               </div>
             </div>
             <div className="flex items-center gap-1 md:hidden">
               <button
-                className="relative rounded-full border border-white/70 bg-white/75 p-2 shadow-sm transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2"
+                className="relative rounded-full border border-white/70 bg-white/75 p-2 shadow-sm transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-[#4f46e5] focus:ring-offset-2"
                 onClick={openCartSheet}
                 aria-label="Open cart"
               >
-                <ShoppingCart size={20} className="text-[#1e1633]" />
+                <ShoppingCart size={20} className="text-[#131b2e]" />
                 {cartItemCount > 0 && (
-                  <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#6c5ce7] px-1 text-[10px] text-white">
+                  <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#4f46e5] px-1 text-[10px] text-white">
                     {cartItemCount}
                   </span>
                 )}
               </button>
               <button
-                className="relative rounded-full border border-white/70 bg-white/75 p-2 shadow-sm transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2"
+                className="relative rounded-full border border-white/70 bg-white/75 p-2 shadow-sm transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-[#4f46e5] focus:ring-offset-2"
                 onClick={() => setShowNotifications((prev) => !prev)}
                 aria-label="Notifications"
                 aria-expanded={showNotifications}
                 aria-haspopup="true"
                 aria-controls="notifications-menu"
               >
-                <Bell size={20} className="text-[#1e1633]" />
+                <Bell size={20} className="text-[#131b2e]" />
                 {notificationItems.filter((n) => !n.read).length > 0 && (
-                  <span className="absolute -top-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-[#ece8ff] text-xs text-[#5b4bd6]">
+                  <span className="absolute -top-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-[#ece8ff] text-xs text-[#3525cd]">
                     {notificationItems.filter((n) => !n.read).length}
                   </span>
                 )}
               </button>
               <button
-                className="rounded-full border border-white/70 bg-white/75 p-2 shadow-sm transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7] focus:ring-offset-2"
+                className="rounded-full border border-white/70 bg-white/75 p-2 shadow-sm transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-[#4f46e5] focus:ring-offset-2"
                 onClick={() => setShowUserProfile((prev) => !prev)}
                 aria-label="User profile"
                 aria-expanded={showUserProfile}
                 aria-haspopup="true"
                 aria-controls="user-menu"
               >
-                <User size={20} className="text-[#1e1633]" />
+                <User size={20} className="text-[#131b2e]" />
               </button>
             </div>
           </div>
@@ -8677,7 +8677,7 @@ const UserDashboard = () => {
       </header>
 
       {showPushPrompt ? (
-        <div className="border-b border-[#6c5ce7]/10 bg-white/90 px-4 py-3 text-sm text-[#1e1633]">
+        <div className="border-b border-[#4f46e5]/10 bg-white/90 px-4 py-3 text-sm text-[#131b2e]">
         <div className="mx-auto flex max-w-[1600px] flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <p>{t("PUSH_UPDATES", currentLanguageCode)}</p>
           <div className="flex flex-wrap items-center gap-2">
@@ -8692,7 +8692,7 @@ const UserDashboard = () => {
                     granted ? "success" : "info"
                   );
                 }}
-                className="rounded-full bg-[#6c5ce7] px-3 py-1.5 text-xs font-semibold text-white"
+                className="rounded-full bg-[#4f46e5] px-3 py-1.5 text-xs font-semibold text-white"
               >
                 {t("TURN_ON_NOTIFICATIONS", currentLanguageCode)}
               </button>
@@ -8702,7 +8702,7 @@ const UserDashboard = () => {
                   localStorage.setItem(STORAGE_KEYS.PUSH_PROMPT_SHOWN, "true");
                   setShowPushPrompt(false);
                 }}
-                className="rounded-full border border-[#1e1633]/10 px-3 py-1.5 text-xs font-semibold text-[#6f7291]"
+                className="rounded-full border border-[#131b2e]/10 px-3 py-1.5 text-xs font-semibold text-[#464555]"
               >
                 {t("DISMISS", currentLanguageCode)}
               </button>
@@ -8712,20 +8712,20 @@ const UserDashboard = () => {
       ) : null}
 
       {/* Enhanced Mobile Search Bar (shown on small screens) */}
-      <div className="border-b border-[#1e1633]/8 bg-[rgba(245,246,250,0.92)] px-4 py-3 md:hidden">
+      <div className="border-b border-[#131b2e]/8 bg-[rgba(245,246,250,0.92)] px-4 py-3 md:hidden">
         <div className="mb-2 flex items-center gap-2">
           <button
             type="button"
             onClick={() => setActiveTab("stores")}
-            className="inline-flex min-h-10 items-center gap-1 rounded-full border border-white/80 bg-white px-3 py-2 text-xs font-medium text-[#6f7291] shadow-sm"
+            className="inline-flex min-h-10 items-center gap-1 rounded-full border border-white/80 bg-white px-3 py-2 text-xs font-medium text-[#464555] shadow-sm"
           >
-            <MapPin size={13} className="text-[#6c5ce7]" />
+            <MapPin size={13} className="text-[#4f46e5]" />
             {locationLabel}
           </button>
           <button
             type="button"
             onClick={refreshCustomerDashboard}
-            className="inline-flex min-h-10 items-center gap-1 rounded-full border border-transparent bg-[#ece8ff] px-3 py-2 text-xs font-semibold text-[#5b4bd6]"
+            className="inline-flex min-h-10 items-center gap-1 rounded-full border border-transparent bg-[#ece8ff] px-3 py-2 text-xs font-semibold text-[#3525cd]"
           >
             <RefreshCw size={13} />
             {t("REFRESH", currentLanguageCode)}
@@ -8738,7 +8738,7 @@ const UserDashboard = () => {
             placeholder={t("SEARCH_PLACEHOLDER", currentLanguageCode)}
             value={searchTerm}
             onChange={(e) => handleSearch(e.target.value)}
-            className="h-12 w-full rounded-[22px] border border-[#1e1633]/10 bg-white/96 py-2 pl-10 pr-20 text-[16px] shadow-[0_10px_22px_rgba(30,22,51,0.05)] transition-colors focus:border-[#6c5ce7] focus:outline-none focus:ring-1 focus:ring-[#6c5ce7]"
+            className="h-12 w-full rounded-[22px] border border-[#131b2e]/10 bg-white/96 py-2 pl-10 pr-20 text-[16px] shadow-[0_10px_22px_rgba(30,22,51,0.05)] transition-colors focus:border-[#4f46e5] focus:outline-none focus:ring-1 focus:ring-[#4f46e5]"
             aria-label="Search mobile"
           />
           <Search
@@ -8748,7 +8748,7 @@ const UserDashboard = () => {
           {speechRecognitionSupported ? (
             <button
               className={`absolute ${searchTerm ? "right-10" : "right-3"} top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full ${
-                voiceSearchState === "listening" ? "bg-red-50 text-red-500 ring-4 ring-red-100" : "text-gray-400 hover:bg-[#f3f0ff] hover:text-[#1e1633]"
+                voiceSearchState === "listening" ? "bg-red-50 text-red-500 ring-4 ring-red-100" : "text-gray-400 hover:bg-[#f3f0ff] hover:text-[#131b2e]"
               }`}
               onClick={handleVoiceSearch}
               title={voiceSearchState === "listening" ? t("LISTENING", currentLanguageCode) : t("VOICE_SEARCH", currentLanguageCode)}
@@ -8795,7 +8795,7 @@ const UserDashboard = () => {
               animate={{ x: 0 }}
               exit={{ x: -300 }}
               transition={{ type: "spring", damping: 25 }}
-              className="fixed left-0 top-0 z-50 h-full w-3/4 max-w-xs overflow-y-auto bg-[linear-gradient(180deg,#ffffff_0%,#f7f5ff_100%)] p-5 shadow-xl"
+              className="fixed left-0 top-0 z-50 h-full w-3/4 max-w-xs overflow-y-auto bg-[linear-gradient(180deg,#ffffff_0%,#f2f3ff_100%)] p-5 shadow-xl"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex justify-between items-center mb-6">
@@ -8822,12 +8822,12 @@ const UserDashboard = () => {
                 </button>
               </div>
 
-              <div className="mb-5 rounded-3xl border border-[#6c5ce7]/10 bg-white/90 p-4 shadow-sm">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#8a8fab]">
+              <div className="mb-5 rounded-3xl border border-[#4f46e5]/10 bg-white/90 p-4 shadow-sm">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#777587]">
                   Local area
                 </p>
-                <div className="mt-2 flex items-center gap-2 text-sm font-medium text-[#1e1633]">
-                  <MapPin size={16} className="text-[#6c5ce7]" />
+                <div className="mt-2 flex items-center gap-2 text-sm font-medium text-[#131b2e]">
+                  <MapPin size={16} className="text-[#4f46e5]" />
                   <span>{locationLabel}</span>
                 </div>
               </div>
@@ -8935,23 +8935,23 @@ const UserDashboard = () => {
             <div className="relative z-[1] grid gap-4 xl:grid-cols-[minmax(0,1.05fr)_minmax(340px,0.95fr)] xl:items-stretch">
               <div className="flex min-h-[260px] flex-col justify-between">
                 <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#6f7291]">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#464555]">
                     Customer dashboard
                   </p>
-                  <h1 className="mt-2 text-[2rem] font-bold tracking-[-0.04em] text-[#1e1633] sm:text-[2.5rem] lg:text-[2.9rem]">
+                  <h1 className="mt-2 text-[2rem] font-bold tracking-[-0.04em] text-[#131b2e] sm:text-[2.5rem] lg:text-[2.9rem]">
                     {isLoadingProfile ? (
                       <span className="inline-block h-8 w-40 rounded-full bg-white/50 align-middle" />
                     ) : (
                       <>{getDashboardGreeting(username)}. What do you need nearby?</>
                     )}
                   </h1>
-                  <p className="mt-2 max-w-2xl text-sm leading-6 text-[#6f7291] sm:text-base">
+                  <p className="mt-2 max-w-2xl text-sm leading-6 text-[#464555] sm:text-base">
                     Search products or stores first. Orders, wallet, saved places, and help stay one tap away.
                   </p>
                 </div>
 
                 <form
-                  className="mt-5 flex flex-col gap-2 rounded-[24px] border border-[#6c5ce7]/10 bg-white/88 p-2 shadow-[0_14px_34px_rgba(30,22,51,0.08)] sm:flex-row"
+                  className="mt-5 flex flex-col gap-2 rounded-[24px] border border-[#4f46e5]/10 bg-white/88 p-2 shadow-[0_14px_34px_rgba(30,22,51,0.08)] sm:flex-row"
                   onSubmit={(event) => {
                     event.preventDefault();
                     if (searchTerm.trim()) {
@@ -8963,7 +8963,7 @@ const UserDashboard = () => {
                   }}
                 >
                   <label className="relative flex min-h-12 flex-1 items-center">
-                    <Search size={18} className="absolute left-3 text-[#8a8fab]" />
+                    <Search size={18} className="absolute left-3 text-[#777587]" />
                     <span className="sr-only">Search nearby stores and products</span>
                     <input
                       type="search"
@@ -8971,12 +8971,12 @@ const UserDashboard = () => {
                       value={searchTerm}
                       onChange={(event) => handleSearch(event.target.value)}
                       placeholder="Search groceries, lunch, stores, or essentials"
-                      className="h-12 w-full rounded-[18px] border-0 bg-transparent pl-10 pr-3 text-base font-medium text-[#1e1633] outline-none placeholder:text-[#9a9db5]"
+                      className="h-12 w-full rounded-[18px] border-0 bg-transparent pl-10 pr-3 text-base font-medium text-[#131b2e] outline-none placeholder:text-[#9a9db5]"
                     />
                   </label>
                   <button
                     type="submit"
-                    className="min-h-12 rounded-[18px] bg-[#6c5ce7] px-5 text-sm font-semibold text-white shadow-[0_12px_28px_rgba(108,92,231,0.24)] transition-colors hover:bg-[#5b4bd6]"
+                    className="min-h-12 rounded-[18px] bg-[#4f46e5] px-5 text-sm font-semibold text-white shadow-[0_12px_28px_rgba(108,92,231,0.24)] transition-colors hover:bg-[#3525cd]"
                   >
                     {searchTerm.trim() ? "Search" : "Browse stores"}
                   </button>
@@ -8986,19 +8986,19 @@ const UserDashboard = () => {
                   <span
                     className={`rounded-full px-3.5 py-1.5 text-xs font-semibold shadow-sm ${
                       backendOnline
-                        ? "bg-[#ece8ff] text-[#5b4bd6]"
+                        ? "bg-[#ece8ff] text-[#3525cd]"
                         : "bg-[#fff1ef] text-[#c04b3e]"
                     }`}
                   >
                     {backendStatusLabel}
                   </span>
-                  <span className="text-xs font-medium text-[#8a8fab]">
+                  <span className="text-xs font-medium text-[#777587]">
                     {lastSyncedLabel}
                   </span>
                   <button
                     type="button"
                     onClick={refreshCustomerDashboard}
-                    className="min-h-10 rounded-full px-3 py-2 text-xs font-semibold text-[#6f7291] transition-colors hover:bg-white/70 hover:text-[#1e1633]"
+                    className="min-h-10 rounded-full px-3 py-2 text-xs font-semibold text-[#464555] transition-colors hover:bg-white/70 hover:text-[#131b2e]"
                   >
                     Refresh
                   </button>
@@ -9008,10 +9008,10 @@ const UserDashboard = () => {
               <div className="rounded-[28px] border border-white/60 bg-white/72 p-3 shadow-[0_18px_40px_rgba(30,22,51,0.08)] backdrop-blur-sm">
                 <div className="mb-3 flex items-center justify-between gap-3">
                   <div>
-                    <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#8a8fab]">
+                    <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#777587]">
                       Nearby map
                     </p>
-                    <p className="mt-1 text-sm font-medium text-[#1e1633]">
+                    <p className="mt-1 text-sm font-medium text-[#131b2e]">
                       {userLocation
                         ? `${visibleStores.length} stores around ${locationLabel.toLowerCase()}`
                         : "Enable location to see stores near you"}
@@ -9020,19 +9020,19 @@ const UserDashboard = () => {
                   <button
                     type="button"
                     onClick={requestUserLocation}
-                    className="min-h-10 rounded-full border border-[#6c5ce7]/15 bg-white px-3 text-xs font-semibold text-[#5b4bd6] transition-colors hover:bg-[#f1eeff]"
+                    className="min-h-10 rounded-full border border-[#4f46e5]/15 bg-white px-3 text-xs font-semibold text-[#3525cd] transition-colors hover:bg-[#e2e7ff]"
                   >
                     Share Location
                   </button>
                 </div>
 
                 {userLocation ? (
-                  <div className="h-56 overflow-hidden rounded-[22px] border border-[#6c5ce7]/10 bg-[#f7f5ff] sm:h-64">
+                  <div className="h-56 overflow-hidden rounded-[22px] border border-[#4f46e5]/10 bg-[#f2f3ff] sm:h-64">
                     <MapContainer
                       center={[userLocation.latitude, userLocation.longitude]}
                       zoom={13}
                       className="h-full w-full"
-                      style={{ background: "#f7f5ff" }}
+                      style={{ background: "#f2f3ff" }}
                       zoomControl={false}
                       zoomAnimation={false}
                       markerZoomAnimation={false}
@@ -9046,10 +9046,10 @@ const UserDashboard = () => {
                         center={[userLocation.latitude, userLocation.longitude]}
                         radius={3000}
                         pathOptions={{
-                          fillColor: "#6c5ce7",
+                          fillColor: "#4f46e5",
                           fillOpacity: 0.08,
                           weight: 1,
-                          color: "#6c5ce7",
+                          color: "#4f46e5",
                         }}
                       />
                       <Circle
@@ -9079,16 +9079,16 @@ const UserDashboard = () => {
                     </MapContainer>
                   </div>
                 ) : (
-                  <div className="grid h-56 place-items-center rounded-[22px] border border-dashed border-[#6c5ce7]/20 bg-[#f7f5ff] px-5 text-center sm:h-64">
+                  <div className="grid h-56 place-items-center rounded-[22px] border border-dashed border-[#4f46e5]/20 bg-[#f2f3ff] px-5 text-center sm:h-64">
                     <div>
-                      <MapPin size={28} className="mx-auto text-[#6c5ce7]" />
-                      <p className="mt-3 text-sm font-semibold text-[#1e1633]">
+                      <MapPin size={28} className="mx-auto text-[#4f46e5]" />
+                      <p className="mt-3 text-sm font-semibold text-[#131b2e]">
                         Enable location to see stores near you
                       </p>
                       <button
                         type="button"
                         onClick={requestUserLocation}
-                        className="mt-3 min-h-11 rounded-full bg-[#6c5ce7] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#5b4bd6]"
+                        className="mt-3 min-h-11 rounded-full bg-[#4f46e5] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#3525cd]"
                       >
                         Share Location
                       </button>
@@ -9098,17 +9098,17 @@ const UserDashboard = () => {
               </div>
 	            </div>
 	          </div>
-	          <div className="mb-4 rounded-[28px] border border-[#6c5ce7]/10 bg-white/92 p-4 shadow-[0_14px_30px_rgba(30,22,51,0.06)]">
+	          <div className="mb-4 rounded-[28px] border border-[#4f46e5]/10 bg-white/92 p-4 shadow-[0_14px_30px_rgba(30,22,51,0.06)]">
 	            <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
 	              <div>
-	                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#8a8fab]">
+	                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#777587]">
 	                  Setup checklist
 	                </p>
-	                <h2 className="mt-1 text-xl font-semibold text-[#1e1633]">
+	                <h2 className="mt-1 text-xl font-semibold text-[#131b2e]">
 	                  Keep ordering, payment, and delivery ready
 	                </h2>
 	              </div>
-	              <p className="text-sm font-semibold text-[#6f7291]">
+	              <p className="text-sm font-semibold text-[#464555]">
 	                {customerSetupChecklist.filter((item) => item.done).length}/{customerSetupChecklist.length} complete
 	              </p>
 	            </div>
@@ -9120,7 +9120,7 @@ const UserDashboard = () => {
 	                    key={item.label}
 	                    type="button"
 	                    onClick={item.action}
-	                    className="min-h-[132px] rounded-[22px] border border-[#6c5ce7]/10 bg-[#faf9ff] p-4 text-left transition-all hover:-translate-y-0.5 hover:border-[#6c5ce7]/25 hover:shadow-[0_14px_30px_rgba(30,22,51,0.08)] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7]/25"
+	                    className="min-h-[132px] rounded-[22px] border border-[#4f46e5]/10 bg-[#faf9ff] p-4 text-left transition-all hover:-translate-y-0.5 hover:border-[#4f46e5]/25 hover:shadow-[0_14px_30px_rgba(30,22,51,0.08)] focus:outline-none focus:ring-2 focus:ring-[#4f46e5]/25"
 	                  >
 	                    <span
 	                      className={`inline-flex h-9 w-9 items-center justify-center rounded-full ${
@@ -9129,13 +9129,13 @@ const UserDashboard = () => {
 	                    >
 	                      {item.done ? <CheckCircle size={17} /> : <Icon size={17} />}
 	                    </span>
-	                    <span className="mt-3 block text-sm font-semibold text-[#1e1633]">
+	                    <span className="mt-3 block text-sm font-semibold text-[#131b2e]">
 	                      {item.label}
 	                    </span>
-	                    <span className="mt-1 block text-xs leading-5 text-[#6f7291]">
+	                    <span className="mt-1 block text-xs leading-5 text-[#464555]">
 	                      {item.detail}
 	                    </span>
-	                    <span className="mt-2 inline-flex text-xs font-bold text-[#6c5ce7]">
+	                    <span className="mt-2 inline-flex text-xs font-bold text-[#4f46e5]">
 	                      {item.cta}
 	                    </span>
 	                  </button>
@@ -9161,13 +9161,13 @@ const UserDashboard = () => {
                     <span className="relative inline-flex h-3 w-3 rounded-full bg-[#2ecc71]" />
                   </span>
                   <div>
-                    <p className="text-sm font-semibold text-[#1e1633]">
+                    <p className="text-sm font-semibold text-[#131b2e]">
                       Order from {activeOrder.store || activeOrder.storeName} is {activeOrder.status}
                     </p>
-                    <p className="text-xs text-[#6f7291]">Tap to track your order</p>
+                    <p className="text-xs text-[#464555]">Tap to track your order</p>
                   </div>
                 </div>
-                <ChevronRight size={16} className="text-[#6f7291]" />
+                <ChevronRight size={16} className="text-[#464555]" />
               </div>
             );
           })()}
@@ -9184,12 +9184,12 @@ const UserDashboard = () => {
                 key={label}
                 type="button"
                 onClick={action}
-                className="rounded-[22px] border border-[#6c5ce7]/10 bg-white/92 px-4 py-4 text-left shadow-[0_12px_28px_rgba(30,22,51,0.05)] transition-all hover:-translate-y-0.5 hover:border-[#6c5ce7]/20"
+                className="rounded-[22px] border border-[#4f46e5]/10 bg-white/92 px-4 py-4 text-left shadow-[0_12px_28px_rgba(30,22,51,0.05)] transition-all hover:-translate-y-0.5 hover:border-[#4f46e5]/20"
               >
-                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8a8fab]">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#777587]">
                   {label}
                 </p>
-                <p className="mt-1 text-xl font-semibold text-[#1e1633] sm:text-2xl">
+                <p className="mt-1 text-xl font-semibold text-[#131b2e] sm:text-2xl">
                   {value}
                 </p>
               </button>
@@ -9199,20 +9199,20 @@ const UserDashboard = () => {
 
         {activeTab === "home" ? (
           <div className="mb-6 grid gap-4 lg:grid-cols-[minmax(0,1.45fr)_minmax(280px,0.55fr)]">
-            <div className="rounded-[28px] border border-[#6c5ce7]/10 bg-white/92 p-4 shadow-[0_14px_30px_rgba(30,22,51,0.06)]">
+            <div className="rounded-[28px] border border-[#4f46e5]/10 bg-white/92 p-4 shadow-[0_14px_30px_rgba(30,22,51,0.06)]">
               <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#8a8fab]">
+                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#777587]">
                     Stores near you
                   </p>
-                  <h2 className="mt-1 text-xl font-semibold text-[#1e1633]">
+                  <h2 className="mt-1 text-xl font-semibold text-[#131b2e]">
                     Browse local stores
                   </h2>
                 </div>
                 <button
                   type="button"
                   onClick={openStoresHub}
-                  className="min-h-11 rounded-full bg-[#1e1633] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#2a2147]"
+                  className="min-h-11 rounded-full bg-[#131b2e] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#283044]"
                 >
                   View all stores
                 </button>
@@ -9228,14 +9228,14 @@ const UserDashboard = () => {
                   ))}
                 </div>
               ) : (
-                <div className="rounded-[22px] border border-dashed border-[#6c5ce7]/20 bg-[#f7f5ff] px-5 py-8 text-center">
-                  <p className="text-sm font-semibold text-[#1e1633]">
+                <div className="rounded-[22px] border border-dashed border-[#4f46e5]/20 bg-[#f2f3ff] px-5 py-8 text-center">
+                  <p className="text-sm font-semibold text-[#131b2e]">
                     Enable location to see stores near you
                   </p>
                   <button
                     type="button"
                     onClick={requestUserLocation}
-                    className="mt-3 min-h-11 rounded-full bg-[#6c5ce7] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#5b4bd6]"
+                    className="mt-3 min-h-11 rounded-full bg-[#4f46e5] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#3525cd]"
                   >
                     Share Location
                   </button>
@@ -9243,8 +9243,8 @@ const UserDashboard = () => {
               )}
             </div>
 
-            <div className="rounded-[28px] border border-[#6c5ce7]/10 bg-white/92 p-4 shadow-[0_14px_30px_rgba(30,22,51,0.06)]">
-              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#8a8fab]">
+            <div className="rounded-[28px] border border-[#4f46e5]/10 bg-white/92 p-4 shadow-[0_14px_30px_rgba(30,22,51,0.06)]">
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#777587]">
                 Essentials
               </p>
               <div className="mt-3 grid gap-2">
@@ -9262,15 +9262,15 @@ const UserDashboard = () => {
                     key={item.label}
                     type="button"
                     onClick={item.onClick}
-                    className="flex min-h-12 items-center justify-between rounded-[18px] border border-[#6c5ce7]/10 bg-[#fcfbff] px-3.5 text-left text-sm font-semibold text-[#1e1633] transition-colors hover:bg-[#f1eeff]"
+                    className="flex min-h-12 items-center justify-between rounded-[18px] border border-[#4f46e5]/10 bg-[#fcfbff] px-3.5 text-left text-sm font-semibold text-[#131b2e] transition-colors hover:bg-[#e2e7ff]"
                   >
                     <span className="flex items-center gap-2.5">
-                      <span className="grid h-8 w-8 place-items-center rounded-full bg-white text-[#6c5ce7] shadow-sm">
+                      <span className="grid h-8 w-8 place-items-center rounded-full bg-white text-[#4f46e5] shadow-sm">
                         {item.icon}
                       </span>
                       {item.label}
                     </span>
-                    <ChevronRight size={15} className="text-[#8a8fab]" />
+                    <ChevronRight size={15} className="text-[#777587]" />
                   </button>
                 ))}
               </div>
@@ -9283,18 +9283,18 @@ const UserDashboard = () => {
         {activeTab === "home" ? (
           <>
             {walletEnabled ? (
-              <div className="mb-8 rounded-[30px] border border-[#6c5ce7]/10 bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_100%)] p-4 shadow-[0_18px_45px_rgba(30,22,51,0.08)] sm:p-5">
+              <div className="mb-8 rounded-[30px] border border-[#4f46e5]/10 bg-[linear-gradient(180deg,#ffffff_0%,#faf8ff_100%)] p-4 shadow-[0_18px_45px_rgba(30,22,51,0.08)] sm:p-5">
               <div className="mb-4 flex items-center justify-between gap-3">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#8a8fab]">
+                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#777587]">
                     Wallet activity
                   </p>
-                  <h2 className="mt-2 text-2xl font-semibold text-[#1E1633]">
+                  <h2 className="mt-2 text-2xl font-semibold text-[#131b2e]">
                     Recent transactions
                   </h2>
                 </div>
                 <button
-                  className="soft-chip px-4 py-2 text-sm font-medium transition-colors hover:bg-[#6c5ce7] hover:text-white"
+                  className="soft-chip px-4 py-2 text-sm font-medium transition-colors hover:bg-[#4f46e5] hover:text-white"
                   onClick={() => setShowWalletSheet(true)}
                 >
                   Add money
@@ -9337,17 +9337,17 @@ const UserDashboard = () => {
                     return (
                       <div
                         key={transaction.id}
-                        className="flex items-center justify-between rounded-[22px] border border-[#6c5ce7]/10 bg-white/90 px-4 py-3"
+                        className="flex items-center justify-between rounded-[22px] border border-[#4f46e5]/10 bg-white/90 px-4 py-3"
                       >
                         <div className="flex min-w-0 items-center gap-3">
                           <div className={`flex h-10 w-10 items-center justify-center rounded-2xl ${iconBg}`}>
                             {isCredit ? <ArrowRight size={16} className="rotate-[-45deg]" /> : <ShoppingBag size={16} />}
                           </div>
                           <div className="min-w-0">
-                            <p className="truncate font-medium text-[#1E1633]">
+                            <p className="truncate font-medium text-[#131b2e]">
                               {label}
                             </p>
-                            <p className="text-xs text-[#8a8fab]">
+                            <p className="text-xs text-[#777587]">
                               {formatWalletTransactionTime(transaction.created_at)}
                             </p>
                           </div>
@@ -9367,13 +9367,13 @@ const UserDashboard = () => {
             <Sheet open={showWalletSheet} onOpenChange={setShowWalletSheet}>
               <SheetContent side="bottom" className="rounded-t-[28px] px-4 pb-10 pt-5 sm:px-6 sm:pt-6">
                 <SheetHeader className="mb-6">
-                  <SheetTitle className="text-lg font-semibold text-[#1e1633]">
+                  <SheetTitle className="text-lg font-semibold text-[#131b2e]">
                     Add Money to Wallet
                   </SheetTitle>
-                  <p className="text-3xl font-bold text-[#1e1633]">
+                  <p className="text-3xl font-bold text-[#131b2e]">
                     ₹{walletBalance.toLocaleString("en-IN")}
                   </p>
-                  <p className="text-sm text-[#6f7291]">Current balance</p>
+                  <p className="text-sm text-[#464555]">Current balance</p>
                 </SheetHeader>
                 <div className="flex flex-wrap gap-3">
                   {[100, 250, 500, 1000].map((amt) => (
@@ -9383,7 +9383,7 @@ const UserDashboard = () => {
                         handleRazorpayTopup(amt);
                       }}
                       disabled={Boolean(walletTopupLoadingAmount)}
-                    className="rounded-full border border-[#6c5ce7]/20 bg-[#f1eeff] px-5 py-2 text-sm font-semibold text-[#5b4bd6] hover:bg-[#6c5ce7] hover:text-white transition-colors disabled:cursor-not-allowed disabled:opacity-70"
+                    className="rounded-full border border-[#4f46e5]/20 bg-[#e2e7ff] px-5 py-2 text-sm font-semibold text-[#3525cd] hover:bg-[#4f46e5] hover:text-white transition-colors disabled:cursor-not-allowed disabled:opacity-70"
                     >
                       {walletTopupLoadingAmount === amt ? "Opening..." : `+₹${amt}`}
                     </button>
@@ -9396,7 +9396,7 @@ const UserDashboard = () => {
                     placeholder="Custom amount"
                     value={walletCustomAmount}
                     onChange={(e) => setWalletCustomAmount(e.target.value)}
-                    className="flex-1 rounded-2xl border border-[#1e1633]/10 px-4 py-2.5 text-sm focus:border-[#6c5ce7] focus:outline-none"
+                    className="flex-1 rounded-2xl border border-[#131b2e]/10 px-4 py-2.5 text-sm focus:border-[#4f46e5] focus:outline-none"
                   />
                   <button
                     onClick={() => {
@@ -9406,7 +9406,7 @@ const UserDashboard = () => {
                       }
                     }}
                     disabled={Boolean(walletTopupLoadingAmount)}
-                    className="rounded-2xl bg-[#6c5ce7] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#5b4bd6] transition-colors disabled:cursor-not-allowed disabled:opacity-70"
+                    className="rounded-2xl bg-[#4f46e5] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#3525cd] transition-colors disabled:cursor-not-allowed disabled:opacity-70"
                   >
                     {walletTopupLoadingAmount ? "Opening..." : "Add"}
                   </button>
@@ -9434,12 +9434,12 @@ const UserDashboard = () => {
       <button
         type="button"
         onClick={openCartSheet}
-        className="fixed bottom-[calc(env(safe-area-inset-bottom)+5.85rem)] right-4 z-40 flex size-14 items-center justify-center rounded-full bg-[#6c5ce7] text-white shadow-[0_18px_42px_rgba(108,92,231,0.34)] ring-4 ring-white/80 transition active:scale-95 sm:hidden"
+        className="fixed bottom-[calc(env(safe-area-inset-bottom)+5.85rem)] right-4 z-40 flex size-14 items-center justify-center rounded-full bg-[#4f46e5] text-white shadow-[0_18px_42px_rgba(108,92,231,0.34)] ring-4 ring-white/80 transition active:scale-95 sm:hidden"
         aria-label={`Open cart with ${cartItemCount} item${cartItemCount === 1 ? "" : "s"}`}
       >
         <ShoppingCart size={22} />
         {cartItemCount > 0 ? (
-          <span className="absolute -right-1 -top-1 flex h-6 min-w-6 items-center justify-center rounded-full bg-[#1e1633] px-1.5 text-[11px] font-black text-white">
+          <span className="absolute -right-1 -top-1 flex h-6 min-w-6 items-center justify-center rounded-full bg-[#131b2e] px-1.5 text-[11px] font-black text-white">
             {cartItemCount}
           </span>
         ) : null}
@@ -9485,12 +9485,12 @@ const UserDashboard = () => {
       </AnimatePresence>
 
       <Dialog open={showCustomerOrderDetails} onOpenChange={setShowCustomerOrderDetails}>
-        <DialogContent className="mobile-order-detail-dialog max-h-[90vh] w-[calc(100vw-1rem)] overflow-hidden rounded-[28px] border border-[#6c5ce7]/10 bg-white p-0 sm:max-w-3xl">
-          <DialogHeader className="border-b border-[#6c5ce7]/10 px-4 py-4 sm:px-6 sm:py-5">
-            <DialogTitle className="text-2xl font-semibold text-[#1e1633]">
+        <DialogContent className="mobile-order-detail-dialog max-h-[90vh] w-[calc(100vw-1rem)] overflow-hidden rounded-[28px] border border-[#4f46e5]/10 bg-white p-0 sm:max-w-3xl">
+          <DialogHeader className="border-b border-[#4f46e5]/10 px-4 py-4 sm:px-6 sm:py-5">
+            <DialogTitle className="text-2xl font-semibold text-[#131b2e]">
               {selectedCustomerOrder?.item || "Order details"}
             </DialogTitle>
-            <DialogDescription className="text-[#6f7291]">
+            <DialogDescription className="text-[#464555]">
               {selectedCustomerOrder?.id
                 ? `Track order ${selectedCustomerOrder.id}, view proofs, and coordinate with the store.`
                 : "Track your order and view the latest updates."}
@@ -9501,7 +9501,7 @@ const UserDashboard = () => {
             <ScrollArea className="max-h-[72vh] px-4 py-4 sm:px-6 sm:py-5">
               {selectedCustomerOrder ? (
                 <div className="space-y-5">
-	                  <div className="rounded-[24px] border border-[#6c5ce7]/10 bg-white/80 p-4">
+	                  <div className="rounded-[24px] border border-[#4f46e5]/10 bg-white/80 p-4">
 	                    <div className="flex items-start justify-between gap-3">
 	                      <div>
                         <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#87756b]">
@@ -9542,14 +9542,14 @@ const UserDashboard = () => {
 	                    </Button>
 	                    <OrderStatusBar status={selectedCustomerOrder.status} />
                     <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
-                      <div className="rounded-2xl bg-[#f7f5ff] px-3 py-2">
-                        <div className="text-[#6f7291]">Payment</div>
+                      <div className="rounded-2xl bg-[#f2f3ff] px-3 py-2">
+                        <div className="text-[#464555]">Payment</div>
                         <div className="font-medium text-[#221814]">
                           {selectedCustomerOrder.paymentMethod || "Wallet"}
                         </div>
                       </div>
-                      <div className="rounded-2xl bg-[#f7f5ff] px-3 py-2">
-                        <div className="text-[#6f7291]">Total</div>
+                      <div className="rounded-2xl bg-[#f2f3ff] px-3 py-2">
+                        <div className="text-[#464555]">Total</div>
                         <div className="font-medium text-[#221814]">
                           {formatDisplayRupees(
                             selectedCustomerOrder.totalAmount ||
@@ -9558,20 +9558,20 @@ const UserDashboard = () => {
                           )}
                         </div>
                       </div>
-                      <div className="rounded-2xl bg-[#f7f5ff] px-3 py-2">
-                        <div className="text-[#6f7291]">ETA</div>
+                      <div className="rounded-2xl bg-[#f2f3ff] px-3 py-2">
+                        <div className="text-[#464555]">ETA</div>
                         <div className="font-medium text-[#221814]">
                           {liveEtaLabel}
                         </div>
                       </div>
-                      <div className="rounded-2xl bg-[#f7f5ff] px-3 py-2">
-                        <div className="text-[#6f7291]">Address</div>
+                      <div className="rounded-2xl bg-[#f2f3ff] px-3 py-2">
+                        <div className="text-[#464555]">Address</div>
                         <div className="font-medium text-[#221814]">
                           {formatRenderableValue(selectedCustomerOrder.address)}
                         </div>
                       </div>
-                      <div className="rounded-2xl bg-[#f7f5ff] px-3 py-2">
-                        <div className="text-[#6f7291]">Rider</div>
+                      <div className="rounded-2xl bg-[#f2f3ff] px-3 py-2">
+                        <div className="text-[#464555]">Rider</div>
                         <div className="font-medium text-[#221814]">
                           {selectedCustomerOrder.deliveryPerson || "Assigned when pickup is ready"}
                         </div>
@@ -9579,7 +9579,7 @@ const UserDashboard = () => {
                     </div>
                   </div>
 
-                  <div className="rounded-[24px] border border-[#6c5ce7]/10 bg-white/80 p-4">
+                  <div className="rounded-[24px] border border-[#4f46e5]/10 bg-white/80 p-4">
                     <h3 className="text-lg font-semibold text-[#221814]">Items in this order</h3>
                     <div className="mt-3 space-y-2">
                       {(customerOrderDetailState.items.length
@@ -9588,7 +9588,7 @@ const UserDashboard = () => {
                       ).map((item, idx) => (
                         <div
                           key={`${item.name}-${idx}`}
-                          className="flex items-center justify-between rounded-2xl bg-[#f7f5ff] px-4 py-3 text-sm"
+                          className="flex items-center justify-between rounded-2xl bg-[#f2f3ff] px-4 py-3 text-sm"
                         >
                           <div>
                             <p className="font-medium text-[#221814]">{item.name}</p>
@@ -9601,11 +9601,11 @@ const UserDashboard = () => {
                   </div>
 
                   {isOutForDeliveryStatus(selectedCustomerOrder.status) ? (
-                    <div className="rounded-[24px] border border-[#6c5ce7]/10 bg-white/80 p-4">
+                    <div className="rounded-[24px] border border-[#4f46e5]/10 bg-white/80 p-4">
                       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                         <div>
                           <h3 className="text-lg font-semibold text-[#221814]">Track Delivery</h3>
-                          <p className="mt-1 text-sm text-[#6f7291]">
+                          <p className="mt-1 text-sm text-[#464555]">
                             {selectedCustomerOrder.deliveryPerson
                               ? `${selectedCustomerOrder.deliveryPerson} is currently moving from the store to your delivery point.`
                               : "Your assigned rider is currently moving from the store to your delivery point."}
@@ -9623,7 +9623,7 @@ const UserDashboard = () => {
                       {selectedOrderRouteCoords ? (
                         <div className="mt-4">
                           <h4 className="text-sm font-semibold text-[#221814]">View Route</h4>
-                          <div className="mobile-order-route-map mt-3 h-48 overflow-hidden rounded-xl border border-[#6c5ce7]/10">
+                          <div className="mobile-order-route-map mt-3 h-48 overflow-hidden rounded-xl border border-[#4f46e5]/10">
                             <MapContainer
                               center={selectedOrderRouteCoords.origin}
                               zoom={14}
@@ -9635,7 +9635,7 @@ const UserDashboard = () => {
                                   options={{
                                     suppressMarkers: false,
                                     polylineOptions: {
-                                      strokeColor: "#6c5ce7",
+                                      strokeColor: "#4f46e5",
                                       strokeWeight: 4,
                                     },
                                   }}
@@ -9653,7 +9653,7 @@ const UserDashboard = () => {
                                       selectedOrderRouteCoords.origin,
                                       selectedOrderRouteCoords.destination,
                                     ]}
-                                    color="#6c5ce7"
+                                    color="#4f46e5"
                                   />
                                 </>
                               )}
@@ -9661,14 +9661,14 @@ const UserDashboard = () => {
                           </div>
                         </div>
                       ) : null}
-                      <div className="mt-3 rounded-2xl bg-[#f7f5ff] px-4 py-3 text-sm text-[#6f7291]">
+                      <div className="mt-3 rounded-2xl bg-[#f2f3ff] px-4 py-3 text-sm text-[#464555]">
                         Live ETA: {liveEtaLabel}. Rider progress: {Math.round(liveRiderProgress * 100)}% of the route completed.
                       </div>
                     </div>
                   ) : null}
 
                   {customerOrderDetailState.proofs.length ? (
-                    <div className="rounded-[24px] border border-[#6c5ce7]/10 bg-white/80 p-4">
+                    <div className="rounded-[24px] border border-[#4f46e5]/10 bg-white/80 p-4">
                       <h3 className="text-lg font-semibold text-[#221814]">Proof photos</h3>
                       <div className="mt-3 flex gap-3 overflow-x-auto pb-1">
                         {customerOrderDetailState.proofs.map((proof) => (
@@ -9686,7 +9686,7 @@ const UserDashboard = () => {
                               loading="lazy"
                               decoding="async"
                             />
-                            <p className="mt-1 text-[11px] font-medium text-[#6f7291]">
+                            <p className="mt-1 text-[11px] font-medium text-[#464555]">
                               {proof.proof_type?.includes("pickup")
                                 ? "Picked up"
                                 : proof.proof_type?.includes("handover")
@@ -9703,30 +9703,30 @@ const UserDashboard = () => {
               ) : null}
             </ScrollArea>
 
-            <div className="border-t border-[#6c5ce7]/10 bg-[#f7f5ff] lg:border-t-0 lg:border-l">
+            <div className="border-t border-[#4f46e5]/10 bg-[#f2f3ff] lg:border-t-0 lg:border-l">
               <ScrollArea className="max-h-[72vh] px-4 py-4 sm:px-6 sm:py-5">
                 <div className="space-y-5">
-                  <div className="rounded-[24px] border border-[#6c5ce7]/10 bg-white/85 p-4">
+                  <div className="rounded-[24px] border border-[#4f46e5]/10 bg-white/85 p-4">
                     <h3 className="text-base font-semibold text-[#221814]">Order conversation</h3>
                     <div className="mt-3 space-y-2">
                       {isOrderDetailLoading ? (
-                        <p className="text-sm text-[#6f7291]">Loading comments…</p>
+                        <p className="text-sm text-[#464555]">Loading comments…</p>
                       ) : customerOrderDetailState.comments.length ? (
                         customerOrderDetailState.comments.map((comment) => (
                           <div key={comment.id || comment.created_at} className="flex items-start gap-2">
-                            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#6c5ce7] text-xs font-semibold text-white">
+                            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#4f46e5] text-xs font-semibold text-white">
                               {(comment.author || comment.sender_name || comment.sender_role || "U").charAt(0).toUpperCase()}
                             </div>
-                            <div className="rounded-2xl rounded-tl-none bg-[#f1eeff] px-3 py-2">
-                              <p className="text-sm text-[#1e1633]">{comment.message}</p>
-                              <p className="mt-0.5 text-[10px] text-[#8a8fab]">
+                            <div className="rounded-2xl rounded-tl-none bg-[#e2e7ff] px-3 py-2">
+                              <p className="text-sm text-[#131b2e]">{comment.message}</p>
+                              <p className="mt-0.5 text-[10px] text-[#777587]">
                                 {formatWalletTransactionTime(comment.created_at)}
                               </p>
                             </div>
                           </div>
                         ))
                       ) : (
-                        <p className="text-sm text-[#6f7291]">No messages yet. Add an instruction for the store.</p>
+                        <p className="text-sm text-[#464555]">No messages yet. Add an instruction for the store.</p>
                       )}
                     </div>
                     <div className="mt-3 space-y-2">
@@ -9748,10 +9748,10 @@ const UserDashboard = () => {
                     </div>
                   </div>
 
-                  <div className="rounded-[24px] border border-[#6c5ce7]/10 bg-white/85 p-4">
+                  <div className="rounded-[24px] border border-[#4f46e5]/10 bg-white/85 p-4">
                     <h3 className="text-base font-semibold text-[#221814]">Disputes</h3>
                     {customerOrderDetailState.dispute ? (
-                      <div className="mt-3 rounded-2xl bg-[#f7f5ff] px-4 py-3">
+                      <div className="mt-3 rounded-2xl bg-[#f2f3ff] px-4 py-3">
                         <p className="text-sm font-medium text-[#221814]">
                           Status: {String(customerOrderDetailState.dispute.status || "opened").replaceAll("_", " ")}
                         </p>
@@ -9761,7 +9761,7 @@ const UserDashboard = () => {
                       </div>
                     ) : (
                       <>
-                        <p className="mt-2 text-sm text-[#6f7291]">
+                        <p className="mt-2 text-sm text-[#464555]">
                           Something went wrong with the delivery? Raise a dispute and keep the conversation attached to this order.
                         </p>
                         <Textarea
@@ -9787,7 +9787,7 @@ const UserDashboard = () => {
             </div>
           </div>
 
-          <DialogFooter className="border-t border-[#6c5ce7]/10 px-6 py-4">
+          <DialogFooter className="border-t border-[#4f46e5]/10 px-6 py-4">
             <Button
               variant="secondary"
               className="px-4 py-2"
@@ -9804,7 +9804,7 @@ const UserDashboard = () => {
       <button
         type="button"
         onClick={openCartSheet}
-        className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-[#6c5ce7] text-white shadow-[0_18px_42px_rgba(108,92,231,0.36)] md:hidden"
+        className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-[#4f46e5] text-white shadow-[0_18px_42px_rgba(108,92,231,0.36)] md:hidden"
         aria-label="Open cart"
       >
         <ShoppingCart size={22} />
@@ -9816,12 +9816,12 @@ const UserDashboard = () => {
       </button>
 
       {/* Enhanced Footer */}
-      <footer className="mt-auto border-t border-[#6c5ce7]/10 bg-white/88 px-4 py-6 text-[#6f7291]">
+      <footer className="mt-auto border-t border-[#4f46e5]/10 bg-white/88 px-4 py-6 text-[#464555]">
         <div className="container mx-auto max-w-[1600px]">
           <div className="flex flex-col md:flex-row justify-between items-center">
             <div className="flex items-center mb-4 md:mb-0">
               <Store size={20} className="mr-2 text-[#a8573f]" />
-              <span className="font-medium text-[#1e1633]">{APP_NAME}</span>
+              <span className="font-medium text-[#131b2e]">{APP_NAME}</span>
             </div>
             <p className="text-sm text-center mb-4 md:mb-0">
               © 2026 BlipOut. Local commerce, coordinated better.
