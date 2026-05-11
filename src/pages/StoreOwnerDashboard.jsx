@@ -1072,20 +1072,70 @@ const StoreOwnerDashboard = () => {
     const hasPhoto = Boolean(storeSettings.logo || storeSettings.imageUrl || storeSettings.coverImageUrl);
     const hasFiveProducts = inventory.length >= 5;
     const hasPhone = Boolean(storeSettings.phone || backendProfile?.phone);
+    const hasPayoutSetup = payoutSetup?.payoutSetupStatus === "active" || Boolean(storeSettings.razorpayRouteAccountId);
+    const hasDeliveryRadius = Number(storeSettings.deliveryRadius || 0) > 0;
+    const isStoreOpen = storeSettings.isOpen !== false;
     const hasAcceptedOrder = [...orders, ...completedOrdersList].some((order) =>
       ["Accepted", "Preparing", "Ready", "Completed", "Out for Delivery"].includes(order.status)
     );
     const items = [
-      { label: "Add your store photo", done: hasPhoto },
-      { label: "Add at least 5 products", done: hasFiveProducts },
-      { label: "Verify your phone number", done: hasPhone },
-      { label: "Accept first order to go live", done: hasAcceptedOrder },
+      {
+        label: "Add your store photo",
+        detail: hasPhoto ? "Store branding is ready." : "Add a logo or storefront image in settings.",
+        done: hasPhoto,
+        tab: "settings",
+        cta: "Open settings",
+      },
+      {
+        label: "Add at least 5 products",
+        detail: `${inventory.length}/5 products ready for customers.`,
+        done: hasFiveProducts,
+        tab: "inventory",
+        cta: "Add products",
+        openProductComposer: true,
+      },
+      {
+        label: "Verify your phone number",
+        detail: hasPhone ? "Customers and support can reach you." : "Add the store support phone.",
+        done: hasPhone,
+        tab: "settings",
+        cta: "Add phone",
+      },
+      {
+        label: "Secure seller payout",
+        detail: hasPayoutSetup ? "Razorpay Route payout is ready." : "Connect seller payout before live payments.",
+        done: hasPayoutSetup,
+        tab: "settings",
+        cta: "Setup payout",
+      },
+      {
+        label: "Set delivery coverage",
+        detail: hasDeliveryRadius ? `${storeSettings.deliveryRadius} km coverage set.` : "Set radius for delivery assignment.",
+        done: hasDeliveryRadius,
+        tab: "settings",
+        cta: "Set radius",
+      },
+      {
+        label: "Open store",
+        detail: isStoreOpen ? "Customers can find and order from you." : "Open store when inventory and payout are ready.",
+        done: isStoreOpen,
+        tab: "dashboard",
+        cta: isStoreOpen ? "View status" : "Open now",
+        openStore: !isStoreOpen,
+      },
+      {
+        label: "Accept first order",
+        detail: hasAcceptedOrder ? "Your fulfilment flow has started." : "Accept an order so delivery assignment can begin.",
+        done: hasAcceptedOrder,
+        tab: "orders",
+        cta: "View orders",
+      },
     ];
     return {
       items,
       percent: Math.round((items.filter((item) => item.done).length / items.length) * 100),
     };
-  }, [backendProfile?.phone, completedOrdersList, inventory.length, orders, storeSettings]);
+  }, [backendProfile?.phone, completedOrdersList, inventory.length, orders, payoutSetup?.payoutSetupStatus, storeSettings]);
 
   const syncInventoryState = useCallback((nextInventory) => {
     setInventory(nextInventory);
@@ -2346,6 +2396,25 @@ const StoreOwnerDashboard = () => {
     ]
   );
 
+  const handleOwnerChecklistAction = useCallback(
+    async (item) => {
+      if (!item) return;
+      if (item.openStore) {
+        await handleStoreVisibilityToggle(true);
+      }
+      if (item.tab) {
+        setActiveTab(item.tab);
+      }
+      if (item.openProductComposer) {
+        setShowAddProductModal(true);
+      }
+      if (typeof window !== "undefined") {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    },
+    [handleStoreVisibilityToggle]
+  );
+
   // Notification badge colors
   const getNotificationBadgeColor = (priority) => {
     switch (priority) {
@@ -2775,9 +2844,11 @@ const StoreOwnerDashboard = () => {
           </div>
           <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {ownerOnboardingChecklist.items.map((item) => (
-              <div
+              <button
                 key={item.label}
-                className="flex items-center gap-3 rounded-2xl border border-[#6c5ce7]/10 bg-[#faf9ff] px-4 py-3"
+                type="button"
+                onClick={() => handleOwnerChecklistAction(item)}
+                className="flex min-h-[116px] items-start gap-3 rounded-2xl border border-[#6c5ce7]/10 bg-[#faf9ff] px-4 py-3 text-left transition-all hover:-translate-y-0.5 hover:border-[#6c5ce7]/25 hover:shadow-[0_14px_30px_rgba(30,22,51,0.08)] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7]/30 dark:border-white/10 dark:bg-[#171124] dark:hover:border-[#d8d0ff]/25"
               >
                 <span
                   className={`flex h-8 w-8 items-center justify-center rounded-full ${
@@ -2786,8 +2857,18 @@ const StoreOwnerDashboard = () => {
                 >
                   {item.done ? <CheckCircle size={16} /> : <AlertTriangle size={16} />}
                 </span>
-                <span className="text-sm font-semibold text-[#1e1633]">{item.label}</span>
-              </div>
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold text-[#1e1633] dark:text-[#eee9ff]">
+                    {item.label}
+                  </span>
+                  <span className="mt-1 block text-xs leading-5 text-[#6f7291] dark:text-[#c9c1df]">
+                    {item.detail}
+                  </span>
+                  <span className="mt-2 inline-flex text-xs font-bold text-[#6c5ce7] dark:text-[#d8d0ff]">
+                    {item.cta}
+                  </span>
+                </span>
+              </button>
             ))}
           </div>
         </Card>

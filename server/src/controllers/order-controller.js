@@ -113,6 +113,144 @@ export async function getOrderDetails(req, res) {
   });
 }
 
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
+
+function money(value) {
+  return `Rs ${Number(value || 0).toFixed(2)}`;
+}
+
+export async function getOrderInvoice(req, res) {
+  const order = await getAccessibleOrder(
+    req.params.orderId,
+    req.auth.profile.id,
+    req.auth.profile.default_role,
+  );
+
+  const [itemResult, addressResult, customerResult, paymentResult] = await Promise.all([
+    query("select * from order_items where order_id = $1 order by created_at asc", [req.params.orderId]),
+    query("select * from user_addresses where id = $1 limit 1", [order.address_id]),
+    query("select full_name, email, phone from profiles where id = $1 limit 1", [order.user_id]),
+    query("select * from payments where order_id = $1 order by created_at desc limit 5", [req.params.orderId]),
+  ]);
+
+  const address = addressResult.rows[0] || {};
+  const customer = customerResult.rows[0] || {};
+  const items = itemResult.rows;
+  const payments = paymentResult.rows;
+  const invoiceNumber = `BLIP-${order.order_number || String(order.id).slice(0, 8)}`;
+  const taxTotal =
+    Number(order.product_tax_total || 0) +
+    Number(order.platform_fee_tax || 0);
+
+  const itemRows = items.map((item, index) => {
+    const taxable = Number(item.total_amount || 0) - Number(item.tax_amount || 0);
+    return `
+      <tr>
+        <td>${index + 1}</td>
+        <td>${escapeHtml(item.product_name_snapshot)}</td>
+        <td>${escapeHtml(item.quantity)}</td>
+        <td>${money(item.unit_price)}</td>
+        <td>${escapeHtml(item.gst_rate_snapshot || 0)}% ${escapeHtml(item.gst_mode_snapshot || "no_gst")}</td>
+        <td>${money(taxable)}</td>
+        <td>${money(item.tax_amount)}</td>
+        <td>${money(item.total_amount)}</td>
+      </tr>
+    `;
+  }).join("");
+
+  const paymentRows = payments.length
+    ? payments.map((payment) => `
+      <tr>
+        <td>${escapeHtml(payment.payment_purpose)}</td>
+        <td>${escapeHtml(payment.status)}</td>
+        <td>${escapeHtml(payment.gateway_provider || order.payment_method)}</td>
+        <td>${money(payment.amount)}</td>
+      </tr>
+    `).join("")
+    : `<tr><td>${escapeHtml(order.payment_method)}</td><td>${escapeHtml(order.payment_status)}</td><td>${escapeHtml(order.payment_flow || "")}</td><td>${money(order.grand_total)}</td></tr>`;
+
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${escapeHtml(invoiceNumber)}</title>
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;background:#f5f6fa;color:#1e1633;font-family:Arial,Helvetica,sans-serif}
+    .page{max-width:980px;margin:0 auto;padding:24px}
+    .sheet{background:#fff;border:1px solid #dedcf0;border-radius:8px;padding:24px}
+    .top{display:flex;justify-content:space-between;gap:18px;border-bottom:1px solid #ece9ff;padding-bottom:18px}
+    h1{margin:0;font-size:28px} h2{font-size:16px;margin:0 0 10px}
+    .muted{color:#6f7291;font-size:13px;line-height:1.5}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:18px}
+    .box{border:1px solid #ece9ff;border-radius:8px;padding:14px;background:#faf9ff}
+    table{width:100%;border-collapse:collapse;margin-top:18px;font-size:13px}
+    th,td{border-bottom:1px solid #ece9ff;padding:10px;text-align:left;vertical-align:top}
+    th{background:#f7f5ff;color:#4f4b70;font-size:11px;text-transform:uppercase;letter-spacing:.08em}
+    .totals{margin-left:auto;max-width:420px}
+    .totals div{display:flex;justify-content:space-between;border-bottom:1px solid #ece9ff;padding:9px 0}
+    .total{font-size:18px;font-weight:800}
+    .actions{display:flex;justify-content:flex-end;margin:18px 0}
+    button{min-height:42px;border:0;border-radius:999px;background:#6c5ce7;color:white;padding:0 18px;font-weight:700}
+    @media(max-width:720px){.page{padding:12px}.sheet{padding:16px}.top,.grid{grid-template-columns:1fr;display:grid}table{font-size:12px;display:block;overflow-x:auto;white-space:nowrap}}
+    @media print{body{background:#fff}.page{padding:0}.sheet{border:0}.actions{display:none}}
+  </style>
+</head>
+<body>
+  <main class="page">
+    <div class="actions"><button onclick="window.print()">Print or save PDF</button></div>
+    <section class="sheet">
+      <div class="top">
+        <div>
+          <h1>BlipOut Tax Invoice</h1>
+          <p class="muted">Invoice ${escapeHtml(invoiceNumber)} · Order ${escapeHtml(order.order_number)} · ${new Date(order.created_at).toLocaleString("en-IN")}</p>
+        </div>
+        <div class="muted">
+          <strong>BlipOut local commerce</strong><br>
+          Payment flow: ${escapeHtml(order.payment_flow || order.payment_method)}<br>
+          Records retained in BlipOut order tables for at least 90 days.
+        </div>
+      </div>
+      <div class="grid">
+        <div class="box"><h2>Customer</h2><div class="muted">${escapeHtml(customer.full_name || "Customer")}<br>${escapeHtml(customer.email || "")}<br>${escapeHtml(customer.phone || "")}<br>${escapeHtml(address.label || address.address_line1 || order.delivery_address || "")}</div></div>
+        <div class="box"><h2>Store</h2><div class="muted">${escapeHtml(order.store_name || "Store")}<br>GST handled using product/store snapshots captured at order time.<br>Rider: ${escapeHtml(order.delivery_partner_name || "Assigned when ready")}</div></div>
+      </div>
+      <table>
+        <thead><tr><th>#</th><th>Item</th><th>Qty</th><th>Rate</th><th>GST</th><th>Taxable</th><th>Tax</th><th>Total</th></tr></thead>
+        <tbody>${itemRows || "<tr><td colspan='8'>No line items found for this order.</td></tr>"}</tbody>
+      </table>
+      <div class="totals">
+        <div><span>Items subtotal</span><strong>${money(order.subtotal)}</strong></div>
+        <div><span>Product GST</span><strong>${money(order.product_tax_total)}</strong></div>
+        <div><span>Delivery fee</span><strong>${money(order.delivery_fee)}</strong></div>
+        <div><span>Platform fee</span><strong>${money(order.platform_fee)}</strong></div>
+        <div><span>Platform GST</span><strong>${money(order.platform_fee_tax)}</strong></div>
+        <div><span>Discount</span><strong>- ${money(order.discount_total)}</strong></div>
+        <div class="total"><span>Grand total</span><strong>${money(order.grand_total)}</strong></div>
+      </div>
+      <table>
+        <thead><tr><th>Payment</th><th>Status</th><th>Provider</th><th>Amount</th></tr></thead>
+        <tbody>${paymentRows}</tbody>
+      </table>
+      <p class="muted">Total tax collected: ${money(taxTotal)}. This invoice is generated from immutable order item, tax, payment, payout, and delivery snapshots stored by BlipOut.</p>
+    </section>
+  </main>
+</body>
+</html>`;
+
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.setHeader("Content-Disposition", `attachment; filename="${invoiceNumber}.html"`);
+  return res.send(html);
+}
+
 export async function postOrderComment(req, res) {
   await getAccessibleOrder(
     req.params.orderId,

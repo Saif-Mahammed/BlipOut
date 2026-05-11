@@ -9,6 +9,7 @@ import { installGlobalErrorReporting, reportFrontendError } from "@/lib/error-re
 import { ToastProvider } from "@/components/Toast";
 import CookieConsentBanner from "@/components/CookieConsentBanner";
 import ThemeFloatingToggle from "@/components/ThemeFloatingToggle";
+import { installBlipOutColorSync } from "@/lib/colors";
 import {
   ROUTES,
   STORAGE_KEYS,
@@ -37,6 +38,8 @@ const Community = React.lazy(() => import("./pages/Community"));
 const NotFound = React.lazy(() => import("./pages/NotFound"));
 
 installGlobalErrorReporting();
+const uninstallColorSync = installBlipOutColorSync();
+void uninstallColorSync;
 
 const ASSET_RECOVERY_KEY = "blipout_asset_recovery_url";
 const ASSET_RECOVERY_PARAM = "blipout_refresh";

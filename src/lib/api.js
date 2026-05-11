@@ -298,6 +298,37 @@ export async function downloadProfileExport(role) {
   return response.blob();
 }
 
+export async function downloadOrderInvoice(orderId, role) {
+  const requestRole =
+    role ||
+    normalizeRole(localStorage.getItem(STORAGE_KEYS.USER_ROLE)) ||
+    USER_ROLES.CUSTOMER;
+  const useDevBypass = env.enableDevAuthBypass && isLocalApiUrl();
+  const separator = String(orderId).includes("?") ? "&" : "?";
+  const url = `${env.apiUrl}/api/v1/orders/${encodeURIComponent(orderId)}/invoice${
+    useDevBypass ? `${separator}devRole=${encodeURIComponent(requestRole)}` : ""
+  }`;
+  const response = await fetch(url, {
+    method: "GET",
+    cache: "no-store",
+    headers: {
+      Accept: "text/html",
+      "Accept-Language": readLanguagePreference(),
+      ...(useDevBypass ? buildDevAuthHeaders(requestRole) : {}),
+      ...(!useDevBypass && readAuthToken()
+        ? { Authorization: `Bearer ${readAuthToken()}` }
+        : {}),
+    },
+  });
+
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null);
+    throw extractApiError(payload || {}, response.status);
+  }
+
+  return response.blob();
+}
+
 export function getPublicStores(params = {}) {
   const search = new URLSearchParams();
   if (params.lat != null) search.set("lat", params.lat);

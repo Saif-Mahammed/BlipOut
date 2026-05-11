@@ -33,6 +33,7 @@ import {
   createReview,
   deleteFavorite,
   downloadProfileExport,
+  downloadOrderInvoice,
   isLocalApiUrl,
   sendAssistantChat,
   topupWallet,
@@ -2118,6 +2119,29 @@ const UserDashboard = () => {
       showToast(error.message || "Could not download your data right now.", "error");
     } finally {
       setIsDataExportLoading(false);
+    }
+  }, [showToast]);
+
+  const handleDownloadOrderInvoice = useCallback(async (order) => {
+    const orderId = order?.backendOrderId || order?.id;
+    if (!orderId) {
+      showToast("Invoice is available after the backend order is created.", "error");
+      return;
+    }
+
+    try {
+      const blob = await downloadOrderInvoice(orderId, "customer");
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `blipout-invoice-${String(orderId).slice(0, 8)}.html`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      showToast("Invoice downloaded. Open it to print or save as PDF.");
+    } catch (error) {
+      showToast(error.message || "Could not download the invoice right now.", "error");
     }
   }, [showToast]);
 
@@ -6974,6 +6998,64 @@ const UserDashboard = () => {
     (order) => order.status === "Delivered"
   ).length;
   const savedLocationCount = currentUserProfile.savedLocations?.length || 0;
+  const customerSetupChecklist = useMemo(
+    () => [
+      {
+        label: "Share location",
+        detail: userLocation ? `${visibleStores.length} nearby store${visibleStores.length === 1 ? "" : "s"} visible.` : "Enable location so the map and nearby stores update.",
+        done: Boolean(userLocation),
+        icon: MapPin,
+        cta: userLocation ? "Refresh location" : "Share location",
+        action: requestUserLocation,
+      },
+      {
+        label: "Find a store",
+        detail: visibleStores.length ? "Store discovery is ready." : "Browse approved stores near your area.",
+        done: visibleStores.length > 0,
+        icon: Store,
+        cta: "Browse stores",
+        action: openStoresHub,
+      },
+      {
+        label: "Secure payment",
+        detail: walletEnabled ? `Wallet ready with ₹${walletBalance.toLocaleString("en-IN")}.` : "Razorpay checkout stays available at order time.",
+        done: walletEnabled ? walletBalance > 0 : true,
+        icon: Wallet,
+        cta: walletEnabled ? "Open wallet" : "Payment ready",
+        action: openWalletHub,
+      },
+      {
+        label: "Cart and checkout",
+        detail: cartItemCount ? `${cartItemCount} item${cartItemCount === 1 ? "" : "s"} ready for checkout.` : "Add products, then place one clean order per store.",
+        done: cartItemCount > 0,
+        icon: ShoppingCart,
+        cta: cartItemCount ? "Open cart" : "Shop products",
+        action: cartItemCount ? openCartSheet : openStoresHub,
+      },
+      {
+        label: "Delivery tracking",
+        detail: activeScheduledCount ? `${activeScheduledCount} live order${activeScheduledCount === 1 ? "" : "s"} being tracked.` : "Orders show pickup, rider, and delivery progress here.",
+        done: activeScheduledCount > 0 || deliveredOrdersCount > 0,
+        icon: Truck,
+        cta: "Open orders",
+        action: openOrdersHub,
+      },
+    ],
+    [
+      activeScheduledCount,
+      cartItemCount,
+      deliveredOrdersCount,
+      openCartSheet,
+      openOrdersHub,
+      openStoresHub,
+      openWalletHub,
+      requestUserLocation,
+      userLocation,
+      visibleStores.length,
+      walletBalance,
+      walletEnabled,
+    ],
+  );
 
   useEffect(() => {
     const allOrders = [...scheduledOrdersState, ...pastOrdersState];
@@ -8725,10 +8807,55 @@ const UserDashboard = () => {
                   </div>
                 )}
               </div>
-            </div>
-          </div>
-          {(() => {
-            const activeOrder = [...(scheduledOrdersState || []), ...(pastOrdersState || [])]
+	            </div>
+	          </div>
+	          <div className="mb-4 rounded-[28px] border border-[#6c5ce7]/10 bg-white/92 p-4 shadow-[0_14px_30px_rgba(30,22,51,0.06)]">
+	            <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+	              <div>
+	                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#8a8fab]">
+	                  Setup checklist
+	                </p>
+	                <h2 className="mt-1 text-xl font-semibold text-[#1e1633]">
+	                  Keep ordering, payment, and delivery ready
+	                </h2>
+	              </div>
+	              <p className="text-sm font-semibold text-[#6f7291]">
+	                {customerSetupChecklist.filter((item) => item.done).length}/{customerSetupChecklist.length} complete
+	              </p>
+	            </div>
+	            <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+	              {customerSetupChecklist.map((item) => {
+	                const Icon = item.icon;
+	                return (
+	                  <button
+	                    key={item.label}
+	                    type="button"
+	                    onClick={item.action}
+	                    className="min-h-[132px] rounded-[22px] border border-[#6c5ce7]/10 bg-[#faf9ff] p-4 text-left transition-all hover:-translate-y-0.5 hover:border-[#6c5ce7]/25 hover:shadow-[0_14px_30px_rgba(30,22,51,0.08)] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7]/25"
+	                  >
+	                    <span
+	                      className={`inline-flex h-9 w-9 items-center justify-center rounded-full ${
+	                        item.done ? "bg-[#e9f8ef] text-[#1f8f4f]" : "bg-[#fff7e8] text-[#b66b07]"
+	                      }`}
+	                    >
+	                      {item.done ? <CheckCircle size={17} /> : <Icon size={17} />}
+	                    </span>
+	                    <span className="mt-3 block text-sm font-semibold text-[#1e1633]">
+	                      {item.label}
+	                    </span>
+	                    <span className="mt-1 block text-xs leading-5 text-[#6f7291]">
+	                      {item.detail}
+	                    </span>
+	                    <span className="mt-2 inline-flex text-xs font-bold text-[#6c5ce7]">
+	                      {item.cta}
+	                    </span>
+	                  </button>
+	                );
+	              })}
+	            </div>
+	          </div>
+	          {(() => {
+	            const activeOrder = [...(scheduledOrdersState || []), ...(pastOrdersState || [])]
               .find((o) => !["Delivered", "Completed", "Cancelled", "delivered", "completed", "cancelled"].includes(o.status));
             if (!activeOrder) return null;
             return (
@@ -9070,9 +9197,9 @@ const UserDashboard = () => {
             <ScrollArea className="max-h-[72vh] px-4 py-4 sm:px-6 sm:py-5">
               {selectedCustomerOrder ? (
                 <div className="space-y-5">
-                  <div className="rounded-[24px] border border-[#6c5ce7]/10 bg-white/80 p-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
+	                  <div className="rounded-[24px] border border-[#6c5ce7]/10 bg-white/80 p-4">
+	                    <div className="flex items-start justify-between gap-3">
+	                      <div>
                         <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#87756b]">
                           Order status
                         </p>
@@ -9089,9 +9216,18 @@ const UserDashboard = () => {
                               ? "warning"
                               : "accent1"
                         }
-                      />
-                    </div>
-                    <OrderStatusBar status={selectedCustomerOrder.status} />
+	                      />
+	                    </div>
+	                    <Button
+	                      type="button"
+	                      variant="secondary"
+	                      className="mt-4 w-full rounded-2xl py-3"
+	                      icon={<FileText size={15} />}
+	                      onClick={() => handleDownloadOrderInvoice(selectedCustomerOrder)}
+	                    >
+	                      Download tax invoice
+	                    </Button>
+	                    <OrderStatusBar status={selectedCustomerOrder.status} />
                     <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
                       <div className="rounded-2xl bg-[#f7f5ff] px-3 py-2">
                         <div className="text-[#6f7291]">Payment</div>

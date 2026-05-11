@@ -6,6 +6,7 @@ import {
   Camera,
   CheckCircle2,
   Clock3,
+  FileText,
   Loader2,
   LogOut,
   MapPin,
@@ -21,8 +22,9 @@ import {
 import { MapContainer, Marker, Polyline, Popup } from "@/components/MapPrimitives";
 import BackToTop from "@/components/BackToTop";
 import {
-  addOrderComment,
-  getOrderDetails,
+	  addOrderComment,
+	  downloadOrderInvoice,
+	  getOrderDetails,
   getOrders,
   getPublicStores,
   sendAssistantChat,
@@ -593,6 +595,28 @@ export default function DeliveryPartnerDashboard() {
     },
     [commentMessage, loadOrderDetails, selectedOrder]
   );
+
+  const handleDownloadInvoice = useCallback(async (order) => {
+    if (!order?.id) {
+      setNotification("Invoice is available once the order is assigned.");
+      return;
+    }
+
+    try {
+      const blob = await downloadOrderInvoice(order.id, PARTNER_ROLE);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `blipout-delivery-invoice-${String(order.id).slice(0, 8)}.html`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      setNotification("Invoice downloaded for printing or PDF save.");
+    } catch (error) {
+      setNotification(error.message || "Could not download the invoice right now.");
+    }
+  }, []);
 
   const handlePartnerChatSubmit = useCallback(
     async (event) => {
@@ -1260,9 +1284,18 @@ export default function DeliveryPartnerDashboard() {
                         >
                           <Route size={16} className="mr-2" />
                           Open navigation
-                        </Button>
-                      </div>
-                      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+	                        </Button>
+	                      </div>
+	                      <Button
+	                        type="button"
+	                        variant="outline"
+	                        className="mt-3 w-full rounded-2xl border-[#dcd7ff]"
+	                        onClick={() => handleDownloadInvoice(detailOrder)}
+	                      >
+	                        <FileText size={16} className="mr-2" />
+	                        Download printable bill
+	                      </Button>
+	                      <div className="mt-3 grid gap-3 sm:grid-cols-2">
                         <div className="rounded-2xl bg-white px-3 py-3 ring-1 ring-[#6c5ce7]/10">
                           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#8a8fab]">
                             Pickup
@@ -1304,9 +1337,18 @@ export default function DeliveryPartnerDashboard() {
                         >
                           <Route size={16} className="mr-2" />
                           Open navigation
-                        </Button>
-                      </div>
-                    </div>
+	                        </Button>
+	                      </div>
+	                      <Button
+	                        type="button"
+	                        variant="outline"
+	                        className="mt-3 w-full rounded-2xl border-[#dcd7ff]"
+	                        onClick={() => handleDownloadInvoice(detailOrder)}
+	                      >
+	                        <FileText size={16} className="mr-2" />
+	                        Download printable bill
+	                      </Button>
+	                    </div>
                   ) : null
                 ) : null}
 

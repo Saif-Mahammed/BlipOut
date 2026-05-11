@@ -319,6 +319,51 @@ export default function ThelaDashboard() {
     { label: "Pending stops", value: requests.length, icon: Clock },
     { label: "Seller payout", value: payoutSetup?.payoutSetupStatus === "active" ? "Ready" : "Setup needed", icon: Wallet },
   ];
+  const vendorSetupChecklist = useMemo(
+    () => [
+      {
+        label: "Access active",
+        detail: active ? `Available until ${formatDate(expiresAt)}` : "Renew access before broadcasting.",
+        done: active,
+        tab: "Access",
+        cta: active ? "View access" : "Renew",
+        icon: CheckCircle2,
+      },
+      {
+        label: "Seller payout",
+        detail: payoutSetup?.payoutSetupStatus === "active" ? "Razorpay seller payout is ready." : "Add payout details for clean money flow.",
+        done: payoutSetup?.payoutSetupStatus === "active",
+        tab: "Earnings",
+        cta: "Setup payout",
+        icon: Wallet,
+      },
+      {
+        label: "Mobile catalog",
+        detail: items.length ? `${items.length} item${items.length === 1 ? "" : "s"} listed.` : "Add at least one real item.",
+        done: items.length > 0,
+        tab: "Inventory",
+        cta: "Add item",
+        icon: Plus,
+      },
+      {
+        label: "Broadcast location",
+        detail: isLive ? "Customers can discover your live radius." : "Go live only when you are available.",
+        done: isLive || Boolean(broadcastLocation),
+        tab: "Go Live",
+        cta: isLive ? "View live map" : "Go live",
+        icon: Radio,
+      },
+      {
+        label: "Stop requests",
+        detail: requests.length ? `${requests.length} customer request${requests.length === 1 ? "" : "s"} waiting.` : "Incoming customer stop requests land here.",
+        done: requests.length > 0,
+        tab: "Stop Requests",
+        cta: "Review requests",
+        icon: Clock,
+      },
+    ],
+    [active, broadcastLocation, expiresAt, isLive, items.length, payoutSetup?.payoutSetupStatus, requests.length],
+  );
 
   return (
     <main className="min-h-screen bg-[linear-gradient(180deg,#ffffff_0%,#f5f6fa_72%)] px-4 py-5 text-[#1e1633] sm:px-6">
@@ -359,6 +404,38 @@ export default function ThelaDashboard() {
             {errorMsg}
           </div>
         ) : null}
+
+        <section className="mt-5 rounded-[32px] border border-[#1e1633]/10 bg-white/92 p-5 shadow-[0_18px_46px_rgba(30,22,51,0.06)] sm:p-6">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#8a8fab]">Setup checklist</p>
+              <h2 className="mt-1 text-2xl font-semibold">Broadcast, payments, and requests in one flow</h2>
+            </div>
+            <p className="text-sm font-semibold text-[#6f7291]">
+              {vendorSetupChecklist.filter((item) => item.done).length}/{vendorSetupChecklist.length} complete
+            </p>
+          </div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+            {vendorSetupChecklist.map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.label}
+                  type="button"
+                  onClick={() => setActiveTab(item.tab)}
+                  className="min-h-[132px] rounded-[24px] border border-[#6c5ce7]/10 bg-[#faf9ff] p-4 text-left transition-all hover:-translate-y-0.5 hover:border-[#6c5ce7]/25 hover:shadow-[0_14px_30px_rgba(30,22,51,0.08)] focus:outline-none focus:ring-2 focus:ring-[#6c5ce7]/25"
+                >
+                  <span className={`inline-flex h-9 w-9 items-center justify-center rounded-full ${item.done ? "bg-[#e9f8ef] text-[#1f8f4f]" : "bg-[#fff7e8] text-[#b66b07]"}`}>
+                    {item.done ? <CheckCircle2 size={17} /> : <Icon size={17} />}
+                  </span>
+                  <span className="mt-3 block text-sm font-semibold">{item.label}</span>
+                  <span className="mt-1 block text-xs leading-5 text-[#6f7291]">{item.detail}</span>
+                  <span className="mt-2 inline-flex text-xs font-bold text-[#6c5ce7]">{item.cta}</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
 
         <nav aria-label="Main navigation" className="mt-5 flex gap-2 overflow-x-auto rounded-[24px] border border-[#1e1633]/10 bg-white/80 p-2 shadow-[0_16px_40px_rgba(30,22,51,0.06)]">
           {tabs.map((tab) => (

@@ -2,6 +2,7 @@ import { Router } from "express";
 import { asyncHandler } from "../utils/async-handler.js";
 import {
   createOrder,
+  getOrderInvoice,
   getOrderDetails,
   getOrders,
   patchOrderStatus,
@@ -53,6 +54,7 @@ router.post(
   validate({ body: placeOrderSchema }),
   asyncHandler(previewOrderTotals),
 );
+router.get("/:orderId/invoice", asyncHandler(getOrderInvoice));
 router.get("/:orderId", asyncHandler(getOrderDetails));
 router.get("/:orderId/tracking", asyncHandler(async (req, res) => {
   const { rows } = await query(

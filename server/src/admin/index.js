@@ -993,6 +993,74 @@ router.patch("/delivery-partners/:id/reset-credentials", auditLog("update_delive
   res.json({ success: true, data: rows[0] || null });
 });
 
+router.delete("/delivery-partners/:id", auditLog("delete_delivery_partners_id"), async (req, res) => {
+  const data = await withTransaction(async (client) => {
+    const partner = await client.query(
+      `
+        select dp.id, dp.user_id, p.full_name, p.email
+        from delivery_partners dp
+        join profiles p on p.id = dp.user_id
+        where dp.id = $1
+        for update of dp
+      `,
+      [req.params.id],
+    );
+
+    if (!partner.rows.length) {
+      return null;
+    }
+
+    const activeOrders = await client.query(
+      `
+        select count(*)::int as count
+        from orders
+        where delivery_partner_id = $1
+          and deleted_at is null
+          and lower(status) not in ('delivered', 'completed', 'cancelled', 'canceled', 'failed')
+      `,
+      [req.params.id],
+    );
+
+    const activeCount = Number(activeOrders.rows[0]?.count || 0);
+    if (activeCount > 0) {
+      throw new AppError(
+        "Close or reassign this delivery partner's active orders before deleting credentials.",
+        409,
+        "DELIVERY_PARTNER_HAS_ACTIVE_ORDERS",
+        { activeOrders: activeCount },
+      );
+    }
+
+    const row = partner.rows[0];
+    await client.query(
+      `
+        update orders
+        set delivery_partner_id = null,
+            updated_at = now()
+        where delivery_partner_id = $1
+          and deleted_at is null
+          and lower(status) in ('delivered', 'completed', 'cancelled', 'canceled', 'failed')
+      `,
+      [req.params.id],
+    );
+    await client.query("delete from delivery_partners where id = $1", [req.params.id]);
+    await client.query("delete from user_roles where user_id = $1", [row.user_id]);
+    await client.query("delete from profiles where id = $1", [row.user_id]);
+    return {
+      id: row.id,
+      userId: row.user_id,
+      fullName: row.full_name,
+      email: row.email,
+    };
+  });
+
+  if (!data) {
+    return res.status(404).json({ success: false, error: "Delivery partner not found" });
+  }
+
+  return res.json({ success: true, data });
+});
+
 router.get("/locations", async (req, res) => {
   const { rows } = await query("select * from approved_locations order by active desc, city asc");
   res.json({ success: true, data: rows });
