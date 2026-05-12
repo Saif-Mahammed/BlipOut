@@ -9038,17 +9038,17 @@ const UserDashboard = () => {
       </AnimatePresence>
 
       {/* Main Content with improved layout */}
-      <main className="container mx-auto max-w-[1600px] px-4 py-5 pb-28 sm:px-6 md:py-6 md:pb-8 xl:px-8">
+      <main className="container mx-auto max-w-[1600px] px-3 py-4 pb-28 sm:px-6 md:py-6 md:pb-8 xl:px-8">
         {/* Welcome Section with personalized greeting */}
         <div className="mb-6 flex flex-col gap-4">
-          <div className="dashboard-hero-card overflow-hidden px-4 py-4 sm:px-6 sm:py-5">
+          <div className="dashboard-hero-card overflow-hidden px-3 py-4 sm:px-6 sm:py-5">
             <div className="relative z-[1] grid gap-4 xl:grid-cols-[minmax(0,1.05fr)_minmax(340px,0.95fr)] xl:items-stretch">
-              <div className="flex min-h-[260px] flex-col justify-between">
+              <div className="flex min-h-0 flex-col justify-between sm:min-h-[260px]">
                 <div>
                   <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#464555]">
                     Customer dashboard
                   </p>
-                  <h1 className="mt-2 text-[2rem] font-bold tracking-[-0.04em] text-[#131b2e] sm:text-[2.5rem] lg:text-[2.9rem]">
+                  <h1 className="mt-2 text-[clamp(2rem,12vw,2.75rem)] font-bold leading-[1.08] text-[#131b2e] sm:text-[2.5rem] lg:text-[2.9rem]">
                     {isLoadingProfile ? (
                       <span className="inline-block h-8 w-40 rounded-full bg-white/50 align-middle" />
                     ) : (
@@ -9061,7 +9061,7 @@ const UserDashboard = () => {
                 </div>
 
                 <form
-                  className="mt-5 flex flex-col gap-2 rounded-[24px] border border-[#4f46e5]/10 bg-white/88 p-2 shadow-[0_14px_34px_rgba(30,22,51,0.08)] sm:flex-row"
+                  className="mt-5 flex flex-col gap-2 rounded-[22px] border border-[#4f46e5]/10 bg-white/88 p-2 shadow-[0_14px_34px_rgba(30,22,51,0.08)] sm:flex-row sm:rounded-[24px]"
                   onSubmit={(event) => {
                     event.preventDefault();
                     if (searchTerm.trim()) {
@@ -9137,7 +9137,7 @@ const UserDashboard = () => {
                 </div>
 
                 {userLocation ? (
-                  <div className="h-56 overflow-hidden rounded-[22px] border border-[#4f46e5]/10 bg-[#f2f3ff] sm:h-64">
+                  <div className="h-48 overflow-hidden rounded-[22px] border border-[#4f46e5]/10 bg-[#f2f3ff] sm:h-64">
                     <MapContainer
                       center={[userLocation.latitude, userLocation.longitude]}
                       zoom={13}

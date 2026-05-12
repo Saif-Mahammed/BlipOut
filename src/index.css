@@ -35,10 +35,36 @@ summary {
 }
 
 @media (max-width: 639px) {
+  .user-dashboard {
+    background: #f4f5ff;
+  }
+
+  .user-dashboard .container {
+    width: 100%;
+  }
+
+  .user-dashboard input[type="search"]::placeholder {
+    font-size: 0.94rem;
+  }
+
+  .user-dashboard .leaflet-control-container {
+    display: none;
+  }
+
+  .dashboard-hero-card {
+    box-shadow: 0 14px 34px rgba(30, 22, 51, 0.06);
+  }
+
+  .dashboard-hero-card::before {
+    opacity: 0.55;
+  }
+
   .product-card-compact-mobile {
     display: grid;
     grid-template-columns: 76px minmax(0, 1fr);
     align-items: stretch;
+    min-height: 116px;
+    border-radius: 1rem;
   }
 
   .product-card-compact-mobile .product-card-media-mobile {
@@ -48,6 +74,7 @@ summary {
 
   .product-card-compact-mobile .product-card-body-mobile {
     min-width: 0;
+    padding: 0.75rem;
   }
 
   .mobile-swipe-order-card {
