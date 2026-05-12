@@ -3473,7 +3473,17 @@ const UserDashboard = () => {
         showToast(response?.error?.description || "Payment failed. Please try again.", "error");
       });
       setCartGatewayCheckoutLoading(false);
-      rzp.open();
+      window.setTimeout(() => {
+        try {
+          rzp.open();
+        } catch (openError) {
+          customerPaymentLockRef.current.cart = false;
+          showToast(
+            getFriendlyErrorMessage(openError, "Could not open Razorpay. Please disable popup/content blockers and try again."),
+            "error",
+          );
+        }
+      }, 0);
       window.setTimeout(() => {
         customerPaymentLockRef.current.cart = false;
       }, 120000);
@@ -3630,7 +3640,17 @@ const UserDashboard = () => {
         showToast(response?.error?.description || "Payment failed. Please try again.", "error");
       });
       setQuickPayProductId(null);
-      rzp.open();
+      window.setTimeout(() => {
+        try {
+          rzp.open();
+        } catch (openError) {
+          customerPaymentLockRef.current.product = false;
+          showToast(
+            getFriendlyErrorMessage(openError, "Could not open Razorpay. Please disable popup/content blockers and try again."),
+            "error",
+          );
+        }
+      }, 0);
       window.setTimeout(() => {
         customerPaymentLockRef.current.product = false;
       }, 120000);
@@ -5056,6 +5076,14 @@ const UserDashboard = () => {
         return loadRazorpayCheckout();
       }
 
+      if (!window.Razorpay && existingScript.dataset.loadingStartedAt) {
+        const loadingAge = Date.now() - Number(existingScript.dataset.loadingStartedAt || 0);
+        if (loadingAge > 10000) {
+          existingScript.remove();
+          return loadRazorpayCheckout();
+        }
+      }
+
       await withTimeout(new Promise((resolve, reject) => {
         if (window.Razorpay) {
           resolve();
@@ -5083,6 +5111,7 @@ const UserDashboard = () => {
       script.id = "razorpay-script";
       script.src = "https://checkout.razorpay.com/v1/checkout.js";
       script.async = true;
+      script.dataset.loadingStartedAt = String(Date.now());
       script.onload = () => {
         script.dataset.loaded = "true";
         resolve();
