@@ -893,6 +893,18 @@ export async function placeOrder(client, { actor, input }) {
         gatewayTransferStatus: verifiedGatewayTransfer?.status ?? input.gatewayTransferStatus ?? null,
       },
     });
+
+    if (hasVerifiedGatewayPayment && !verifiedGatewayTransfer) {
+      await creditWallet(client, {
+        userId: store.owner_user_id,
+        amount: order.store_payout_amount,
+        transactionType: WALLET_TRANSACTION_TYPE.PAYMENT,
+        referenceType: "order",
+        referenceId: order.id,
+        note: `Platform-held Razorpay payout captured for order ${order.order_number}`,
+        lockedUntil: addWorkingDays(new Date(), ESCROW_WORKING_DAYS),
+      });
+    }
   }
 
   await writeAuditLog(client, {
