@@ -150,6 +150,8 @@ const PRODUCT_IMAGE_OVERRIDES = {
     "https://images.unsplash.com/photo-1546545584-c03ac781caaf?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080",
   tomato:
     "https://images.unsplash.com/photo-1533499513792-8c4483a36c9a?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080",
+  tomatoes:
+    "https://images.unsplash.com/photo-1592924357228-91a4daadcfea?auto=format&fit=crop&w=900&q=80",
   "farm fresh eggs":
     "https://images.unsplash.com/photo-1685552285979-ec5e04a4efa1?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080",
   "organic toor dal":
@@ -167,15 +169,24 @@ function buildProductPlaceholderImage(name = "BlipOut Product") {
 
 function resolveProductImage(product) {
   const rawUrl = String(product?.image_url || "").trim();
-  if (rawUrl) {
+  if (rawUrl && !rawUrl.startsWith("data:image/svg+xml")) {
     return rawUrl;
   }
 
   const normalizedName = String(product?.name || "")
     .trim()
     .toLowerCase();
+  const singularName = normalizedName.endsWith("es")
+    ? normalizedName.slice(0, -2)
+    : normalizedName.endsWith("s")
+      ? normalizedName.slice(0, -1)
+      : normalizedName;
 
-  return PRODUCT_IMAGE_OVERRIDES[normalizedName] || buildProductPlaceholderImage(product?.name);
+  return (
+    PRODUCT_IMAGE_OVERRIDES[normalizedName] ||
+    PRODUCT_IMAGE_OVERRIDES[singularName] ||
+    buildProductPlaceholderImage(product?.name)
+  );
 }
 
 export async function createProduct(client, { actor, input }) {

@@ -349,6 +349,8 @@ const PRODUCT_IMAGE_OVERRIDES = {
     "https://images.unsplash.com/photo-1560806887-1e4cd0b6cbd6?auto=format&fit=crop&w=900&q=80",
   tomato:
     "https://images.unsplash.com/photo-1592924357228-91a4daadcfea?auto=format&fit=crop&w=900&q=80",
+  tomatoes:
+    "https://images.unsplash.com/photo-1592924357228-91a4daadcfea?auto=format&fit=crop&w=900&q=80",
 };
 
 const BROKEN_PRODUCT_IMAGE_HINTS = [
@@ -391,7 +393,8 @@ const withUnsplashParams = (url, seed = "BlipOut") => {
 
 const resolveProductDisplayImage = (product) => {
   const name = String(product?.name || "").trim().toLowerCase();
-  const override = PRODUCT_IMAGE_OVERRIDES[name];
+  const singularName = name.endsWith("es") ? name.slice(0, -2) : name.endsWith("s") ? name.slice(0, -1) : name;
+  const override = PRODUCT_IMAGE_OVERRIDES[name] || PRODUCT_IMAGE_OVERRIDES[singularName];
   const rawImage = resolveAssetUrl(product?.image || product?.image_url || "");
 
   if (

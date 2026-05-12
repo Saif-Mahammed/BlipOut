@@ -44,6 +44,12 @@ self.addEventListener("notificationclick", (event) => {
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   const request = event.request;
+  const requestUrl = new URL(request.url);
+
+  if (requestUrl.origin !== self.location.origin) {
+    return;
+  }
+
   if (/\/assets\/.+\.(js|css)$/i.test(new URL(request.url).pathname)) {
     event.respondWith(fetch(request, { cache: "no-store" }));
     return;
@@ -57,6 +63,9 @@ self.addEventListener("fetch", (event) => {
   }
 
   event.respondWith(
-    fetch(request).catch(() => caches.match(request))
+    fetch(request).catch(async () => {
+      const cached = await caches.match(request);
+      return cached || new Response("", { status: 504, statusText: "Gateway Timeout" });
+    })
   );
 });

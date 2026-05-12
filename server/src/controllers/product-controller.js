@@ -35,6 +35,23 @@ function buildProductPlaceholderImage(name = "BlipOut Product") {
   )}`;
 }
 
+const PRODUCT_IMAGE_OVERRIDES = {
+  tomato:
+    "https://images.unsplash.com/photo-1592924357228-91a4daadcfea?auto=format&fit=crop&w=900&q=80",
+  tomatoes:
+    "https://images.unsplash.com/photo-1592924357228-91a4daadcfea?auto=format&fit=crop&w=900&q=80",
+};
+
+function getProductImageOverride(name) {
+  const normalizedName = String(name || "").trim().toLowerCase();
+  const singularName = normalizedName.endsWith("es")
+    ? normalizedName.slice(0, -2)
+    : normalizedName.endsWith("s")
+      ? normalizedName.slice(0, -1)
+      : normalizedName;
+  return PRODUCT_IMAGE_OVERRIDES[normalizedName] || PRODUCT_IMAGE_OVERRIDES[singularName] || null;
+}
+
 async function fetchUnsplashProductImage(name) {
   if (!process.env.UNSPLASH_ACCESS_KEY || !name) {
     return null;
@@ -76,7 +93,7 @@ async function fetchUnsplashProductImage(name) {
 
 export async function createStoreProduct(req, res) {
   const sanitizedBody = sanitizeProductInput(req.body);
-  let imageUrl = sanitizedBody.imageUrl || null;
+  let imageUrl = sanitizedBody.imageUrl || getProductImageOverride(sanitizedBody.name);
   if (!imageUrl && sanitizedBody.name) {
     imageUrl = await fetchUnsplashProductImage(sanitizedBody.name);
   }

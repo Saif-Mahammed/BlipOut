@@ -119,6 +119,7 @@ app.use(
     },
     referrerPolicy: { policy: "strict-origin-when-cross-origin" },
     permittedCrossDomainPolicies: { permittedPolicies: "none" },
+    crossOriginResourcePolicy: { policy: "cross-origin" },
     crossOriginEmbedderPolicy: false,
     crossOriginOpenerPolicy: { policy: "same-origin-allow-popups" },
     contentSecurityPolicy: {
@@ -144,6 +145,7 @@ app.use(
         "img-src": [
           "'self'",
           "data:",
+          "https://api.blipout.com",
           "https://images.unsplash.com",
           "https://maps.gstatic.com",
           "https://maps.googleapis.com",
