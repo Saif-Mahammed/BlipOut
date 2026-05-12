@@ -1,4 +1,4 @@
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -349,6 +349,7 @@ function LaunchOfferBanner() {
 export default function App() {
   const { isLoaded, isSignedIn } = useAuth();
   const { user } = useUser();
+  const location = useLocation();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [activeSection, setActiveSection] = useState("shop");
@@ -358,8 +359,11 @@ export default function App() {
   useEffect(() => {
     if (!isLoaded || !isSignedIn) return;
     const role = normalizeRole(user?.role || localStorage.getItem(STORAGE_KEYS.USER_ROLE));
-    navigate(getDashboardRoute(role), { replace: true });
-  }, [isLoaded, isSignedIn, navigate, user]);
+    const dashboardRoute = getDashboardRoute(role);
+    if (location.pathname !== dashboardRoute) {
+      navigate(dashboardRoute, { replace: true });
+    }
+  }, [isLoaded, isSignedIn, location.pathname, navigate, user]);
 
   useEffect(() => {
     const sections = ["shop", "how-it-works"]

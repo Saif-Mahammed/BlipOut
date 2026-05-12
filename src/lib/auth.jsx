@@ -129,7 +129,7 @@ export function AuthProvider({ children }) {
           turnstileToken: options.turnstileToken,
         });
         const nextSnapshot = persistSession(response.data);
-        setToken(null);
+        setToken(response.data?.token || null);
         setSnapshot(nextSnapshot);
         return response;
       },
@@ -144,7 +144,7 @@ export function AuthProvider({ children }) {
           turnstileToken: options.turnstileToken,
         });
         const nextSnapshot = persistSession(response.data);
-        setToken(null);
+        setToken(response.data?.token || null);
         setSnapshot(nextSnapshot);
         return response;
       },

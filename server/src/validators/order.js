@@ -3,7 +3,7 @@ import { z } from "zod";
 export const placeOrderSchema = z.object({
   storeId: z.string().uuid(),
   addressId: z.string().uuid(),
-  paymentMethod: z.enum(["wallet", "gateway", "cash_on_delivery"]),
+  paymentMethod: z.enum(["wallet", "gateway"]),
   walletAmount: z.number().nonnegative().optional(),
   discountTotal: z.number().nonnegative().optional(),
   couponId: z.string().uuid().optional(),
@@ -39,8 +39,10 @@ export const updateOrderStatusSchema = z.object({
     "in_transit",
     "delivered",
     "failed",
+    "delivery_failed",
     "cancelled",
     "disputed",
+    "returned",
   ]),
   note: z.string().max(500).optional(),
 });

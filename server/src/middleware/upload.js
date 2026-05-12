@@ -35,12 +35,18 @@ function createFilename(req, file, destination, actualMime) {
   return `${crypto.randomUUID()}.${suffix}`;
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 function resolveDestination(req, destination) {
   if (destination !== provisionDir) {
     return destination;
   }
 
-  const orderDir = path.join(provisionDir, String(req.params.orderId || "unknown"));
+  const orderId = String(req.params.orderId || "");
+  if (!UUID_RE.test(orderId)) {
+    throw new AppError("Invalid order ID.", 400, "INVALID_ORDER_ID");
+  }
+  const orderDir = path.join(provisionDir, orderId);
   fs.mkdirSync(orderDir, { recursive: true });
   return orderDir;
 }

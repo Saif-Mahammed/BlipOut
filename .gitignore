@@ -6,6 +6,8 @@ dist
 .env.*.local
 .env
 .env.*
+.env.production
+.env.local
 server/.env
 node_modules
 dist

@@ -45,7 +45,10 @@ export default function TermsAcceptanceGate({ children, role }) {
   if (state.loading) return children;
 
   if (state.requiresAcceptance && !location.pathname.startsWith("/terms/")) {
-    return <Navigate to={termsRouteForRole(normalizedRole)} replace state={{ requiredVersion: state.version }} />;
+    const termsPath = termsRouteForRole(normalizedRole);
+    if (location.pathname !== termsPath) {
+      return <Navigate to={termsPath} replace state={{ requiredVersion: state.version }} />;
+    }
   }
 
   return children;

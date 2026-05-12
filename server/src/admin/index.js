@@ -199,7 +199,7 @@ function getRequestIp(req) {
 async function readAdminIpAllowlist() {
   const redis = await ensureRedisConnection().catch(() => null);
   if (!redis) {
-    return [];
+    return null;
   }
   return redis.smembers(ADMIN_IP_ALLOWLIST_KEY);
 }
@@ -223,17 +223,14 @@ async function removeAdminIpAllowlistEntry(ipAddress) {
 async function requireAdminIpAllowlist(req, res, next) {
   try {
     const allowlist = await readAdminIpAllowlist();
-    if (!allowlist.length) {
+    if (allowlist === null) {
+      res.status(503).json({ success: false, error: "Admin panel unavailable: cannot verify IP allowlist." });
+      return;
+    }
+    if (!allowlist.length || allowlist.includes(getRequestIp(req))) {
       next();
       return;
     }
-
-    const requestIp = getRequestIp(req);
-    if (allowlist.includes(requestIp)) {
-      next();
-      return;
-    }
-
     res.status(403).json({ success: false, error: "Admin access is not allowed from this IP." });
   } catch (error) {
     next(error);
@@ -427,9 +424,10 @@ router.get("/security/ip-allowlist", async (req, res) => {
   res.json({
     success: true,
     data: {
-      entries,
+      entries: entries ?? [],
       currentIp: getRequestIp(req),
-      failOpen: entries.length === 0,
+      failOpen: entries !== null && entries.length === 0,
+      redisUnavailable: entries === null,
     },
   });
 });
@@ -1617,14 +1615,17 @@ router.get("/database/:table", async (req, res) => {
   if (!columnsResult.rows.length) {
     return res.status(404).json({ success: false, error: "Table does not exist" });
   }
+  const SENSITIVE_COLUMNS = new Set(["password_hash", "auth_subject"]);
   const columns = columnsResult.rows.map((row) => row.column_name);
+  const safeColumns = columns.filter((col) => !SENSITIVE_COLUMNS.has(col));
+  const columnList = safeColumns.map((col) => quoteIdentifier(col)).join(", ");
   const orderBy = columns.includes("id")
     ? " order by id desc"
     : columns.includes("created_at")
       ? " order by created_at desc"
       : "";
   const [{ rows }, countResult] = await Promise.all([
-    query(`select * from ${tableIdentifier}${orderBy} limit $1 offset $2`, [limit, offset]),
+    query(`select ${columnList} from ${tableIdentifier}${orderBy} limit $1 offset $2`, [limit, offset]),
     query(`select count(*)::int as n from ${tableIdentifier}`),
   ]);
 
@@ -1636,7 +1637,7 @@ router.get("/database/:table", async (req, res) => {
       page,
       limit,
       total: countResult.rows[0]?.n || 0,
-      columns,
+      columns: safeColumns,
       rows,
     },
   });
@@ -1861,6 +1862,99 @@ router.get("/withdrawal-requests", async (req, res) => {
   res.json({ success: true, data: rows });
 });
 
+// Return requests — admin view and processing
+router.get("/return-requests", async (req, res) => {
+  const { rows } = await query(
+    `select rr.id, rr.reason, rr.details, rr.status, rr.admin_note,
+            rr.refund_amount, rr.created_at, rr.processed_at,
+            o.order_number, o.grand_total, o.delivered_at,
+            p.full_name as customer_name, p.email as customer_email, p.phone as customer_phone,
+            s.business_name as store_name,
+            vp.full_name as vendor_name
+     from return_requests rr
+     join orders o on o.id = rr.order_id
+     join profiles p on p.id = rr.customer_user_id
+     left join stores s on s.id = rr.store_id
+     left join profiles vp on vp.id = s.owner_user_id
+     order by rr.created_at desc
+     limit 100`
+  );
+  res.json({ success: true, data: rows });
+});
+
+router.patch("/return-requests/:id/approve", auditLog("update_return_requests_id_approve"), async (req, res) => {
+  const adminNote = String(req.body?.note || "Return approved by admin.").trim();
+  const rr = await query(
+    `select rr.*, o.user_id as customer_user_id, o.store_id, o.store_payout_amount, s.owner_user_id as vendor_user_id
+     from return_requests rr
+     join orders o on o.id = rr.order_id
+     left join stores s on s.id = rr.store_id
+     where rr.id = $1 and rr.status = 'pending'`,
+    [req.params.id]
+  );
+  if (!rr.rowCount) return res.status(404).json({ success: false, error: "Return request not found or already processed." });
+  const r = rr.rows[0];
+
+  await withTransaction(async (client) => {
+    // Refund to customer wallet
+    if (Number(r.refund_amount) > 0) {
+      const { creditWallet } = await import("../services/wallet-service.js");
+      await creditWallet(client, {
+        userId: r.customer_user_id,
+        amount: Number(r.refund_amount),
+        transactionType: "refund",
+        referenceType: "return_request",
+        referenceId: r.id,
+        note: `Refund for return request — order #${r.order_id?.slice(0, 8)}`,
+      });
+      // Debit only the seller payout component from the vendor wallet. Platform,
+      // delivery, and gateway-paid amounts are reconciled separately.
+      if (r.vendor_user_id) {
+        const vendorDebitAmount = Math.min(
+          Number(r.refund_amount),
+          Number(r.store_payout_amount || 0),
+        );
+        const { debitWallet } = await import("../services/wallet-service.js");
+        if (vendorDebitAmount > 0) {
+          await debitWallet(client, {
+            userId: r.vendor_user_id,
+            amount: vendorDebitAmount,
+            transactionType: "refund",
+            referenceType: "return_request",
+            referenceId: r.id,
+            note: `Return deduction — order #${r.order_id?.slice(0, 8)}`,
+          });
+        }
+      }
+    }
+    await client.query(
+      `update return_requests
+       set status='approved', admin_note=$2, processed_by=$3, processed_at=now(), updated_at=now()
+       where id=$1`,
+      [r.id, adminNote, req.adminSession?.userId]
+    );
+    await client.query(
+      `update orders set status='returned', updated_at=now() where id=$1`,
+      [r.order_id]
+    );
+  });
+
+  res.json({ success: true });
+});
+
+router.patch("/return-requests/:id/reject", auditLog("update_return_requests_id_reject"), async (req, res) => {
+  const adminNote = String(req.body?.note || "Return request rejected.").trim();
+  const result = await query(
+    `update return_requests
+     set status='rejected', admin_note=$2, processed_by=$3, processed_at=now(), updated_at=now()
+     where id=$1 and status='pending'
+     returning id`,
+    [req.params.id, adminNote, req.adminSession?.userId]
+  );
+  if (!result.rowCount) return res.status(404).json({ success: false, error: "Return request not found or already processed." });
+  res.json({ success: true });
+});
+
 router.patch("/withdrawal-requests/:txnId/mark-processed", auditLog("update_withdrawal_requests_txnid_processed"), async (req, res) => {
   const note = String(req.body?.note || "Processed by admin").trim();
   const [txnResult] = await Promise.all([
@@ -1876,10 +1970,55 @@ router.patch("/withdrawal-requests/:txnId/mark-processed", auditLog("update_with
        set status='processed', processed_at=now(), processed_by=$2, admin_note=$3
        where wallet_txn_id=$1`,
       [req.params.txnId, req.adminSession?.userId, note],
-    ).catch(() => {}),
+    ),
   ]);
   if (!txnResult.rows.length) return res.status(404).json({ success: false, error: "Withdrawal not found" });
   res.json({ success: true, data: txnResult.rows[0] });
+});
+
+router.patch("/withdrawal-requests/:txnId/reject", auditLog("update_withdrawal_requests_txnid_reject"), async (req, res) => {
+  const note = String(req.body?.note || "Withdrawal rejected by admin").trim();
+  const { refundToWallet } = await import("../services/wallet-service.js");
+
+  const data = await withTransaction(async (client) => {
+    const withdrawalResult = await client.query(
+      `
+        select wt.id, wt.user_id, wt.amount, wwr.status as request_status
+        from wallet_transactions wt
+        left join wallet_withdrawal_requests wwr on wwr.wallet_txn_id = wt.id
+        where wt.id = $1
+          and wt.transaction_type = 'withdrawal'
+        for update of wt
+      `,
+      [req.params.txnId],
+    );
+
+    const withdrawal = withdrawalResult.rows[0];
+    if (!withdrawal || withdrawal.request_status !== "pending") {
+      throw new AppError("Withdrawal not found or already processed.", 404, "WITHDRAWAL_NOT_PENDING");
+    }
+
+    await client.query(
+      `
+        update wallet_withdrawal_requests
+        set status='rejected', processed_at=now(), processed_by=$2, admin_note=$3
+        where wallet_txn_id=$1
+      `,
+      [req.params.txnId, req.adminSession?.userId, note],
+    );
+
+    await refundToWallet(client, {
+      userId: withdrawal.user_id,
+      amount: Number(withdrawal.amount),
+      referenceType: "withdrawal",
+      referenceId: withdrawal.id,
+      note: `Withdrawal reversed — ${note}`,
+    });
+
+    return { id: withdrawal.id, amount: withdrawal.amount, status: "rejected" };
+  });
+
+  res.json({ success: true, data });
 });
 
 export default router;

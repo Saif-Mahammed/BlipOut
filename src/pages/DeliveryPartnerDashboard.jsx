@@ -6,6 +6,7 @@ import {
   Camera,
   CheckCircle2,
   Clock3,
+  Download,
   FileText,
   Loader2,
   LogOut,
@@ -136,6 +137,13 @@ function statusMeta(status) {
         chip: "border-[#cfe9d9] bg-[#edf9f1] text-[#1f8f4f]",
         accent: "bg-[#2ECC71]",
         help: "Delivery is closed and payout can be settled.",
+      };
+    case "delivery_failed":
+      return {
+        label: "Failed delivery",
+        chip: "border-[#fecdd3] bg-[#fff1f2] text-[#be123c]",
+        accent: "bg-[#e11d48]",
+        help: "Delivery attempt was unsuccessful. Store and customer have been notified.",
       };
     default:
       return {
@@ -977,6 +985,69 @@ export default function DeliveryPartnerDashboard() {
                 ))}
               </div>
 
+              {activeTab === "completed" && !isLoading && completedOrders.length > 0 && (() => {
+                const totalEarned = completedOrders.reduce((s, o) => s + Number(o.delivery_partner_payout_amount || 0), 0);
+                const deliveredCount = completedOrders.filter((o) => o.status === "delivered").length;
+                const failedCount = completedOrders.filter((o) => o.status === "delivery_failed").length;
+                const downloadCSV = () => {
+                  const header = ["Order Number", "Store", "Status", "Payout (₹)", "Date"].join(",");
+                  const rows = completedOrders.map((o) => {
+                    const store = storesById[o.store_id];
+                    return [
+                      o.order_number || String(o.id).slice(0, 8),
+                      (store?.business_name || store?.name || "Store").replace(/,/g, " "),
+                      o.status,
+                      Math.round(o.delivery_partner_payout_amount || 0),
+                      o.delivered_at || o.delivery_failed_at || o.created_at
+                        ? new Date(o.delivered_at || o.delivery_failed_at || o.created_at).toLocaleDateString("en-IN")
+                        : "",
+                    ].join(",");
+                  });
+                  const csv = [header, ...rows].join("\n");
+                  const blob = new Blob([csv], { type: "text/csv" });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement("a");
+                  a.href = url;
+                  a.download = `blipout-earnings-${new Date().toISOString().slice(0, 10)}.csv`;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                };
+                return (
+                  <div className="rounded-2xl border border-[#4f46e5]/10 bg-[#fafbff] p-4">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                      <div>
+                        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#777587]">Earnings ledger</p>
+                        <p className="mt-1 text-2xl font-semibold text-[#131b2e]">₹{Math.round(totalEarned).toLocaleString("en-IN")}</p>
+                        <p className="mt-0.5 text-sm text-[#464555]">
+                          {deliveredCount} delivered · {failedCount} failed · {completedOrders.length} total
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={downloadCSV}
+                        className="inline-flex items-center gap-2 rounded-2xl border border-[#4f46e5]/20 bg-white px-4 py-2.5 text-sm font-semibold text-[#4f46e5] transition-colors hover:bg-[#f2f3ff]"
+                      >
+                        <Download size={15} />
+                        Export CSV
+                      </button>
+                    </div>
+                    <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                      {[
+                        { label: "Total runs", value: completedOrders.length },
+                        { label: "Delivered", value: deliveredCount },
+                        { label: "Failed", value: failedCount },
+                        { label: "Avg payout", value: "₹" + (completedOrders.length ? Math.round(totalEarned / completedOrders.length) : 0) },
+                      ].map(({ label, value }) => (
+                        <div key={label} className="rounded-xl bg-white px-3 py-2.5 text-center">
+                          <p className="text-xs text-[#777587]">{label}</p>
+                          <p className="mt-0.5 text-lg font-semibold text-[#131b2e]">{value}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
+
               <div className="grid gap-4 lg:grid-cols-2">
                 {isLoading ? (
                   Array.from({ length: 3 }).map((_, index) => (
@@ -1369,71 +1440,104 @@ export default function DeliveryPartnerDashboard() {
                 ) : null}
 
                 <div className="rounded-3xl border border-[#4f46e5]/10 bg-white p-4">
-                  <div className="flex items-center justify-between gap-3">
-                    <div>
-                      <h3 className="font-semibold text-[#131b2e]">Proofs</h3>
-                      <p className="text-sm text-[#464555]">
-                        Attach pickup or handover proof straight from the device camera.
-                      </p>
-                    </div>
-                    <label
-                      htmlFor="proof-upload"
-                      className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-[#4f46e5] py-3 text-sm font-semibold text-white transition-colors hover:bg-[#3525cd]"
-                    >
-                      {proofUploading ? (
-                        <Loader2 size={16} className="mr-2 animate-spin" />
-                      ) : (
-                        <Camera size={16} />
-                      )}
-                      Upload proof
-                      <input
-                        id="proof-upload"
-                        type="file"
-                        accept="image/*"
-                        capture="environment"
-                        className="hidden"
-                        onChange={(event) => handleProofUpload(event, detailOrder)}
-                        disabled={proofUploading}
-                      />
-                    </label>
-                  </div>
-                    <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                      {(orderDetails?.proofs || []).length ? (
-                        orderDetails.proofs.map((proof) => (
-                          <div
-                            key={proof.id}
-                            className="rounded-2xl border border-[#4f46e5]/10 bg-[#f8f9ff] p-3"
+                  {(() => {
+                    const isPickupStage = ["ready_for_pickup", "confirmed", "accepted"].includes(
+                      String(detailOrder.status || "").toLowerCase()
+                    );
+                    const isHandoverStage = ["out_for_delivery"].includes(
+                      String(detailOrder.status || "").toLowerCase()
+                    );
+                    const storeName = detailStore?.business_name || detailStore?.name || "the store";
+                    const proofLabel = isPickupStage
+                      ? `Pickup photo at ${storeName}`
+                      : isHandoverStage
+                        ? "Handover photo at customer door"
+                        : "Upload proof";
+                    const proofHint = isPickupStage
+                      ? `Take a photo at ${storeName}'s pickup point to confirm you collected the order.`
+                      : isHandoverStage
+                        ? "Take a photo at the customer's door to confirm delivery."
+                        : "Attach pickup or handover proof from the device camera.";
+                    return (
+                      <>
+                        <div className="flex flex-col gap-3">
+                          <div>
+                            <h3 className="font-semibold text-[#131b2e]">Proof</h3>
+                            <p className="mt-0.5 text-sm text-[#464555]">{proofHint}</p>
+                          </div>
+                          {isPickupStage && (
+                            <div className="flex items-center gap-2 rounded-2xl bg-[#fff8e6] px-3 py-2 text-xs font-medium text-[#92600a]">
+                              <MapPin size={13} className="shrink-0" />
+                              You are at: <span className="font-semibold">{storeName}</span>
+                            </div>
+                          )}
+                          {isHandoverStage && (
+                            <div className="flex items-center gap-2 rounded-2xl bg-[#edfbf0] px-3 py-2 text-xs font-medium text-[#166534]">
+                              <MapPin size={13} className="shrink-0" />
+                              You are at: <span className="font-semibold">Customer drop point</span>
+                            </div>
+                          )}
+                          <label
+                            htmlFor="proof-upload"
+                            className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-[#4f46e5] py-3 text-sm font-semibold text-white transition-colors hover:bg-[#3525cd]"
                           >
-                            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#777587]">
-                              {proof.proof_type === "pickup_photo" ? "Pickup photo"
-                                : proof.proof_type === "delivery_photo" ? "Delivery photo"
-                                : proof.proof_type === "handover_photo" ? "Handover photo"
-                                : proof.proof_type === "signature" ? "Customer signature"
-                                : "Proof"}
-                            </p>
-                            {proof.file_url ? (
-                              <img
-                                src={proof.file_url}
-                                alt="Delivery proof"
-                                className="mt-3 h-36 w-full rounded-2xl border border-[#4f46e5]/10 object-cover"
-                                loading="lazy"
-                                decoding="async"
-                                onError={(e) => {
-                                  e.currentTarget.style.display = "none";
-                                }}
-                              />
-                            ) : null}
-                          <p className="mt-2 text-xs text-[#777587]">
-                            Captured {formatTime(proof.created_at)}
-                          </p>
+                            {proofUploading ? (
+                              <Loader2 size={16} className="animate-spin" />
+                            ) : (
+                              <Camera size={16} />
+                            )}
+                            {proofUploading ? "Uploading…" : proofLabel}
+                            <input
+                              id="proof-upload"
+                              type="file"
+                              accept="image/*"
+                              capture="environment"
+                              className="hidden"
+                              onChange={(event) => handleProofUpload(event, detailOrder)}
+                              disabled={proofUploading}
+                            />
+                          </label>
                         </div>
-                      ))
-                    ) : (
-                      <div className="rounded-2xl border border-dashed border-[#d8dcf0] bg-[#fafbff] p-4 text-sm text-[#464555] sm:col-span-2">
-                        No proof uploaded yet. Use the upload button to capture pickup or handover.
-                      </div>
-                    )}
-                  </div>
+                        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                          {(orderDetails?.proofs || []).length ? (
+                            orderDetails.proofs.map((proof) => (
+                              <div
+                                key={proof.id}
+                                className="rounded-2xl border border-[#4f46e5]/10 bg-[#f8f9ff] p-3"
+                              >
+                                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#777587]">
+                                  {proof.proof_type === "pickup_photo" ? "Pickup photo"
+                                    : proof.proof_type === "delivery_photo" ? "Delivery photo"
+                                    : proof.proof_type === "handover_photo" ? "Handover photo"
+                                    : proof.proof_type === "signature" ? "Customer signature"
+                                    : "Proof"}
+                                </p>
+                                {proof.file_url ? (
+                                  <img
+                                    src={proof.file_url}
+                                    alt="Delivery proof"
+                                    className="mt-3 h-36 w-full rounded-2xl border border-[#4f46e5]/10 object-cover"
+                                    loading="lazy"
+                                    decoding="async"
+                                    onError={(e) => {
+                                      e.currentTarget.style.display = "none";
+                                    }}
+                                  />
+                                ) : null}
+                                <p className="mt-2 text-xs text-[#777587]">
+                                  Captured {formatTime(proof.created_at)}
+                                </p>
+                              </div>
+                            ))
+                          ) : (
+                            <div className="rounded-2xl border border-dashed border-[#d8dcf0] bg-[#fafbff] p-4 text-sm text-[#464555] sm:col-span-2">
+                              No proof uploaded yet. Use the button above to capture proof at this location.
+                            </div>
+                          )}
+                        </div>
+                      </>
+                    );
+                  })()}
                 </div>
               </div>
 
@@ -1508,6 +1612,28 @@ export default function DeliveryPartnerDashboard() {
                     <div className="mt-4 rounded-2xl bg-[#edf9f1] px-4 py-3 text-sm text-[#1f8f4f]">
                       This delivery is already closed.
                     </div>
+                  )}
+                  {detailOrder.status === "out_for_delivery" && (
+                    <button
+                      type="button"
+                      className="mt-3 w-full rounded-2xl border border-rose-200 bg-rose-50 py-3 text-sm font-semibold text-rose-700 transition-colors hover:bg-rose-100 disabled:opacity-50"
+                      disabled={isUpdatingOrderId === detailOrder.id}
+                      onClick={() =>
+                        handleOrderUpdate(detailOrder.id, {
+                          nextStatus: "delivery_failed",
+                          note: "Delivery partner could not complete delivery. Marked as failed.",
+                          success: "Delivery marked as failed. The store and customer have been notified.",
+                        })
+                      }
+                    >
+                      {statusLoading[detailOrder.id] ? (
+                        <span className="flex items-center justify-center gap-2">
+                          <Loader2 size={15} className="animate-spin" /> Updating…
+                        </span>
+                      ) : (
+                        "Could not deliver — mark as failed"
+                      )}
+                    </button>
                   )}
                 </div>
 

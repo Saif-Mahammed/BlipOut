@@ -32,6 +32,8 @@ import {
   reorderOrder,
   createFavorite,
   createDispute,
+  createReturnRequest,
+  getReturnRequest,
   createOrder as createBackendOrder,
   createReview,
   deleteFavorite,
@@ -101,6 +103,7 @@ import {
   ArrowRight,
   Zap,
   MessageSquare,
+  Navigation,
   ChevronDown,
   Loader,
   Calendar as CalendarIcon,
@@ -899,7 +902,9 @@ const UserDashboard = () => {
                   ? "Delivered"
                   : order.status === "cancelled"
                     ? "Cancelled"
-                    : order.status.replaceAll("_", " "),
+                    : order.status === "delivery_failed"
+                      ? "Delivery Failed"
+                      : order.status.replaceAll("_", " "),
           address: orderAddress,
           storeId: storesById[order.store_id]?.id || order.store_id,
           store_lat: order.store_lat || order.storeLat || storesById[order.store_id]?.latitude,
@@ -911,9 +916,7 @@ const UserDashboard = () => {
           paymentMethod:
             order.payment_method === "wallet"
               ? "Wallet"
-              : order.payment_method === "cash_on_delivery"
-                ? "Cash on Delivery"
-                : "Gateway",
+              : "Online payment",
           deliveryPerson: order.delivery_partner_name || null,
           deliveryPartnerPhone: order.delivery_partner_phone || null,
           instructions: order.special_instructions || "",
@@ -1227,6 +1230,11 @@ const UserDashboard = () => {
   });
   const [orderCommentDraft, setOrderCommentDraft] = useState("");
   const [orderDisputeDraft, setOrderDisputeDraft] = useState("");
+  const [returnRequest, setReturnRequest] = useState(null);
+  const [returnReason, setReturnReason] = useState("");
+  const [returnDetails, setReturnDetails] = useState("");
+  const [isSubmittingReturn, setIsSubmittingReturn] = useState(false);
+  const [returnMsg, setReturnMsg] = useState(null);
   const [isOrderDetailLoading, setIsOrderDetailLoading] = useState(false);
   const [isSubmittingOrderComment, setIsSubmittingOrderComment] = useState(false);
   const [isSubmittingOrderDispute, setIsSubmittingOrderDispute] = useState(false);
@@ -1719,6 +1727,10 @@ const UserDashboard = () => {
       setShowCustomerOrderDetails(true);
       setOrderCommentDraft("");
       setOrderDisputeDraft("");
+      setReturnRequest(null);
+      setReturnReason("");
+      setReturnDetails("");
+      setReturnMsg(null);
       setIsOrderDetailLoading(true);
 
       if (!order.backendOrderId) {
@@ -1752,6 +1764,13 @@ const UserDashboard = () => {
           }
         } catch {
           // No dispute attached yet for this order.
+        }
+
+        try {
+          const rrResponse = await getReturnRequest(order.backendOrderId, "customer");
+          setReturnRequest(rrResponse?.data || null);
+        } catch {
+          setReturnRequest(null);
         }
 
         setCustomerOrderDetailState({
@@ -1916,6 +1935,25 @@ const UserDashboard = () => {
       setIsSubmittingOrderComment(false);
     }
   }, [currentUserProfile.name, orderCommentDraft, selectedCustomerOrder, showToast]);
+
+  const handleSubmitReturnRequest = useCallback(async () => {
+    if (!returnReason || !selectedCustomerOrder?.backendOrderId) return;
+    setIsSubmittingReturn(true);
+    setReturnMsg(null);
+    try {
+      const res = await createReturnRequest(
+        selectedCustomerOrder.backendOrderId,
+        { reason: returnReason, details: returnDetails },
+        "customer"
+      );
+      setReturnRequest(res?.data || { status: "pending" });
+      setReturnMsg({ type: "success", text: "Return request submitted. We'll review it within 1–2 business days." });
+    } catch (err) {
+      setReturnMsg({ type: "error", text: err.message || "Could not submit return request." });
+    } finally {
+      setIsSubmittingReturn(false);
+    }
+  }, [returnReason, returnDetails, selectedCustomerOrder]);
 
   const handleSubmitOrderDispute = useCallback(async () => {
     const trimmedDescription = orderDisputeDraft.trim();
@@ -7614,7 +7652,8 @@ const UserDashboard = () => {
                 text={order.status}
                 variant={
                   order.status === "Delivered" ? "accent2" :
-                  order.status === "In Transit" ? "accent1" : "warning"
+                  order.status === "In Transit" ? "accent1" :
+                  order.status === "Delivery Failed" ? "error" : "warning"
                 }
               />
             </div>
@@ -9751,6 +9790,62 @@ const UserDashboard = () => {
                       </Button>
                     </div>
                   </div>
+
+                  {(selectedCustomerOrder.status === "Delivered" || selectedCustomerOrder.status === "delivered") && (
+                    <div className="rounded-[24px] border border-[#f59e0b]/20 bg-[#fffbeb]/80 p-4">
+                      <h3 className="text-base font-semibold text-[#221814]">Return item</h3>
+                      {returnRequest ? (
+                        <div className="mt-3 space-y-2">
+                          <div className={`rounded-2xl px-4 py-3 text-sm font-medium ${returnRequest.status === "approved" ? "bg-[#edf9f1] text-[#1f8f4f]" : returnRequest.status === "rejected" ? "bg-[#fff5f5] text-[#dc2626]" : "bg-[#fff8e6] text-[#92600a]"}`}>
+                            {returnRequest.status === "approved"
+                              ? `Return approved — ₹${Number(returnRequest.refund_amount || 0).toLocaleString("en-IN")} refunded to your wallet.`
+                              : returnRequest.status === "rejected"
+                                ? `Return rejected${returnRequest.admin_note ? `: ${returnRequest.admin_note}` : "."}`
+                                : "Return request submitted — under review (1–2 business days)."}
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          <p className="mt-2 text-sm text-[#464555]">
+                            Not satisfied with a non-perishable item? Request a return within 7 working days of delivery.
+                          </p>
+                          <select
+                            value={returnReason}
+                            onChange={(e) => setReturnReason(e.target.value)}
+                            className="mt-3 w-full rounded-xl border border-[#f59e0b]/30 bg-white px-4 py-2.5 text-sm focus:border-[#f59e0b] focus:outline-none"
+                          >
+                            <option value="">Select reason</option>
+                            <option value="wrong_item">Wrong item delivered</option>
+                            <option value="damaged">Item damaged or defective</option>
+                            <option value="not_as_described">Not as described</option>
+                            <option value="missing_parts">Missing parts or accessories</option>
+                            <option value="quality_issue">Quality not satisfactory</option>
+                            <option value="other">Other</option>
+                          </select>
+                          <textarea
+                            value={returnDetails}
+                            onChange={(e) => setReturnDetails(e.target.value)}
+                            placeholder="Additional details (optional)"
+                            rows={2}
+                            className="mt-2 w-full rounded-xl border border-[#f59e0b]/30 bg-white px-4 py-2.5 text-sm focus:border-[#f59e0b] focus:outline-none resize-none"
+                          />
+                          {returnMsg && (
+                            <div className={`mt-2 rounded-xl px-4 py-2 text-sm font-medium ${returnMsg.type === "success" ? "bg-[#edf9f1] text-[#1f8f4f]" : "bg-[#fff5f5] text-[#dc2626]"}`}>
+                              {returnMsg.text}
+                            </div>
+                          )}
+                          <button
+                            type="button"
+                            onClick={handleSubmitReturnRequest}
+                            disabled={!returnReason || isSubmittingReturn}
+                            className="mt-3 w-full rounded-2xl border border-[#f59e0b]/40 bg-[#fffbeb] px-4 py-2.5 text-sm font-semibold text-[#92600a] transition-colors hover:bg-[#fef3c7] disabled:cursor-not-allowed disabled:opacity-60"
+                          >
+                            {isSubmittingReturn ? "Submitting…" : "Submit return request"}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  )}
 
                   <div className="rounded-[24px] border border-[#4f46e5]/10 bg-white/85 p-4">
                     <h3 className="text-base font-semibold text-[#221814]">Disputes</h3>

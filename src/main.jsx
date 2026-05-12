@@ -1,7 +1,7 @@
 /* eslint-disable react-refresh/only-export-components */
 import React from "react";
 import ReactDOM from "react-dom/client";
-import { BrowserRouter as Router, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter as Router, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import "./index.css";
 import { AuthProvider } from "@/lib/auth";
 import { useAuth, useUser } from "@/lib/auth-hooks";
@@ -40,6 +40,7 @@ const NotFound = React.lazy(() => import("./pages/NotFound"));
 
 installGlobalErrorReporting();
 removeDarkModePreference();
+installHistoryNavigationGuard();
 
 const ASSET_RECOVERY_KEY = "blipout_asset_recovery_url";
 const ASSET_RECOVERY_PARAM = "blipout_refresh";
@@ -66,6 +67,46 @@ function removeDarkModePreference() {
     attributes: true,
     attributeFilter: ["class", "data-theme", "data-blipout-theme", "style"],
   });
+}
+
+function installHistoryNavigationGuard() {
+  if (typeof window === "undefined" || window.__blipoutHistoryNavigationGuard) return;
+
+  window.__blipoutHistoryNavigationGuard = true;
+  const originalReplaceState = window.history.replaceState.bind(window.history);
+  const originalPushState = window.history.pushState.bind(window.history);
+  const calls = [];
+
+  const normalizeUrl = (url) => {
+    if (url == null) return window.location.href;
+    try {
+      return new URL(String(url), window.location.href).href;
+    } catch {
+      return String(url);
+    }
+  };
+
+  const shouldSkipNavigation = (url) => {
+    const now = Date.now();
+    while (calls.length && now - calls[0] > 10_000) calls.shift();
+    calls.push(now);
+
+    if (normalizeUrl(url) === window.location.href) {
+      return true;
+    }
+
+    return calls.length > 40;
+  };
+
+  window.history.replaceState = function guardedReplaceState(state, title, url) {
+    if (shouldSkipNavigation(url)) return undefined;
+    return originalReplaceState(state, title, url);
+  };
+
+  window.history.pushState = function guardedPushState(state, title, url) {
+    if (shouldSkipNavigation(url)) return undefined;
+    return originalPushState(state, title, url);
+  };
 }
 
 function safeStorageGet(storage, key) {
@@ -248,6 +289,20 @@ const RouteLoader = () => (
   </div>
 );
 
+const SafeNavigate = ({ to, replace = true, state }) => {
+  const location = useLocation();
+  const targetPath = typeof to === "string" ? to : to?.pathname || "";
+  const targetSearch = typeof to === "object" && to?.search ? to.search : "";
+  const currentPath = `${location.pathname}${location.search}`;
+  const nextPath = `${targetPath}${targetSearch}`;
+
+  if (!targetPath || currentPath === nextPath) {
+    return null;
+  }
+
+  return <Navigate to={to} replace={replace} state={state} />;
+};
+
 const ProtectedRoute = ({ children, requiredRole, allowedRoles }) => {
   const { isLoaded, isSignedIn } = useAuth();
   const { user } = useUser();
@@ -270,16 +325,16 @@ const ProtectedRoute = ({ children, requiredRole, allowedRoles }) => {
           : normalizeRole(requiredRole) === USER_ROLES.THELA_VENDOR
             ? ROUTES.LOGIN_THELA
         : ROUTES.LOGIN_CUSTOMER;
-    return <Navigate to={loginRoute} replace />;
+    return <SafeNavigate to={loginRoute} replace />;
   }
 
   const normalizedAllowedRoles = allowedRoles?.map((role) => normalizeRole(role)) || [];
   if (requiredRole && userRole !== normalizeRole(requiredRole)) {
-    return <Navigate to={getDashboardRoute(userRole)} replace />;
+    return <SafeNavigate to={getDashboardRoute(userRole)} replace />;
   }
 
   if (normalizedAllowedRoles.length && !normalizedAllowedRoles.includes(userRole)) {
-    return <Navigate to={getDashboardRoute(userRole)} replace />;
+    return <SafeNavigate to={getDashboardRoute(userRole)} replace />;
   }
 
   if (
@@ -288,7 +343,7 @@ const ProtectedRoute = ({ children, requiredRole, allowedRoles }) => {
     window.location.pathname !== ROUTES.CUSTOMER_ONBOARDING &&
     safeStorageGet(window.localStorage, STORAGE_KEYS.ONBOARDING_DONE) !== "true"
   ) {
-    return <Navigate to={ROUTES.CUSTOMER_ONBOARDING} replace />;
+    return <SafeNavigate to={ROUTES.CUSTOMER_ONBOARDING} replace />;
   }
 
   return (
@@ -312,7 +367,7 @@ const AuthRoute = ({ element }) => {
 
 const LegacyDashboardRedirect = () => {
   const userRole = normalizeRole(safeStorageGet(window.localStorage, STORAGE_KEYS.USER_ROLE));
-  return <Navigate to={getDashboardRoute(userRole)} replace />;
+  return <SafeNavigate to={getDashboardRoute(userRole)} replace />;
 };
 
 function GlobalImageLoadingDefaults() {
@@ -465,7 +520,7 @@ ReactDOM.createRoot(document.getElementById("root")).render(
           <Route path={ROUTES.DASHBOARD} element={<LegacyDashboardRedirect />} />
           <Route
             path={ROUTES.LOGIN}
-            element={<Navigate to={ROUTES.LOGIN_CUSTOMER} replace />}
+            element={<SafeNavigate to={ROUTES.LOGIN_CUSTOMER} replace />}
           />
           <Route
             path={ROUTES.PROFILE}
@@ -477,7 +532,7 @@ ReactDOM.createRoot(document.getElementById("root")).render(
           />
           <Route
             path={ROUTES.SUPPORT}
-            element={<Navigate to="/forgot-password" replace />}
+            element={<SafeNavigate to="/forgot-password" replace />}
           />
 
           <Route path={ROUTES.NOT_FOUND} element={<NotFound />} />

@@ -103,6 +103,8 @@ export const ORDER_STATUS = {
   DELIVERED: "delivered",
   CANCELLED: "cancelled",
   DISPUTED: "disputed",
+  DELIVERY_FAILED: "delivery_failed",
+  RETURNED: "returned",
 };
 
 export const PAYMENT_STATUS = {

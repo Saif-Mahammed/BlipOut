@@ -74,7 +74,7 @@ router.post(
         `insert into wallet_withdrawal_requests
            (user_id, amount, method, account_detail, wallet_txn_id, status)
          values ($1,$2,$3,$4,$5,'pending')`,
-        [req.auth.profile.id, amount, method, accountDetail, debitResult.id],
+        [req.auth.profile.id, amount, method, accountDetail, debitResult.transaction.id],
       );
       return debitResult;
     });
@@ -82,7 +82,7 @@ router.post(
     res.status(201).json({
       success: true,
       data: {
-        txnId: txn.id,
+        txnId: txn.transaction.id,
         amount,
         method,
         status: "pending",
@@ -98,9 +98,11 @@ router.get(
   asyncHandler(async (req, res) => {
     const { rows } = await query(
       `select wt.id, wt.amount, wt.note, wt.created_at,
-              wt.status, wt.transaction_type
+              wt.status, wt.transaction_type,
+              wwr.method, wwr.account_detail, wwr.status as request_status, wwr.admin_note
        from wallet_transactions wt
        join wallets w on w.id = wt.wallet_id
+       left join wallet_withdrawal_requests wwr on wwr.wallet_txn_id = wt.id
        where w.user_id = $1 and wt.transaction_type = 'withdrawal'
        order by wt.created_at desc limit 20`,
       [req.auth.profile.id],

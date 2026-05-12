@@ -79,6 +79,7 @@ import {
   Ban,
   Camera,
   CheckCircle,
+  FileText,
   ImageOff,
   Inbox,
   Languages,
@@ -91,6 +92,7 @@ import {
   ShieldOff,
   Sparkles,
   Star,
+  Store,
   Wand2,
   X,
 } from "lucide-react";
@@ -106,6 +108,7 @@ import {
   addOrderComment,
   createStoreProduct as createBackendStoreProduct,
   deleteStoreProduct as deleteBackendStoreProduct,
+  downloadOrderInvoice,
   getBackendHealth,
   getOrders as getBackendOrders,
   getDisputeDetails,
@@ -117,6 +120,7 @@ import {
   getStorePayoutSetup,
   getStoreProducts as getBackendStoreProducts,
   getWalletSummary,
+  getWalletWithdrawalRequests,
   sendAssistantChat,
   resolveDispute,
   uploadOrderProof,
@@ -133,12 +137,27 @@ import { BlipOutWordmark } from "@/components/brand/BlipOutWordmark";
 
 const SalesBarChart = lazy(() => import("@/components/SalesBarChart"));
 
-function WithdrawalRequestPanel({ walletBalance, payoutSetup, storeOwnerRole }) {
+function WithdrawalRequestPanel({ walletBalance, lockedBalance = 0, payoutSetup, storeOwnerRole }) {
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState("upi");
   const [accountDetail, setAccountDetail] = useState(payoutSetup?.payoutUpiId || "");
   const [loading, setLoading] = useState(false);
   const [msg, setMsg] = useState(null);
+  const [history, setHistory] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(true);
+
+  const loadHistory = useCallback(async () => {
+    try {
+      const result = await getWalletWithdrawalRequests(storeOwnerRole);
+      setHistory(Array.isArray(result?.data) ? result.data : []);
+    } catch {
+      // non-critical — silently ignore
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, [storeOwnerRole]);
+
+  useEffect(() => { loadHistory(); }, [loadHistory]);
 
   const handleWithdraw = async () => {
     const amtNum = Number(amount);
@@ -151,6 +170,7 @@ function WithdrawalRequestPanel({ walletBalance, payoutSetup, storeOwnerRole }) 
       await requestWalletWithdrawal({ amount: amtNum, method, accountDetail: accountDetail.trim() }, storeOwnerRole);
       setMsg({ type: "success", text: `₹${amtNum.toLocaleString("en-IN")} withdrawal requested. Processing within 1–2 business days.` });
       setAmount("");
+      loadHistory();
     } catch (err) {
       setMsg({ type: "error", text: err.message || "Withdrawal failed." });
     } finally {
@@ -158,62 +178,123 @@ function WithdrawalRequestPanel({ walletBalance, payoutSetup, storeOwnerRole }) 
     }
   };
 
+  const statusColor = (s) =>
+    s === "processed" ? "text-[#1f8f4f] bg-[#edf9f1]"
+      : s === "rejected" ? "text-[#dc2626] bg-[#fff5f5]"
+      : "text-[#92600a] bg-[#fff8e6]";
+
+  const statusLabel = (txn) => {
+    const s = txn.request_status || txn.status || "pending";
+    if (s === "processed") return "Sent";
+    if (s === "rejected") return "Rejected";
+    return "Pending";
+  };
+
+  const utrFromNote = (txn) => {
+    const note = txn.admin_note || "";
+    return note.startsWith("UTR:") ? note : null;
+  };
+
   return (
-    <div className="mt-4 rounded-2xl border border-[#4f46e5]/10 bg-white p-5 shadow-sm">
-      <p className="font-semibold text-[#131b2e]">Withdraw from wallet</p>
-      <p className="mt-1 text-sm text-[#464555]">
-        Available balance: <span className="font-semibold text-[#131b2e]">₹{walletBalance.toLocaleString("en-IN")}</span>
-      </p>
-      <div className="mt-4 space-y-3">
-        <div>
-          <label className="text-xs font-semibold uppercase tracking-[0.14em] text-[#464555]">Amount (₹)</label>
-          <input
-            type="number"
-            min="10"
-            max={walletBalance}
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            placeholder="Enter amount"
-            className="mt-1 w-full rounded-xl border border-[#131b2e]/10 px-4 py-2.5 text-sm focus:border-[#4f46e5] focus:outline-none"
-          />
+    <div className="mt-4 space-y-4">
+      <div className="rounded-2xl border border-[#4f46e5]/10 bg-white p-5 shadow-sm">
+        <p className="font-semibold text-[#131b2e]">Withdraw from wallet</p>
+        <p className="mt-1 text-sm text-[#464555]">
+          Total balance: <span className="font-semibold text-[#131b2e]">₹{walletBalance.toLocaleString("en-IN")}</span>
+        </p>
+        {lockedBalance > 0 && (
+          <div className="mt-2 rounded-xl bg-[#fff8e6] px-3 py-2 text-xs text-[#92600a]">
+            <span className="font-semibold">₹{lockedBalance.toLocaleString("en-IN")} held</span> — 7-day return window. Available to withdraw: <span className="font-semibold">₹{Math.max(0, walletBalance - lockedBalance).toLocaleString("en-IN")}</span>
+          </div>
+        )}
+        <div className="mt-4 space-y-3">
+          <div>
+            <label className="text-xs font-semibold uppercase tracking-[0.14em] text-[#464555]">Amount (₹)</label>
+            <input
+              type="number"
+              min="10"
+              max={walletBalance}
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              placeholder="Enter amount"
+              className="mt-1 w-full rounded-xl border border-[#131b2e]/10 px-4 py-2.5 text-sm focus:border-[#4f46e5] focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="text-xs font-semibold uppercase tracking-[0.14em] text-[#464555]">Method</label>
+            <select
+              value={method}
+              onChange={(e) => setMethod(e.target.value)}
+              className="mt-1 w-full rounded-xl border border-[#131b2e]/10 px-4 py-2.5 text-sm focus:border-[#4f46e5] focus:outline-none"
+            >
+              <option value="upi">UPI</option>
+              <option value="bank">Bank transfer (NEFT/IMPS)</option>
+            </select>
+          </div>
+          <div>
+            <label className="text-xs font-semibold uppercase tracking-[0.14em] text-[#464555]">
+              {method === "upi" ? "UPI ID" : "Bank account number"}
+            </label>
+            <input
+              type="text"
+              value={accountDetail}
+              onChange={(e) => setAccountDetail(e.target.value)}
+              placeholder={method === "upi" ? "yourname@upi" : "Account number"}
+              className="mt-1 w-full rounded-xl border border-[#131b2e]/10 px-4 py-2.5 text-sm focus:border-[#4f46e5] focus:outline-none"
+            />
+          </div>
         </div>
-        <div>
-          <label className="text-xs font-semibold uppercase tracking-[0.14em] text-[#464555]">Method</label>
-          <select
-            value={method}
-            onChange={(e) => setMethod(e.target.value)}
-            className="mt-1 w-full rounded-xl border border-[#131b2e]/10 px-4 py-2.5 text-sm focus:border-[#4f46e5] focus:outline-none"
-          >
-            <option value="upi">UPI</option>
-            <option value="bank">Bank transfer (NEFT/IMPS)</option>
-          </select>
-        </div>
-        <div>
-          <label className="text-xs font-semibold uppercase tracking-[0.14em] text-[#464555]">
-            {method === "upi" ? "UPI ID" : "Bank account number"}
-          </label>
-          <input
-            type="text"
-            value={accountDetail}
-            onChange={(e) => setAccountDetail(e.target.value)}
-            placeholder={method === "upi" ? "yourname@upi" : "Account number"}
-            className="mt-1 w-full rounded-xl border border-[#131b2e]/10 px-4 py-2.5 text-sm focus:border-[#4f46e5] focus:outline-none"
-          />
-        </div>
+        {msg && (
+          <div className={`mt-3 rounded-xl px-4 py-2.5 text-sm font-medium ${msg.type === "success" ? "bg-[#edf9f1] text-[#1f8f4f]" : "bg-[#fff5f5] text-[#dc2626]"}`}>
+            {msg.text}
+          </div>
+        )}
+        <button
+          type="button"
+          onClick={handleWithdraw}
+          disabled={loading || walletBalance < 10}
+          className="mt-4 rounded-2xl bg-[#4f46e5] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#3525cd] disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {loading ? "Requesting..." : "Request withdrawal"}
+        </button>
       </div>
-      {msg && (
-        <div className={`mt-3 rounded-xl px-4 py-2.5 text-sm font-medium ${msg.type === "success" ? "bg-[#edf9f1] text-[#1f8f4f]" : "bg-[#fff5f5] text-[#dc2626]"}`}>
-          {msg.text}
-        </div>
-      )}
-      <button
-        type="button"
-        onClick={handleWithdraw}
-        disabled={loading || walletBalance < 10}
-        className="mt-4 rounded-2xl bg-[#4f46e5] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#3525cd] disabled:cursor-not-allowed disabled:opacity-60"
-      >
-        {loading ? "Requesting..." : "Request withdrawal"}
-      </button>
+
+      <div className="rounded-2xl border border-[#4f46e5]/10 bg-white p-5 shadow-sm">
+        <p className="font-semibold text-[#131b2e]">Withdrawal history</p>
+        {historyLoading ? (
+          <p className="mt-3 text-sm text-[#777587]">Loading…</p>
+        ) : history.length ? (
+          <div className="mt-3 divide-y divide-[#f2f3ff]">
+            {history.map((txn) => (
+              <div key={txn.id} className="py-3 space-y-1">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-semibold text-[#131b2e]">
+                      ₹{Number(txn.amount).toLocaleString("en-IN")}
+                    </p>
+                    <p className="text-xs text-[#777587]">
+                      {txn.account_detail ? `${(txn.method || "upi").toUpperCase()} · ${txn.account_detail}` : ""}
+                    </p>
+                    <p className="text-xs text-[#777587]">
+                      {txn.created_at ? new Date(txn.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : ""}
+                    </p>
+                  </div>
+                  <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${statusColor(txn.request_status || txn.status || "pending")}`}>
+                    {statusLabel(txn)}
+                  </span>
+                </div>
+                {utrFromNote(txn) && (
+                  <p className="text-xs font-mono text-[#1f8f4f] bg-[#edf9f1] rounded-lg px-3 py-1.5">
+                    {utrFromNote(txn)}
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="mt-3 text-sm text-[#777587]">No withdrawals yet.</p>
+        )}
+      </div>
     </div>
   );
 }
@@ -414,6 +495,8 @@ const mapBackendProductToInventoryItem = (product) => {
     weight: "",
     storageInstructions: "Store in a cool, dry place",
     featured: Boolean(product.is_featured),
+    gstRate: Number(product.gst_rate || 0),
+    gstMode: product.gst_mode || "no_gst",
   };
 };
 
@@ -528,6 +611,8 @@ const mapBackendOrderToOwnerCard = (order) => {
     status = "Completed";
   } else if (order.status === "cancelled") {
     status = "Rejected";
+  } else if (order.status === "delivery_failed") {
+    status = "Failed Delivery";
   }
 
   const totalAmount = Math.round(
@@ -561,9 +646,7 @@ const mapBackendOrderToOwnerCard = (order) => {
     paymentMethod:
       order.payment_method === "wallet"
         ? "Wallet"
-        : order.payment_method === "cash_on_delivery"
-          ? "Cash on Delivery"
-          : "Gateway",
+        : "Online payment",
     totalAmount: `₹${totalAmount.toLocaleString("en-IN")}`,
     payoutStatus:
       status === "Completed"
@@ -625,6 +708,7 @@ const StoreOwnerDashboard = () => {
   const [backendStoreId, setBackendStoreId] = useState(null);
   const [ownerSyncStamp, setOwnerSyncStamp] = useState(null);
   const [ownerWalletBalance, setOwnerWalletBalance] = useState(0);
+  const [ownerLockedBalance, setOwnerLockedBalance] = useState(0);
   const ownerDisplayName =
     backendProfile?.full_name || user?.fullName || user?.firstName || "Store owner";
   const ownerEmail =
@@ -680,6 +764,7 @@ const StoreOwnerDashboard = () => {
     setBackendStoreId(ownerStore?.id || null);
 
     setOwnerWalletBalance(Number(walletResponse?.data?.wallet?.current_balance || 0));
+    setOwnerLockedBalance(Number(walletResponse?.data?.wallet?.locked_balance || 0));
 
     const mergedSettings = {
       ...(ownerStore
@@ -693,6 +778,9 @@ const StoreOwnerDashboard = () => {
             bannerUrl: ownerStore.banner_url || "",
             isOpen: ownerStore.visibility_active !== false,
             onboardingStatus: ownerStore.onboarding_status || "",
+            gstRegistered: Boolean(ownerStore.gst_registered),
+            gstin: ownerStore.gstin || "",
+            billingAddress: ownerStore.billing_address || ownerStore.address_line_1 || "",
           }
         : {}),
     };
@@ -975,6 +1063,8 @@ const StoreOwnerDashboard = () => {
     emoji: "📦",
     imageUrl: "",
     photoFileName: "",
+    gstRate: 0,
+    gstMode: "no_gst",
   });
   const [productAssistLoading, setProductAssistLoading] = useState(false);
   const [productImageUploadLoading, setProductImageUploadLoading] = useState(false);
@@ -997,6 +1087,9 @@ const StoreOwnerDashboard = () => {
     logoUrl: "",
     bannerUrl: "",
     onboardingStatus: "",
+    gstRegistered: false,
+    gstin: "",
+    billingAddress: "",
   }));
   const [storeAssetUploadState, setStoreAssetUploadState] = useState({
     logo: false,
@@ -1504,6 +1597,28 @@ const StoreOwnerDashboard = () => {
     showNotificationMsg("This order is not connected to the live backend yet.", "error");
   };
 
+  const handleDownloadInvoice = useCallback(async (order) => {
+    if (!order?.backendOrderId && !order?.id) {
+      showNotificationMsg("Invoice is available once the order is synced to the backend.", "error");
+      return;
+    }
+    const invoiceId = order.backendOrderId || order.id;
+    try {
+      const blob = await downloadOrderInvoice(invoiceId, "store_owner");
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `blipout-invoice-${String(invoiceId).slice(0, 8)}.html`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      showNotificationMsg("Invoice downloaded — open the file and use Print → Save as PDF.", "success");
+    } catch (err) {
+      showNotificationMsg(err.message || "Could not download invoice right now.", "error");
+    }
+  }, []);
+
   // View order details
   const handleViewOrderDetails = useCallback(async (order) => {
     setSelectedOrder(order);
@@ -1807,6 +1922,8 @@ const StoreOwnerDashboard = () => {
       emoji: "📦",
       imageUrl: "",
       photoFileName: "",
+      gstRate: 0,
+      gstMode: "no_gst",
     });
     setAddProductTab("basic");
     setVoiceCaptureTarget("");
@@ -2083,8 +2200,8 @@ const StoreOwnerDashboard = () => {
             unit: newProduct.weightUnit || "unit",
             imageUrl: productToAdd.imageUrl || undefined,
             isActive: productToAdd.status !== "Out of Stock",
-            gstRate: 0,
-            gstMode: "no_gst",
+            gstRate: Number(newProduct.gstRate || 0),
+            gstMode: newProduct.gstMode || "no_gst",
           },
           "store_owner"
         );
@@ -2172,8 +2289,8 @@ const StoreOwnerDashboard = () => {
             unit,
             imageUrl: selectedProduct.imageUrl || "",
             isActive: updatedStatus !== "Out of Stock",
-            gstRate: 0,
-            gstMode: "no_gst",
+            gstRate: Number(selectedProduct.gstRate || 0),
+            gstMode: selectedProduct.gstMode || "no_gst",
           },
           "store_owner"
         );
@@ -2347,6 +2464,9 @@ const StoreOwnerDashboard = () => {
             phone: nextSettings.phone,
             email: nextSettings.email,
             addressLine1: nextSettings.address,
+            gstRegistered: Boolean(nextSettings.gstRegistered),
+            gstin: nextSettings.gstRegistered ? nextSettings.gstin || null : null,
+            billingAddress: nextSettings.billingAddress || nextSettings.address,
           },
           "store_owner"
         );
@@ -2361,6 +2481,9 @@ const StoreOwnerDashboard = () => {
             phone: updatedStore.phone || nextSettings.phone,
             email: updatedStore.email || nextSettings.email,
             address: updatedStore.address_line_1 || nextSettings.address,
+            gstRegistered: Boolean(updatedStore.gst_registered),
+            gstin: updatedStore.gstin || "",
+            billingAddress: updatedStore.billing_address || nextSettings.billingAddress || nextSettings.address,
             backendStoreId: updatedStore.id,
           }));
         }
@@ -2700,6 +2823,8 @@ const StoreOwnerDashboard = () => {
         return "bg-blue-100 text-blue-800";
       case "Completed":
         return "bg-[#4f46e5] text-white";
+      case "Failed Delivery":
+        return "bg-rose-100 text-rose-700";
       default:
         return "bg-[#f3f0ff] text-[#4b4484]";
     }
@@ -5520,7 +5645,7 @@ const StoreOwnerDashboard = () => {
             {isSavingPayoutSetup ? "Saving..." : "Save bank details"}
           </button>
         </div>
-        <WithdrawalRequestPanel walletBalance={ownerWalletBalance} payoutSetup={payoutSetup} storeOwnerRole="store_owner" />
+        <WithdrawalRequestPanel walletBalance={ownerWalletBalance} lockedBalance={ownerLockedBalance} payoutSetup={payoutSetup} storeOwnerRole="store_owner" />
         <div className="mt-4 rounded-2xl border border-[#4f46e5]/10 bg-white p-5">
           <p className="font-semibold text-[#131b2e]">Reservation requests</p>
           <p className="mt-1 text-sm text-[#464555]">
@@ -5619,6 +5744,50 @@ const StoreOwnerDashboard = () => {
                   name="address"
                   className="h-10 sm:h-12 text-sm sm:text-base"
                 />
+              </div>
+
+              <div className="rounded-2xl border border-[#4f46e5]/10 bg-[#faf8ff] p-4">
+                <div className="flex items-center justify-between gap-4">
+                  <div>
+                    <Label htmlFor="gstRegistered">GST registered store</Label>
+                    <p className="mt-1 text-xs text-[#464555]">
+                      Enable this for Big Stores or any seller that must show GST on invoices.
+                    </p>
+                  </div>
+                  <Switch
+                    id="gstRegistered"
+                    checked={Boolean(storeSettings.gstRegistered)}
+                    onCheckedChange={(checked) =>
+                      setStoreSettings((prev) => ({ ...prev, gstRegistered: checked }))
+                    }
+                  />
+                </div>
+                {storeSettings.gstRegistered ? (
+                  <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+                    <div className="space-y-2">
+                      <Label htmlFor="gstin">GSTIN</Label>
+                      <Input
+                        id="gstin"
+                        name="gstin"
+                        value={storeSettings.gstin || ""}
+                        onChange={handleSettingsChange}
+                        placeholder="22AAAAA0000A1Z5"
+                        className="h-10 sm:h-12 text-sm sm:text-base"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="billingAddress">Billing address</Label>
+                      <Input
+                        id="billingAddress"
+                        name="billingAddress"
+                        value={storeSettings.billingAddress || ""}
+                        onChange={handleSettingsChange}
+                        placeholder="Use store address if same"
+                        className="h-10 sm:h-12 text-sm sm:text-base"
+                      />
+                    </div>
+                  </div>
+                ) : null}
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -5920,12 +6089,35 @@ const StoreOwnerDashboard = () => {
                 <div className="space-y-2">
                   <Button
                     variant="outline"
-	                    className="h-10 w-full border-[#4f46e5]/15 bg-white text-sm text-[#131b2e] hover:bg-[#faf8ff] sm:h-12 sm:text-base"
+                    className="h-10 w-full border-[#4f46e5]/15 bg-white text-sm text-[#131b2e] hover:bg-[#faf8ff] sm:h-12 sm:text-base"
+                    onClick={() => {
+                      const allOrders = [...orders, ...completedOrdersList];
+                      if (!allOrders.length) return;
+                      const header = ["Order Number","Customer","Status","Items","Total (\u20b9)","Payment Method","Date"].join(",");
+                      const rows = allOrders.map((o) => [
+                        o.orderNumber || o.id,
+                        (o.customer || o.customerName || "Customer").replace(/,/g," "),
+                        o.status,
+                        o.quantity || "",
+                        Number(o.price || o.grandTotal || 0).toFixed(2),
+                        (o.paymentMethod || "").replace(/,/g," "),
+                        o.createdAt ? new Date(o.createdAt).toLocaleDateString("en-IN") : "",
+                      ].join(","));
+                      const csv = [header,...rows].join("\n");
+                      const blob = new Blob([csv],{type:"text/csv"});
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement("a");
+                      a.href = url;
+                      a.download = `${(storeName||"store").replace(/\s+/g,"-").toLowerCase()}-orders-${new Date().toISOString().slice(0,10)}.csv`;
+                      a.click();
+                      URL.revokeObjectURL(url);
+                    }}
                   >
+                    <FileText size={15} className="mr-1.5" />
                     Export Store Data
                   </Button>
-	                  <p className="text-center text-xs text-[#464555]">
-                    Download all store data in CSV format
+                  <p className="text-center text-xs text-[#464555]">
+                    Download all orders as CSV
                   </p>
                 </div>
                 <div className="space-y-2">
@@ -6986,6 +7178,14 @@ const StoreOwnerDashboard = () => {
           <DialogFooter className="flex justify-end gap-2 flex-wrap">
             <Button
               variant="outline"
+              onClick={() => handleDownloadInvoice(selectedOrder)}
+              className="text-sm sm:text-base py-1 sm:py-2 px-2 sm:px-4"
+            >
+              <FileText size={15} className="mr-1.5" />
+              Tax invoice
+            </Button>
+            <Button
+              variant="outline"
               onClick={() => setShowOrderDetails(false)}
               className="text-sm sm:text-base py-1 sm:py-2 px-2 sm:px-4"
             >
@@ -7967,6 +8167,46 @@ const StoreOwnerDashboard = () => {
                     </p>
                   </div>
 
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="space-y-1 sm:space-y-2">
+                      <Label htmlFor="gstMode" className="text-xs font-medium sm:text-sm md:text-base">
+                        GST mode
+                      </Label>
+                      <Select
+                        value={newProduct.gstMode}
+                        onValueChange={(value) =>
+                          setNewProduct((prev) => ({ ...prev, gstMode: value }))
+                        }
+                      >
+                        <SelectTrigger className="h-10 border-[#131b2e]/10 bg-white">
+                          <SelectValue placeholder="GST mode" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="no_gst">No GST</SelectItem>
+                          <SelectItem value="gst_included">GST included</SelectItem>
+                          <SelectItem value="gst_extra">GST extra</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-1 sm:space-y-2">
+                      <Label htmlFor="gstRate" className="text-xs font-medium sm:text-sm md:text-base">
+                        GST rate %
+                      </Label>
+                      <Input
+                        id="gstRate"
+                        name="gstRate"
+                        type="number"
+                        min="0"
+                        max="100"
+                        step="0.01"
+                        value={newProduct.gstRate}
+                        onChange={handleProductFormChange}
+                        disabled={newProduct.gstMode === "no_gst"}
+                        className="h-10 border-[#131b2e]/10 bg-white"
+                      />
+                    </div>
+                  </div>
+
                   <div className="space-y-1 sm:space-y-2">
                     <Label htmlFor="supplier" className="text-xs font-medium sm:text-sm md:text-base">
                       Supplier
@@ -8398,6 +8638,49 @@ const StoreOwnerDashboard = () => {
                     }}
                     className="border-gray-200 bg-white focus:border-blue-300 focus:ring-blue-300 h-8 sm:h-9 md:h-10 text-xs sm:text-sm md:text-base"
                   />
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="space-y-1 sm:space-y-2">
+                    <Label className="font-['Satoshi',sans-serif] text-xs sm:text-sm md:text-base font-medium">
+                      GST mode
+                    </Label>
+                    <Select
+                      value={selectedProduct.gstMode || "no_gst"}
+                      onValueChange={(value) =>
+                        setSelectedProduct((prev) => ({ ...prev, gstMode: value }))
+                      }
+                    >
+                      <SelectTrigger className="border-gray-200 bg-white focus:ring-blue-300 h-8 sm:h-9 md:h-10 text-xs sm:text-sm md:text-base">
+                        <SelectValue placeholder="GST mode" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="no_gst">No GST</SelectItem>
+                        <SelectItem value="gst_included">GST included</SelectItem>
+                        <SelectItem value="gst_extra">GST extra</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1 sm:space-y-2">
+                    <Label
+                      htmlFor="edit-gstRate"
+                      className="font-['Satoshi',sans-serif] text-xs sm:text-sm md:text-base font-medium"
+                    >
+                      GST rate %
+                    </Label>
+                    <Input
+                      id="edit-gstRate"
+                      name="gstRate"
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.01"
+                      value={selectedProduct.gstRate || 0}
+                      onChange={handleEditProductChange}
+                      disabled={(selectedProduct.gstMode || "no_gst") === "no_gst"}
+                      className="border-gray-200 bg-white focus:border-blue-300 focus:ring-blue-300 h-8 sm:h-9 md:h-10 text-xs sm:text-sm md:text-base"
+                    />
+                  </div>
                 </div>
 
                 <div className="space-y-1 sm:space-y-2">

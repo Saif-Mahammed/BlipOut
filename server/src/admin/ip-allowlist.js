@@ -13,7 +13,7 @@ export function getAdminRequestIp(req) {
 export async function readAdminIpAllowlist() {
   const redis = await ensureRedisConnection().catch(() => null);
   if (!redis) {
-    return [];
+    return null;
   }
   return redis.smembers(ADMIN_IP_ALLOWLIST_KEY);
 }
@@ -21,6 +21,10 @@ export async function readAdminIpAllowlist() {
 export async function requireAdminPortalIpAllowlist(req, res, next) {
   try {
     const entries = await readAdminIpAllowlist();
+    if (entries === null) {
+      res.status(503).json({ success: false, error: "Admin panel unavailable: cannot verify IP allowlist." });
+      return;
+    }
     if (!entries.length || entries.includes(getAdminRequestIp(req))) {
       next();
       return;

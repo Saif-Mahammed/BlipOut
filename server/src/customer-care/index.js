@@ -6,6 +6,8 @@ import { query } from "../db/pool.js";
 
 const router = Router();
 const sessions = new Map();
+const loginAttempts = new Map();
+const SESSION_TTL_MS = 8 * 3600 * 1000;
 
 const TICKET_STATUSES = new Set(["open", "pending", "waiting_customer", "resolved", "closed"]);
 const TICKET_PRIORITIES = new Set(["low", "normal", "high", "urgent"]);
@@ -25,8 +27,25 @@ function requireSession(req, res, next) {
   if (!token || !sessions.has(token)) {
     return res.status(401).json({ success: false, error: "Unauthorized" });
   }
-  req.careSession = sessions.get(token);
+  const session = sessions.get(token);
+  if (session._exp <= Date.now()) {
+    sessions.delete(token);
+    return res.status(401).json({ success: false, error: "Session expired" });
+  }
+  req.careSession = session;
   return next();
+}
+
+function recordLoginFailure(ip) {
+  const current = loginAttempts.get(ip) || { count: 0, firstAt: Date.now(), lockedUntil: 0 };
+  const withinWindow = Date.now() - current.firstAt < 15 * 60 * 1000;
+  const next = withinWindow
+    ? { ...current, count: current.count + 1 }
+    : { count: 1, firstAt: Date.now(), lockedUntil: 0 };
+  if (next.count >= 10) {
+    next.lockedUntil = Date.now() + 30 * 60 * 1000;
+  }
+  loginAttempts.set(ip, next);
 }
 
 function wantsHtml(req) {
@@ -51,6 +70,12 @@ function getPage(value) {
 router.use(requireConfigured);
 
 router.post("/login", async (req, res) => {
+  const ip = req.ip || req.socket?.remoteAddress || "unknown";
+  const attempt = loginAttempts.get(ip);
+  if (attempt?.lockedUntil && attempt.lockedUntil > Date.now()) {
+    return res.status(429).json({ success: false, error: "Too many failed attempts. Try again later." });
+  }
+
   const { username, password } = req.body || {};
   const normalizedUsername = String(username || "").trim().toLowerCase();
   const staff = await query(
@@ -87,10 +112,12 @@ router.post("/login", async (req, res) => {
   }
 
   if (!sessionUser) {
+    recordLoginFailure(ip);
     return res.status(401).json({ success: false, error: "Invalid credentials" });
   }
+  loginAttempts.delete(ip);
   const token = randomUUID();
-  sessions.set(token, { ...sessionUser, at: Date.now() });
+  sessions.set(token, { ...sessionUser, at: Date.now(), _exp: Date.now() + SESSION_TTL_MS });
   res.cookie("blipout_care", token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
@@ -323,7 +350,7 @@ router.get("/customers/:userId/orders", async (req, res) => {
             s.business_name as store_name
      from orders o
      join stores s on s.id = o.store_id
-     where o.customer_user_id = $1
+     where o.user_id = $1
      order by o.created_at desc
      limit 30`,
     [req.params.userId],

@@ -15,6 +15,7 @@ import developerPanel from "./developer/index.js";
 import razorpayWebhook from "./routes/razorpay-webhook.js";
 import { getLivenessStatus, getReadinessStatus } from "./services/health-service.js";
 import apiRoutes from "./routes/index.js";
+import authRoutes from "./routes/auth-routes.js";
 import publicRoutes from "./routes/public-routes.js";
 import { requireAuth } from "./middleware/auth.js";
 import { errorHandler } from "./middleware/error-handler.js";
@@ -76,13 +77,10 @@ const corsOptions = {
     "Authorization",
     "Accept",
     "Accept-Language",
-    "x-dev-role",
-    "x-dev-user",
-    "x-dev-user-id",
-    "x-dev-email",
-    "x-dev-name",
-    "x-dev-auth",
     "x-requested-with",
+    ...(env.nodeEnv !== "production"
+      ? ["x-dev-role", "x-dev-user", "x-dev-user-id", "x-dev-email", "x-dev-name", "x-dev-auth"]
+      : []),
   ],
 };
 
@@ -136,7 +134,6 @@ app.use(
         ],
         "script-src": [
           "'self'",
-          "'unsafe-inline'",
           "https://cdn.jsdelivr.net",
           "https://checkout.razorpay.com",
           "https://maps.googleapis.com",
@@ -238,17 +235,20 @@ app.get(["/blipout-admin", "/blipout-admin/panel"], (req, res) => {
   sendPortalHtml(res, adminPanelHtml);
 });
 
+app.use(["/customer-care", "/customer-care/api"], requireAdminPortalIpAllowlist);
 app.use("/customer-care/api", noStorePortalResponses, customerCarePanel);
 app.get(["/customer-care", "/customer-care/panel"], (req, res) => {
   sendPortalHtml(res, customerCarePanelHtml);
 });
 
+app.use(["/developer-portal", "/developer-portal/api"], requireAdminPortalIpAllowlist);
 app.use("/developer-portal/api", noStorePortalResponses, developerPanel);
 app.get(["/developer-portal", "/developer-portal/panel"], (req, res) => {
   sendPortalHtml(res, developerPanelHtml);
 });
 
 app.use("/api/v1/public", publicRoutes);
+app.use("/api/v1/auth", authRoutes);
 app.use("/api/v1", requireAuth, apiRoutes);
 app.use(notFoundHandler);
 app.use(errorHandler);

@@ -67,9 +67,10 @@ async function insertWalletTransaction(client, payload) {
         opening_balance,
         closing_balance,
         status,
-        note
+        note,
+        locked_until
       )
-      values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+      values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
       returning *
     `,
     [
@@ -84,10 +85,24 @@ async function insertWalletTransaction(client, payload) {
       payload.closingBalance,
       payload.status ?? PAYMENT_STATUS.PAID,
       payload.note ?? null,
+      payload.lockedUntil ?? null,
     ]
   );
 
   return result.rows[0];
+}
+
+async function getLockedBalance(client, userId) {
+  const result = await client.query(
+    `select coalesce(sum(amount), 0) as locked
+     from wallet_transactions
+     where user_id = $1
+       and direction = 'credit'
+       and locked_until > now()
+       and status = 'paid'`,
+    [userId]
+  );
+  return roundMoney(Number(result.rows[0]?.locked || 0));
 }
 
 export async function getWalletTransactions(client, userId, options = {}) {
@@ -123,9 +138,14 @@ export async function getWalletSummary(client, userId, options = {}) {
     limit: options.limit,
     offset: options.offset,
   });
+  const lockedBalance = await getLockedBalance(client, userId);
 
   return {
-    wallet,
+    wallet: {
+      ...wallet,
+      locked_balance: lockedBalance,
+      available_balance: roundMoney(Number(wallet.current_balance) - lockedBalance),
+    },
     transactions: transactionSummary.transactions,
     total: transactionSummary.total,
     limit: transactionSummary.limit,
@@ -139,10 +159,18 @@ export async function creditWallet(client, payload) {
   const openingBalance = roundMoney(wallet.current_balance);
   const closingBalance = roundMoney(openingBalance + amount);
 
+  const REFUND_TYPES = new Set(["refund", WALLET_TRANSACTION_TYPE.REFUND]);
   if (payload.transactionType === WALLET_TRANSACTION_TYPE.TOPUP || payload.transactionType === "topup") {
     assertCondition(
       closingBalance <= WALLET_HARD_CAP,
       `Wallet balance cannot exceed ₹${WALLET_HARD_CAP}.`,
+      400,
+      "WALLET_BALANCE_CAP_EXCEEDED"
+    );
+  } else if (REFUND_TYPES.has(payload.transactionType)) {
+    assertCondition(
+      closingBalance <= WALLET_HARD_CAP * 2,
+      `Refund would exceed the maximum allowed wallet balance.`,
       400,
       "WALLET_BALANCE_CAP_EXCEEDED"
     );
@@ -159,6 +187,7 @@ export async function creditWallet(client, payload) {
     openingBalance,
     closingBalance,
     note: payload.note,
+    lockedUntil: payload.lockedUntil ?? null,
   });
 
   await client.query(
@@ -175,12 +204,25 @@ export async function debitWallet(client, payload) {
   const openingBalance = roundMoney(wallet.current_balance);
   const closingBalance = roundMoney(openingBalance - amount);
 
-  assertCondition(
-    closingBalance >= 0,
-    "Insufficient wallet balance.",
-    409,
-    "WALLET_INSUFFICIENT_BALANCE"
-  );
+  if (payload.transactionType === WALLET_TRANSACTION_TYPE.WITHDRAWAL) {
+    const locked = await getLockedBalance(client, payload.userId);
+    const available = roundMoney(openingBalance - locked);
+    assertCondition(
+      available >= amount,
+      locked > 0
+        ? `₹${locked.toLocaleString("en-IN")} of your balance is held in escrow for the 7-day return window. Available for withdrawal: ₹${available.toLocaleString("en-IN")}.`
+        : "Insufficient wallet balance.",
+      409,
+      "WALLET_INSUFFICIENT_BALANCE"
+    );
+  } else {
+    assertCondition(
+      closingBalance >= 0,
+      "Insufficient wallet balance.",
+      409,
+      "WALLET_INSUFFICIENT_BALANCE"
+    );
+  }
 
   const transaction = await insertWalletTransaction(client, {
     walletId: wallet.id,

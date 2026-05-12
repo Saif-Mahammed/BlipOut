@@ -153,9 +153,91 @@
     @media(max-width:1100px){.layout{grid-template-columns:1fr}.sidebar{height:auto;position:relative}.sidebar-footer{margin-top:0}.nav{grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible}.db-grid,.command-grid,.pricing-panel{grid-template-columns:1fr}.db-list{grid-template-columns:repeat(2,minmax(0,1fr));max-height:none}}
     @media(max-width:680px){.content{padding:16px}.topbar{align-items:flex-start;flex-direction:column}.topbar>div:last-child,.toolbar>div,.actions{width:100%}.stats,.quick-grid,.command-row,.chart-grid,.split-panel{grid-template-columns:1fr}.nav{grid-template-columns:1fr}.sidebar{padding:16px}.actions{justify-content:flex-start}.actions .btn{flex:1 1 130px}.db-list{grid-template-columns:1fr}h1{font-size:34px}table{min-width:760px}th,td{padding:12px 13px}.db-cell{max-width:220px}}
     @media(max-width:480px){.nav{display:flex;flex-direction:row;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;gap:4px;padding-bottom:2px;grid-template-columns:unset}.nav::-webkit-scrollbar{display:none}.nav button{white-space:nowrap;flex-shrink:0;min-height:44px;padding:10px 12px;font-size:12px;border-left:3px solid transparent;border-radius:4px}.sidebar{padding:12px;gap:10px}.content{padding:12px}.stat{min-height:72px}.stat strong{font-size:20px}.toolbar{gap:8px}.section-title{flex-direction:column;align-items:flex-start;gap:8px}.table-wrap{overscroll-behavior-x:contain}.db-list{grid-template-columns:1fr}}
+    /* Toast notification system */
+    #toast-rack{position:fixed;bottom:24px;right:24px;z-index:9999;display:flex;flex-direction:column;gap:10px;pointer-events:none}
+    .toast{pointer-events:auto;max-width:360px;border:1px solid var(--line);border-radius:8px;background:linear-gradient(180deg,rgba(40,39,38,.98),rgba(28,27,27,.98));backdrop-filter:blur(18px);padding:14px 16px;box-shadow:0 4px 24px rgba(0,0,0,.35);display:flex;align-items:flex-start;gap:12px;animation:toast-in .22s ease}
+    .toast.good{border-color:color-mix(in srgb,var(--good) 38%,transparent)}
+    .toast.danger{border-color:color-mix(in srgb,var(--danger) 38%,transparent)}
+    .toast.warn{border-color:color-mix(in srgb,var(--warn) 38%,transparent)}
+    .toast-icon{font-size:16px;line-height:1;flex-shrink:0;margin-top:1px}
+    .toast-body{flex:1;min-width:0}
+    .toast-title{font-weight:800;font-size:13px;color:var(--ink);line-height:1.3}
+    .toast-msg{margin-top:3px;font-size:12px;color:var(--muted);line-height:1.4;word-break:break-word}
+    .toast-close{flex-shrink:0;background:none;border:none;color:var(--muted);font-size:16px;padding:0;line-height:1;cursor:pointer;margin-top:-1px}
+    .toast-close:hover{color:var(--ink)}
+    @keyframes toast-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+    /* Confirm modal */
+    #confirm-modal{position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.6);backdrop-filter:blur(4px);display:grid;place-items:center;padding:24px}
+    #confirm-modal[hidden]{display:none!important}
+    .confirm-card{width:min(440px,100%);border:1px solid var(--line);border-radius:12px;background:linear-gradient(180deg,rgba(32,32,31,.99),rgba(20,20,19,.99));padding:28px;box-shadow:0 8px 48px rgba(0,0,0,.5)}
+    .confirm-title{font-family:var(--font-heading);font-size:20px;font-weight:600;color:var(--ink);margin:0 0 10px}
+    .confirm-body{font-size:14px;color:var(--muted);line-height:1.55;margin:0 0 20px;word-break:break-word}
+    .confirm-actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+    /* Prompt modal */
+    #prompt-modal{position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.6);backdrop-filter:blur(4px);display:grid;place-items:center;padding:24px}
+    #prompt-modal[hidden]{display:none!important}
+    .prompt-card{width:min(440px,100%);border:1px solid var(--line);border-radius:12px;background:linear-gradient(180deg,rgba(32,32,31,.99),rgba(20,20,19,.99));padding:28px;box-shadow:0 8px 48px rgba(0,0,0,.5)}
+    .prompt-title{font-family:var(--font-heading);font-size:18px;font-weight:600;color:var(--ink);margin:0 0 14px}
+    .prompt-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
+    /* Withdrawal payout modal */
+    #withdrawal-modal{position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.65);backdrop-filter:blur(4px);display:grid;place-items:center;padding:24px}
+    #withdrawal-modal[hidden]{display:none!important}
+    .wd-card{width:min(500px,100%);border:1px solid var(--line);border-radius:12px;background:linear-gradient(180deg,rgba(32,32,31,.99),rgba(20,20,19,.99));padding:28px;box-shadow:0 8px 48px rgba(0,0,0,.5)}
+    .wd-title{font-family:var(--font-heading);font-size:20px;font-weight:600;color:var(--ink);margin:0 0 6px}
+    .wd-subtitle{font-size:13px;color:var(--muted);margin:0 0 18px}
+    .wd-amount{font-size:38px;font-weight:800;color:var(--good);letter-spacing:-.03em;margin:0 0 4px;font-family:var(--font-heading)}
+    .wd-send-label{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin:14px 0 6px}
+    .wd-account-row{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.04);border:1px solid var(--line-strong);border-radius:6px;padding:10px 14px;margin-bottom:18px}
+    .wd-account-value{flex:1;font-family:var(--font-mono);font-size:14px;color:var(--ink);word-break:break-all}
+    .wd-copy-btn{min-height:30px;padding:0 12px;font-size:11px;border-radius:4px}
+    .wd-note{font-size:12px;color:var(--muted);margin:0 0 14px;line-height:1.5;padding:10px 12px;background:rgba(250,204,21,.06);border:1px solid rgba(250,204,21,.15);border-radius:6px}
+    .wd-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
   </style>
 </head>
 <body>
+  <!-- Toast rack -->
+  <div id="toast-rack" role="status" aria-live="polite"></div>
+  <!-- Confirm modal -->
+  <div id="confirm-modal" hidden role="dialog" aria-modal="true">
+    <div class="confirm-card">
+      <p class="confirm-title" id="confirm-title">Are you sure?</p>
+      <p class="confirm-body" id="confirm-body"></p>
+      <div class="confirm-actions">
+        <button class="btn btn-ghost" id="confirm-cancel">Cancel</button>
+        <button class="btn btn-danger" id="confirm-ok">Confirm</button>
+      </div>
+    </div>
+  </div>
+  <!-- Prompt modal -->
+  <div id="prompt-modal" hidden role="dialog" aria-modal="true">
+    <div class="prompt-card">
+      <p class="prompt-title" id="prompt-title">Enter a value</p>
+      <input class="field" id="prompt-input" type="text" />
+      <div class="prompt-actions">
+        <button class="btn btn-ghost" id="prompt-cancel">Cancel</button>
+        <button class="btn btn-primary" id="prompt-ok">OK</button>
+      </div>
+    </div>
+  </div>
+  <!-- Withdrawal payout modal -->
+  <div id="withdrawal-modal" hidden role="dialog" aria-modal="true">
+    <div class="wd-card">
+      <p class="wd-title" id="wd-title">Send payout</p>
+      <p class="wd-subtitle" id="wd-subtitle"></p>
+      <p class="wd-amount" id="wd-amount"></p>
+      <p class="wd-send-label" id="wd-send-label">Send to UPI ID</p>
+      <div class="wd-account-row">
+        <span class="wd-account-value" id="wd-account-value"></span>
+        <button class="btn btn-ghost wd-copy-btn" id="wd-copy-btn" type="button">Copy</button>
+      </div>
+      <p class="wd-note">Open PhonePe / GPay / Paytm, send the exact amount to the ID above, then paste the UTR or transaction ID here before clicking Mark as Sent.</p>
+      <input class="field" id="wd-ref-input" type="text" placeholder="UTR / transaction ID (optional)" />
+      <div class="wd-actions">
+        <button class="btn btn-ghost" id="wd-cancel">Cancel</button>
+        <button class="btn btn-success" id="wd-ok">Mark as Sent</button>
+      </div>
+    </div>
+  </div>
   <main id="login" class="login-wrap">
     <form id="loginForm" class="login-card stack" method="post" action="/blipout-admin/api/login">
       <div class="brand"><span class="brand-mark">B</span><span>BlipOut Admin</span></div>
@@ -187,7 +269,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.9/dist/chart.umd.min.js"></script>
   <script>
-    const tabs=["Dashboard","Analytics","Security","Support Tickets","Coupons","Community Posts","Feature Flags","Pricing Controls","Vendor Controls","Thela Control Center","Store Control Center","Photo Verification","Blocklist Management","Orders","Finance / Ledger","Delivery Controls","Location Access Control","AI Scan Feature Control","Notifications Center","Audit Log","Users","Employee Access","Dev Dispatch","Database","Small Vendor Access"];
+    const tabs=["Dashboard","Analytics","Security","Support Tickets","Coupons","Community Posts","Feature Flags","Pricing Controls","Vendor Controls","Thela Control Center","Store Control Center","Photo Verification","Blocklist Management","Orders","Return Requests","Finance / Ledger","Delivery Controls","Location Access Control","AI Scan Feature Control","Notifications Center","Audit Log","Users","Employee Access","Dev Dispatch","Database","Small Vendor Access"];
     let active="Dashboard";
     let databaseTables=[];
     let databaseState={table:"profiles",page:1,limit:50,total:0,rows:[],selected:null};
@@ -196,6 +278,51 @@
     const titleize=(s)=>String(s||"").replaceAll("_"," ").replace(/\b\w/g,(m)=>m.toUpperCase());
     const money=(v)=>"₹"+Number(v||0).toLocaleString("en-IN");
     const date=(v)=>v?new Date(v).toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"}):"";
+    // Toast / confirm / prompt helpers (replaces browser alert/confirm/prompt)
+    function toast(message,type,duration){
+      duration=duration||4200;
+      const rack=document.getElementById("toast-rack");
+      const el=document.createElement("div");
+      el.className="toast "+(type==="success"?"good":type==="error"?"danger":type==="warning"?"warn":"");
+      const iconSpan=document.createElement("span");iconSpan.className="toast-icon";
+      iconSpan.textContent=type==="success"?"✓":type==="error"?"✕":type==="warning"?"⚠":"ℹ";
+      const bodyEl=document.createElement("div");bodyEl.className="toast-body";
+      const titleEl=document.createElement("div");titleEl.className="toast-title";
+      titleEl.textContent={success:"Done",error:"Error",warning:"Warning"}[type]||"Notice";
+      const msgEl=document.createElement("div");msgEl.className="toast-msg";msgEl.textContent=message;
+      bodyEl.appendChild(titleEl);bodyEl.appendChild(msgEl);
+      const close=document.createElement("button");close.className="toast-close";close.setAttribute("aria-label","Dismiss");close.textContent="×";
+      close.onclick=function(){el.remove();};
+      el.appendChild(iconSpan);el.appendChild(bodyEl);el.appendChild(close);
+      rack.appendChild(el);
+      setTimeout(function(){el.style.transition="opacity .3s";el.style.opacity="0";setTimeout(function(){el.remove();},320);},duration);
+    }
+    function adminConfirm(message,title,okLabel,okCls){
+      title=title||"Confirm action";okLabel=okLabel||"Confirm";okCls=okCls||"btn-danger";
+      return new Promise(function(resolve){
+        const modal=document.getElementById("confirm-modal");
+        document.getElementById("confirm-title").textContent=title;
+        document.getElementById("confirm-body").textContent=message;
+        const okBtn=document.getElementById("confirm-ok");okBtn.textContent=okLabel;okBtn.className="btn "+okCls;
+        modal.hidden=false;
+        const done=function(v){modal.hidden=true;resolve(v);};
+        document.getElementById("confirm-cancel").onclick=function(){done(false);};
+        okBtn.onclick=function(){done(true);};
+      });
+    }
+    function adminPrompt(message,placeholder,inputType){
+      placeholder=placeholder||"";inputType=inputType||"text";
+      return new Promise(function(resolve){
+        const modal=document.getElementById("prompt-modal");
+        document.getElementById("prompt-title").textContent=message;
+        const inp=document.getElementById("prompt-input");inp.type=inputType;inp.placeholder=placeholder;inp.value="";
+        modal.hidden=false;setTimeout(function(){inp.focus();},60);
+        const done=function(v){modal.hidden=true;resolve(v);};
+        document.getElementById("prompt-cancel").onclick=function(){done(null);};
+        document.getElementById("prompt-ok").onclick=function(){done(inp.value.trim()||null);};
+        inp.onkeydown=function(e){if(e.key==="Enter")done(inp.value.trim()||null);if(e.key==="Escape")done(null);};
+      });
+    }
     function errorMessage(data){
       const raw=typeof data?.error==="string"?data.error:data?.error?.message||data?.message||"Request failed";
       const text=String(raw||"");
@@ -509,10 +636,15 @@
         } else if(active==="Blocklist Management"){
           const rows=(await api("/blocklist")).map((b)=>`<tr><td>${esc(b.entity_type)}</td><td>${esc(b.entity_id)}</td><td>${esc(b.reason)}</td><td>${b.is_active?statusPill("active"):statusPill("unblocked")}</td><td>${date(b.blocklisted_at)}</td><td><button class="btn btn-ghost" onclick="api('/blocklist/${esc(b.id)}/unblock',{method:'PATCH'}).then(render)">Unblock</button></td></tr>`);
           shell("Blocklist management","Server-enforced account and vendor restrictions.",table(["Type","Entity","Reason","Status","Date","Action"],rows));
+        } else if(active==="Return Requests"){
+          const returns=await api("/return-requests");
+          const pendingR=returns.filter((r)=>r.status==="pending");
+          const rRows=returns.map((r)=>{const isPending=r.status==="pending";const delivDays=r.delivered_at?Math.floor((Date.now()-new Date(r.delivered_at))/(1000*60*60*24)):"?";return `<tr><td><strong>${esc(r.order_number||"")}</strong><br><span class="micro">${esc(r.customer_name||"")} · ${esc(r.customer_phone||r.customer_email||"")}</span></td><td>${esc(r.store_name||"")}<br><span class="micro">${esc(r.vendor_name||"")}</span></td><td><strong style="color:var(--good)">${money(r.refund_amount||r.grand_total)}</strong></td><td>${esc(r.reason)}<br><span class="micro">${esc(r.details||"")}</span></td><td>${statusPill(r.status)}</td><td>${date(r.created_at)}<br><span class="micro">${esc(String(delivDays))}d since delivery</span></td><td>${isPending?`<div class="action-cluster"><button class="btn btn-success" onclick="approveReturn('${esc(r.id)}','${esc(r.customer_name||"")}',${Number(r.refund_amount||0)})">Approve &amp; refund</button><button class="btn btn-danger" onclick="rejectReturn('${esc(r.id)}')">Reject</button></div>`:esc(r.admin_note||"—")}</td></tr>`;});
+          shell("Return requests","Customer return and refund requests. Approving refunds the customer wallet and debits the vendor.",`<div class="stats"><div class="card stat"><p>Pending</p><strong>${esc(pendingR.length)}</strong></div><div class="card stat"><p>Total</p><strong>${esc(returns.length)}</strong></div></div><div style="margin-top:18px">${table(["Order","Store / Vendor","Refund","Reason","Status","Raised","Action"],rRows||[])}</div>`);
         } else if(active==="Finance / Ledger"){
           const [d,withdrawals]=await Promise.all([api("/finance/overview"),api("/withdrawal-requests")]);
-          const pendingW=withdrawals.filter((w)=>w.status==="pending");
-          const wRows=withdrawals.map((w)=>`<tr><td>${esc(w.user_name||w.user_id)}</td><td><strong>${money(w.amount)}</strong></td><td>${esc(w.method||"upi")}</td><td>${esc(w.account_detail||"")}</td><td>${statusPill(w.request_status||w.status)}</td><td>${date(w.requested_at||w.created_at)}</td><td>${(w.request_status||"pending")==="pending"?`<button class="btn btn-primary" onclick="processWithdrawal('${esc(w.txn_id)}')">Mark processed</button>`:"—"}</td></tr>`);
+          const pendingW=withdrawals.filter((w)=>(w.request_status||w.status)==="pending");
+          const wRows=withdrawals.map((w)=>{const isPending=(w.request_status||w.status)==="pending";const acct=w.account_detail||"—";const nm=w.user_name||w.user_id||"Vendor";const mth=w.method||"upi";const utrNote=w.admin_note&&w.admin_note.startsWith("UTR:")?`<span class="micro" style="color:var(--good)">${esc(w.admin_note)}</span>`:"";const actionCell=isPending?`<button class="btn btn-success" onclick="sendWithdrawal('${esc(String(w.txn_id))}','${esc(acct)}',${Number(w.amount)},'${esc(nm)}','${esc(mth)}')">Send payout</button>`:utrNote||"<span class='micro'>Sent</span>";return `<tr><td><strong>${esc(nm)}</strong><br><span class="micro">${esc(w.email||"")}</span></td><td><strong style="font-size:18px;color:var(--good)">${money(w.amount)}</strong></td><td><span class="micro">${esc(mth.toUpperCase())}</span></td><td><code style="font-family:var(--font-mono);font-size:12px;background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:4px;padding:3px 8px">${esc(acct)}</code></td><td>${statusPill(w.request_status||w.status)}</td><td>${date(w.requested_at||w.created_at)}</td><td>${actionCell}</td></tr>`;});
           shell("Finance / ledger","Commission, settlements, and withdrawal processing.",`<div class="stats"><div class="card stat"><p>Credits</p><strong>${money(d.credits)}</strong></div><div class="card stat"><p>Debits</p><strong>${money(d.debits)}</strong></div><div class="card stat"><p>Pending settlements</p><strong>${money(d.pendingSettlements)}</strong></div><div class="card stat"><p>Pending withdrawals</p><strong>${esc(pendingW.length)}</strong></div></div><div style="margin-top:18px">${table(["Seller","Amount","Method","Account","Status","Requested","Action"],wRows||[])}</div>`);
         } else if(active==="Delivery Controls"){
           const partners=await api("/delivery-partners");
@@ -578,7 +710,7 @@
     async function storeStatus(id,status){await api(`/stores/${encodeURIComponent(id)}/status`,{method:"PATCH",body:JSON.stringify({status})});render();}
     function editConfig(key,type,value){const copy=CONFIG_COPY[key]||[titleize(key),"Advanced setting."];document.getElementById("configEditor").innerHTML=`<div class="card card-pad stack form-panel"><p class="eyebrow">Advanced edit</p><h2>${esc(copy[0])}</h2><p class="muted">${esc(copy[1])}</p><textarea id="configValue" class="field" spellcheck="false">${esc(value||"")}</textarea><input id="configComment" class="field" placeholder="Change note, for example: Launch-free offer enabled"><button class="btn btn-primary" onclick="saveConfig('${esc(key)}','${esc(type)}')">Save setting</button><p class="muted">Critical changes ask for confirmation and are logged as Saif.</p></div>`}
     async function saveConfig(key,type){
-      if(!confirm("You are about to change a critical business setting. This may affect live orders and vendors. Confirm?"))return;
+      if(!(await adminConfirm("You are about to change a critical business setting. This may affect live orders and vendors.","Confirm setting change","Confirm","btn-danger")))return;
       const raw=document.getElementById("configValue").value;
       let payload;
       try{
@@ -599,21 +731,24 @@
       }
     }
     async function saveFieldConfig(key,type){const field=document.getElementById(`cfg-${key}`);if(!field)return;await saveQuickConfig(key,type,field.value)}
-    async function saveQuickConfig(key,type,value){if(!confirm("Confirm this admin setting change? It can affect live vendors, orders, or customers."))return;try{await api(`/config/${encodeURIComponent(key)}`,{method:"PATCH",body:JSON.stringify({value,comment:"Admin panel guided edit"})});render();}catch(err){alert(err.message);}}
+    async function saveQuickConfig(key,type,value){if(!(await adminConfirm("Confirm this admin setting change? It can affect live vendors, orders, or customers.","Save config","Confirm","btn-primary")))return;try{await api(`/config/${encodeURIComponent(key)}`,{method:"PATCH",body:JSON.stringify({value,comment:"Admin panel guided edit"})});toast("Setting saved.","success");render();}catch(err){toast(err.message,"error");}}
     async function previewPricing(e){e.preventDefault();const data=await api("/pricing/preview",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});document.getElementById("pricingMsg").innerHTML=`<strong>Delivery ${money(data.finalDeliveryFee)}</strong><br><span class="muted">Convenience ${money(data.convenienceFee)} · Total fees ${money(data.totalFees)}</span>`;}
     async function approveVendor(id,approved){await api(`/vendors/${encodeURIComponent(id)}/approval`,{method:"PATCH",body:JSON.stringify({approved})});render();}
-    async function blockVendor(id){const reason=prompt("Reason for blocklist?");if(!reason)return;await api(`/vendors/${encodeURIComponent(id)}/blocklist`,{method:"PATCH",body:JSON.stringify({reason,blocklisted:true})});render();}
-    async function rejectPhoto(id){const reason=prompt("Reject reason?");if(!reason)return;await api(`/vendor-photos/${encodeURIComponent(id)}/reject`,{method:"PATCH",body:JSON.stringify({reason})});render();}
-    async function replyTicket(id){const message=prompt("Reply to customer on WhatsApp and ticket thread");if(!message)return;try{await api(`/support/${encodeURIComponent(id)}/reply`,{method:"POST",body:JSON.stringify({message})});render()}catch(err){alert(err.message)}}
+    async function blockVendor(id){const reason=await adminPrompt("Reason for blocklist?","e.g. Repeated fraud or T&C violation");if(!reason)return;try{await api(`/vendors/${encodeURIComponent(id)}/blocklist`,{method:"PATCH",body:JSON.stringify({reason,blocklisted:true})});toast("Vendor blocklisted.","success");render();}catch(err){toast(err.message,"error");}}
+    async function rejectPhoto(id){const reason=await adminPrompt("Reject reason?","e.g. Blurry image or unrelated content");if(!reason)return;try{await api(`/vendor-photos/${encodeURIComponent(id)}/reject`,{method:"PATCH",body:JSON.stringify({reason})});toast("Photo rejected.","success");render();}catch(err){toast(err.message,"error");}}
+    async function replyTicket(id){const message=await adminPrompt("Reply to customer on WhatsApp and ticket thread","Your message");if(!message)return;try{await api(`/support/${encodeURIComponent(id)}/reply`,{method:"POST",body:JSON.stringify({message})});toast("Reply sent.","success");render();}catch(err){toast(err.message,"error");}}
     async function createCoupon(e){e.preventDefault();const msg=document.getElementById("couponMsg");try{await api("/coupons",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});msg.style.color="var(--good)";msg.textContent="Coupon created.";e.target.reset();render()}catch(err){msg.style.color="var(--danger)";msg.textContent=err.message;}}
     async function createCommunityPost(e){e.preventDefault();const data=Object.fromEntries(new FormData(e.target));data.isPublished=e.target.elements.isPublished.checked;data.moderationStatus=e.target.elements.moderationStatus.value;const msg=document.getElementById("communityMsg");try{await api("/community/posts",{method:"POST",body:JSON.stringify(data)});msg.style.color="var(--good)";msg.textContent="Post saved.";e.target.reset();render()}catch(err){msg.style.color="var(--danger)";msg.textContent=err.message;}}
     async function broadcast(e){e.preventDefault();const msg=document.getElementById("broadcastMsg");try{const data=await api("/notifications/broadcast",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});msg.style.color="var(--accent-info)";msg.textContent=`Sent to ${data.sent} recipients.`;e.target.reset();}catch(err){msg.textContent=err.message;}}
-    async function suspendUser(id){try{await api(`/users/${encodeURIComponent(id)}/suspend`,{method:"PATCH"});render()}catch(err){alert(err.message)}}
-    async function deleteUser(id,email){const ok=confirm(`Obliterate this user account?\\n\\n${email}\\n\\nThis permanently removes the profile and owned backend records. Active orders must be closed or cancelled first.`);if(!ok)return;try{const data=await api(`/users/${encodeURIComponent(id)}`,{method:"DELETE"});alert(`User removed. Orders removed: ${data.deletedOrders}. Stores removed: ${data.deletedStores}.`);render()}catch(err){alert(err.message)}}
+    async function suspendUser(id){try{await api(`/users/${encodeURIComponent(id)}/suspend`,{method:"PATCH"});toast("User suspended.","success");render();}catch(err){toast(err.message,"error");}}
+    async function deleteUser(id,email){const ok=await adminConfirm("Obliterate this user account?\n\n"+email+"\n\nThis permanently removes the profile and owned backend records. Active orders must be closed or cancelled first.","Delete user account","Delete","btn-danger");if(!ok)return;try{const data=await api(`/users/${encodeURIComponent(id)}`,{method:"DELETE"});toast("User removed. Orders removed: "+(data.deletedOrders||0)+". Stores removed: "+(data.deletedStores||0)+".","success");render();}catch(err){toast(err.message,"error");}}
     async function createPartner(e){e.preventDefault();const body=Object.fromEntries(new FormData(e.target));try{await api("/delivery-partners",{method:"POST",body:JSON.stringify(body)});document.getElementById("partnerMsg").style.color="var(--accent-info)";document.getElementById("partnerMsg").textContent="Partner created.";e.target.reset();if(active==="Delivery Controls")render();}catch(err){document.getElementById("partnerMsg").style.color="var(--danger)";document.getElementById("partnerMsg").textContent=err.message;}}
-    async function resetDeliveryPassword(id,name){const password=prompt(`New temporary password for ${name}`);if(!password)return;try{await api(`/delivery-partners/${encodeURIComponent(id)}/reset-credentials`,{method:"PATCH",body:JSON.stringify({password})});alert("Delivery partner password reset.");render()}catch(err){alert(err.message)}}
-    async function processWithdrawal(txnId){if(!confirm("Mark this withdrawal as processed? Make sure the bank/UPI transfer has been sent before confirming."))return;try{await api(`/withdrawal-requests/${encodeURIComponent(txnId)}/mark-processed`,{method:"PATCH"});alert("Marked as processed.");render()}catch(err){alert(err.message)}}
-    async function deleteDeliveryPartner(id,name){const ok=confirm(`Delete delivery credentials for ${name}?\\n\\nThis removes the rider login. Active assigned orders must be completed, cancelled, or reassigned first.`);if(!ok)return;try{await api(`/delivery-partners/${encodeURIComponent(id)}`,{method:"DELETE"});alert("Delivery partner credentials deleted.");render()}catch(err){alert(err.message)}}
+    async function resetDeliveryPassword(id,name){const password=await adminPrompt("New temporary password for "+name,"Min 8 characters","password");if(!password)return;try{await api(`/delivery-partners/${encodeURIComponent(id)}/reset-credentials`,{method:"PATCH",body:JSON.stringify({password})});toast("Delivery partner password reset.","success");render();}catch(err){toast(err.message,"error");}}
+    async function approveReturn(id,customerName,refundAmount){const ok=await adminConfirm(`Approve return for ${customerName}?\n\n₹${Number(refundAmount).toLocaleString("en-IN")} will be refunded to their wallet and debited from the vendor. This cannot be undone.`,"Approve return","Approve & refund","btn-success");if(!ok)return;const note=await adminPrompt("Admin note (optional — shown to vendor)","e.g. Item verified defective");try{await api(`/return-requests/${encodeURIComponent(id)}/approve`,{method:"PATCH",body:JSON.stringify({note:note||"Return approved by admin."})});toast("Return approved. Customer refunded.","success");render();}catch(err){toast(err.message,"error");}}
+    async function rejectReturn(id){const note=await adminPrompt("Reason for rejection (shown to customer)","e.g. Item not eligible for return");if(!note)return;try{await api(`/return-requests/${encodeURIComponent(id)}/reject`,{method:"PATCH",body:JSON.stringify({note})});toast("Return request rejected.","success");render();}catch(err){toast(err.message,"error");}}
+    function showWithdrawalModal(txnId,acct,amount,name,method){return new Promise((resolve)=>{const modal=document.getElementById("withdrawal-modal");const titleEl=document.getElementById("wd-title");titleEl.textContent="Send payout";const subtitleEl=document.getElementById("wd-subtitle");subtitleEl.textContent=name+(method==="upi"?" · UPI transfer":" · Bank transfer");const amtEl=document.getElementById("wd-amount");amtEl.textContent="₹"+Number(amount).toLocaleString("en-IN");const labelEl=document.getElementById("wd-send-label");labelEl.textContent=method==="upi"?"Send to UPI ID":"Send to bank account";const acctEl=document.getElementById("wd-account-value");acctEl.textContent=acct;const refInput=document.getElementById("wd-ref-input");refInput.value="";refInput.placeholder=method==="upi"?"UTR / transaction ID (optional)":"NEFT/IMPS reference (optional)";const copyBtn=document.getElementById("wd-copy-btn");copyBtn.textContent="Copy";copyBtn.onclick=()=>{navigator.clipboard.writeText(acct).then(()=>{copyBtn.textContent="Copied!";setTimeout(()=>{copyBtn.textContent="Copy";},1600);}).catch(()=>{});};modal.hidden=false;refInput.focus();document.getElementById("wd-cancel").onclick=()=>{modal.hidden=true;resolve(null);};document.getElementById("wd-ok").onclick=()=>{const ref=refInput.value.trim();modal.hidden=true;resolve(ref||"");};});}
+    async function sendWithdrawal(txnId,acct,amount,name,method){const txnRef=await showWithdrawalModal(txnId,acct,amount,name,method);if(txnRef===null)return;try{await api(`/withdrawal-requests/${encodeURIComponent(txnId)}/mark-processed`,{method:"PATCH",body:JSON.stringify({note:txnRef?"UTR: "+txnRef:"Sent by admin"})});toast(txnRef?"Marked as sent. UTR: "+txnRef:"Marked as sent.","success");render();}catch(err){toast(err.message,"error");}}
+    async function deleteDeliveryPartner(id,name){const ok=await adminConfirm("Delete delivery credentials for "+name+"?\n\nThis removes the rider login. Active assigned orders must be completed, cancelled, or reassigned first.","Delete rider","Delete","btn-danger");if(!ok)return;try{await api(`/delivery-partners/${encodeURIComponent(id)}`,{method:"DELETE"});toast("Delivery partner credentials deleted.","success");render();}catch(err){toast(err.message,"error");}}
     async function renderStaff(){
       const staff=await api("/staff");
       const careCount=staff.filter((s)=>s.panel==="customer_care"&&s.is_active).length;
@@ -624,8 +759,8 @@
     }
     async function createStaff(e){e.preventDefault();const msg=document.getElementById("staffMsg");try{await api("/staff",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});msg.style.color="var(--accent-info)";msg.textContent="Employee created.";e.target.reset();await renderStaff();}catch(err){msg.style.color="var(--danger)";msg.textContent=err.message;}}
     async function toggleStaff(id,isActive){await api(`/staff/${encodeURIComponent(id)}`,{method:"PATCH",body:JSON.stringify({isActive})});renderStaff();}
-    async function resetStaffPassword(id,username){const password=prompt(`New temporary password for ${username}`);if(!password)return;try{await api(`/staff/${encodeURIComponent(id)}`,{method:"PATCH",body:JSON.stringify({password})});alert("Password reset.");renderStaff()}catch(err){alert(err.message)}}
-    async function removeStaff(id,username){if(!confirm(`Remove access for ${username}?\\n\\nThis disables the employee login immediately.`))return;try{await api(`/staff/${encodeURIComponent(id)}`,{method:"DELETE"});renderStaff()}catch(err){alert(err.message)}}
+    async function resetStaffPassword(id,username){const password=await adminPrompt("New temporary password for "+username,"Min 8 characters","password");if(!password)return;try{await api(`/staff/${encodeURIComponent(id)}`,{method:"PATCH",body:JSON.stringify({password})});toast("Password reset for "+username+".","success");renderStaff();}catch(err){toast(err.message,"error");}}
+    async function removeStaff(id,username){if(!(await adminConfirm("Remove access for "+username+"?\n\nThis disables the employee login immediately.","Remove employee","Remove","btn-danger")))return;try{await api(`/staff/${encodeURIComponent(id)}`,{method:"DELETE"});toast(username+" access removed.","success");renderStaff();}catch(err){toast(err.message,"error");}}
     async function renderDevDispatch(){
       const [staff,updates]=await Promise.all([api("/staff"),api("/developer-updates")]);
       const developers=staff.filter((s)=>s.panel==="developer"&&s.is_active);

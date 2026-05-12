@@ -1,4 +1,16 @@
 import crypto from "crypto";
+
+function addWorkingDays(date, days) {
+  const result = new Date(date);
+  let added = 0;
+  while (added < days) {
+    result.setDate(result.getDate() + 1);
+    if (result.getDay() !== 0) added++; // skip Sundays
+  }
+  return result;
+}
+
+const ESCROW_WORKING_DAYS = 7;
 import {
   FEATURE_FLAGS,
   ORDER_STATUS,
@@ -16,7 +28,7 @@ import {
 import { createPaymentRecord } from "./payment-service.js";
 import { validateDeliveryCompletion } from "./proof-service.js";
 import { calculateProductTax, calculateServiceTax } from "./tax-service.js";
-import { creditWallet, debitWallet } from "./wallet-service.js";
+import { creditWallet, debitWallet, refundToWallet } from "./wallet-service.js";
 import { recordCouponUse, validateCouponById } from "./coupon-service.js";
 import {
   calculateConvenienceFee,
@@ -582,6 +594,7 @@ export async function placeOrder(client, { actor, input }) {
   const hasVerifiedGatewayPayment = Boolean(
     input.gatewayOrderId && input.gatewayPaymentId && input.gatewaySignature,
   );
+  let verifiedGatewayTransfer = null;
   const platformRevenueAmount = roundMoney(convenienceFee + vendorEarnings.commission);
   const storePayoutAmount = roundMoney(vendorEarnings.vendorNet + productTaxTotal);
   if (gatewayAmount > 0) {
@@ -614,7 +627,8 @@ export async function placeOrder(client, { actor, input }) {
       400,
       "PAYMENT_AMOUNT_MISMATCH",
     );
-    const transferAmountPaise = Number(razorpayOrder.transfers?.[0]?.amount || 0);
+    verifiedGatewayTransfer = razorpayOrder.transfers?.[0] || null;
+    const transferAmountPaise = Number(verifiedGatewayTransfer?.amount || 0);
     assertCondition(
       transferAmountPaise === Math.round(storePayoutAmount * 100),
       "Seller transfer amount does not match the order payout.",
@@ -731,14 +745,15 @@ export async function placeOrder(client, { actor, input }) {
       hasVerifiedGatewayPayment ? "razorpay_route" : "wallet_ledger",
       input.gatewayOrderId ?? null,
       input.gatewayPaymentId ?? null,
-      input.gatewayTransferId ?? null,
-      input.gatewayTransferStatus ?? null,
+      verifiedGatewayTransfer?.id ?? input.gatewayTransferId ?? null,
+      verifiedGatewayTransfer?.status ?? input.gatewayTransferStatus ?? null,
       hasVerifiedGatewayPayment ? new Date() : null,
       hasVerifiedGatewayPayment
         ? {
             source: "razorpay_route",
-            transferId: input.gatewayTransferId ?? null,
-            transferStatus: input.gatewayTransferStatus ?? null,
+            transferId: verifiedGatewayTransfer?.id ?? input.gatewayTransferId ?? null,
+            transferStatus: verifiedGatewayTransfer?.status ?? input.gatewayTransferStatus ?? null,
+            transferAmount: verifiedGatewayTransfer?.amount ?? null,
           }
         : {},
       tipAmountPaise,
@@ -846,6 +861,7 @@ export async function placeOrder(client, { actor, input }) {
       referenceType: "order",
       referenceId: order.id,
       note: `Store payout captured for order ${order.order_number}`,
+      lockedUntil: addWorkingDays(new Date(), ESCROW_WORKING_DAYS),
     });
   }
 
@@ -867,22 +883,10 @@ export async function placeOrder(client, { actor, input }) {
       metadataJson: {
         source: hasVerifiedGatewayPayment ? "razorpay" : "gateway",
         gatewayOrderId: input.gatewayOrderId ?? null,
-        gatewayTransferId: input.gatewayTransferId ?? null,
-        gatewayTransferStatus: input.gatewayTransferStatus ?? null,
+        gatewayTransferId: verifiedGatewayTransfer?.id ?? input.gatewayTransferId ?? null,
+        gatewayTransferStatus: verifiedGatewayTransfer?.status ?? input.gatewayTransferStatus ?? null,
       },
     });
-
-    // Credit store owner wallet for verified gateway payments (no Razorpay Route needed)
-    if (hasVerifiedGatewayPayment && walletAmount === 0) {
-      await creditWallet(client, {
-        userId: store.owner_user_id,
-        amount: order.store_payout_amount,
-        transactionType: WALLET_TRANSACTION_TYPE.PAYMENT,
-        referenceType: "order",
-        referenceId: order.id,
-        note: `Store payout for order ${order.order_number}`,
-      });
-    }
   }
 
   await writeAuditLog(client, {
@@ -1022,11 +1026,11 @@ export async function listOrders(client, { filters = {} }) {
         join delivery_partners dp on dp.id = o.delivery_partner_id
         join profiles p on p.id = dp.user_id
         where o.deleted_at is null
-          and o.status = $2
-        order by o.delivered_at desc nulls last, o.created_at desc
+          and o.status = any($2::text[])
+        order by o.delivered_at desc nulls last, o.delivery_failed_at desc nulls last, o.created_at desc
         limit $3 offset $4
       `;
-      queryParams.push(ORDER_STATUS.DELIVERED);
+      queryParams.push([ORDER_STATUS.DELIVERED, ORDER_STATUS.DELIVERY_FAILED]);
       queryParams.push(limit, offset);
     } else {
       queryText = `
@@ -1072,9 +1076,9 @@ export async function listOrders(client, { filters = {} }) {
                 from orders o
                 join rider r on o.delivery_partner_id = r.id
                 where o.deleted_at is null
-                  and o.status = $2
+                  and o.status = any($2::text[])
               `,
-              [filters.deliveryPartnerUserId, ORDER_STATUS.DELIVERED],
+              [filters.deliveryPartnerUserId, [ORDER_STATUS.DELIVERED, ORDER_STATUS.DELIVERY_FAILED]],
             )
           : client.query(
               `
@@ -1249,22 +1253,64 @@ export async function updateOrderStatus(
     await validateDeliveryCompletion(client, orderId);
   }
 
+  if (status === ORDER_STATUS.DELIVERY_FAILED) {
+    if (currentOrder.status !== ORDER_STATUS.OUT_FOR_DELIVERY) {
+      throw new AppError(
+        "Delivery can only be marked as failed when it is out for delivery.",
+        400,
+        "INVALID_STATUS_TRANSITION",
+      );
+    }
+    const refundableAmount = roundMoney(Number(currentOrder.grand_total || 0));
+    if (refundableAmount > 0) {
+      await refundToWallet(client, {
+        orderId: currentOrder.id,
+        userId: currentOrder.user_id,
+        storeId: currentOrder.store_id,
+        amount: refundableAmount,
+        referenceType: "order",
+        referenceId: currentOrder.id,
+        note: `Refund for failed delivery — order ${currentOrder.order_number}`,
+      });
+    }
+
+    const walletPaid = Number(currentOrder.paid_via_wallet_amount || 0);
+    if (walletPaid > 0) {
+      const storePayout = Number(currentOrder.store_payout_amount || 0);
+      if (storePayout > 0) {
+        const storeResult = await client.query(
+          "select owner_user_id from stores where id = $1",
+          [currentOrder.store_id],
+        );
+        if (storeResult.rows[0]?.owner_user_id) {
+          await debitWallet(client, {
+            userId: storeResult.rows[0].owner_user_id,
+            amount: storePayout,
+            transactionType: WALLET_TRANSACTION_TYPE.REFUND,
+            referenceType: "order",
+            referenceId: currentOrder.id,
+            note: `Payout reversed — failed delivery on order ${currentOrder.order_number}`,
+          });
+        }
+      }
+    }
+  }
+
   let deliveryPartnerId = existing.rows[0].delivery_partner_id;
   let effectiveNote = note ?? null;
   if (actor.profile.default_role === ROLES.LOCAL_MOBILITY_PROVIDER) {
     const partnerResult = await client.query(
-      `
-        insert into delivery_partners (user_id, phone, vehicle_type, status, payout_mode, payout_rate, is_available)
-        values ($1, $2, 'Scooter', 'approved', 'fixed', 35, true)
-        on conflict (user_id)
-        do update set
-          phone = excluded.phone,
-          updated_at = now()
-        returning id
-      `,
-      [actor.profile.id, actor.profile.phone || "+91 9876500003"]
+      `select id from delivery_partners where user_id = $1 and status = 'approved'`,
+      [actor.profile.id]
     );
-    deliveryPartnerId = partnerResult.rows[0]?.id || deliveryPartnerId;
+    if (!partnerResult.rowCount) {
+      throw new AppError(
+        "Your delivery partner account is not active. Contact admin.",
+        403,
+        "DELIVERY_PARTNER_NOT_APPROVED",
+      );
+    }
+    deliveryPartnerId = partnerResult.rows[0].id || deliveryPartnerId;
     await assertNotBlocklisted("DELIVERY_PARTNER", deliveryPartnerId);
     if (currentOrder.delivery_partner_id && currentOrder.delivery_partner_id !== deliveryPartnerId) {
       throw new AppError(
@@ -1309,6 +1355,7 @@ export async function updateOrderStatus(
         status = $2,
         delivery_partner_id = coalesce($3, delivery_partner_id),
         delivered_at = case when $2 = 'delivered' then now() else delivered_at end,
+        delivery_failed_at = case when $2 = 'delivery_failed' then now() else delivery_failed_at end,
         updated_at = now()
       where id = $1
       returning *

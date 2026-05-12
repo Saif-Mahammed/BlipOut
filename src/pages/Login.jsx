@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Building2, Compass, Eye, EyeOff, Loader2, ShoppingCart, Truck } from "lucide-react";
 import { useAuth, useHostedAuthActions } from "@/lib/auth-hooks";
 import { getFriendlyErrorMessage } from "@/lib/error-utils";
@@ -9,6 +9,7 @@ import {
   ROUTES,
   STORAGE_KEYS,
   USER_ROLES,
+  getDashboardRoute,
   normalizeRole,
 } from "@/lib/app-config";
 
@@ -93,6 +94,7 @@ function safeLocalStorageSet(key, value) {
 export default function Login({ role: initialRole }) {
   const { isSignedIn } = useAuth();
   const { login } = useHostedAuthActions();
+  const navigate = useNavigate();
   const role = normalizeRole(initialRole) || USER_ROLES.CUSTOMER;
   const [isRedirecting, setIsRedirecting] = useState(false);
   const [email, setEmail] = useState("");
@@ -124,9 +126,13 @@ export default function Login({ role: initialRole }) {
     setLoginLoading(true);
     setLoginError("");
     try {
-      await login({ email, password });
+      const response = await login({ email, password });
+      const signedInRole = normalizeRole(response?.data?.profile?.role || role);
+      setIsRedirecting(true);
+      navigate(getDashboardRoute(signedInRole), { replace: true });
     } catch (err) {
       setLoginError(getFriendlyErrorMessage(err, "Sign in failed. Please try again."));
+      setIsRedirecting(false);
     } finally {
       setLoginLoading(false);
     }

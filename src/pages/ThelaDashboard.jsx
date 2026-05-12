@@ -21,7 +21,9 @@ import {
   getThelaFollowers,
   getThelaStopRequests,
   getWalletSummary,
+  getWalletWithdrawalRequests,
   renewThelaSubscription,
+  requestWalletWithdrawal,
   startThelaBroadcast,
   updateThelaBroadcast,
   stopThelaBroadcast,
@@ -128,6 +130,12 @@ export default function ThelaDashboard() {
     ifsc: "",
   });
   const [payoutSaving, setPayoutSaving] = useState(false);
+  const [withdrawalAmount, setWithdrawalAmount] = useState("");
+  const [withdrawalMethod, setWithdrawalMethod] = useState("upi");
+  const [withdrawalAccount, setWithdrawalAccount] = useState("");
+  const [withdrawalLoading, setWithdrawalLoading] = useState(false);
+  const [withdrawalMsg, setWithdrawalMsg] = useState(null);
+  const [withdrawalHistory, setWithdrawalHistory] = useState([]);
   const [broadcastLocation, setBroadcastLocation] = useState(null);
   const watchIdRef = useRef(null);
   const [platformConfig, setPlatformConfig] = useState({});
@@ -174,7 +182,11 @@ export default function ThelaDashboard() {
         payoutAccountName: setup?.payoutAccountName || current.payoutAccountName,
         payoutUpiId: setup?.payoutUpiId || current.payoutUpiId,
       }));
+      setWithdrawalAccount((prev) => prev || setup?.payoutUpiId || "");
     }
+    getWalletWithdrawalRequests(USER_ROLES.THELA_VENDOR)
+      .then((result) => setWithdrawalHistory(Array.isArray(result?.data) ? result.data : []))
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -223,12 +235,20 @@ export default function ThelaDashboard() {
           setSuccessMsg("You are live. Nearby customers can now see your location.");
 
           // Continuously update position as vendor moves
+          let consecutiveFailures = 0;
           watchIdRef.current = navigator.geolocation.watchPosition(
             (pos) => {
               const nextLat = pos.coords.latitude;
               const nextLon = pos.coords.longitude;
               setBroadcastLocation({ lat: nextLat, lon: nextLon });
-              updateThelaBroadcast({ lat: nextLat, lon: nextLon }).catch(() => {});
+              updateThelaBroadcast({ lat: nextLat, lon: nextLon })
+                .then(() => { consecutiveFailures = 0; })
+                .catch(() => {
+                  consecutiveFailures += 1;
+                  if (consecutiveFailures >= 3) {
+                    setErrorMsg("Location broadcast is having trouble reaching the server. Your live status may be stale — try going offline and back online.");
+                  }
+                });
             },
             () => {},
             options,
@@ -340,6 +360,28 @@ export default function ThelaDashboard() {
       setErrorMsg(err.message || "Could not save payout setup.");
     } finally {
       setPayoutSaving(false);
+    }
+  };
+
+  const handleWithdraw = async () => {
+    const amtNum = Number(withdrawalAmount);
+    const balance = Number(wallet?.wallet?.current_balance || wallet?.balance || 0);
+    if (!amtNum || amtNum < 10) { setWithdrawalMsg({ type: "error", text: "Minimum withdrawal is ₹10." }); return; }
+    if (amtNum > balance) { setWithdrawalMsg({ type: "error", text: "Insufficient wallet balance." }); return; }
+    if (!withdrawalAccount.trim()) { setWithdrawalMsg({ type: "error", text: "Enter your UPI ID or bank account." }); return; }
+    setWithdrawalLoading(true);
+    setWithdrawalMsg(null);
+    try {
+      await requestWalletWithdrawal({ amount: amtNum, method: withdrawalMethod, accountDetail: withdrawalAccount.trim() }, USER_ROLES.THELA_VENDOR);
+      setWithdrawalMsg({ type: "success", text: `₹${amtNum.toLocaleString("en-IN")} withdrawal requested. Processing within 1–2 business days.` });
+      setWithdrawalAmount("");
+      getWalletWithdrawalRequests(USER_ROLES.THELA_VENDOR)
+        .then((result) => setWithdrawalHistory(Array.isArray(result?.data) ? result.data : []))
+        .catch(() => {});
+    } catch (err) {
+      setWithdrawalMsg({ type: "error", text: err.message || "Withdrawal failed." });
+    } finally {
+      setWithdrawalLoading(false);
     }
   };
 
@@ -553,7 +595,7 @@ export default function ThelaDashboard() {
                 <div key={request.id} className="rounded-[24px] border border-[#131b2e]/10 p-4">
                   <p className="font-semibold">{request.customer_name || "Customer"}</p>
                   <p className="text-sm text-[#464555]">{formatDate(request.created_at)}</p>
-                  <button className="mt-3 min-h-11 rounded-full bg-[#4f46e5] px-5 text-sm font-semibold text-white" onClick={() => updateThelaStopRequest(request.id, { status: "acknowledged" }).then(load)}>
+                  <button className="mt-3 min-h-11 rounded-full bg-[#4f46e5] px-5 text-sm font-semibold text-white" onClick={() => updateThelaStopRequest(request.id, { status: "acknowledged" }).then(load).catch((err) => setErrorMsg(err.message || "Could not update stop request."))}>
                     On my way
                   </button>
                 </div>
@@ -631,11 +673,90 @@ export default function ThelaDashboard() {
 
           {activeTab === "Earnings" ? (
             <div className="grid gap-4 lg:grid-cols-[0.8fr_1.2fr]">
-              <div className="rounded-[24px] border border-[#131b2e]/10 p-5">
-                <Wallet className="mb-4 text-[#4f46e5]" />
-                <p className="text-sm text-[#464555]">Legacy wallet balance</p>
-                <p className="mt-1 text-2xl font-semibold">{currency(earnings.total)}</p>
-                <p className="mt-3 text-sm text-[#464555]">New customer payments require Razorpay Route payout setup.</p>
+              <div className="space-y-4">
+                <div className="rounded-[24px] border border-[#131b2e]/10 p-5">
+                  <Wallet className="mb-4 text-[#4f46e5]" />
+                  <p className="text-sm text-[#464555]">Wallet balance</p>
+                  <p className="mt-1 text-2xl font-semibold">{currency(earnings.total)}</p>
+                  <p className="mt-3 text-sm text-[#464555]">New customer payments require Razorpay Route payout setup.</p>
+                </div>
+                <div className="rounded-[24px] border border-[#131b2e]/10 p-5">
+                  <p className="font-semibold text-[#131b2e]">Withdraw from wallet</p>
+                  <p className="mt-1 text-sm text-[#464555]">
+                    Available: <span className="font-semibold text-[#131b2e]">₹{earnings.total.toLocaleString("en-IN")}</span>
+                  </p>
+                  <div className="mt-3 space-y-2">
+                    <input
+                      type="number"
+                      min="10"
+                      max={earnings.total}
+                      value={withdrawalAmount}
+                      onChange={(e) => setWithdrawalAmount(e.target.value)}
+                      placeholder="Amount (₹)"
+                      className="w-full rounded-2xl border border-[#131b2e]/10 px-4 py-2.5 text-sm focus:border-[#4f46e5] focus:outline-none"
+                    />
+                    <select
+                      value={withdrawalMethod}
+                      onChange={(e) => setWithdrawalMethod(e.target.value)}
+                      className="w-full rounded-2xl border border-[#131b2e]/10 px-4 py-2.5 text-sm focus:border-[#4f46e5] focus:outline-none"
+                    >
+                      <option value="upi">UPI</option>
+                      <option value="bank">Bank transfer (NEFT/IMPS)</option>
+                    </select>
+                    <input
+                      type="text"
+                      value={withdrawalAccount}
+                      onChange={(e) => setWithdrawalAccount(e.target.value)}
+                      placeholder={withdrawalMethod === "upi" ? "yourname@upi" : "Account number"}
+                      className="w-full rounded-2xl border border-[#131b2e]/10 px-4 py-2.5 text-sm focus:border-[#4f46e5] focus:outline-none"
+                    />
+                  </div>
+                  {withdrawalMsg && (
+                    <div className={`mt-2 rounded-xl px-4 py-2 text-sm font-medium ${withdrawalMsg.type === "success" ? "bg-[#edf9f1] text-[#1f8f4f]" : "bg-[#fff5f5] text-[#dc2626]"}`}>
+                      {withdrawalMsg.text}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    disabled={withdrawalLoading || earnings.total < 10}
+                    onClick={handleWithdraw}
+                    className="mt-3 min-h-11 w-full rounded-full bg-[#4f46e5] px-5 text-sm font-semibold text-white disabled:opacity-60"
+                  >
+                    {withdrawalLoading ? "Requesting..." : "Request withdrawal"}
+                  </button>
+                </div>
+                {withdrawalHistory.length > 0 && (
+                  <div className="rounded-[24px] border border-[#131b2e]/10 p-5">
+                    <p className="font-semibold text-[#131b2e]">Withdrawal history</p>
+                    <div className="mt-3 divide-y divide-[#f2f3ff]">
+                      {withdrawalHistory.map((txn) => {
+                        const reqStatus = txn.request_status || txn.status || "pending";
+                        const statusLabel = reqStatus === "processed" ? "Sent" : reqStatus === "rejected" ? "Rejected" : "Pending";
+                        const statusCls = reqStatus === "processed" ? "bg-[#edf9f1] text-[#1f8f4f]" : reqStatus === "rejected" ? "bg-[#fff5f5] text-[#dc2626]" : "bg-[#fff8e6] text-[#92600a]";
+                        const utr = txn.admin_note?.startsWith("UTR:") ? txn.admin_note : null;
+                        return (
+                          <div key={txn.id} className="py-3 space-y-1">
+                            <div className="flex items-center justify-between gap-3">
+                              <div>
+                                <p className="text-sm font-semibold text-[#131b2e]">₹{Number(txn.amount).toLocaleString("en-IN")}</p>
+                                {txn.account_detail && (
+                                  <p className="text-xs text-[#777587]">{(txn.method || "upi").toUpperCase()} · {txn.account_detail}</p>
+                                )}
+                                <p className="text-xs text-[#777587]">
+                                  {txn.created_at ? new Date(txn.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : ""}
+                                </p>
+                              </div>
+                              <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${statusCls}`}>{statusLabel}</span>
+                            </div>
+                            {utr && (
+                              <p className="text-xs font-mono text-[#1f8f4f] bg-[#edf9f1] rounded-lg px-3 py-1.5">{utr}</p>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
               <div className="rounded-[24px] border border-[#131b2e]/10 p-5">
                 <p className="font-semibold">Razorpay seller payout setup</p>

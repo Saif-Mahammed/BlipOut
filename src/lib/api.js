@@ -992,6 +992,18 @@ export function acceptTnc(payload) {
   });
 }
 
+export function createReturnRequest(orderId, payload, role = "customer") {
+  return apiRequest(`/api/v1/orders/${orderId}/return-request`, {
+    method: "POST",
+    body: payload,
+    role,
+  });
+}
+
+export function getReturnRequest(orderId, role = "customer") {
+  return apiRequest(`/api/v1/orders/${orderId}/return-request`, { role });
+}
+
 export function getDisputes(role) {
   return apiRequest("/api/v1/disputes", { role });
 }

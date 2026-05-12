@@ -11,6 +11,7 @@ import {
 } from "../services/gateway-payment-service.js";
 import { getWalletSummary, creditWallet } from "../services/wallet-service.js";
 import { notifyWalletTopup } from "../services/whatsapp-service.js";
+import { requireStoreRouteAccount } from "../services/vendor-payout-service.js";
 import {
   assertRazorpayConfigured,
   assertRazorpayOrderContext,
@@ -123,23 +124,34 @@ router.post(
         throw new AppError("Invalid seller payment amount.", 400, "INVALID_STORE_PAYMENT_AMOUNT");
       }
 
-      // Look up store (no Razorpay Route required — payments credit store's BlipOut wallet)
-      const storeResult = await query(
-        "select id, owner_user_id, business_name from stores where id=$1 and deleted_at is null limit 1",
-        [storeId],
+      const store = await withTransaction((client) =>
+        requireStoreRouteAccount(client, storeId),
       );
-      if (!storeResult.rowCount) {
-        throw new AppError("Store not found.", 404, "STORE_NOT_FOUND");
-      }
       const order = await createRazorpayOrder({
         amount: amountPaise,
         currency: "INR",
         receipt: `so_${req.auth.profile.id.slice(0, 8)}_${Date.now()}`,
         partial_payment: false,
+        transfers: [
+          {
+            account: store.razorpay_route_account_id,
+            amount: transferAmountPaise,
+            currency: "INR",
+            notes: {
+              userId: req.auth.profile.id,
+              storeId,
+              purpose: "store_order_seller_payout",
+            },
+            linked_account_notes: ["userId", "storeId", "purpose"],
+            on_hold: false,
+          },
+        ],
         notes: {
           userId: req.auth.profile.id,
           purpose: "store_order",
           storeId,
+          routeAccountId: store.razorpay_route_account_id,
+          transferAmountPaise: String(transferAmountPaise),
         },
       });
 
@@ -149,6 +161,9 @@ router.post(
           ...order,
           orderId: order.id,
           amountPaise: order.amount,
+          transferAmountPaise,
+          routeTransferId: order.transfers?.[0]?.id || null,
+          routeTransferStatus: order.transfers?.[0]?.status || null,
           keyId: process.env.RAZORPAY_KEY_ID,
         },
       });
