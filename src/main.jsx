@@ -548,5 +548,7 @@ ReactDOM.createRoot(document.getElementById("root")).render(
 );
 
 if (typeof window !== "undefined" && "serviceWorker" in navigator) {
-  navigator.serviceWorker.register("/sw.js").catch(() => {});
+  navigator.serviceWorker.getRegistrations()
+    .then((registrations) => Promise.all(registrations.map((registration) => registration.unregister())))
+    .catch(() => {});
 }
