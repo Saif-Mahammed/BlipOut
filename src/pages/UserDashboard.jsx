@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import { flushSync } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { DirectionsRenderer } from "@react-google-maps/api";
 import { getDistance } from "geolib";
@@ -3472,18 +3473,18 @@ const UserDashboard = () => {
         setCartGatewayCheckoutLoading(false);
         showToast(response?.error?.description || "Payment failed. Please try again.", "error");
       });
-      setCartGatewayCheckoutLoading(false);
-      window.setTimeout(() => {
-        try {
-          rzp.open();
-        } catch (openError) {
-          customerPaymentLockRef.current.cart = false;
-          showToast(
-            getFriendlyErrorMessage(openError, "Could not open Razorpay. Please disable popup/content blockers and try again."),
-            "error",
-          );
-        }
-      }, 0);
+      flushSync(() => {
+        setCartGatewayCheckoutLoading(false);
+      });
+      try {
+        rzp.open();
+      } catch (openError) {
+        customerPaymentLockRef.current.cart = false;
+        showToast(
+          getFriendlyErrorMessage(openError, "Could not open Razorpay. Please disable popup/content blockers and try again."),
+          "error",
+        );
+      }
       window.setTimeout(() => {
         customerPaymentLockRef.current.cart = false;
       }, 120000);
@@ -3639,18 +3640,18 @@ const UserDashboard = () => {
         setQuickPayProductId(null);
         showToast(response?.error?.description || "Payment failed. Please try again.", "error");
       });
-      setQuickPayProductId(null);
-      window.setTimeout(() => {
-        try {
-          rzp.open();
-        } catch (openError) {
-          customerPaymentLockRef.current.product = false;
-          showToast(
-            getFriendlyErrorMessage(openError, "Could not open Razorpay. Please disable popup/content blockers and try again."),
-            "error",
-          );
-        }
-      }, 0);
+      flushSync(() => {
+        setQuickPayProductId(null);
+      });
+      try {
+        rzp.open();
+      } catch (openError) {
+        customerPaymentLockRef.current.product = false;
+        showToast(
+          getFriendlyErrorMessage(openError, "Could not open Razorpay. Please disable popup/content blockers and try again."),
+          "error",
+        );
+      }
       window.setTimeout(() => {
         customerPaymentLockRef.current.product = false;
       }, 120000);
@@ -4612,12 +4613,11 @@ const UserDashboard = () => {
                 {/* Primary: Razorpay */}
                 <button
                   type="button"
-                  disabled={Boolean(quickPayProductId)}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#4f46e5] px-4 py-3.5 text-sm font-semibold text-white shadow-[0_8px_24px_rgba(108,92,231,0.28)] transition-all hover:-translate-y-0.5 hover:bg-[#3525cd] active:translate-y-0 disabled:cursor-wait disabled:opacity-70"
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#4f46e5] px-4 py-3.5 text-sm font-semibold text-white shadow-[0_8px_24px_rgba(108,92,231,0.28)] transition-all hover:-translate-y-0.5 hover:bg-[#3525cd] active:translate-y-0"
                   onClick={() => placeProductOrderWithRazorpay(product, quantity)}
                 >
-                  {quickPayProductId ? <Loader2 size={16} className="animate-spin" /> : <Zap size={16} />}
-                  {quickPayProductId ? "Opening payment..." : `Buy Now · ₹${(parsePriceString(product.price) * quantity).toLocaleString("en-IN")} via Razorpay`}
+                  <Zap size={16} />
+                  {`Buy Now · ₹${(parsePriceString(product.price) * quantity).toLocaleString("en-IN")} via Razorpay`}
                 </button>
 
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -4903,14 +4903,11 @@ const UserDashboard = () => {
                 <>
                   <button
                     type="button"
-                    disabled={cartGatewayCheckoutLoading}
-                    className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#4f46e5] px-4 py-3 text-sm font-semibold text-white shadow-[0_8px_24px_rgba(108,92,231,0.28)] transition-all hover:bg-[#3525cd] active:scale-[0.98] disabled:cursor-wait disabled:opacity-60"
+                    className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#4f46e5] px-4 py-3 text-sm font-semibold text-white shadow-[0_8px_24px_rgba(108,92,231,0.28)] transition-all hover:bg-[#3525cd] active:scale-[0.98]"
                     onClick={placeCartOrderWithRazorpay}
                   >
-                    {cartGatewayCheckoutLoading ? <Loader2 size={16} className="animate-spin" /> : <Zap size={16} />}
-                    {cartGatewayCheckoutLoading
-                      ? "Opening payment..."
-                      : tf("PAY_WITH_RAZORPAY", { amount: cartPayableTotal.toLocaleString("en-IN") }, currentLanguageCode)}
+                    <Zap size={16} />
+                    {tf("PAY_WITH_RAZORPAY", { amount: cartPayableTotal.toLocaleString("en-IN") }, currentLanguageCode)}
                   </button>
                   {walletEnabled ? (
                     <button
@@ -5069,7 +5066,9 @@ const UserDashboard = () => {
       return true;
     }
 
-    const existingScript = document.getElementById("razorpay-script");
+    const existingScript = document.querySelector(
+      '#razorpay-script, script[data-razorpay-checkout="true"]',
+    );
     if (existingScript) {
       if (existingScript.dataset.loaded === "true" && !window.Razorpay) {
         existingScript.remove();
@@ -5111,6 +5110,7 @@ const UserDashboard = () => {
       script.id = "razorpay-script";
       script.src = "https://checkout.razorpay.com/v1/checkout.js";
       script.async = true;
+      script.dataset.razorpayCheckout = "true";
       script.dataset.loadingStartedAt = String(Date.now());
       script.onload = () => {
         script.dataset.loaded = "true";
@@ -5128,6 +5128,19 @@ const UserDashboard = () => {
 
     return Boolean(window.Razorpay);
   }
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const link = document.createElement("link");
+    link.rel = "preconnect";
+    link.href = "https://checkout.razorpay.com";
+    link.crossOrigin = "anonymous";
+    document.head.appendChild(link);
+    loadRazorpayCheckout().catch(() => {});
+    return () => {
+      link.remove();
+    };
+  }, []);
 
   // Store Details Modal Component with enhanced UI and interactions
   const StoreDetailsModal = useCallback(({ onClose }) => {
