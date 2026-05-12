@@ -1360,6 +1360,15 @@ export async function updateOrderStatus(
     const nearestPartner = await assignNearestAvailablePartner(client, existing.rows[0]);
     if (nearestPartner?.id) {
       deliveryPartnerId = nearestPartner.id;
+      await client.query(
+        `
+          update delivery_partners
+          set is_available = false,
+              updated_at = now()
+          where id = $1
+        `,
+        [nearestPartner.id],
+      );
       effectiveNote =
         effectiveNote ||
         `Nearest available rider assigned: ${nearestPartner.full_name || "BlipOut Rider"} (${Number(nearestPartner.estimated_distance_km || 0).toFixed(1)} km estimated distance).`;

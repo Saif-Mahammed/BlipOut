@@ -26,6 +26,8 @@ function clearStoredAuthSession() {
   if (typeof window === "undefined") return;
   localStorage.removeItem(STORAGE_KEYS.AUTH_TOKEN);
   localStorage.removeItem(STORAGE_KEYS.AUTH_SNAPSHOT);
+  localStorage.removeItem(STORAGE_KEYS.USER_ROLE);
+  localStorage.removeItem(STORAGE_KEYS.ROLE_LOCK);
 }
 
 function isProtectedApiPath(path) {
@@ -42,8 +44,8 @@ function getLoginRouteForStoredRole() {
 
 function recoverFromUnauthorizedApi(path) {
   if (typeof window === "undefined" || !isProtectedApiPath(path)) return;
-  clearStoredAuthSession();
   const loginRoute = getLoginRouteForStoredRole();
+  clearStoredAuthSession();
   if (window.location.pathname !== loginRoute) {
     window.location.assign(loginRoute);
   }
@@ -116,7 +118,7 @@ function buildDevAuthHeaders(roleOverride) {
   };
 }
 
-export async function apiRequest(path, { method = "GET", headers = {}, body, role } = {}) {
+export async function apiRequest(path, { method = "GET", headers = {}, body, role, timeoutMs = 20000 } = {}) {
   const requestRole =
     role ||
     normalizeRole(localStorage.getItem(STORAGE_KEYS.USER_ROLE)) ||
@@ -128,10 +130,18 @@ export async function apiRequest(path, { method = "GET", headers = {}, body, rol
     ? `${path}${path.includes("devRole=") ? "" : `${separator}devRole=${encodeURIComponent(requestRole)}`}`
     : path;
 
-  const response = await fetch(`${env.apiUrl}${pathWithRole}`, {
+  const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const timeoutId = controller
+    ? setTimeout(() => controller.abort(), timeoutMs)
+    : null;
+
+  let response;
+  try {
+    response = await fetch(`${env.apiUrl}${pathWithRole}`, {
     method,
     cache: "no-store",
     credentials: "include",
+    signal: controller?.signal,
     headers: {
       Accept: "application/json",
       "Accept-Language": readLanguagePreference(),
@@ -143,7 +153,15 @@ export async function apiRequest(path, { method = "GET", headers = {}, body, rol
       ...(!isFormData && body ? { "Content-Type": "application/json" } : {}),
     },
     body: body ? (isFormData ? body : JSON.stringify(body)) : undefined,
-  });
+    });
+  } catch (error) {
+    if (error?.name === "AbortError") {
+      throw new Error("Request took too long. Please check your connection and try again.");
+    }
+    throw error;
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
+  }
 
   if (!response.ok) {
     const raw = await response.text();
@@ -331,7 +349,7 @@ export async function downloadProfileExport(role) {
   return response.blob();
 }
 
-export async function downloadOrderInvoice(orderId, role, { format = "html" } = {}) {
+export async function downloadOrderInvoice(orderId, role, { format = "html", timeoutMs = 20000 } = {}) {
   const requestRole =
     role ||
     normalizeRole(localStorage.getItem(STORAGE_KEYS.USER_ROLE)) ||
@@ -341,19 +359,35 @@ export async function downloadOrderInvoice(orderId, role, { format = "html" } = 
   if (format && format !== "html") search.set("format", format);
   if (useDevBypass) search.set("devRole", requestRole);
   const url = `${env.apiUrl}/api/v1/orders/${encodeURIComponent(orderId)}/invoice?${search.toString()}`;
-  const response = await fetch(url, {
-    method: "GET",
-    cache: "no-store",
-    credentials: "include",
-    headers: {
-      Accept: format === "pdf" ? "application/pdf" : "text/html",
-      "Accept-Language": readLanguagePreference(),
-      ...(useDevBypass ? buildDevAuthHeaders(requestRole) : {}),
-      ...(!useDevBypass && readAuthToken()
-        ? { Authorization: `Bearer ${readAuthToken()}` }
-        : {}),
-    },
-  });
+  const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const timeoutId = controller
+    ? setTimeout(() => controller.abort(), timeoutMs)
+    : null;
+  let response;
+
+  try {
+    response = await fetch(url, {
+      method: "GET",
+      cache: "no-store",
+      credentials: "include",
+      signal: controller?.signal,
+      headers: {
+        Accept: format === "pdf" ? "application/pdf" : "text/html",
+        "Accept-Language": readLanguagePreference(),
+        ...(useDevBypass ? buildDevAuthHeaders(requestRole) : {}),
+        ...(!useDevBypass && readAuthToken()
+          ? { Authorization: `Bearer ${readAuthToken()}` }
+          : {}),
+      },
+    });
+  } catch (error) {
+    if (error?.name === "AbortError") {
+      throw new Error("Invoice took too long to generate. Please try again.");
+    }
+    throw error;
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
+  }
 
   if (!response.ok) {
     const payload = await response.json().catch(() => null);

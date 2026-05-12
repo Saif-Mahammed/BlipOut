@@ -3348,7 +3348,11 @@ const UserDashboard = () => {
 
     try {
       setCartGatewayCheckoutLoading(true);
-      const addressId = await ensureCheckoutAddressId();
+      const addressId = await withTimeout(
+        ensureCheckoutAddressId(),
+        12000,
+        "Delivery address setup is taking too long. Please refresh and try again.",
+      );
       const previewPayload = {
         storeId: backendItems[0].storeId,
         addressId,
@@ -3490,7 +3494,11 @@ const UserDashboard = () => {
         showToast("Order placement depends on the backend right now. Please try again in a moment.", "error");
         return;
       }
-      const addressId = await ensureCheckoutAddressId();
+      const addressId = await withTimeout(
+        ensureCheckoutAddressId(),
+        12000,
+        "Delivery address setup is taking too long. Please refresh and try again.",
+      );
       const previewPayload = {
         storeId: backendProduct.storeId,
         addressId,

@@ -566,6 +566,7 @@ export default function ThelaDashboard() {
                         position={[broadcastLocation.lat, broadcastLocation.lon]}
                         icon={createThelaCartIcon(isLive)}
                         animation={isLive ? "bounce" : undefined}
+                        label="Cart"
                         title={isLive ? "Live push-cart vendor" : "Push-cart vendor"}
                       >
                         <Popup>Current broadcast location</Popup>

@@ -90,6 +90,8 @@ function persistSession({ token, profile }) {
 function clearSession() {
   safeStorageRemove(STORAGE_KEYS.AUTH_TOKEN);
   safeStorageRemove(STORAGE_KEYS.AUTH_SNAPSHOT);
+  safeStorageRemove(STORAGE_KEYS.USER_ROLE);
+  safeStorageRemove(STORAGE_KEYS.ROLE_LOCK);
 }
 
 export function AuthProvider({ children }) {
@@ -153,7 +155,6 @@ export function AuthProvider({ children }) {
         clearSession();
         setToken(null);
         setSnapshot(null);
-        safeStorageRemove(STORAGE_KEYS.ROLE_LOCK);
         window.location.href = "/";
       },
     }),

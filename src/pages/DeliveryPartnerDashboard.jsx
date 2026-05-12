@@ -757,6 +757,12 @@ export default function DeliveryPartnerDashboard() {
       ? buildAddressNavigationUrl(detailPickupAddress, detailDropAddress)
       : "";
   const detailResolvedNavigationUrl = detailNavigationUrl || detailAddressNavigationUrl;
+  const profileEmail = user?.email || user?.primaryEmailAddress?.emailAddress || "No email saved";
+  const profilePhone = user?.phone || "No phone saved";
+  const profileRole = user?.role || user?.publicMetadata?.role || PARTNER_ROLE;
+  const handleLogout = async () => {
+    await signOut();
+  };
 
   return (
     <div className="min-h-screen bg-[linear-gradient(180deg,#fafbff_0%,#f4f5fb_40%,#eeedff_100%)] text-[#131b2e]">
@@ -797,10 +803,7 @@ export default function DeliveryPartnerDashboard() {
             <Button
               variant="ghost"
               className="min-h-11 rounded-2xl"
-              onClick={async () => {
-                await signOut();
-                navigate(ROUTES.HOME);
-              }}
+              onClick={handleLogout}
             >
               <LogOut size={16} className="mr-2" />
               Logout
@@ -875,6 +878,29 @@ export default function DeliveryPartnerDashboard() {
                 })}
               </Badge>
             ) : null}
+          </div>
+        </section>
+
+        <section className="mt-4 grid gap-3 rounded-[24px] border border-[#4f46e5]/10 bg-white p-4 shadow-sm sm:grid-cols-3">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#777587]">Rider profile</p>
+            <p className="mt-1 text-base font-semibold text-[#131b2e]">{dashboardName}</p>
+            <p className="mt-0.5 text-sm text-[#464555]">{profileEmail}</p>
+          </div>
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#777587]">Phone</p>
+            <p className="mt-1 text-base font-semibold text-[#131b2e]">{profilePhone}</p>
+            <p className="mt-0.5 text-sm text-[#464555]">{profileRole}</p>
+          </div>
+          <div className="flex flex-col gap-2 sm:items-end">
+            <Button variant="outline" className="w-full rounded-2xl border-[#dcd7ff] sm:w-auto" onClick={() => setActiveTab("active")}>
+              <Route size={16} className="mr-2" />
+              Active route
+            </Button>
+            <Button variant="ghost" className="w-full rounded-2xl sm:w-auto" onClick={handleLogout}>
+              <LogOut size={16} className="mr-2" />
+              Logout
+            </Button>
           </div>
         </section>
 
@@ -1125,6 +1151,11 @@ export default function DeliveryPartnerDashboard() {
                               Open details
                             </Button>
 
+                            <Button variant="outline" onClick={() => handleDownloadInvoice(order)}>
+                              <FileText size={16} className="mr-2" />
+                              Bill
+                            </Button>
+
                             {action ? (
                               <Button
                                 onClick={() => handleOrderUpdate(order.id, action)}
@@ -1325,15 +1356,24 @@ export default function DeliveryPartnerDashboard() {
                         zoomAnimation={false}
                         markerZoomAnimation={false}
                       >
-                        <Marker position={[detailStoreLocation.lat, detailStoreLocation.lng]}>
+                        <Marker
+                          position={[detailStoreLocation.lat, detailStoreLocation.lng]}
+                          label="P"
+                          title="Pickup"
+                        >
                           <Popup>Pickup: {detailStore?.business_name || detailStore?.name || "Store"}</Popup>
                         </Marker>
-                        <Marker position={[detailDeliveryLocation.lat, detailDeliveryLocation.lng]}>
+                        <Marker
+                          position={[detailDeliveryLocation.lat, detailDeliveryLocation.lng]}
+                          label="D"
+                          title="Drop"
+                        >
                           <Popup>Drop: {buildDropAddress(detailOrder)}</Popup>
                         </Marker>
                         {partnerLocation && (
                           <Marker
                             position={[partnerLocation.lat, partnerLocation.lng]}
+                            label="You"
                             animation="bounce"
                             title="Your current location"
                           >
@@ -1355,9 +1395,9 @@ export default function DeliveryPartnerDashboard() {
                     <div className="rounded-2xl border border-[#4f46e5]/10 bg-[#f8f9ff] p-4">
                       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <div>
-                          <h3 className="font-semibold text-[#131b2e]">Turn-by-turn navigation</h3>
+                          <h3 className="font-semibold text-[#131b2e]">In-app route</h3>
                           <p className="mt-1 text-sm text-[#464555]">
-                            Open driving directions from the pickup store to the customer drop point.
+                            Follow the pickup, drop, and rider pins on this screen. Open Maps only when you need turn-by-turn guidance.
                           </p>
                         </div>
                         <Button
@@ -1370,19 +1410,19 @@ export default function DeliveryPartnerDashboard() {
                           }}
                         >
                           <Route size={16} className="mr-2" />
-                          Open navigation
-	                        </Button>
-	                      </div>
-	                      <Button
-	                        type="button"
-	                        variant="outline"
-	                        className="mt-3 w-full rounded-2xl border-[#dcd7ff]"
-	                        onClick={() => handleDownloadInvoice(detailOrder)}
-	                      >
-	                        <FileText size={16} className="mr-2" />
-	                        Download printable bill
-	                      </Button>
-	                      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                          Open in Maps
+                        </Button>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="mt-3 w-full rounded-2xl border-[#dcd7ff]"
+                        onClick={() => handleDownloadInvoice(detailOrder)}
+                      >
+                        <FileText size={16} className="mr-2" />
+                        Download printable bill
+                      </Button>
+                      <div className="mt-3 grid gap-3 sm:grid-cols-2">
                         <div className="rounded-2xl bg-white px-3 py-3 ring-1 ring-[#4f46e5]/10">
                           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#777587]">
                             Pickup
@@ -1423,19 +1463,19 @@ export default function DeliveryPartnerDashboard() {
                           }}
                         >
                           <Route size={16} className="mr-2" />
-                          Open navigation
-	                        </Button>
-	                      </div>
-	                      <Button
-	                        type="button"
-	                        variant="outline"
-	                        className="mt-3 w-full rounded-2xl border-[#dcd7ff]"
-	                        onClick={() => handleDownloadInvoice(detailOrder)}
-	                      >
-	                        <FileText size={16} className="mr-2" />
-	                        Download printable bill
-	                      </Button>
-	                    </div>
+                          Open in Maps
+                        </Button>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="mt-3 w-full rounded-2xl border-[#dcd7ff]"
+                        onClick={() => handleDownloadInvoice(detailOrder)}
+                      >
+                        <FileText size={16} className="mr-2" />
+                        Download printable bill
+                      </Button>
+                    </div>
                   ) : null
                 ) : null}
 
@@ -1869,9 +1909,17 @@ export default function DeliveryPartnerDashboard() {
           { id: "available", label: "Available", icon: <Package size={18} /> },
           { id: "active", label: "Active", icon: <Truck size={18} /> },
           { id: "completed", label: "Earnings", icon: <Wallet size={18} /> },
+          { id: "profile", label: "Profile", icon: <ShieldCheck size={18} /> },
         ]}
         activeId={activeTab}
-        onSelect={setActiveTab}
+        onSelect={(tabId) => {
+          if (tabId === "profile") {
+            window.scrollTo({ top: 0, behavior: "smooth" });
+            setNotification("Rider profile is shown at the top of this dashboard.");
+            return;
+          }
+          setActiveTab(tabId);
+        }}
       />
       <BackToTop />
     </div>
