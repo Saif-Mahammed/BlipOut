@@ -1682,17 +1682,20 @@ router.post("/delivery-partners", auditLog("create_delivery_partners"), async (r
   if (!fullName || !email || !password || !phone) {
     return res.status(400).json({ success: false, error: "fullName, email, phone, password required" });
   }
+  const normalizedEmail = String(email).trim().toLowerCase();
+  const normalizedPhone = String(phone).trim();
   const exists = await query("select id from profiles where email=$1", [
-    email.toLowerCase(),
+    normalizedEmail,
   ]);
   if (exists.rows.length) {
     return res.status(409).json({ success: false, error: "Email already registered" });
   }
-  const hash = await bcrypt.hash(password, 12);
+  const hash = await bcrypt.hash(String(password), 12);
   const data = await withTransaction(async (client) => {
+    const authSubject = `local:${randomUUID()}`;
     const profile = await client.query(
-      "insert into profiles (full_name,email,password_hash,default_role,auth_provider,email_verified,phone,phone_verified) values ($1,$2,$3,'local_mobility_provider','local',true,$4,true) returning id,full_name,email,default_role,phone",
-      [fullName, email.toLowerCase(), hash, phone],
+      "insert into profiles (auth_subject,full_name,email,password_hash,default_role,auth_provider,email_verified,phone,phone_verified) values ($1,$2,$3,$4,'local_mobility_provider','local',true,$5,true) returning id,full_name,email,default_role,phone",
+      [authSubject, String(fullName).trim(), normalizedEmail, hash, normalizedPhone],
     );
     await client.query(
       `
@@ -1710,7 +1713,7 @@ router.post("/delivery-partners", auditLog("create_delivery_partners"), async (r
         values ($1, $2, 'Scooter', 'approved', 'fixed', 35, true)
         returning id, status, is_available
       `,
-      [profile.rows[0].id, phone],
+      [profile.rows[0].id, normalizedPhone],
     );
     return { ...profile.rows[0], partnerId: partner.rows[0].id, partnerStatus: partner.rows[0].status };
   });

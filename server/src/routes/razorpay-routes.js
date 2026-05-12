@@ -11,7 +11,6 @@ import {
 } from "../services/gateway-payment-service.js";
 import { getWalletSummary, creditWallet } from "../services/wallet-service.js";
 import { notifyWalletTopup } from "../services/whatsapp-service.js";
-import { requireStoreRouteAccount } from "../services/vendor-payout-service.js";
 import {
   assertRazorpayConfigured,
   assertRazorpayOrderContext,
@@ -124,34 +123,51 @@ router.post(
         throw new AppError("Invalid seller payment amount.", 400, "INVALID_STORE_PAYMENT_AMOUNT");
       }
 
-      const store = await withTransaction((client) =>
-        requireStoreRouteAccount(client, storeId),
-      );
+      const store = await withTransaction(async (client) => {
+        const result = await client.query(
+          `select id, razorpay_route_account_id, payout_setup_status
+           from stores
+           where id = $1 and deleted_at is null
+           limit 1`,
+          [storeId],
+        );
+        if (!result.rowCount) {
+          throw new AppError("Store not found.", 404, "STORE_NOT_FOUND");
+        }
+        return result.rows[0];
+      });
+      const routeReady = store.payout_setup_status === "active" && store.razorpay_route_account_id;
+      const transferPayload = routeReady
+        ? {
+            transfers: [
+              {
+                account: store.razorpay_route_account_id,
+                amount: transferAmountPaise,
+                currency: "INR",
+                notes: {
+                  userId: req.auth.profile.id,
+                  storeId,
+                  purpose: "store_order_seller_payout",
+                },
+                linked_account_notes: ["userId", "storeId", "purpose"],
+                on_hold: false,
+              },
+            ],
+          }
+        : {};
       const order = await createRazorpayOrder({
         amount: amountPaise,
         currency: "INR",
         receipt: `so_${req.auth.profile.id.slice(0, 8)}_${Date.now()}`,
         partial_payment: false,
-        transfers: [
-          {
-            account: store.razorpay_route_account_id,
-            amount: transferAmountPaise,
-            currency: "INR",
-            notes: {
-              userId: req.auth.profile.id,
-              storeId,
-              purpose: "store_order_seller_payout",
-            },
-            linked_account_notes: ["userId", "storeId", "purpose"],
-            on_hold: false,
-          },
-        ],
+        ...transferPayload,
         notes: {
           userId: req.auth.profile.id,
           purpose: "store_order",
           storeId,
-          routeAccountId: store.razorpay_route_account_id,
+          routeAccountId: store.razorpay_route_account_id || "",
           transferAmountPaise: String(transferAmountPaise),
+          payoutMode: routeReady ? "razorpay_route" : "platform_hold_manual_payout",
         },
       });
 

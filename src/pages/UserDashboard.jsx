@@ -52,6 +52,7 @@ import { AppShellTopBar, MobileBottomNav } from "@/components/AppShell";
 import { requestPushPermission } from "@/lib/push";
 import { getFriendlyErrorMessage } from "@/lib/error-utils";
 import { formatAddress } from "@/lib/utils";
+import { resolveAssetUrl } from "@/lib/asset-url";
 import { getDashboardGreeting } from "@/lib/greeting";
 import { triggerLightHaptic } from "@/lib/haptics";
 import {
@@ -328,8 +329,7 @@ function RatingWidget({ orderId, storeId, onSubmit, onToast, languageCode = "en"
   );
 }
 
-const createStoreIcon = (storeType) => storeType || "store";
-const riderLiveIcon = "rider";
+const createStoreIcon = () => undefined;
 
 const getSeededPlaceholderImage = (seed, width = 900, height = 700) =>
   `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
@@ -392,7 +392,7 @@ const withUnsplashParams = (url, seed = "BlipOut") => {
 const resolveProductDisplayImage = (product) => {
   const name = String(product?.name || "").trim().toLowerCase();
   const override = PRODUCT_IMAGE_OVERRIDES[name];
-  const rawImage = String(product?.image || product?.image_url || "").trim();
+  const rawImage = resolveAssetUrl(product?.image || product?.image_url || "");
 
   if (
     override &&
@@ -527,10 +527,17 @@ const formatRenderableValue = (value, fallback = "Not available") => {
   return fallback;
 };
 
-const normalizeOrderRecord = (order) => ({
-  ...order,
-  address: normalizeOrderAddress(order?.address),
-});
+const normalizeOrderRecord = (order) => {
+  const safeOrder = order && typeof order === "object" ? order : {};
+  return {
+    ...safeOrder,
+    status: formatRenderableValue(safeOrder.status, "Pending"),
+    address: normalizeOrderAddress(safeOrder.address),
+  };
+};
+
+const getOrderStatus = (order, fallback = "Pending") =>
+  formatRenderableValue(order?.status, fallback);
 
 const isOutForDeliveryStatus = (status) =>
   String(status || "").trim().toLowerCase().replaceAll(" ", "_") === "out_for_delivery";
@@ -752,7 +759,7 @@ const UserDashboard = () => {
         openHours: "Hours not set",
         storeType: store.category_name || store.store_type || "local",
         specialization: store.category_name || "Local commerce",
-        imageUrl: buildEmojiPlaceholderImage(store.business_name || store.name || "Store"),
+        imageUrl: resolveAssetUrl(store.logo_url || store.banner_url) || buildEmojiPlaceholderImage(store.business_name || store.name || "Store"),
         location: {
           latitude: Number(store.latitude || 0),
           longitude: Number(store.longitude || 0),
@@ -791,7 +798,7 @@ const UserDashboard = () => {
         openHours: fallback.openHours,
         storeType: fallback.storeType,
         specialization: fallback.specialization,
-        imageUrl: fallback.imageUrl,
+        imageUrl: resolveAssetUrl(store.logo_url || store.banner_url) || fallback.imageUrl,
         location: {
           latitude: Number(store.latitude || fallback.location.latitude),
           longitude: Number(store.longitude || fallback.location.longitude),
@@ -867,7 +874,9 @@ const UserDashboard = () => {
       const past = [];
       const fallbackAddress = normalizeOrderAddress(resolvedAddress);
 
-      orders.forEach((order) => {
+      orders.filter((order) => order && typeof order === "object").forEach((order) => {
+        const rawStatus = String(order.status || "pending").trim() || "pending";
+        const statusLabel = rawStatus.replaceAll("_", " ");
         const storeName =
           storesById[order.store_id]?.business_name ||
           storesById[order.store_id]?.name ||
@@ -886,25 +895,25 @@ const UserDashboard = () => {
             order.created_at?.slice(0, 10) ||
             new Date().toISOString().slice(0, 10),
           time:
-            order.status === "pending"
+            rawStatus === "pending"
               ? "Within 30-45 mins"
-              : order.status === "confirmed"
+              : rawStatus === "confirmed"
                 ? "Confirmed"
-                : order.status.replaceAll("_", " "),
+                : statusLabel,
           item: "Store order",
           store: storeName,
           status:
-            order.status === "pending"
+            rawStatus === "pending"
               ? "Pending"
-              : order.status === "confirmed"
+              : rawStatus === "confirmed"
                 ? "Confirmed"
-                : order.status === "delivered"
+                : rawStatus === "delivered"
                   ? "Delivered"
-                  : order.status === "cancelled"
+                  : rawStatus === "cancelled"
                     ? "Cancelled"
-                    : order.status === "delivery_failed"
+                    : rawStatus === "delivery_failed"
                       ? "Delivery Failed"
-                      : order.status.replaceAll("_", " "),
+                      : statusLabel,
           address: orderAddress,
           storeId: storesById[order.store_id]?.id || order.store_id,
           store_lat: order.store_lat || order.storeLat || storesById[order.store_id]?.latitude,
@@ -923,7 +932,7 @@ const UserDashboard = () => {
           ownerDashboardLinked: Boolean(storesById[order.store_id]),
         };
 
-        if (["delivered", "cancelled"].includes(order.status)) {
+        if (["delivered", "cancelled"].includes(rawStatus)) {
           past.push(normalizeOrderRecord({
             ...orderCard,
             amount: orderCard.totalAmount,
@@ -3760,7 +3769,7 @@ const UserDashboard = () => {
             scheduledOrderCount: scheduledOrdersState.length,
             pastOrderCount: pastOrdersState.length,
             activeOrderCount: scheduledOrdersState.filter((o) =>
-              !["Delivered", "Completed", "Cancelled", "delivered", "completed", "cancelled"].includes(o.status)
+              !["Delivered", "Completed", "Cancelled", "delivered", "completed", "cancelled"].includes(getOrderStatus(o))
             ).length,
             nearbyStoreNames: visibleStores.slice(0, 5).map((s) => s.name).join(", "),
             recentOrderName: recentOrder?.storeName ?? recentOrder?.name ?? undefined,
@@ -7208,10 +7217,10 @@ const UserDashboard = () => {
     });
   }, []);
   const activeScheduledCount = scheduledOrdersState.filter(
-    (order) => order.status === "Confirmed" || order.status === "Pending"
+    (order) => getOrderStatus(order) === "Confirmed" || getOrderStatus(order) === "Pending"
   ).length;
   const deliveredOrdersCount = pastOrdersState.filter(
-    (order) => order.status === "Delivered"
+    (order) => getOrderStatus(order) === "Delivered"
   ).length;
   const savedLocationCount = currentUserProfile.savedLocations?.length || 0;
   const customerSetupChecklist = useMemo(
@@ -7584,15 +7593,15 @@ const UserDashboard = () => {
             ? [...scheduledOrdersState, ...pastOrdersState].filter(
                 (order) =>
                   !["Delivered", "Completed", "Cancelled", "Rejected"].includes(
-                    order.status
+                    getOrderStatus(order)
                   )
               )
             : [...scheduledOrdersState, ...pastOrdersState].filter((order) =>
-                ["Delivered", "Completed"].includes(order.status)
+                ["Delivered", "Completed"].includes(getOrderStatus(order))
               );
         const activePendingOrders = orderCards.filter(
           (order) =>
-            !["Delivered", "Completed", "Cancelled", "Rejected"].includes(order.status)
+            !["Delivered", "Completed", "Cancelled", "Rejected"].includes(getOrderStatus(order))
         );
         const renderOrderCard = (order) => (
           <div key={order.id} className="relative overflow-hidden rounded-2xl">
@@ -8310,6 +8319,7 @@ const UserDashboard = () => {
                     if (type === "refund") return "Refund received";
                     if (note.match(/BO-/i) || note.match(/order/i)) {
                       const matchedOrder = [...(scheduledOrdersState || []), ...(pastOrdersState || [])]
+                        .filter(Boolean)
                         .find((o) => note.includes(o.id));
                       return matchedOrder
                         ? `Payment · ${matchedOrder.store || matchedOrder.storeName || "Store"}`
@@ -9183,7 +9193,7 @@ const UserDashboard = () => {
 	          </div>
 	          {(() => {
 	            const activeOrder = [...(scheduledOrdersState || []), ...(pastOrdersState || [])]
-              .find((o) => !["Delivered", "Completed", "Cancelled", "delivered", "completed", "cancelled"].includes(o.status));
+              .find((o) => !["Delivered", "Completed", "Cancelled", "delivered", "completed", "cancelled"].includes(getOrderStatus(o)));
             if (!activeOrder) return null;
             return (
               <div
@@ -9358,6 +9368,7 @@ const UserDashboard = () => {
                       if (type === "refund") return "Refund received";
                       if (note.match(/BO-/i) || note.match(/order/i)) {
                         const matchedOrder = [...(scheduledOrdersState || []), ...(pastOrdersState || [])]
+                          .filter(Boolean)
                           .find((o) => note.includes(o.id));
                         return matchedOrder
                           ? `Payment · ${matchedOrder.store || matchedOrder.storeName || "Store"}`
@@ -9791,7 +9802,7 @@ const UserDashboard = () => {
                     </div>
                   </div>
 
-                  {(selectedCustomerOrder.status === "Delivered" || selectedCustomerOrder.status === "delivered") && (
+                  {["Delivered", "delivered"].includes(getOrderStatus(selectedCustomerOrder, "")) && (
                     <div className="rounded-[24px] border border-[#f59e0b]/20 bg-[#fffbeb]/80 p-4">
                       <h3 className="text-base font-semibold text-[#221814]">Return item</h3>
                       {returnRequest ? (

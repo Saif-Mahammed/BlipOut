@@ -629,12 +629,14 @@ export async function placeOrder(client, { actor, input }) {
     );
     verifiedGatewayTransfer = razorpayOrder.transfers?.[0] || null;
     const transferAmountPaise = Number(verifiedGatewayTransfer?.amount || 0);
-    assertCondition(
-      transferAmountPaise === Math.round(storePayoutAmount * 100),
-      "Seller transfer amount does not match the order payout.",
-      400,
-      "PAYMENT_TRANSFER_AMOUNT_MISMATCH",
-    );
+    if (verifiedGatewayTransfer) {
+      assertCondition(
+        transferAmountPaise === Math.round(storePayoutAmount * 100),
+        "Seller transfer amount does not match the order payout.",
+        400,
+        "PAYMENT_TRANSFER_AMOUNT_MISMATCH",
+      );
+    }
 
     const duplicateGatewayPayment = await client.query(
       `
@@ -742,7 +744,9 @@ export async function placeOrder(client, { actor, input }) {
       vendorEarnings.vendorNet,
       platformRevenueAmount,
       vendorTypeSnapshot,
-      hasVerifiedGatewayPayment ? "razorpay_route" : "wallet_ledger",
+      hasVerifiedGatewayPayment
+        ? (verifiedGatewayTransfer ? "razorpay_route" : "razorpay_platform_hold")
+        : "wallet_ledger",
       input.gatewayOrderId ?? null,
       input.gatewayPaymentId ?? null,
       verifiedGatewayTransfer?.id ?? input.gatewayTransferId ?? null,
@@ -750,7 +754,7 @@ export async function placeOrder(client, { actor, input }) {
       hasVerifiedGatewayPayment ? new Date() : null,
       hasVerifiedGatewayPayment
         ? {
-            source: "razorpay_route",
+            source: verifiedGatewayTransfer ? "razorpay_route" : "razorpay_platform_hold",
             transferId: verifiedGatewayTransfer?.id ?? input.gatewayTransferId ?? null,
             transferStatus: verifiedGatewayTransfer?.status ?? input.gatewayTransferStatus ?? null,
             transferAmount: verifiedGatewayTransfer?.amount ?? null,
@@ -881,7 +885,9 @@ export async function placeOrder(client, { actor, input }) {
       referenceType: "order",
       referenceId: order.id,
       metadataJson: {
-        source: hasVerifiedGatewayPayment ? "razorpay" : "gateway",
+        source: hasVerifiedGatewayPayment
+          ? (verifiedGatewayTransfer ? "razorpay_route" : "razorpay_platform_hold")
+          : "gateway",
         gatewayOrderId: input.gatewayOrderId ?? null,
         gatewayTransferId: verifiedGatewayTransfer?.id ?? input.gatewayTransferId ?? null,
         gatewayTransferStatus: verifiedGatewayTransfer?.status ?? input.gatewayTransferStatus ?? null,

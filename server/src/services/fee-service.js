@@ -98,8 +98,7 @@ export function canStoreBePublic({ businessConfig, store }) {
   if (
     store.is_blocklisted ||
     store.self_delivery_enabled ||
-    store.required_photos_uploaded === false ||
-    store.photos_approved === false ||
+    (store.required_photos_uploaded === true && store.photos_approved === false) ||
     !store.is_active ||
     store.onboarding_status !== "approved"
   ) {

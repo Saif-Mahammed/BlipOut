@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useUser, useClerk } from "@/lib/auth-hooks";
 import { normalizeStatusMedia } from "@/lib/status-media";
 import { formatAddress } from "@/lib/utils";
+import { resolveAssetUrl } from "@/lib/asset-url";
 import { getDashboardGreeting } from "@/lib/greeting";
 import { Circle, MapContainer, Marker, Polyline, Popup } from "@/components/MapPrimitives";
 import BackToTop from "@/components/BackToTop";
@@ -485,7 +486,7 @@ const mapBackendProductToInventoryItem = (product) => {
       product.created_at?.slice(0, 10) || new Date().toISOString().slice(0, 10),
     image,
     imageUrl:
-      product.image_url?.trim() ||
+      resolveAssetUrl(product.image_url?.trim()) ||
       KNOWN_INVENTORY_IMAGE_OVERRIDES[String(product.name || "").trim().toLowerCase()] ||
       buildInventoryEmojiPlaceholder(image),
     description:
@@ -774,8 +775,8 @@ const StoreOwnerDashboard = () => {
             address: ownerStore.address_line_1 || "",
             phone: ownerStore.phone || "",
             email: ownerStore.email || "",
-            logoUrl: ownerStore.logo_url || "",
-            bannerUrl: ownerStore.banner_url || "",
+            logoUrl: resolveAssetUrl(ownerStore.logo_url),
+            bannerUrl: resolveAssetUrl(ownerStore.banner_url),
             isOpen: ownerStore.visibility_active !== false,
             onboardingStatus: ownerStore.onboarding_status || "",
             gstRegistered: Boolean(ownerStore.gst_registered),
@@ -2073,7 +2074,7 @@ const StoreOwnerDashboard = () => {
         file,
         "store_owner",
       );
-      const nextImageUrl = response?.data?.product?.image_url || response?.data?.image?.image_url || "";
+      const nextImageUrl = resolveAssetUrl(response?.data?.product?.image_url || response?.data?.image?.image_url || "");
       setSelectedProduct((prev) => ({
         ...prev,
         imageUrl: nextImageUrl || prev.imageUrl,
@@ -2525,8 +2526,8 @@ const StoreOwnerDashboard = () => {
       const updatedStore = response?.data || {};
       setStoreSettings((prev) => ({
         ...prev,
-        logoUrl: updatedStore.logo_url || prev.logoUrl,
-        bannerUrl: updatedStore.banner_url || prev.bannerUrl,
+        logoUrl: resolveAssetUrl(updatedStore.logo_url) || prev.logoUrl,
+        bannerUrl: resolveAssetUrl(updatedStore.banner_url) || prev.bannerUrl,
       }));
       showNotificationMsg(
         assetType === "banner" ? "Store banner uploaded." : "Store logo uploaded.",

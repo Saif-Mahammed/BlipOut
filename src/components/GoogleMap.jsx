@@ -21,6 +21,11 @@ const DEFAULT_MAP_OPTIONS = {
 
 function normalizeMarkerIcon(icon) {
   if (!icon || !window.google?.maps) return icon;
+  if (typeof icon === "string") {
+    return icon.startsWith("http://") || icon.startsWith("https://") || icon.startsWith("data:")
+      ? { url: icon }
+      : undefined;
+  }
   if (!icon.scaledSize && !icon.anchor) return icon;
   return {
     ...icon,
