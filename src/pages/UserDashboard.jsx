@@ -39,6 +39,8 @@ import {
   deleteFavorite,
   downloadProfileExport,
   downloadOrderInvoice,
+  createRazorpayOrder,
+  verifyStoreOrderPayment,
   isLocalApiUrl,
   sendAssistantChat,
   topupWallet,
@@ -1225,6 +1227,7 @@ const UserDashboard = () => {
   const [walletTopupLoadingAmount, setWalletTopupLoadingAmount] = useState(null);
   const [quickPayProductId, setQuickPayProductId] = useState(null);
   const [cartGatewayCheckoutLoading, setCartGatewayCheckoutLoading] = useState(false);
+  const customerPaymentLockRef = useRef({ cart: false, product: false });
   const [isDataExportLoading, setIsDataExportLoading] = useState(false);
   const [cartCouponCode, setCartCouponCode] = useState("");
   const [cartCouponResult, setCartCouponResult] = useState(null);
@@ -3315,7 +3318,7 @@ const UserDashboard = () => {
 
   // Razorpay Route cart checkout: pay the seller linked account, then place the backend order.
   const placeCartOrderWithRazorpay = useCallback(async () => {
-    if (cartGatewayCheckoutLoading) return;
+    if (cartGatewayCheckoutLoading || customerPaymentLockRef.current.cart) return;
 
     if (!cartItems.length || cartPayableTotal <= 0) {
       showToast("Your cart is empty.", "error");
@@ -3347,6 +3350,7 @@ const UserDashboard = () => {
     }
 
     try {
+      customerPaymentLockRef.current.cart = true;
       setCartGatewayCheckoutLoading(true);
       const addressId = await withTimeout(
         ensureCheckoutAddressId(),
@@ -3370,13 +3374,15 @@ const UserDashboard = () => {
       );
       const previewTotals = orderPreview?.data || {};
       const paymentAmount = Math.max(1, Number(previewTotals.gatewayAmount || previewTotals.grandTotal || cartPayableTotal));
-      const transferAmount = Math.max(0.01, Number(previewTotals.storePayoutAmount || cartPayableTotal));
+      const transferAmount = Math.min(
+        paymentAmount,
+        Math.max(0.01, Number(previewTotals.storePayoutAmount || cartPayableTotal)),
+      );
       const orderData = await withTimeout(
-        apiRequest("/api/v1/payments/razorpay/create-order", {
-          method: "POST",
-          body: { amount: paymentAmount, transferAmount, storeId: backendItems[0].storeId },
-          role: "customer",
-        }),
+        createRazorpayOrder(
+          { amount: paymentAmount, transferAmount, storeId: backendItems[0].storeId },
+          "customer",
+        ),
         12000,
         "Razorpay order creation is taking too long. Please try again.",
       );
@@ -3402,11 +3408,11 @@ const UserDashboard = () => {
         order_id: orderData.data.id,
         handler: async (response) => {
           try {
-            const verifyData = await apiRequest("/api/v1/payments/razorpay/verify-store-order", {
-              method: "POST",
-              body: { ...response, storeId: backendItems[0].storeId },
-              role: "customer",
-            });
+            const verifyData = await withTimeout(
+              verifyStoreOrderPayment({ ...response, storeId: backendItems[0].storeId }, "customer"),
+              15000,
+              "Payment verification is taking too long. Please contact support with the Razorpay payment ID.",
+            );
             if (!verifyData.success) throw new Error("Verification failed");
 
             await createBackendOrder(
@@ -3436,6 +3442,9 @@ const UserDashboard = () => {
           } catch {
             showToast("Payment received, but backend order placement needs support review.", "error");
             await syncBackendData();
+          } finally {
+            customerPaymentLockRef.current.cart = false;
+            setCartGatewayCheckoutLoading(false);
           }
         },
         prefill: {
@@ -3449,16 +3458,29 @@ const UserDashboard = () => {
         },
         theme: { color: "#4f46e5" },
         modal: {
-          ondismiss: () => showToast("Payment cancelled.", "info"),
+          ondismiss: () => {
+            customerPaymentLockRef.current.cart = false;
+            setCartGatewayCheckoutLoading(false);
+            showToast("Payment cancelled.", "info");
+          },
         },
       };
 
       const rzp = new window.Razorpay(options);
-      rzp.open();
-    } catch (error) {
-      showToast(getFriendlyErrorMessage(error, "Could not open payment gateway. Please try wallet checkout."), "error");
-    } finally {
+      rzp.on?.("payment.failed", (response) => {
+        customerPaymentLockRef.current.cart = false;
+        setCartGatewayCheckoutLoading(false);
+        showToast(response?.error?.description || "Payment failed. Please try again.", "error");
+      });
       setCartGatewayCheckoutLoading(false);
+      rzp.open();
+      window.setTimeout(() => {
+        customerPaymentLockRef.current.cart = false;
+      }, 120000);
+    } catch (error) {
+      customerPaymentLockRef.current.cart = false;
+      setCartGatewayCheckoutLoading(false);
+      showToast(getFriendlyErrorMessage(error, "Could not open payment gateway. Please try wallet checkout."), "error");
     }
   }, [
     cartGatewayCheckoutLoading,
@@ -3480,7 +3502,7 @@ const UserDashboard = () => {
   const placeProductOrderWithRazorpay = useCallback(async (product, quantity = 1) => {
     if (!product) return;
     const productPayId = product.id || product.productId || product.name;
-    if (quickPayProductId) return;
+    if (quickPayProductId || customerPaymentLockRef.current.product) return;
     const amount = parsePriceString(product.price) * quantity;
     if (!amount) {
       showToast("Cannot determine price. Try wallet checkout.", "error");
@@ -3488,6 +3510,7 @@ const UserDashboard = () => {
     }
 
     try {
+      customerPaymentLockRef.current.product = true;
       setQuickPayProductId(productPayId);
       const backendProduct = getBackendProductForUiProduct(product);
       if (!backendOnline || !backendProduct) {
@@ -3514,13 +3537,15 @@ const UserDashboard = () => {
       );
       const previewTotals = orderPreview?.data || {};
       const paymentAmount = Math.max(1, Number(previewTotals.gatewayAmount || previewTotals.grandTotal || amount));
-      const transferAmount = Math.max(0.01, Number(previewTotals.storePayoutAmount || amount));
+      const transferAmount = Math.min(
+        paymentAmount,
+        Math.max(0.01, Number(previewTotals.storePayoutAmount || amount)),
+      );
       const orderData = await withTimeout(
-        apiRequest("/api/v1/payments/razorpay/create-order", {
-          method: "POST",
-          body: { amount: paymentAmount, transferAmount, storeId: backendProduct.storeId },
-          role: "customer",
-        }),
+        createRazorpayOrder(
+          { amount: paymentAmount, transferAmount, storeId: backendProduct.storeId },
+          "customer",
+        ),
         12000,
         "Razorpay order creation is taking too long. Please try again.",
       );
@@ -3549,11 +3574,11 @@ const UserDashboard = () => {
         order_id: orderData.data.id,
         handler: async (response) => {
           try {
-            const verifyData = await apiRequest("/api/v1/payments/razorpay/verify-store-order", {
-              method: "POST",
-              body: { ...response, storeId: backendProduct.storeId },
-              role: "customer",
-            });
+            const verifyData = await withTimeout(
+              verifyStoreOrderPayment({ ...response, storeId: backendProduct.storeId }, "customer"),
+              15000,
+              "Payment verification is taking too long. Please contact support with the Razorpay payment ID.",
+            );
             if (!verifyData.success) throw new Error("Verification failed");
             await createBackendOrder(
               {
@@ -3578,6 +3603,9 @@ const UserDashboard = () => {
           } catch {
             showToast("Payment received, but backend order placement needs support review.", "error");
             await syncBackendData();
+          } finally {
+            customerPaymentLockRef.current.product = false;
+            setQuickPayProductId(null);
           }
         },
         prefill: {
@@ -3587,19 +3615,32 @@ const UserDashboard = () => {
         },
         theme: { color: "#4f46e5" },
         modal: {
-          ondismiss: () => showToast("Payment cancelled.", "info"),
+          ondismiss: () => {
+            customerPaymentLockRef.current.product = false;
+            setQuickPayProductId(null);
+            showToast("Payment cancelled.", "info");
+          },
         },
       };
 
       const rzp = new window.Razorpay(options);
+      rzp.on?.("payment.failed", (response) => {
+        customerPaymentLockRef.current.product = false;
+        setQuickPayProductId(null);
+        showToast(response?.error?.description || "Payment failed. Please try again.", "error");
+      });
+      setQuickPayProductId(null);
       rzp.open();
+      window.setTimeout(() => {
+        customerPaymentLockRef.current.product = false;
+      }, 120000);
     } catch (error) {
+      customerPaymentLockRef.current.product = false;
+      setQuickPayProductId(null);
       showToast(
         getFriendlyErrorMessage(error, "Payment gateway unavailable. Please try again or use wallet checkout."),
         "error"
       );
-    } finally {
-      setQuickPayProductId(null);
     }
   }, [
     backendOnline,
@@ -5029,12 +5070,16 @@ const UserDashboard = () => {
           () => reject(new Error("Razorpay checkout failed to load.")),
           { once: true }
         );
-      }), 10000, "Razorpay checkout took too long to load.");
+      }), 10000, "Razorpay checkout took too long to load.").catch((error) => {
+        existingScript.remove();
+        throw error;
+      });
       return Boolean(window.Razorpay);
     }
 
+    let script;
     await withTimeout(new Promise((resolve, reject) => {
-      const script = document.createElement("script");
+      script = document.createElement("script");
       script.id = "razorpay-script";
       script.src = "https://checkout.razorpay.com/v1/checkout.js";
       script.async = true;
@@ -5047,7 +5092,10 @@ const UserDashboard = () => {
         reject(new Error("Razorpay checkout failed to load."));
       };
       document.body.appendChild(script);
-    }), 10000, "Razorpay checkout took too long to load.");
+    }), 10000, "Razorpay checkout took too long to load.").catch((error) => {
+      script?.remove();
+      throw error;
+    });
 
     return Boolean(window.Razorpay);
   }

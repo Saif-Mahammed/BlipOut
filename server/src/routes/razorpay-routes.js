@@ -117,11 +117,11 @@ router.post(
         !Number.isFinite(amountRupees) ||
         !Number.isFinite(transferAmountRupees) ||
         amountPaise < 100 ||
-        transferAmountPaise < 1 ||
-        transferAmountPaise > amountPaise
+        transferAmountPaise < 1
       ) {
         throw new AppError("Invalid seller payment amount.", 400, "INVALID_STORE_PAYMENT_AMOUNT");
       }
+      const payableTransferAmountPaise = Math.min(transferAmountPaise, amountPaise);
 
       const store = await withTransaction(async (client) => {
         const result = await client.query(
@@ -142,7 +142,7 @@ router.post(
             transfers: [
               {
                 account: store.razorpay_route_account_id,
-                amount: transferAmountPaise,
+                amount: payableTransferAmountPaise,
                 currency: "INR",
                 notes: {
                   userId: req.auth.profile.id,
@@ -166,7 +166,8 @@ router.post(
           purpose: "store_order",
           storeId,
           routeAccountId: store.razorpay_route_account_id || "",
-          transferAmountPaise: String(transferAmountPaise),
+          transferAmountPaise: String(payableTransferAmountPaise),
+          requestedTransferAmountPaise: String(transferAmountPaise),
           payoutMode: routeReady ? "razorpay_route" : "platform_hold_manual_payout",
         },
       });
@@ -177,7 +178,8 @@ router.post(
           ...order,
           orderId: order.id,
           amountPaise: order.amount,
-          transferAmountPaise,
+          transferAmountPaise: payableTransferAmountPaise,
+          requestedTransferAmountPaise: transferAmountPaise,
           routeTransferId: order.transfers?.[0]?.id || null,
           routeTransferStatus: order.transfers?.[0]?.status || null,
           keyId: process.env.RAZORPAY_KEY_ID,
