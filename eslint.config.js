@@ -7,6 +7,7 @@ export default [
   {
     ignores: [
       'dist',
+      '.claude/',
       'src/App.jsx',
       'src/pages/Login.jsx',
       'src/pages/Signup.jsx',

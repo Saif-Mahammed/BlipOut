@@ -21,10 +21,6 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@fortawesome/free-solid-svg-icons": "^6.7.2",
-    "@fortawesome/react-fontawesome": "^0.2.2",
-    "@headlessui/react": "^2.2.0",
-    "@heroicons/react": "^2.2.0",
     "@radix-ui/react-accordion": "^1.2.12",
     "@radix-ui/react-alert-dialog": "^1.1.11",
     "@radix-ui/react-avatar": "^1.1.7",
@@ -39,8 +35,6 @@
     "@radix-ui/react-switch": "^1.2.2",
     "@radix-ui/react-tabs": "^1.1.9",
     "@react-google-maps/api": "^2.20.8",
-    "@tailwindcss/forms": "^0.5.10",
-    "@tailwindcss/typography": "^0.5.16",
     "@tailwindcss/vite": "^4.0.14",
     "autoprefixer": "^10.4.21",
     "axios": "^1.8.3",
@@ -73,8 +67,6 @@
     "razorpay": "^2.9.6",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "react-hot-toast": "^2.5.2",
-    "react-icons": "^5.5.0",
     "react-router-dom": "^7.4.0",
     "recharts": "^2.15.2",
     "sanitize-html": "^2.17.3",
@@ -83,7 +75,6 @@
     "tailwind-merge": "^3.2.0",
     "tailwind-variants": "^1.0.0",
     "tailwindcss": "^4.1.5",
-    "tailwindcss-animate": "^1.0.7",
     "web-push": "^3.6.7",
     "zod": "^3.24.2"
   },

@@ -8,6 +8,7 @@ import { useAuth, useUser } from "@/lib/auth-hooks";
 import { installGlobalErrorReporting, reportFrontendError } from "@/lib/error-reporting";
 import { ToastProvider } from "@/components/Toast";
 import CookieConsentBanner from "@/components/CookieConsentBanner";
+import ScrollToTop from "@/components/ScrollToTop";
 import DpdpNoticeGate from "@/components/DpdpNoticeGate";
 import TermsAcceptanceGate from "@/components/TermsAcceptanceGate";
 import {
@@ -436,6 +437,7 @@ ReactDOM.createRoot(document.getElementById("root")).render(
         <AuthProvider>
           <Router>
             <GlobalImageLoadingDefaults />
+            <ScrollToTop />
           <React.Suspense fallback={<RouteLoader />}>
             <Routes>
           <Route path={ROUTES.HOME} element={<HostAwareHome />} />
