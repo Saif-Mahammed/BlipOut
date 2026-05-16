@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { CheckCircle2, Eye, EyeOff, FileText, Gift, ShieldCheck, ShoppingBag, ShoppingCart, Store } from "lucide-react";
+import { CheckCircle2, Eye, EyeOff, FileText, Gift, ShieldCheck, ShoppingBag, ShoppingCart, Store, Truck } from "lucide-react";
 import { useAuth, useHostedAuthActions } from "@/lib/auth-hooks";
 import { acceptTnc, sendPhoneOtp } from "@/lib/api";
 import { getFriendlyErrorMessage } from "@/lib/error-utils";
@@ -14,6 +14,9 @@ import {
   STORAGE_KEYS,
   USER_ROLES,
   getDashboardRoute,
+  getProductHomeRoute,
+  getProductSurfaceForRole,
+  getProductLoginRoute,
   normalizeRole,
 } from "@/lib/app-config";
 
@@ -43,6 +46,47 @@ const SIGNUP_TERMS_BY_ROLE = {
     "You are responsible for local vending compliance, food safety where applicable, product accuracy, and lawful conduct. False listings, unsafe goods, or harassment may lead to account restriction.",
     "Subscription fees, payout timing, and platform visibility rules apply. Final charges are always shown before activation or renewal.",
   ],
+  [USER_ROLES.LOCAL_MOBILITY_PROVIDER]: [
+    "Delivery partner accounts are created by BlipOut operations after approval, training, and credential assignment.",
+    "Partner access is for pickup, delivery, proof upload, and route completion workflows only.",
+    "You are responsible for safe handovers, accurate proof uploads, lawful conduct, and protecting customer/store order details.",
+    "Access may be paused or removed for unsafe conduct, repeated failed handovers, fake proofs, or policy violations.",
+  ],
+};
+
+const SIGNUP_META_BY_ROLE = {
+  [USER_ROLES.CUSTOMER]: {
+    eyebrow: "Customer signup",
+    title: "Create your customer account.",
+    description: "A focused entry for nearby shopping, wallet checkout, order tracking, and support.",
+    panelLabel: "Customer access",
+    panelTitle: "Start with the customer app.",
+    panelBody: "Your account opens the customer dashboard after signup.",
+  },
+  [USER_ROLES.STORE_OWNER]: {
+    eyebrow: "Store owner signup",
+    title: "Create your store owner account.",
+    description: "A separate setup path for store onboarding, inventory, order handling, and payouts.",
+    panelLabel: "Store access",
+    panelTitle: "Set up your store account.",
+    panelBody: "Your account opens the store onboarding and owner dashboard.",
+  },
+  [USER_ROLES.THELA_VENDOR]: {
+    eyebrow: "Small vendor signup",
+    title: "Create your small vendor account.",
+    description: "A lightweight setup path for mobile vendors, live location, simple inventory, and access status.",
+    panelLabel: "Vendor access",
+    panelTitle: "Set up your vendor account.",
+    panelBody: "Your account opens the small vendor dashboard after activation.",
+  },
+  [USER_ROLES.LOCAL_MOBILITY_PROVIDER]: {
+    eyebrow: "Delivery partner access",
+    title: "Request delivery partner credentials.",
+    description: "Delivery accounts stay operations-issued so pickup, handover, and proof workflows remain controlled.",
+    panelLabel: "Partner access",
+    panelTitle: "Delivery partner signup is approval-based.",
+    panelBody: "Use this screen to understand access. Once operations creates your account, sign in from the partner login.",
+  },
 };
 
 function legalStorageKey(baseKey, role) {
@@ -54,10 +98,11 @@ function readLegalAcceptance(baseKey, role) {
   return window.localStorage.getItem(legalStorageKey(baseKey, role)) === "true";
 }
 
-export default function Signup() {
+export default function Signup({ initialRole }) {
   const { isSignedIn } = useAuth();
   const { register } = useHostedAuthActions();
   const navigate = useNavigate();
+  const lockedRole = initialRole ? normalizeRole(initialRole) : null;
   const [showSuccess, setShowSuccess] = useState(false);
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -69,13 +114,17 @@ export default function Signup() {
   const [showPassword, setShowPassword] = useState(false);
   const [signupLoading, setSignupLoading] = useState(false);
   const [signupError, setSignupError] = useState("");
-  const [selectedRole, setSelectedRole] = useState(USER_ROLES.CUSTOMER);
+  const [selectedRole, setSelectedRole] = useState(lockedRole || USER_ROLES.CUSTOMER);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
   const [legalModal, setLegalModal] = useState(null);
   const [legalScrolledToBottom, setLegalScrolledToBottom] = useState(false);
   const acceptedLegal = acceptedTerms && acceptedPrivacy;
   const phoneOtpValue = phoneOtp.join("");
+  const roleLocked = Boolean(lockedRole);
+  const signupMeta = SIGNUP_META_BY_ROLE[selectedRole] || SIGNUP_META_BY_ROLE[USER_ROLES.CUSTOMER];
+  const isDeliveryPartnerSignup = selectedRole === USER_ROLES.LOCAL_MOBILITY_PROVIDER;
+  const productSurface = getProductSurfaceForRole(selectedRole);
 
   const legalCopy = useMemo(() => ({
     terms: {
@@ -97,6 +146,14 @@ export default function Signup() {
       ],
     },
   }), [selectedRole]);
+
+  useEffect(() => {
+    if (lockedRole) {
+      setSelectedRole(lockedRole);
+      localStorage.setItem(STORAGE_KEYS.USER_ROLE, lockedRole);
+      localStorage.setItem(STORAGE_KEYS.ROLE_LOCK, lockedRole);
+    }
+  }, [lockedRole]);
 
   useEffect(() => {
     if (!isSignedIn) {
@@ -135,6 +192,10 @@ export default function Signup() {
   }, [resendTimer]);
 
   const handleSignup = async () => {
+    if (isDeliveryPartnerSignup) {
+      setSignupError("Delivery partner accounts are created by BlipOut operations. Use partner login after you receive credentials.");
+      return;
+    }
     if (!acceptedLegal) {
       setSignupError("Please accept the Terms and Privacy Policy to create your account.");
       return;
@@ -227,12 +288,15 @@ export default function Signup() {
 
   return (
     <AuthShell
-      eyebrow="Create account"
-      title="Pick your side and get in."
-      description="Choose the account you need and continue. That’s it."
-      panelLabel="BlipOut access"
-      panelTitle="Choose the account that matches how you use BlipOut."
-      panelBody="Your account role decides where BlipOut takes you after sign up."
+      eyebrow={signupMeta.eyebrow}
+      title={signupMeta.title}
+      description={signupMeta.description}
+      panelLabel={signupMeta.panelLabel}
+      panelTitle={signupMeta.panelTitle}
+      panelBody={signupMeta.panelBody}
+      homeRoute={getProductHomeRoute(selectedRole)}
+      brandLogo={productSurface?.logoPath}
+      brandName={productSurface?.product}
       supportCards={[
         {
           variant: "launch",
@@ -294,15 +358,15 @@ export default function Signup() {
                 </div>
               </div>
               <img
-                src="/blipout-logo-mark.jpg"
+                src={productSurface?.logoPath || "/blipout-logo-mark.jpg"}
                 alt="BlipOut logo"
                 className="mx-auto h-14 w-14 rounded-2xl object-cover"
               />
               <h2 className="mt-5 text-center text-2xl font-bold text-[#131b2e]">
-                Create account
+                {isDeliveryPartnerSignup ? "Partner access" : "Create account"}
               </h2>
               <p className="mt-1 text-center text-sm text-[#464555]">
-                Choose your account type and get started
+                {roleLocked ? "This screen is dedicated to your selected app" : "Choose your account type and get started"}
               </p>
 
               {signupError ? (
@@ -311,6 +375,36 @@ export default function Signup() {
                 </div>
               ) : null}
 
+              {isDeliveryPartnerSignup ? (
+                <div className="mt-5 grid gap-3">
+                  <div className="rounded-2xl border border-[#7c3aed]/15 bg-[#f5f3ff] p-4 text-left">
+                    <div className="flex items-start gap-3">
+                      <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-white text-[#7c3aed]">
+                        <Truck size={20} />
+                      </span>
+                      <div>
+                        <h3 className="text-base font-black text-[#131b2e]">Operations-issued credentials</h3>
+                        <p className="mt-2 text-sm font-semibold leading-6 text-[#464555]">
+                          Delivery partners are approved and created by BlipOut operations. This keeps pickup queues, customer details, and proof workflows protected.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                  <Link
+                    to={getProductLoginRoute(USER_ROLES.LOCAL_MOBILITY_PROVIDER)}
+                    className="flex min-h-12 items-center justify-center rounded-2xl bg-[#7c3aed] px-5 text-sm font-black text-white"
+                  >
+                    Go to partner login
+                  </Link>
+                  <a
+                    href="mailto:contact@blipout.com"
+                    className="flex min-h-12 items-center justify-center rounded-2xl border border-[#131b2e]/10 bg-white px-5 text-sm font-black text-[#131b2e]"
+                  >
+                    Contact operations
+                  </a>
+                </div>
+              ) : (
+              <>
               <form
                 className="mt-5 space-y-3"
                 onSubmit={(e) => {
@@ -407,7 +501,9 @@ export default function Signup() {
                       <button
                         key={id}
                         type="button"
+                        disabled={roleLocked}
                         onClick={() => {
+                          if (roleLocked) return;
                           setSelectedRole(id);
                           localStorage.setItem(STORAGE_KEYS.USER_ROLE, id);
                           localStorage.setItem(STORAGE_KEYS.ROLE_LOCK, id);
@@ -415,8 +511,8 @@ export default function Signup() {
                         className={`flex flex-col items-center gap-1.5 rounded-2xl px-2 py-4 text-center transition-all ${
                           selectedRole === id
                             ? "bg-[#4f46e5] text-white shadow-[0_8px_24px_rgba(79,70,229,0.28)]"
-                            : "border border-[#131b2e]/8 bg-[#f2f3ff] text-[#4f46e5] hover:bg-[#e2e7ff]"
-                        }`}
+                          : "border border-[#131b2e]/8 bg-[#f2f3ff] text-[#4f46e5] hover:bg-[#e2e7ff]"
+                        } ${roleLocked ? "cursor-default" : ""}`}
                         aria-label={label}
                       >
                         <span className={`flex size-9 items-center justify-center rounded-xl ${selectedRole === id ? "bg-white/15" : "bg-[#4f46e5]/10"}`}>
@@ -468,13 +564,17 @@ export default function Signup() {
 
               <div className="mt-5 text-center text-sm text-[#464555]">
                 Already have an account?{" "}
-                <Link className="font-semibold text-[#4f46e5]" to="/login">
+                <Link className="font-semibold text-[#4f46e5]" to={getProductLoginRoute(selectedRole)}>
                   Sign in
                 </Link>
               </div>
-              <p className="mt-3 text-center text-xs font-semibold leading-5 text-[#777587]">
-                Delivery partners do not self-register. Use the rider login after BlipOut operations gives you credentials.
-              </p>
+              </>
+              )}
+              {!isDeliveryPartnerSignup ? (
+                <p className="mt-3 text-center text-xs font-semibold leading-5 text-[#777587]">
+                  Delivery partners use the separate partner access screen after BlipOut operations gives credentials.
+                </p>
+              ) : null}
             </div>
           </motion.div>
         )}

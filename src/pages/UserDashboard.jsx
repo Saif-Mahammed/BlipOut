@@ -40,12 +40,14 @@ import {
   deleteFavorite,
   downloadProfileExport,
   downloadOrderInvoice,
+  createRazorpayPaymentLink,
   createRazorpayOrder,
   verifyStoreOrderPayment,
   isLocalApiUrl,
   sendAssistantChat,
   topupWallet,
   updateSessionProfile,
+  updateOrderStatus,
 } from "@/lib/api";
 import { BlipOutWordmark } from "@/components/brand/BlipOutWordmark";
 import NotInArea from "@/components/NotInArea";
@@ -154,6 +156,20 @@ function withTimeout(promise, timeoutMs, message) {
   return Promise.race([promise, timeout]).finally(() => {
     window.clearTimeout(timeoutId);
   });
+}
+
+function releaseIfCheckoutStalls(release, timeoutMs = 18000) {
+  return window.setTimeout(() => {
+    release();
+  }, timeoutMs);
+}
+
+function redirectToRazorpayPaymentLink(shortUrl) {
+  const url = String(shortUrl || "").trim();
+  if (!/^https:\/\/(rzp\.io|pages\.razorpay\.com)\//.test(url)) {
+    throw new Error("Razorpay did not return a valid hosted checkout link.");
+  }
+  window.location.assign(url);
 }
 
 const WALLET_TRANSACTION_PAGE_SIZE = 20;
@@ -390,6 +406,9 @@ const withUnsplashParams = (url, seed = "BlipOut") => {
   }
 
   const normalizedUrl = String(url);
+  if (/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?\//i.test(normalizedUrl)) {
+    return getSeededPlaceholderImage(seed);
+  }
   if (KNOWN_BROKEN_UNSPLASH_IDS.some((id) => normalizedUrl.includes(id))) {
     return getSeededPlaceholderImage(seed);
   }
@@ -558,6 +577,47 @@ const getOrderStatus = (order, fallback = "Pending") =>
 
 const isOutForDeliveryStatus = (status) =>
   String(status || "").trim().toLowerCase().replaceAll(" ", "_") === "out_for_delivery";
+
+const ORDER_ALERT_TONES = {
+  error: {
+    card: "border-rose-200 bg-rose-50",
+    dot: "bg-rose-500",
+    ping: "bg-rose-400",
+    icon: "bg-rose-100 text-rose-600",
+  },
+  warning: {
+    card: "border-amber-200 bg-amber-50",
+    dot: "bg-amber-500",
+    ping: "bg-amber-400",
+    icon: "bg-amber-100 text-amber-600",
+  },
+  success: {
+    card: "border-emerald-200 bg-emerald-50",
+    dot: "bg-emerald-500",
+    ping: "bg-emerald-400",
+    icon: "bg-emerald-100 text-emerald-600",
+  },
+  info: {
+    card: "border-[#d8dcf0] bg-white",
+    dot: "bg-[#4f46e5]",
+    ping: "bg-[#8b7cff]",
+    icon: "bg-[#e2e7ff] text-[#4f46e5]",
+  },
+};
+
+function getOrderAlertTone(status = "", title = "") {
+  const text = `${status} ${title}`.toLowerCase();
+  if (text.includes("failed") || text.includes("cancel") || text.includes("reject") || text.includes("refund")) {
+    return ORDER_ALERT_TONES.error;
+  }
+  if (text.includes("pending") || text.includes("preparing") || text.includes("pickup")) {
+    return ORDER_ALERT_TONES.warning;
+  }
+  if (text.includes("delivered") || text.includes("completed") || text.includes("confirmed")) {
+    return ORDER_ALERT_TONES.success;
+  }
+  return ORDER_ALERT_TONES.info;
+}
 
 // Sample store listings with more details and types
 const baseStoreListings = [];
@@ -949,7 +1009,7 @@ const UserDashboard = () => {
           ownerDashboardLinked: Boolean(storesById[order.store_id]),
         };
 
-        if (["delivered", "cancelled"].includes(rawStatus)) {
+        if (["delivered", "cancelled", "delivery_failed", "failed", "returned"].includes(rawStatus)) {
           past.push(normalizeOrderRecord({
             ...orderCard,
             amount: orderCard.totalAmount,
@@ -1429,6 +1489,81 @@ const UserDashboard = () => {
       isMounted = false;
     };
   }, [syncBackendData]);
+
+  useEffect(() => {
+    if (!backendOnline) return;
+    const pending = readStoredJson("blipout_pending_gateway_checkout", null);
+    if (!pending?.paymentLinkId || !Array.isArray(pending.items) || !pending.items.length) {
+      return;
+    }
+    if (pending.createdAt && Date.now() - Number(pending.createdAt) > 60 * 60 * 1000) {
+      localStorage.removeItem("blipout_pending_gateway_checkout");
+      return;
+    }
+
+    let cancelled = false;
+    async function finalizePaymentLinkOrder() {
+      try {
+        await withTimeout(
+          createBackendOrder(
+            {
+              storeId: pending.storeId,
+              addressId: pending.addressId,
+              paymentMethod: "gateway",
+              walletAmount: 0,
+              gatewayPaymentLinkId: pending.paymentLinkId,
+              discountTotal: Number(pending.discountTotal || 0),
+              couponId: pending.couponId || undefined,
+              distanceKm: Number(pending.distanceKm || 1.4),
+              items: pending.items,
+            },
+            "customer",
+          ),
+          15000,
+          "Payment was captured, but order creation is taking too long.",
+        );
+        if (cancelled) return;
+        localStorage.removeItem("blipout_pending_gateway_checkout");
+        setCartItems([]);
+        setCartCouponCode("");
+        setCartCouponResult(null);
+        setShowCartSheet(false);
+        setShowProductModal(false);
+        setSelectedProduct(null);
+        customerPaymentLockRef.current.cart = false;
+        customerPaymentLockRef.current.product = false;
+        setCartGatewayCheckoutLoading(false);
+        setQuickPayProductId(null);
+        await syncBackendData();
+        showToast("Payment confirmed. Your order is now live.", "success");
+      } catch (error) {
+        if (cancelled) return;
+        if (error?.code === "GATEWAY_PAYMENT_ALREADY_USED" || error?.status === 409) {
+          localStorage.removeItem("blipout_pending_gateway_checkout");
+          customerPaymentLockRef.current.cart = false;
+          customerPaymentLockRef.current.product = false;
+          setCartGatewayCheckoutLoading(false);
+          setQuickPayProductId(null);
+          await syncBackendData();
+          showToast("Payment already confirmed. Your orders are refreshed.", "success");
+          return;
+        }
+        showToast(
+          getFriendlyErrorMessage(error, "Payment is captured, but order creation needs one more refresh."),
+          "error",
+        );
+      } finally {
+        if (typeof window !== "undefined" && window.location.search.includes("razorpay_link_return")) {
+          window.history.replaceState({}, "", `${window.location.pathname}${window.location.hash || ""}`);
+        }
+      }
+    }
+
+    finalizePaymentLinkOrder();
+    return () => {
+      cancelled = true;
+    };
+  }, [backendOnline, createBackendOrder, showToast, syncBackendData]);
 
   useEffect(() => {
     if (!backendCatalog.publicStores.length) {
@@ -1965,7 +2100,7 @@ const UserDashboard = () => {
     }
   }, [currentUserProfile.name, orderCommentDraft, selectedCustomerOrder, showToast]);
 
-  const handleSubmitReturnRequest = useCallback(async () => {
+	  const handleSubmitReturnRequest = useCallback(async () => {
     if (!returnReason || !selectedCustomerOrder?.backendOrderId) return;
     setIsSubmittingReturn(true);
     setReturnMsg(null);
@@ -1982,9 +2117,32 @@ const UserDashboard = () => {
     } finally {
       setIsSubmittingReturn(false);
     }
-  }, [returnReason, returnDetails, selectedCustomerOrder]);
+	  }, [returnReason, returnDetails, selectedCustomerOrder]);
 
-  const handleSubmitOrderDispute = useCallback(async () => {
+  const handleCancelCustomerOrder = useCallback(async (order) => {
+    const backendOrderId = order?.backendOrderId || order?.id;
+    if (!backendOrderId) {
+      showToast("This order is not connected to live cancellation yet.", "error");
+      return;
+    }
+
+    try {
+      await updateOrderStatus(
+        backendOrderId,
+        { status: "cancelled", note: "Customer requested cancellation before store acceptance." },
+        "customer",
+      );
+      showToast("Order cancelled. Refund review has started where applicable.", "success");
+      await syncBackendData();
+      if (selectedCustomerOrder?.backendOrderId === backendOrderId || selectedCustomerOrder?.id === backendOrderId) {
+        setSelectedCustomerOrder((prev) => prev ? { ...prev, status: "Cancelled" } : prev);
+      }
+    } catch (error) {
+      showToast(getFriendlyErrorMessage(error, "Could not cancel this order right now."), "error");
+    }
+  }, [selectedCustomerOrder, showToast, syncBackendData]);
+
+	  const handleSubmitOrderDispute = useCallback(async () => {
     const trimmedDescription = orderDisputeDraft.trim();
     if (!trimmedDescription || !selectedCustomerOrder) {
       return;
@@ -3375,120 +3533,36 @@ const UserDashboard = () => {
       );
       const previewTotals = orderPreview?.data || {};
       const paymentAmount = Math.max(1, Number(previewTotals.gatewayAmount || previewTotals.grandTotal || cartPayableTotal));
-      const transferAmount = Math.min(
-        paymentAmount,
-        Math.max(0.01, Number(previewTotals.storePayoutAmount || cartPayableTotal)),
-      );
       const orderData = await withTimeout(
-        createRazorpayOrder(
-          { amount: paymentAmount, transferAmount, storeId: backendItems[0].storeId },
+        createRazorpayPaymentLink(
+          {
+            amount: paymentAmount,
+            storeId: backendItems[0].storeId,
+            description: `BlipOut cart payment for ${group.storeName}`,
+          },
           "customer",
         ),
         12000,
-        "Razorpay order creation is taking too long. Please try again.",
+        "Razorpay payment link creation is taking too long. Please try again.",
       );
-      if (!orderData.success) throw new Error("Razorpay order creation failed");
-      const razorpayKey = getRazorpayKeyFromOrder(orderData.data);
-      if (!razorpayKey) {
-        showToast("Online payment is not configured right now. Please use wallet checkout if your balance is ready.", "error");
-        return;
+      if (!orderData.success || !orderData.data?.shortUrl) {
+        throw new Error("Razorpay payment link creation failed");
       }
 
-      const razorpayReady = await loadRazorpayCheckout();
-      if (!razorpayReady || !window.Razorpay) {
-        showToast("Payment gateway unavailable. Please top up your wallet first.", "error");
-        return;
-      }
-
-      const options = {
-        key: razorpayKey,
-        amount: orderData.data.amount,
-        currency: "INR",
-        name: "BlipOut",
-        description: `Cart checkout shortfall — ${cartGroups.length} store${cartGroups.length > 1 ? "s" : ""}`,
-        order_id: orderData.data.id,
-        handler: async (response) => {
-          try {
-            const verifyData = await withTimeout(
-              verifyStoreOrderPayment({ ...response, storeId: backendItems[0].storeId }, "customer"),
-              15000,
-              "Payment verification is taking too long. Please contact support with the Razorpay payment ID.",
-            );
-            if (!verifyData.success) throw new Error("Verification failed");
-
-            await createBackendOrder(
-              {
-                storeId: backendItems[0].storeId,
-                addressId,
-                paymentMethod: "gateway",
-                gatewayOrderId: response.razorpay_order_id,
-                gatewayPaymentId: response.razorpay_payment_id,
-                gatewaySignature: response.razorpay_signature,
-                gatewayTransferId: verifyData?.data?.transferId || orderData.data.routeTransferId || undefined,
-                gatewayTransferStatus: verifyData?.data?.transferStatus || undefined,
-                discountTotal: cartDiscount,
-                couponId: cartCouponResult?.couponId || undefined,
-                distanceKm: Number(group.storeDistance || 1.4),
-                items: backendItems.map(({ productId, quantity }) => ({ productId, quantity })),
-              },
-              "customer"
-            );
-            await syncBackendData();
-            setCartItems([]);
-            setCartCouponCode("");
-            setCartCouponResult(null);
-            setShowCartSheet(false);
-            triggerLightHaptic();
-            showToast("Payment captured and sent to the seller account.");
-          } catch {
-            showToast("Payment received, but backend order placement needs support review.", "error");
-            await syncBackendData();
-          } finally {
-            customerPaymentLockRef.current.cart = false;
-            setCartGatewayCheckoutLoading(false);
-          }
-        },
-        prefill: {
-          name: currentUserProfile.name || "Customer",
-          email: currentUserProfile.email || "",
-          contact: currentUserProfile.phone || "",
-        },
-        notes: {
-          cart_stores: cartGroups.map((g) => g.storeName).join(", "),
-          item_count: String(cartItems.length),
-        },
-        theme: { color: "#4f46e5" },
-        modal: {
-          ondismiss: () => {
-            customerPaymentLockRef.current.cart = false;
-            setCartGatewayCheckoutLoading(false);
-            showToast("Payment cancelled.", "info");
-          },
-        },
-      };
-
-      const rzp = new window.Razorpay(options);
-      rzp.on?.("payment.failed", (response) => {
-        customerPaymentLockRef.current.cart = false;
-        setCartGatewayCheckoutLoading(false);
-        showToast(response?.error?.description || "Payment failed. Please try again.", "error");
-      });
-      flushSync(() => {
-        setCartGatewayCheckoutLoading(false);
-      });
-      try {
-        rzp.open();
-      } catch (openError) {
-        customerPaymentLockRef.current.cart = false;
-        showToast(
-          getFriendlyErrorMessage(openError, "Could not open Razorpay. Please disable popup/content blockers and try again."),
-          "error",
-        );
-      }
-      window.setTimeout(() => {
-        customerPaymentLockRef.current.cart = false;
-      }, 120000);
-    } catch (error) {
+      localStorage.setItem("blipout_pending_gateway_checkout", JSON.stringify({
+        type: "cart",
+        createdAt: Date.now(),
+        storeId: backendItems[0].storeId,
+        addressId,
+        discountTotal: cartDiscount,
+        couponId: cartCouponResult?.couponId || null,
+        distanceKm: Number(group.storeDistance || 1.4),
+        items: backendItems.map(({ productId, quantity }) => ({ productId, quantity })),
+        paymentLinkId: orderData.data.paymentLinkId,
+        referenceId: orderData.data.referenceId,
+      }));
+      redirectToRazorpayPaymentLink(orderData.data.shortUrl);
+      return;    } catch (error) {
       customerPaymentLockRef.current.cart = false;
       setCartGatewayCheckoutLoading(false);
       showToast(getFriendlyErrorMessage(error, "Could not open payment gateway. Please try wallet checkout."), "error");
@@ -3548,114 +3622,34 @@ const UserDashboard = () => {
       );
       const previewTotals = orderPreview?.data || {};
       const paymentAmount = Math.max(1, Number(previewTotals.gatewayAmount || previewTotals.grandTotal || amount));
-      const transferAmount = Math.min(
-        paymentAmount,
-        Math.max(0.01, Number(previewTotals.storePayoutAmount || amount)),
-      );
       const orderData = await withTimeout(
-        createRazorpayOrder(
-          { amount: paymentAmount, transferAmount, storeId: backendProduct.storeId },
+        createRazorpayPaymentLink(
+          {
+            amount: paymentAmount,
+            storeId: backendProduct.storeId,
+            description: `BlipOut payment for ${product.name}`,
+          },
           "customer",
         ),
         12000,
-        "Razorpay order creation is taking too long. Please try again.",
+        "Razorpay payment link creation is taking too long. Please try again.",
       );
-      if (!orderData.success) throw new Error("Razorpay order failed");
-      const razorpayKey = getRazorpayKeyFromOrder(orderData.data);
-      if (!razorpayKey) {
-        showToast("Online payment is not configured right now. Use the wallet button if your balance is ready.", "error");
-        return;
+      if (!orderData.success || !orderData.data?.shortUrl) {
+        throw new Error("Razorpay payment link failed");
       }
 
-      const razorpayReady = await loadRazorpayCheckout();
-      if (!razorpayReady || !window.Razorpay) {
-        showToast(
-          "Payment gateway is unavailable right now. Please try again or use wallet checkout.",
-          "error"
-        );
-        return;
-      }
-
-      const options = {
-        key: razorpayKey,
-        amount: orderData.data.amount,
-        currency: "INR",
-        name: "BlipOut",
-        description: `${product.name} × ${quantity} from ${product.storeName}`,
-        order_id: orderData.data.id,
-        handler: async (response) => {
-          try {
-            const verifyData = await withTimeout(
-              verifyStoreOrderPayment({ ...response, storeId: backendProduct.storeId }, "customer"),
-              15000,
-              "Payment verification is taking too long. Please contact support with the Razorpay payment ID.",
-            );
-            if (!verifyData.success) throw new Error("Verification failed");
-            await createBackendOrder(
-              {
-                storeId: backendProduct.storeId,
-                addressId,
-                paymentMethod: "gateway",
-                gatewayOrderId: response.razorpay_order_id,
-                gatewayPaymentId: response.razorpay_payment_id,
-                gatewaySignature: response.razorpay_signature,
-                gatewayTransferId: verifyData?.data?.transferId || orderData.data.routeTransferId || undefined,
-                gatewayTransferStatus: verifyData?.data?.transferStatus || undefined,
-                distanceKm: Number(product.storeDistance || 1.4),
-                items: [{ productId: backendProduct.productId, quantity }],
-              },
-              "customer"
-            );
-            await syncBackendData();
-            setShowProductModal(false);
-            setSelectedProduct(null);
-            triggerLightHaptic();
-            showToast("Payment captured and sent to the seller account.");
-          } catch {
-            showToast("Payment received, but backend order placement needs support review.", "error");
-            await syncBackendData();
-          } finally {
-            customerPaymentLockRef.current.product = false;
-            setQuickPayProductId(null);
-          }
-        },
-        prefill: {
-          name: currentUserProfile.name || "Customer",
-          email: currentUserProfile.email || "",
-          contact: currentUserProfile.phone || "",
-        },
-        theme: { color: "#4f46e5" },
-        modal: {
-          ondismiss: () => {
-            customerPaymentLockRef.current.product = false;
-            setQuickPayProductId(null);
-            showToast("Payment cancelled.", "info");
-          },
-        },
-      };
-
-      const rzp = new window.Razorpay(options);
-      rzp.on?.("payment.failed", (response) => {
-        customerPaymentLockRef.current.product = false;
-        setQuickPayProductId(null);
-        showToast(response?.error?.description || "Payment failed. Please try again.", "error");
-      });
-      flushSync(() => {
-        setQuickPayProductId(null);
-      });
-      try {
-        rzp.open();
-      } catch (openError) {
-        customerPaymentLockRef.current.product = false;
-        showToast(
-          getFriendlyErrorMessage(openError, "Could not open Razorpay. Please disable popup/content blockers and try again."),
-          "error",
-        );
-      }
-      window.setTimeout(() => {
-        customerPaymentLockRef.current.product = false;
-      }, 120000);
-    } catch (error) {
+      localStorage.setItem("blipout_pending_gateway_checkout", JSON.stringify({
+        type: "product",
+        createdAt: Date.now(),
+        storeId: backendProduct.storeId,
+        addressId,
+        distanceKm: Number(product.storeDistance || 1.4),
+        items: [{ productId: backendProduct.productId, quantity }],
+        paymentLinkId: orderData.data.paymentLinkId,
+        referenceId: orderData.data.referenceId,
+      }));
+      redirectToRazorpayPaymentLink(orderData.data.shortUrl);
+      return;    } catch (error) {
       customerPaymentLockRef.current.product = false;
       setQuickPayProductId(null);
       showToast(
@@ -5031,9 +5025,9 @@ const UserDashboard = () => {
     } finally {
       setWalletTopupLoadingAmount(null);
     }
-  }, [currentUserProfile, loadRazorpayCheckout, showToast, syncBackendData, walletTopupLoadingAmount]);
+	  }, [currentUserProfile, loadRazorpayCheckout, showToast, syncBackendData, walletTopupLoadingAmount]);
 
-  const handleLoadMoreWalletTransactions = useCallback(async () => {
+	  const handleLoadMoreWalletTransactions = useCallback(async () => {
     if (walletTransactionsLoading) return;
 
     setWalletTransactionsLoading(true);
@@ -5136,7 +5130,6 @@ const UserDashboard = () => {
     link.href = "https://checkout.razorpay.com";
     link.crossOrigin = "anonymous";
     document.head.appendChild(link);
-    loadRazorpayCheckout().catch(() => {});
     return () => {
       link.remove();
     };
@@ -5829,7 +5822,7 @@ const UserDashboard = () => {
         {!chatOpen ? (
           <button
             onClick={() => openAssistantChat("")}
-            className="mb-4 flex items-center gap-2.5 rounded-full bg-[#4f46e5] px-4 py-3 text-white shadow-[0_14px_34px_rgba(108,92,231,0.3)] transition-all hover:bg-[#3525cd] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#4f46e5]"
+            className="mb-4 hidden items-center gap-2.5 rounded-full bg-[#4f46e5] px-4 py-3 text-white shadow-[0_14px_34px_rgba(108,92,231,0.3)] transition-all hover:bg-[#3525cd] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#4f46e5] sm:flex"
             aria-label="Open BlipOut AI chat"
           >
             <div className="relative flex h-7 w-7 items-center justify-center rounded-full bg-white/15">
@@ -6496,23 +6489,25 @@ const UserDashboard = () => {
               <div className="rounded-2xl border border-[#4f46e5]/10 bg-[#f7f6ff] p-5 text-sm text-[#464555]">
                 You do not have any notifications right now.
               </div>
-            ) : notificationItems.map((notification) => (
+            ) : notificationItems.map((notification) => {
+              const tone = getOrderAlertTone(notification.status || notification.title, notification.message);
+              return (
               <motion.div
                 key={notification.id}
                 initial={{ x: 20, opacity: 0 }}
                 animate={{ x: 0, opacity: 1 }}
                 transition={{ duration: 0.2 }}
-                className={`p-3 rounded-2xl border-l-4 ${
+                className={`rounded-2xl border p-3 ${
                   notification.read
-                    ? "bg-[#f5f3ff] hover:bg-[#eeece6] border-l-gray-300"
-                    : "bg-white hover:bg-[#f5f3ff] border-l-[#2b3939] shadow-md"
+                    ? "border-[#d8dcf0] bg-[#f5f3ff] hover:bg-[#eeece6]"
+                    : `${tone.card} shadow-md`
                 } transition-colors`}
               >
-                <div className="flex">
-                  <div className="mr-3 mt-1">
-                    {notification.type === "order" ? (
-                      <div className="w-8 h-8 bg-[#ffeefa] rounded-full flex items-center justify-center">
-                        <ShoppingBag size={16} className="text-pink-500" />
+	                <div className="flex">
+	                  <div className="mr-3 mt-1">
+	                    {notification.type === "order" ? (
+	                      <div className={`w-8 h-8 ${tone.icon} rounded-full flex items-center justify-center`}>
+	                        <ShoppingBag size={16} />
                       </div>
                     ) : notification.type === "promotion" ? (
                       <div className="w-8 h-8 bg-[#f0f9ff] rounded-full flex items-center justify-center">
@@ -6550,9 +6545,10 @@ const UserDashboard = () => {
                       </button>
                     )}
                   </div>
-                </div>
-              </motion.div>
-            ))}
+	                </div>
+	              </motion.div>
+            );
+            })}
           </div>
 
           {notificationItems.length > 0 ? (
@@ -7759,19 +7755,22 @@ const UserDashboard = () => {
             : [...scheduledOrdersState, ...pastOrdersState].filter((order) =>
                 ["Delivered", "Completed"].includes(getOrderStatus(order))
               );
-        const activePendingOrders = orderCards.filter(
-          (order) =>
-            !["Delivered", "Completed", "Cancelled", "Rejected"].includes(getOrderStatus(order))
-        );
-        const renderOrderCard = (order) => (
-          <div key={order.id} className="relative overflow-hidden rounded-2xl">
-            <div className="absolute inset-y-0 right-0 flex items-center gap-2 bg-[#e2e7ff] px-4 text-xs font-bold text-[#4f46e5] sm:hidden">
-              <button
-                type="button"
-                onClick={() => showToast("Open order details to request cancellation or support.", "info")}
-                className="rounded-full bg-white px-3"
-              >
-                Cancel
+	        const activePendingOrders = orderCards.filter(
+	          (order) =>
+	            !["Delivered", "Completed", "Cancelled", "Rejected"].includes(getOrderStatus(order))
+	        );
+	        const renderOrderCard = (order) => {
+            const statusLabel = getOrderStatus(order);
+            const canCancelOrder = ["Pending"].includes(statusLabel) && Boolean(order.backendOrderId || order.id);
+            return (
+	          <div key={order.id} className="relative overflow-hidden rounded-2xl">
+	            <div className="absolute inset-y-0 right-0 flex items-center gap-2 bg-[#e2e7ff] px-4 text-xs font-bold text-[#4f46e5] sm:hidden">
+	              <button
+	                type="button"
+	                onClick={() => (canCancelOrder ? handleCancelCustomerOrder(order) : showToast("Open order details for support and refund options.", "info"))}
+	                className="rounded-full bg-white px-3"
+	              >
+	                Cancel
               </button>
               <button type="button" onClick={() => handleOpenOrderDetails(order)} className="rounded-full bg-white px-3">
                 Track
@@ -7817,10 +7816,10 @@ const UserDashboard = () => {
                   {order.store}
                 </p>
               </div>
-              <Badge
-                text={order.status}
-                variant={
-                  order.status === "Delivered" ? "accent2" :
+	              <Badge
+	                text={order.status}
+	                variant={
+	                  order.status === "Delivered" ? "accent2" :
                   order.status === "In Transit" ? "accent1" :
                   order.status === "Delivery Failed" ? "error" : "warning"
                 }
@@ -7837,8 +7836,18 @@ const UserDashboard = () => {
                 <MapPin size={14} className="mr-1" />
                 {formatRenderableValue(order.address)}
               </p>
-              <div className="flex gap-2">
-                {["In Transit", "Out for Delivery", "Confirmed", "Preparing"].includes(order.status) && (
+	              <div className="flex gap-2">
+                {canCancelOrder && (
+                  <Button
+                    variant="secondary"
+                    className="px-3 py-1 text-sm border-rose-200 text-rose-700 hover:bg-rose-50"
+                    icon={<X size={14} />}
+                    onClick={() => handleCancelCustomerOrder(order)}
+                  >
+                    Cancel
+                  </Button>
+                )}
+	                {["In Transit", "Out for Delivery", "Confirmed", "Preparing"].includes(order.status) && (
                   <Button
                     variant="accent1"
                     className="px-3 py-1 text-sm"
@@ -7885,9 +7894,10 @@ const UserDashboard = () => {
                 </Button>
               </div>
             )}
-          </Card>
-          </div>
-        );
+	          </Card>
+	        </div>
+	        );
+          };
 
         return (
           <div>
@@ -8447,10 +8457,10 @@ const UserDashboard = () => {
                   {walletTopupLoadingAmount ? "Opening..." : t("ADD", currentLanguageCode)}
                 </button>
               </div>
-            </div>
+	            </div>
 
-            {/* Transaction History */}
-            <div className="rounded-[28px] border border-[#4f46e5]/10 bg-[linear-gradient(180deg,#ffffff_0%,#faf8ff_100%)] p-5 shadow-[0_18px_45px_rgba(30,22,51,0.08)]">
+	            {/* Transaction History */}
+	            <div className="rounded-[28px] border border-[#4f46e5]/10 bg-[linear-gradient(180deg,#ffffff_0%,#faf8ff_100%)] p-5 shadow-[0_18px_45px_rgba(30,22,51,0.08)]">
               <div className="mb-4 flex items-center justify-between gap-3">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#777587]">{t("TRANSACTION_HISTORY", currentLanguageCode)}</p>
@@ -8574,16 +8584,17 @@ const UserDashboard = () => {
     walletBalance,
     walletTransactions,
     walletTransactionsTotal,
-    walletTransactionsLoading,
-    showWalletSheet,
-    viewStoreDetails,
-    handleLogout,
-    handleOpenOrderDetails,
+	    walletTransactionsLoading,
+	    showWalletSheet,
+	    viewStoreDetails,
+	    handleLogout,
+    handleCancelCustomerOrder,
+	    handleOpenOrderDetails,
     handleShareOrder,
-    handleRazorpayTopup,
-    handleLoadMoreWalletTransactions,
-    walletCustomAmount,
-    walletTopupLoadingAmount,
+	    handleRazorpayTopup,
+	    handleLoadMoreWalletTransactions,
+	    walletCustomAmount,
+	  walletTopupLoadingAmount,
     setCategoryFilter,
     setSortOption,
     setShowFilters,
@@ -8674,7 +8685,33 @@ const UserDashboard = () => {
 
   return (
     <div className="user-dashboard min-h-screen overflow-x-hidden bg-[linear-gradient(180deg,#f2f3ff_0%,#eef1ff_100%)] font-['Instrument_Sans',sans-serif] text-[#171b1a]">
-      <AppShellTopBar />
+      <AppShellTopBar
+        rightContent={(
+          <>
+            <button
+              type="button"
+              onClick={() => setShowNotifications(true)}
+              className="relative flex size-11 items-center justify-center rounded-full border border-[#131b2e]/10 bg-white text-[#131b2e]"
+              aria-label="Notifications"
+            >
+              <Bell size={18} />
+              {notificationItems.filter((n) => !n.read).length > 0 && (
+                <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#dc2626] px-1 text-[10px] font-bold text-white">
+                  {notificationItems.filter((n) => !n.read).length}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowUserProfile(true)}
+              className="flex size-11 items-center justify-center rounded-full bg-[#e2e7ff] text-[#4f46e5]"
+              aria-label="Account"
+            >
+              <User size={20} />
+            </button>
+          </>
+        )}
+      />
       {/* Header with enhanced accessibility and mobile responsiveness */}
       <header className="sticky top-0 z-30 hidden border-b border-[#131b2e]/8 bg-[rgba(245,246,250,0.94)] px-4 py-3 backdrop-blur-xl sm:block sm:px-6">
         <div className="container mx-auto flex max-w-[1680px] flex-wrap items-center gap-3">
@@ -9352,21 +9389,22 @@ const UserDashboard = () => {
 	            </div>
 	          </div>
 	          {(() => {
-	            const activeOrder = [...(scheduledOrdersState || []), ...(pastOrdersState || [])]
-              .find((o) => !["Delivered", "Completed", "Cancelled", "delivered", "completed", "cancelled"].includes(getOrderStatus(o)));
-            if (!activeOrder) return null;
-            return (
-              <div
-                className="mb-4 flex cursor-pointer items-center justify-between rounded-2xl border border-[#bbf7d0] bg-[#f0fdf4] px-4 py-3 shadow-sm transition-all hover:shadow-md"
+		            const activeOrder = [...(scheduledOrdersState || []), ...(pastOrdersState || [])]
+	              .find((o) => !["Delivered", "Completed", "Cancelled", "delivered", "completed", "cancelled"].includes(getOrderStatus(o)));
+	            if (!activeOrder) return null;
+            const tone = getOrderAlertTone(activeOrder.status);
+	            return (
+	              <div
+	                className={`mb-4 flex cursor-pointer items-center justify-between rounded-2xl border px-4 py-3 shadow-sm transition-all hover:shadow-md ${tone.card}`}
                 onClick={() => {
                   setSelectedCustomerOrder(activeOrder);
                   setShowCustomerOrderDetails(true);
                 }}
               >
-                <div className="flex items-center gap-3">
-                  <span className="relative flex h-3 w-3">
-                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#2ecc71] opacity-75" />
-                    <span className="relative inline-flex h-3 w-3 rounded-full bg-[#2ecc71]" />
+	                <div className="flex items-center gap-3">
+	                  <span className="relative flex h-3 w-3">
+	                    <span className={`absolute inline-flex h-full w-full animate-ping rounded-full ${tone.ping} opacity-75`} />
+	                    <span className={`relative inline-flex h-3 w-3 rounded-full ${tone.dot}`} />
                   </span>
                   <div>
                     <p className="text-sm font-semibold text-[#131b2e]">
@@ -9885,31 +9923,40 @@ const UserDashboard = () => {
                     <div className="rounded-[24px] border border-[#4f46e5]/10 bg-white/80 p-4">
                       <h3 className="text-lg font-semibold text-[#221814]">Proof photos</h3>
                       <div className="mt-3 flex gap-3 overflow-x-auto pb-1">
-                        {customerOrderDetailState.proofs.map((proof) => (
-                          <a
-                            key={proof.id || proof.created_at}
-                            href={proof.file_url || proof.url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="min-w-28"
-                          >
-                            <img
-                              src={proof.file_url || proof.url}
-                              alt=""
-                              className="h-24 w-28 rounded-xl object-cover"
-                              loading="lazy"
-                              decoding="async"
-                            />
-                            <p className="mt-1 text-[11px] font-medium text-[#464555]">
-                              {proof.proof_type?.includes("pickup")
+	                        {customerOrderDetailState.proofs.map((proof) => {
+                            const proofUrl = resolveAssetUrl(proof.file_url || proof.url);
+                            return (
+	                          <a
+	                            key={proof.id || proof.created_at}
+	                            href={proofUrl || "#"}
+	                            target="_blank"
+	                            rel="noreferrer"
+	                            className="min-w-28"
+	                          >
+	                            {proofUrl ? (
+                              <img
+                                src={proofUrl}
+                                alt=""
+                                className="h-24 w-28 rounded-xl object-cover"
+                                loading="lazy"
+                                decoding="async"
+                              />
+                            ) : (
+                              <div className="flex h-24 w-28 items-center justify-center rounded-xl border border-[#4f46e5]/10 bg-[#f2f3ff] text-xs font-semibold text-[#777587]">
+                                Proof
+                              </div>
+                            )}
+	                            <p className="mt-1 text-[11px] font-medium text-[#464555]">
+	                              {proof.proof_type?.includes("pickup")
                                 ? "Picked up"
                                 : proof.proof_type?.includes("handover")
                                   ? "Delivered"
                                   : "Proof"}{" "}
-                              {proof.created_at ? new Date(proof.created_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) : ""}
-                            </p>
-                          </a>
-                        ))}
+	                              {proof.created_at ? new Date(proof.created_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) : ""}
+	                            </p>
+	                          </a>
+	                        );
+                          })}
                       </div>
                     </div>
                   ) : null}
@@ -9977,10 +10024,13 @@ const UserDashboard = () => {
                         </div>
                       ) : (
                         <>
-                          <p className="mt-2 text-sm text-[#464555]">
-                            Not satisfied with a non-perishable item? Request a return within 7 working days of delivery.
+	                          <p className="mt-2 text-sm text-[#464555]">
+	                            Not satisfied with a non-perishable item? Request a return within 7 working days of delivery.
+	                          </p>
+                          <p className="mt-2 rounded-xl border border-[#f59e0b]/20 bg-white px-3 py-2 text-xs font-medium leading-5 text-[#7a5b12]">
+                            Approved refunds return eligible product value, applicable GST, delivery charges, and other refundable order charges. The platform convenience fee is non-refundable unless required by law.
                           </p>
-                          <select
+	                          <select
                             value={returnReason}
                             onChange={(e) => setReturnReason(e.target.value)}
                             className="mt-3 w-full rounded-xl border border-[#f59e0b]/30 bg-white px-4 py-2.5 text-sm focus:border-[#f59e0b] focus:outline-none"

@@ -173,17 +173,27 @@ export default function Community() {
           ))}
         </div>
 
-        <div className="mb-8 flex flex-col gap-3 rounded-[24px] border border-[#131b2e]/8 bg-[#131b2e] p-5 text-white sm:flex-row sm:items-center sm:justify-between">
-          <div>
+        <div className="mb-8 flex flex-col gap-4 rounded-[24px] border border-[#131b2e]/8 bg-[#131b2e] p-5 text-white sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
             <p className="text-sm font-black">Contact BlipOut</p>
             <p className="mt-1 text-sm font-semibold text-white/70">For onboarding, subscriptions, support, and launch questions.</p>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <a href="tel:7989228853" className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-black text-[#131b2e]">
-              <Phone size={15} /> 7989228853
+          <div className="grid w-full gap-2 sm:w-auto sm:grid-cols-2">
+            <a
+              href="tel:7989228853"
+              className="inline-flex min-h-12 w-full items-center justify-center gap-2 whitespace-nowrap rounded-full border border-white/18 bg-[#283044] px-5 text-sm font-black leading-none !text-white shadow-sm transition hover:bg-[#333b52] focus:outline-none focus:ring-2 focus:ring-white sm:min-w-[11rem]"
+              aria-label="Call BlipOut at 7989228853"
+            >
+              <Phone size={16} className="shrink-0 text-white" aria-hidden="true" />
+              <span className="text-white">Call 7989228853</span>
             </a>
-            <a href="mailto:contact@blipout.com" className="inline-flex items-center gap-2 rounded-full bg-[#4f46e5] px-4 py-2 text-sm font-black text-white">
-              <Mail size={15} /> contact@blipout.com
+            <a
+              href="mailto:contact@blipout.com"
+              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#4f46e5] px-5 text-sm font-black leading-none text-white shadow-sm ring-1 ring-white/10 transition hover:bg-[#4338ca] focus:outline-none focus:ring-2 focus:ring-white sm:min-w-[15rem]"
+              aria-label="Email BlipOut at contact@blipout.com"
+            >
+              <Mail size={16} className="shrink-0" aria-hidden="true" />
+              <span className="min-w-0 break-all sm:break-normal">contact@blipout.com</span>
             </a>
           </div>
         </div>

@@ -11,6 +11,10 @@ const sections = [
     body: "Approved wallet refunds are usually credited immediately after review. Approved gateway refunds are initiated to the original payment method and may take 5-7 working days depending on the payment provider and bank.",
   },
   {
+    title: "Non-Refundable Platform Convenience Fee",
+    body: "Unless required by law, the platform convenience fee is not returned during cancellation, failed-delivery, return, or dispute refunds. Approved refunds return the eligible product amount, applicable GST, delivery-related charges, and any other refundable order charges.",
+  },
+  {
     title: "No-Refund Scenarios",
     body: "Refunds may be declined for delivered perishable goods, false disputes, wrong customer address, customer unavailability, misuse of offers, successful delivery proof, or issues caused outside BlipOut's reasonable control.",
   },

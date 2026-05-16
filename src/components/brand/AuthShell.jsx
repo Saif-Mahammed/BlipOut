@@ -26,6 +26,9 @@ export function AuthShell({
   panelBody,
   supportCards = [],
   compactMobile = false,
+  homeRoute = ROUTES.HOME,
+  brandLogo,
+  brandName = "BlipOut",
   children,
 }) {
   return (
@@ -37,13 +40,24 @@ export function AuthShell({
           animate="visible"
           variants={fadeUp}
         >
-          <BlipOutWordmark />
+          {brandLogo ? (
+            <Link to={homeRoute} className="flex min-w-0 items-center gap-3" aria-label={`${brandName} home`}>
+              <img
+                src={brandLogo}
+                alt={`${brandName} logo`}
+                className="size-12 rounded-2xl object-cover shadow-[0_12px_28px_rgba(18,12,36,0.18)]"
+              />
+              <span className="hidden text-lg font-black text-[#131b2e] sm:block">{brandName}</span>
+            </Link>
+          ) : (
+            <BlipOutWordmark />
+          )}
           <Button
             asChild
             variant="outline"
             className="rounded-full bg-white/78 px-4"
           >
-            <Link to={ROUTES.HOME}>
+            <Link to={homeRoute}>
               <ArrowLeft className="size-4" />
               Back home
             </Link>

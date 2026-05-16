@@ -21,7 +21,6 @@ import {
 import { loadBusinessConfig } from "./config-service.js";
 import {
   calculateDeliveryPartnerPayout,
-  calculatePlatformFee,
   canProductBePublic,
   canStoreBePublic,
 } from "./fee-service.js";
@@ -52,6 +51,8 @@ import {
 } from "./notification-service.js";
 import {
   assertRazorpayOrderContext,
+  createRazorpayRefund,
+  fetchPaidRazorpayPaymentLink,
   fetchPaidRazorpayOrder,
   verifyRazorpaySignature,
 } from "./razorpay-service.js";
@@ -67,6 +68,121 @@ import {
 
 function roundMoney(amount) {
   return Math.round((Number(amount) + Number.EPSILON) * 100) / 100;
+}
+
+function calculateRefundableOrderAmount(order) {
+  const grandTotal = Number(order.grand_total || 0);
+  const nonRefundableFees = Number(order.convenience_fee || 0) + Number(order.platform_fee || 0);
+  return roundMoney(Math.max(0, grandTotal - nonRefundableFees));
+}
+
+function wasStorePayoutCreditedToWallet(order) {
+  if (Number(order.paid_via_wallet_amount || 0) > 0) return true;
+
+  const metadata = order.gateway_metadata_json || {};
+  return metadata.source === "razorpay_platform_hold";
+}
+
+async function refundCustomerAndReversePayout(client, order, reason) {
+  const refundableAmount = calculateRefundableOrderAmount(order);
+  const gatewayPaidAmount = Number(order.paid_via_gateway_amount || 0);
+  const gatewayRefundAmount = roundMoney(Math.min(refundableAmount, gatewayPaidAmount));
+  let walletRefundAmount = roundMoney(refundableAmount - gatewayRefundAmount);
+
+  if (gatewayRefundAmount > 0) {
+    const gatewayPayment = await findRefundableRazorpayPayment(client, order.id);
+    if (gatewayPayment?.gateway_txn_id?.startsWith("pay_")) {
+      try {
+        const refund = await createRazorpayRefund(gatewayPayment.gateway_txn_id, {
+          amount: Math.round(gatewayRefundAmount * 100),
+          notes: {
+            order_id: order.id,
+            order_number: order.order_number,
+            reason,
+            policy: "Refund excludes only platform convenience fee.",
+          },
+        });
+
+        await createPaymentRecord(client, {
+          orderId: order.id,
+          userId: order.user_id,
+          storeId: order.store_id,
+          paymentPurpose: PAYMENT_PURPOSE.ORDER_REFUND,
+          gatewayProvider: "razorpay",
+          gatewayTxnId: refund.id,
+          amount: gatewayRefundAmount,
+          taxAmount: 0,
+          totalAmount: gatewayRefundAmount,
+          status: PAYMENT_STATUS.REFUNDED,
+          paidAt: new Date(),
+          referenceType: "order",
+          referenceId: order.id,
+          metadataJson: {
+            source: "razorpay_refund",
+            originalPaymentId: gatewayPayment.gateway_txn_id,
+            refundId: refund.id,
+            reason,
+          },
+        });
+      } catch (error) {
+        walletRefundAmount = roundMoney(walletRefundAmount + gatewayRefundAmount);
+        console.warn("[orders] Razorpay refund failed; falling back to wallet refund", {
+          orderId: order.id,
+          paymentId: gatewayPayment.gateway_txn_id,
+          message: error?.message,
+        });
+      }
+    } else {
+      walletRefundAmount = roundMoney(walletRefundAmount + gatewayRefundAmount);
+    }
+  }
+
+  if (walletRefundAmount > 0) {
+    await refundToWallet(client, {
+      orderId: order.id,
+      userId: order.user_id,
+      storeId: order.store_id,
+      amount: walletRefundAmount,
+      referenceType: "order",
+      referenceId: order.id,
+      note: `${reason} — refundable amount excludes only the platform convenience fee for order ${order.order_number}`,
+    });
+  }
+
+  const storePayout = Number(order.store_payout_amount || 0);
+  if (storePayout > 0 && wasStorePayoutCreditedToWallet(order)) {
+    const storeResult = await client.query(
+      "select owner_user_id from stores where id = $1",
+      [order.store_id],
+    );
+    if (storeResult.rows[0]?.owner_user_id) {
+      await debitWallet(client, {
+        userId: storeResult.rows[0].owner_user_id,
+        amount: storePayout,
+        transactionType: WALLET_TRANSACTION_TYPE.REFUND,
+        referenceType: "order",
+        referenceId: order.id,
+        note: `Payout reversed — ${reason.toLowerCase()} on order ${order.order_number}`,
+      });
+    }
+  }
+}
+
+async function findRefundableRazorpayPayment(client, orderId) {
+  const result = await client.query(
+    `
+      select gateway_txn_id, metadata_json, total_amount, paid_at, created_at
+      from payments
+      where order_id = $1
+        and payment_purpose = $2
+        and gateway_provider = 'razorpay'
+        and status = $3
+      order by paid_at desc nulls last, created_at desc
+      limit 1
+    `,
+    [orderId, PAYMENT_PURPOSE.ORDER_PAYMENT, PAYMENT_STATUS.PAID],
+  );
+  return result.rows[0] || null;
 }
 
 function buildOrderNumber() {
@@ -368,10 +484,7 @@ export async function previewOrder(client, { actor, input }) {
     businessConfig,
     deliveryFee,
   });
-  const platformFee = calculatePlatformFee({
-    businessConfig,
-    subtotal,
-  });
+  const platformFee = 0;
   const platformFeeTax = calculateServiceTax({
     amount: platformFee,
     isEnabled: businessConfig.featureFlags[FEATURE_FLAGS.GST_ON_PLATFORM_FEES],
@@ -539,10 +652,7 @@ export async function placeOrder(client, { actor, input }) {
     businessConfig,
     deliveryFee,
   });
-  const platformFee = calculatePlatformFee({
-    businessConfig,
-    subtotal,
-  });
+  const platformFee = 0;
   const platformFeeTax = calculateServiceTax({
     amount: platformFee,
     isEnabled: businessConfig.featureFlags[FEATURE_FLAGS.GST_ON_PLATFORM_FEES],
@@ -594,66 +704,103 @@ export async function placeOrder(client, { actor, input }) {
   const hasVerifiedGatewayPayment = Boolean(
     input.gatewayOrderId && input.gatewayPaymentId && input.gatewaySignature,
   );
+  const hasPaidGatewayPaymentLink = Boolean(input.gatewayPaymentLinkId);
   let verifiedGatewayTransfer = null;
   const platformRevenueAmount = roundMoney(convenienceFee + vendorEarnings.commission);
   const storePayoutAmount = roundMoney(vendorEarnings.vendorNet + productTaxTotal);
   if (gatewayAmount > 0) {
     assertCondition(
-      hasVerifiedGatewayPayment,
+      hasVerifiedGatewayPayment || hasPaidGatewayPaymentLink,
       "A verified gateway payment is required before placing this order.",
       402,
       "GATEWAY_PAYMENT_REQUIRED",
     );
 
-    verifyRazorpaySignature({
-      razorpayOrderId: input.gatewayOrderId,
-      razorpayPaymentId: input.gatewayPaymentId,
-      razorpaySignature: input.gatewaySignature,
-    });
-    const razorpayOrder = await fetchPaidRazorpayOrder(input.gatewayOrderId);
-    assertRazorpayOrderContext(razorpayOrder, {
-      userId: actor.profile.id,
-      purpose: "store_order",
-    });
-    assertCondition(
-      razorpayOrder.notes?.storeId === input.storeId,
-      "Payment store mismatch.",
-      400,
-      "PAYMENT_STORE_MISMATCH",
-    );
-    assertCondition(
-      Number(razorpayOrder.amount) >= Math.round(gatewayAmount * 100),
-      "Payment amount is less than the order total.",
-      400,
-      "PAYMENT_AMOUNT_MISMATCH",
-    );
-    verifiedGatewayTransfer = razorpayOrder.transfers?.[0] || null;
-    const transferAmountPaise = Number(verifiedGatewayTransfer?.amount || 0);
-    if (verifiedGatewayTransfer) {
+    let gatewayPaymentId = input.gatewayPaymentId;
+    if (hasPaidGatewayPaymentLink) {
+      const paymentLink = await fetchPaidRazorpayPaymentLink(input.gatewayPaymentLinkId);
       assertCondition(
-        transferAmountPaise === Math.round(storePayoutAmount * 100),
-        "Seller transfer amount does not match the order payout.",
-        400,
-        "PAYMENT_TRANSFER_AMOUNT_MISMATCH",
+        paymentLink.notes?.userId === actor.profile.id,
+        "Payment account mismatch.",
+        403,
+        "PAYMENT_ACCOUNT_MISMATCH",
       );
+      assertCondition(
+        paymentLink.notes?.storeId === input.storeId,
+        "Payment store mismatch.",
+        400,
+        "PAYMENT_STORE_MISMATCH",
+      );
+      assertCondition(
+        Number(paymentLink.amount) >= Math.round(gatewayAmount * 100),
+        "Payment amount is less than the order total.",
+        400,
+        "PAYMENT_AMOUNT_MISMATCH",
+      );
+      gatewayPaymentId = paymentLink.payments?.[0]?.payment_id || input.gatewayPaymentId || paymentLink.id;
+    } else {
+      verifyRazorpaySignature({
+        razorpayOrderId: input.gatewayOrderId,
+        razorpayPaymentId: input.gatewayPaymentId,
+        razorpaySignature: input.gatewaySignature,
+      });
+      const razorpayOrder = await fetchPaidRazorpayOrder(input.gatewayOrderId);
+      assertRazorpayOrderContext(razorpayOrder, {
+        userId: actor.profile.id,
+        purpose: "store_order",
+      });
+      assertCondition(
+        razorpayOrder.notes?.storeId === input.storeId,
+        "Payment store mismatch.",
+        400,
+        "PAYMENT_STORE_MISMATCH",
+      );
+      assertCondition(
+        Number(razorpayOrder.amount) >= Math.round(gatewayAmount * 100),
+        "Payment amount is less than the order total.",
+        400,
+        "PAYMENT_AMOUNT_MISMATCH",
+      );
+      verifiedGatewayTransfer = razorpayOrder.transfers?.[0] || null;
+      const transferAmountPaise = Number(verifiedGatewayTransfer?.amount || 0);
+      if (verifiedGatewayTransfer) {
+        assertCondition(
+          transferAmountPaise === Math.round(storePayoutAmount * 100),
+          "Seller transfer amount does not match the order payout.",
+          400,
+          "PAYMENT_TRANSFER_AMOUNT_MISMATCH",
+        );
+      }
     }
+    input.gatewayPaymentId = gatewayPaymentId;
 
     const duplicateGatewayPayment = await client.query(
       `
-        select id
-        from payments
-        where gateway_provider = 'razorpay'
-          and gateway_txn_id = $1
+        select
+          p.id,
+          o.*
+        from payments p
+        join orders o on o.id = p.order_id
+        where p.gateway_provider = 'razorpay'
+          and (
+            p.gateway_txn_id = $1
+            or p.metadata_json->>'gatewayPaymentLinkId' = $2
+          )
+          and o.deleted_at is null
         limit 1
       `,
-      [input.gatewayPaymentId],
+      [input.gatewayPaymentId, input.gatewayPaymentLinkId ?? null],
     );
-    assertCondition(
-      !duplicateGatewayPayment.rowCount,
-      "This gateway payment has already been used.",
-      409,
-      "GATEWAY_PAYMENT_ALREADY_USED",
-    );
+    if (duplicateGatewayPayment.rowCount) {
+      const existingOrder = duplicateGatewayPayment.rows[0];
+      assertCondition(
+        existingOrder.user_id === actor.profile.id && existingOrder.store_id === input.storeId,
+        "This gateway payment has already been used.",
+        409,
+        "GATEWAY_PAYMENT_ALREADY_USED",
+      );
+      return existingOrder;
+    }
   }
   const orderResult = await client.query(
     `
@@ -724,7 +871,9 @@ export async function placeOrder(client, { actor, input }) {
       platformFeeTax,
       discountTotal,
       grandTotal,
-      gatewayAmount > 0 && !hasVerifiedGatewayPayment ? PAYMENT_STATUS.PENDING : PAYMENT_STATUS.PAID,
+      gatewayAmount > 0 && !(hasVerifiedGatewayPayment || hasPaidGatewayPaymentLink)
+        ? PAYMENT_STATUS.PENDING
+        : PAYMENT_STATUS.PAID,
       input.paymentMethod,
       walletAmount,
       gatewayAmount,
@@ -746,12 +895,14 @@ export async function placeOrder(client, { actor, input }) {
       vendorTypeSnapshot,
       hasVerifiedGatewayPayment
         ? (verifiedGatewayTransfer ? "razorpay_route" : "razorpay_platform_hold")
-        : "wallet_ledger",
+        : hasPaidGatewayPaymentLink
+          ? "razorpay_payment_link"
+          : "wallet_ledger",
       input.gatewayOrderId ?? null,
       input.gatewayPaymentId ?? null,
       verifiedGatewayTransfer?.id ?? input.gatewayTransferId ?? null,
       verifiedGatewayTransfer?.status ?? input.gatewayTransferStatus ?? null,
-      hasVerifiedGatewayPayment ? new Date() : null,
+      hasVerifiedGatewayPayment || hasPaidGatewayPaymentLink ? new Date() : null,
       hasVerifiedGatewayPayment
         ? {
             source: verifiedGatewayTransfer ? "razorpay_route" : "razorpay_platform_hold",
@@ -759,6 +910,11 @@ export async function placeOrder(client, { actor, input }) {
             transferStatus: verifiedGatewayTransfer?.status ?? input.gatewayTransferStatus ?? null,
             transferAmount: verifiedGatewayTransfer?.amount ?? null,
           }
+        : hasPaidGatewayPaymentLink
+          ? {
+              source: "razorpay_payment_link",
+              paymentLinkId: input.gatewayPaymentLinkId ?? null,
+            }
         : {},
       tipAmountPaise,
       fulfillmentType,
@@ -875,20 +1031,23 @@ export async function placeOrder(client, { actor, input }) {
       userId: actor.profile.id,
       storeId: input.storeId,
       paymentPurpose: PAYMENT_PURPOSE.ORDER_PAYMENT,
-      gatewayProvider: hasVerifiedGatewayPayment ? "razorpay" : input.paymentMethod,
+      gatewayProvider: hasVerifiedGatewayPayment || hasPaidGatewayPaymentLink ? "razorpay" : input.paymentMethod,
       gatewayTxnId: input.gatewayPaymentId ?? null,
       amount: gatewayAmount,
       taxAmount: 0,
       totalAmount: gatewayAmount,
-      status: hasVerifiedGatewayPayment ? PAYMENT_STATUS.PAID : PAYMENT_STATUS.PENDING,
-      paidAt: hasVerifiedGatewayPayment ? new Date() : null,
+      status: hasVerifiedGatewayPayment || hasPaidGatewayPaymentLink ? PAYMENT_STATUS.PAID : PAYMENT_STATUS.PENDING,
+      paidAt: hasVerifiedGatewayPayment || hasPaidGatewayPaymentLink ? new Date() : null,
       referenceType: "order",
       referenceId: order.id,
       metadataJson: {
         source: hasVerifiedGatewayPayment
           ? (verifiedGatewayTransfer ? "razorpay_route" : "razorpay_platform_hold")
+          : hasPaidGatewayPaymentLink
+            ? "razorpay_payment_link"
           : "gateway",
         gatewayOrderId: input.gatewayOrderId ?? null,
+        gatewayPaymentLinkId: input.gatewayPaymentLinkId ?? null,
         gatewayTransferId: verifiedGatewayTransfer?.id ?? input.gatewayTransferId ?? null,
         gatewayTransferStatus: verifiedGatewayTransfer?.status ?? input.gatewayTransferStatus ?? null,
       },
@@ -1236,17 +1395,32 @@ export async function updateOrderStatus(
         customer_profile.full_name as customer_name,
         s.business_name as store_name
       from orders o
-      left join profiles customer_profile on customer_profile.id = o.user_id
-      left join stores s on s.id = o.store_id
-      where o.id = $1
-      for update
-    `,
+	      left join profiles customer_profile on customer_profile.id = o.user_id
+	      left join stores s on s.id = o.store_id
+	      where o.id = $1
+	      for update of o
+	    `,
     [orderId],
   );
-  if (!existing.rowCount) {
-    throw new AppError("Order not found.", 404, "ORDER_NOT_FOUND");
+	  if (!existing.rowCount) {
+	    throw new AppError("Order not found.", 404, "ORDER_NOT_FOUND");
+	  }
+	  const currentOrder = existing.rows[0];
+
+  if (actor.profile.default_role === ROLES.CUSTOMER) {
+    if (currentOrder.user_id !== actor.profile.id) {
+      throw new AppError("You can only update your own orders.", 403, "ORDER_FORBIDDEN");
+    }
+    if (status !== ORDER_STATUS.CANCELLED) {
+      throw new AppError("Customers can only request cancellation from this endpoint.", 403, "ORDER_STATUS_FORBIDDEN");
+    }
+    if (currentOrder.status !== ORDER_STATUS.PENDING) {
+      throw new AppError("Only pending orders can be cancelled from the customer app. Please raise a dispute or contact support.", 409, "ORDER_CANCEL_WINDOW_CLOSED");
+    }
+    if (currentOrder.payment_status === PAYMENT_STATUS.PAID) {
+      await refundCustomerAndReversePayout(client, currentOrder, "Refund for customer cancellation");
+    }
   }
-  const currentOrder = existing.rows[0];
 
   if (
     [ORDER_STATUS.OUT_FOR_DELIVERY, "picked_up", "in_transit"].includes(status) &&
@@ -1271,7 +1445,7 @@ export async function updateOrderStatus(
     await validateDeliveryCompletion(client, orderId);
   }
 
-  if (status === ORDER_STATUS.DELIVERY_FAILED) {
+	  if (status === ORDER_STATUS.DELIVERY_FAILED) {
     if (currentOrder.status !== ORDER_STATUS.OUT_FOR_DELIVERY) {
       throw new AppError(
         "Delivery can only be marked as failed when it is out for delivery.",
@@ -1279,40 +1453,8 @@ export async function updateOrderStatus(
         "INVALID_STATUS_TRANSITION",
       );
     }
-    const refundableAmount = roundMoney(Number(currentOrder.grand_total || 0));
-    if (refundableAmount > 0) {
-      await refundToWallet(client, {
-        orderId: currentOrder.id,
-        userId: currentOrder.user_id,
-        storeId: currentOrder.store_id,
-        amount: refundableAmount,
-        referenceType: "order",
-        referenceId: currentOrder.id,
-        note: `Refund for failed delivery — order ${currentOrder.order_number}`,
-      });
-    }
-
-    const walletPaid = Number(currentOrder.paid_via_wallet_amount || 0);
-    if (walletPaid > 0) {
-      const storePayout = Number(currentOrder.store_payout_amount || 0);
-      if (storePayout > 0) {
-        const storeResult = await client.query(
-          "select owner_user_id from stores where id = $1",
-          [currentOrder.store_id],
-        );
-        if (storeResult.rows[0]?.owner_user_id) {
-          await debitWallet(client, {
-            userId: storeResult.rows[0].owner_user_id,
-            amount: storePayout,
-            transactionType: WALLET_TRANSACTION_TYPE.REFUND,
-            referenceType: "order",
-            referenceId: currentOrder.id,
-            note: `Payout reversed — failed delivery on order ${currentOrder.order_number}`,
-          });
-        }
-      }
-    }
-  }
+	    await refundCustomerAndReversePayout(client, currentOrder, "Refund for failed delivery");
+	  }
 
   let deliveryPartnerId = existing.rows[0].delivery_partner_id;
   let effectiveNote = note ?? null;

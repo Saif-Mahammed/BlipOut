@@ -40,6 +40,7 @@ import {
 import { useClerk, useUser } from "@/lib/auth-hooks";
 import { ROUTES } from "@/lib/app-config";
 import { getFriendlyErrorMessage } from "@/lib/error-utils";
+import { resolveAssetUrl } from "@/lib/asset-url";
 import { formatAddress } from "@/lib/utils";
 import { getDashboardGreeting } from "@/lib/greeting";
 import { Button } from "@/components/ui/button";
@@ -260,9 +261,19 @@ export default function DeliveryPartnerDashboard() {
   const [partnerLocation, setPartnerLocation] = useState(null);
   const [partnerLocationStatus, setPartnerLocationStatus] = useState("Location not shared yet.");
   const partnerLocationRef = useRef(null);
-  const [photoModal, setPhotoModal] = useState(null);
-  const [photoFile, setPhotoFile] = useState(null);
-  const [photoUploading, setPhotoUploading] = useState(false);
+	  const [photoModal, setPhotoModal] = useState(null);
+	  const [photoFile, setPhotoFile] = useState(null);
+	  const [photoUploading, setPhotoUploading] = useState(false);
+  const notificationTone = useMemo(() => {
+    const text = String(notification || "").toLowerCase();
+    if (text.includes("failed") || text.includes("could not") || text.includes("error") || text.includes("required")) {
+      return "border-rose-200 bg-rose-50 text-rose-700";
+    }
+    if (text.includes("uploaded") || text.includes("completed") || text.includes("captured") || text.includes("marked")) {
+      return "border-emerald-200 bg-emerald-50 text-emerald-700";
+    }
+    return "border-[#4f46e5]/14 bg-[#f3f0ff] text-[#4b4484]";
+  }, [notification]);
   const [partnerChatMessages, setPartnerChatMessages] = useState([
     {
       id: "partner-chat-1",
@@ -987,12 +998,12 @@ export default function DeliveryPartnerDashboard() {
                 Claim ready pickups, move them to the route, upload proof, and close each handover cleanly.
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-5">
-              {notification ? (
-                <div className="rounded-2xl border border-[#4f46e5]/14 bg-[#f3f0ff] px-4 py-3 text-sm text-[#4b4484]">
-                  {notification}
-                </div>
-              ) : null}
+	            <CardContent className="space-y-5">
+	              {notification ? (
+	                <div className={`rounded-2xl border px-4 py-3 text-sm ${notificationTone}`}>
+	                  {notification}
+	                </div>
+	              ) : null}
 
               <div className="flex flex-wrap gap-2">
                 {TAB_OPTIONS.map((tab) => (
@@ -1539,11 +1550,13 @@ export default function DeliveryPartnerDashboard() {
                           </label>
                         </div>
                         <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                          {(orderDetails?.proofs || []).length ? (
-                            orderDetails.proofs.map((proof) => (
-                              <div
-                                key={proof.id}
-                                className="rounded-2xl border border-[#4f46e5]/10 bg-[#f8f9ff] p-3"
+	                          {(orderDetails?.proofs || []).length ? (
+	                            orderDetails.proofs.map((proof) => {
+                                const proofUrl = resolveAssetUrl(proof.file_url);
+                                return (
+	                              <div
+	                                key={proof.id}
+	                                className="rounded-2xl border border-[#4f46e5]/10 bg-[#f8f9ff] p-3"
                               >
                                 <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#777587]">
                                   {proof.proof_type === "pickup_photo" ? "Pickup photo"
@@ -1552,10 +1565,10 @@ export default function DeliveryPartnerDashboard() {
                                     : proof.proof_type === "signature" ? "Customer signature"
                                     : "Proof"}
                                 </p>
-                                {proof.file_url ? (
-                                  <img
-                                    src={proof.file_url}
-                                    alt="Delivery proof"
+	                                {proofUrl ? (
+	                                  <img
+	                                    src={proofUrl}
+	                                    alt="Delivery proof"
                                     className="mt-3 h-36 w-full rounded-2xl border border-[#4f46e5]/10 object-cover"
                                     loading="lazy"
                                     decoding="async"
@@ -1564,11 +1577,12 @@ export default function DeliveryPartnerDashboard() {
                                     }}
                                   />
                                 ) : null}
-                                <p className="mt-2 text-xs text-[#777587]">
-                                  Captured {formatTime(proof.created_at)}
-                                </p>
-                              </div>
-                            ))
+	                                <p className="mt-2 text-xs text-[#777587]">
+	                                  Captured {formatTime(proof.created_at)}
+	                                </p>
+	                              </div>
+	                            );
+                              })
                           ) : (
                             <div className="rounded-2xl border border-dashed border-[#d8dcf0] bg-[#fafbff] p-4 text-sm text-[#464555] sm:col-span-2">
                               No proof uploaded yet. Use the button above to capture proof at this location.
@@ -1648,11 +1662,17 @@ export default function DeliveryPartnerDashboard() {
                       )}
                       <ArrowRight size={16} className="ml-2" />
                     </Button>
-                  ) : (
-                    <div className="mt-4 rounded-2xl bg-[#edf9f1] px-4 py-3 text-sm text-[#1f8f4f]">
-                      This delivery is already closed.
-                    </div>
-                  )}
+	                  ) : (
+	                    <div className={`mt-4 rounded-2xl px-4 py-3 text-sm ${
+                        String(detailOrder.status || "").toLowerCase() === "delivery_failed"
+                          ? "bg-rose-50 text-rose-700"
+                          : "bg-[#edf9f1] text-[#1f8f4f]"
+                      }`}>
+	                      {String(detailOrder.status || "").toLowerCase() === "delivery_failed"
+                          ? "Delivery failed. Refund handling has been triggered for the customer."
+                          : "This delivery is already closed."}
+	                    </div>
+	                  )}
                   {detailOrder.status === "out_for_delivery" && (
                     <button
                       type="button"

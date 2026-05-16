@@ -50,6 +50,65 @@ async function getWalletTopupMin() {
     : DEFAULT_WALLET_MIN_TOPUP;
 }
 
+function getPaymentReturnUrl(req) {
+  const origin = req.get("origin") || env.appUrl || "https://blipout.com";
+  return `${origin.replace(/\/$/, "")}/user-dashboard?razorpay_link_return=1`;
+}
+
+router.post(
+  "/create-payment-link",
+  requireRole(ROLES.CUSTOMER, ROLES.ADMIN),
+  createRateLimiter({
+    prefix: "payments-create-payment-link",
+    max: env.rateLimitPaymentMax,
+    windowMs: 60 * 1000,
+    keyBy: "user",
+  }),
+  asyncHandler(async (req, res) => {
+    const { amount, storeId, description } = req.body;
+    const amountPaise = Math.round(Number(amount) * 100);
+    if (!Number.isFinite(amountPaise) || amountPaise < 100) {
+      throw new AppError("Invalid amount.", 400, "INVALID_AMOUNT");
+    }
+
+    assertRazorpayConfigured();
+    const razorpay = getRazorpayInstance();
+    const referenceId = `plink_${req.auth.profile.id.slice(0, 8)}_${Date.now()}`;
+    const paymentLink = await razorpay.paymentLink.create({
+      amount: amountPaise,
+      currency: "INR",
+      accept_partial: false,
+      reference_id: referenceId,
+      description: description || "BlipOut order payment",
+      customer: {
+        name: req.auth.profile.full_name || req.auth.profile.name || "BlipOut Customer",
+        email: req.auth.profile.email || undefined,
+        contact: req.auth.profile.phone || undefined,
+      },
+      notify: { sms: false, email: false },
+      reminder_enable: false,
+      callback_url: getPaymentReturnUrl(req),
+      callback_method: "get",
+      notes: {
+        userId: req.auth.profile.id,
+        purpose: "store_order",
+        storeId: storeId || "",
+      },
+    });
+
+    res.json({
+      success: true,
+      data: {
+        id: paymentLink.id,
+        paymentLinkId: paymentLink.id,
+        referenceId,
+        shortUrl: paymentLink.short_url,
+        amountPaise,
+      },
+    });
+  }),
+);
+
 router.post(
   "/create-order",
   requireRole(ROLES.CUSTOMER, ROLES.STORE_OWNER, ROLES.THELA_VENDOR, ROLES.ADMIN),
@@ -136,7 +195,11 @@ router.post(
         }
         return result.rows[0];
       });
-      const routeReady = store.payout_setup_status === "active" && store.razorpay_route_account_id;
+      const routeTransfersEnabled = process.env.RAZORPAY_ROUTE_TRANSFERS_ENABLED === "true";
+      const routeReady =
+        routeTransfersEnabled &&
+        store.payout_setup_status === "active" &&
+        store.razorpay_route_account_id;
       const transferPayload = routeReady
         ? {
             transfers: [

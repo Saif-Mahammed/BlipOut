@@ -191,7 +191,7 @@ export async function getStoreProducts(req, res) {
     })
   );
 
-  res.json({ success: true, data });
+  res.json({ success: true, data, products: data, items: data });
 }
 
 export async function settleProductListingFee(req, res) {

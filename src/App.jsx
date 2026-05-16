@@ -23,7 +23,14 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion";
-import { ROUTES, STORAGE_KEYS, getDashboardRoute, normalizeRole } from "@/lib/app-config";
+import {
+  ROUTES,
+  STORAGE_KEYS,
+  USER_ROLES,
+  getDashboardRoute,
+  getHomeRoute,
+  normalizeRole,
+} from "@/lib/app-config";
 import { getPublicAnnouncements, getPublicConfig } from "@/lib/api";
 import { useAuth } from "@/lib/auth-hooks";
 import { useUser } from "@/lib/auth-hooks";
@@ -162,7 +169,7 @@ const roleCards = [
     role: "Customer",
     Icon: ShoppingBag,
     cta: "Get started",
-    to: ROUTES.LOGIN_CUSTOMER,
+    to: ROUTES.CUSTOMER_HOME,
     benefits: [
       "Discover active stores based on your saved address",
       "Use grouped cart checkout for clean store-wise orders",
@@ -173,7 +180,7 @@ const roleCards = [
     role: "Store Owner",
     Icon: Store,
     cta: "List your store",
-    to: ROUTES.SIGNUP,
+    to: ROUTES.STORE_OWNER_HOME,
     benefits: [
       "Submit store details, location, hours, and product inventory",
       "Manage incoming orders, status progression, proofs, and disputes",
@@ -184,7 +191,7 @@ const roleCards = [
     role: "Delivery Partner",
     Icon: Truck,
     cta: "Sign in",
-    to: ROUTES.LOGIN_PARTNER,
+    to: ROUTES.DELIVERY_PARTNER_HOME,
     benefits: [
       "Sign in only with credentials issued by BlipOut",
       "View available, assigned, and completed delivery scopes",
@@ -195,7 +202,7 @@ const roleCards = [
     role: "Street Vendor / Thela",
     Icon: MapPin,
     cta: "Get started",
-    to: ROUTES.SIGNUP,
+    to: ROUTES.THELA_VENDOR_HOME,
     benefits: [
       "Broadcast live location where the vendor workflow is enabled",
       "Manage simple inventory and stop requests from one dashboard",
@@ -542,16 +549,16 @@ export default function App() {
                   Start Shopping
                   <ArrowRight size={18} />
                 </Link>
-                <Link className="inline-flex min-h-14 items-center justify-center gap-2 rounded-full border border-[#131b2e]/10 bg-white px-7 text-base font-black text-[#131b2e] transition hover:border-[#4f46e5]/40 hover:text-[#4f46e5]" to={ROUTES.SIGNUP}>
-                  Customer or store signup
+                <Link className="inline-flex min-h-14 items-center justify-center gap-2 rounded-full border border-[#131b2e]/10 bg-white px-7 text-base font-black text-[#131b2e] transition hover:border-[#4f46e5]/40 hover:text-[#4f46e5]" to={ROUTES.STORE_OWNER_HOME}>
+                  Open role apps
                 </Link>
               </div>
               <div className="mt-5 flex flex-wrap gap-2">
                 {[
-                  { label: "Customer", desc: "Order nearby", to: ROUTES.LOGIN_CUSTOMER },
-                  { label: "Store Owner", desc: "List for free", to: ROUTES.SIGNUP },
-                  { label: "Delivery Partner", desc: "Ops-issued login", to: ROUTES.LOGIN_PARTNER },
-                  { label: "Street Vendor", desc: "Broadcast live", to: ROUTES.SIGNUP },
+                  { label: "Customer", desc: "Order nearby", to: getHomeRoute(USER_ROLES.CUSTOMER) },
+                  { label: "Store Owner", desc: "List for free", to: getHomeRoute(USER_ROLES.STORE_OWNER) },
+                  { label: "Delivery Partner", desc: "Ops-issued login", to: getHomeRoute(USER_ROLES.LOCAL_MOBILITY_PROVIDER) },
+                  { label: "Street Vendor", desc: "Broadcast live", to: getHomeRoute(USER_ROLES.THELA_VENDOR) },
                 ].map(({ label, desc, to }) => (
                   <Link key={label} to={to} className="inline-flex flex-col rounded-2xl border border-[#131b2e]/10 bg-white px-4 py-2 shadow-sm transition hover:border-[#4f46e5]/40 hover:shadow-md">
                     <span className="text-xs font-black text-[#131b2e]">{label}</span>
@@ -726,9 +733,10 @@ export default function App() {
             <p className="mt-3">© 2026 BlipOut</p>
           </div>
           <FooterLinks title="Platform" links={[
-            ["Shop", ROUTES.LOGIN_CUSTOMER],
-            ["List your store", ROUTES.SIGNUP],
-            ["Delivery partner login", ROUTES.LOGIN_PARTNER],
+            ["Customer app", ROUTES.CUSTOMER_HOME],
+            ["Store owner app", ROUTES.STORE_OWNER_HOME],
+            ["Delivery partner app", ROUTES.DELIVERY_PARTNER_HOME],
+            ["Small vendor app", ROUTES.THELA_VENDOR_HOME],
             ["Community", ROUTES.COMMUNITY],
           ]} />
           <FooterLinks title="Company" links={[

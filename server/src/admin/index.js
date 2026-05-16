@@ -1960,23 +1960,42 @@ router.patch("/return-requests/:id/reject", auditLog("update_return_requests_id_
 
 router.patch("/withdrawal-requests/:txnId/mark-processed", auditLog("update_withdrawal_requests_txnid_processed"), async (req, res) => {
   const note = String(req.body?.note || "Processed by admin").trim();
-  const [txnResult] = await Promise.all([
-    query(
+  const data = await withTransaction(async (client) => {
+    const withdrawalResult = await client.query(
+      `
+        select wt.id, wt.amount, wt.status, wwr.status as request_status, wwr.account_detail
+        from wallet_transactions wt
+        join wallet_withdrawal_requests wwr on wwr.wallet_txn_id = wt.id
+        where wt.id = $1
+          and wt.transaction_type = 'withdrawal'
+        for update of wt
+      `,
+      [req.params.txnId],
+    );
+    const withdrawal = withdrawalResult.rows[0];
+    if (!withdrawal || withdrawal.request_status !== "pending") {
+      throw new AppError("Withdrawal not found or already processed.", 404, "WITHDRAWAL_NOT_PENDING");
+    }
+    if (!String(withdrawal.account_detail || "").trim()) {
+      throw new AppError("This withdrawal has no payout account detail.", 400, "WITHDRAWAL_ACCOUNT_MISSING");
+    }
+
+    const txnResult = await client.query(
       `update wallet_transactions
        set status='completed'
        where id=$1 and transaction_type='withdrawal'
        returning id, amount, status`,
       [req.params.txnId],
-    ),
-    query(
+    );
+    await client.query(
       `update wallet_withdrawal_requests
        set status='processed', processed_at=now(), processed_by=$2, admin_note=$3
        where wallet_txn_id=$1`,
       [req.params.txnId, req.adminSession?.userId, note],
-    ),
-  ]);
-  if (!txnResult.rows.length) return res.status(404).json({ success: false, error: "Withdrawal not found" });
-  res.json({ success: true, data: txnResult.rows[0] });
+    );
+    return txnResult.rows[0];
+  });
+  res.json({ success: true, data });
 });
 
 router.patch("/withdrawal-requests/:txnId/reject", auditLog("update_withdrawal_requests_txnid_reject"), async (req, res) => {
@@ -2023,5 +2042,72 @@ router.patch("/withdrawal-requests/:txnId/reject", auditLog("update_withdrawal_r
 
   res.json({ success: true, data });
 });
+
+router.patch(
+  "/withdrawal-requests/:txnId/reverse-processed",
+  auditLog("update_withdrawal_requests_txnid_reverse_processed"),
+  async (req, res) => {
+    const note = String(req.body?.note || "Processed withdrawal reversed by admin").trim();
+    const { refundToWallet } = await import("../services/wallet-service.js");
+
+    const data = await withTransaction(async (client) => {
+      const withdrawalResult = await client.query(
+        `
+          select wt.id, wt.user_id, wt.amount, wt.status,
+                 wwr.status as request_status, wwr.account_detail
+          from wallet_transactions wt
+          left join wallet_withdrawal_requests wwr on wwr.wallet_txn_id = wt.id
+          where wt.id = $1
+            and wt.transaction_type = 'withdrawal'
+          for update of wt
+        `,
+        [req.params.txnId],
+      );
+
+      const withdrawal = withdrawalResult.rows[0];
+      if (!withdrawal) {
+        throw new AppError("Withdrawal not found.", 404, "WITHDRAWAL_NOT_FOUND");
+      }
+      if (["failed", "reversed", "refunded"].includes(String(withdrawal.status || "").toLowerCase())) {
+        throw new AppError("Withdrawal has already been reversed.", 409, "WITHDRAWAL_ALREADY_REVERSED");
+      }
+      if (
+        withdrawal.request_status &&
+        !["processed", "paid", "completed"].includes(String(withdrawal.request_status).toLowerCase())
+      ) {
+        throw new AppError("Only processed withdrawals can be reversed here.", 409, "WITHDRAWAL_NOT_PROCESSED");
+      }
+
+      await client.query(
+        `
+          update wallet_transactions
+          set status='failed', note = concat(coalesce(note, ''), $2)
+          where id=$1 and transaction_type='withdrawal'
+        `,
+        [withdrawal.id, `\nReversed by admin: ${note}`],
+      );
+      await client.query(
+        `
+          update wallet_withdrawal_requests
+          set status='rejected', processed_at=now(), processed_by=$2, admin_note=$3
+          where wallet_txn_id=$1
+        `,
+        [withdrawal.id, req.adminSession?.userId, note],
+      );
+
+      await refundToWallet(client, {
+        userId: withdrawal.user_id,
+        amount: Number(withdrawal.amount),
+        referenceType: "withdrawal",
+        referenceId: withdrawal.id,
+        note: `Withdrawal reversed — ${note}`,
+      });
+
+      return { id: withdrawal.id, amount: withdrawal.amount, status: "reversed" };
+    });
+
+    res.json({ success: true, data });
+  },
+);
 
 export default router;

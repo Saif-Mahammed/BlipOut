@@ -3,6 +3,9 @@ import { env } from "@/lib/env";
 export function resolveAssetUrl(url) {
   const value = String(url || "").trim();
   if (!value) return "";
+  if (/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?\//i.test(value)) {
+    return "";
+  }
   if (
     value.startsWith("http://") ||
     value.startsWith("https://") ||

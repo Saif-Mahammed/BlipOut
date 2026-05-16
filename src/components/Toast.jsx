@@ -1,6 +1,7 @@
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, CheckCircle2, Info } from "lucide-react";
 import { ToastContext } from "@/components/toast-context";
+import { STORAGE_KEYS, getCurrentProductRole, normalizeRole } from "@/lib/app-config";
 import { getFriendlyErrorMessage } from "@/lib/error-utils";
 
 function iconForType(type) {
@@ -23,21 +24,62 @@ function toneForType(type) {
 
 export function ToastProvider({ children }) {
   const [toasts, setToasts] = useState([]);
+  const sourceIdRef = useRef(`${Date.now()}-${Math.random().toString(16).slice(2)}`);
+  const appRole = getCurrentProductRole() || normalizeRole(safeLocalStorageGet(STORAGE_KEYS.USER_ROLE));
+  const notificationChannel = `blipout:${appRole}:notifications`;
+  const broadcastRef = useRef(null);
 
   const dismissToast = useCallback((id) => {
     setToasts((current) => current.filter((toast) => toast.id !== id));
   }, []);
 
-  const showToast = useCallback(({ message, type = "info" }) => {
-    const id = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  const addToast = useCallback(({ message, type = "info", id }) => {
+    const toastId = id || `${Date.now()}-${Math.random().toString(16).slice(2)}`;
     setToasts((current) => [
       ...current,
-      { id, message: getFriendlyErrorMessage(message, "Please try again."), type },
+      { id: toastId, message: getFriendlyErrorMessage(message, "Please try again."), type, appRole },
     ]);
-    window.setTimeout(() => dismissToast(id), 4000);
-  }, [dismissToast]);
+    window.setTimeout(() => dismissToast(toastId), 4000);
+    return toastId;
+  }, [appRole, dismissToast]);
 
-  const value = useMemo(() => ({ showToast, dismissToast }), [dismissToast, showToast]);
+  useEffect(() => {
+    if (typeof window === "undefined" || !("BroadcastChannel" in window)) {
+      return undefined;
+    }
+
+    const channel = new BroadcastChannel(notificationChannel);
+    broadcastRef.current = channel;
+    channel.onmessage = (event) => {
+      const payload = event.data || {};
+      if (payload.sourceId === sourceIdRef.current || payload.channel !== notificationChannel) return;
+      addToast(payload);
+    };
+
+    return () => {
+      channel.close();
+      if (broadcastRef.current === channel) {
+        broadcastRef.current = null;
+      }
+    };
+  }, [addToast, notificationChannel]);
+
+  const showToast = useCallback(({ message, type = "info" }) => {
+    const id = addToast({ message, type });
+    broadcastRef.current?.postMessage({
+      id,
+      message,
+      type,
+      appRole,
+      channel: notificationChannel,
+      sourceId: sourceIdRef.current,
+    });
+  }, [addToast, appRole, notificationChannel]);
+
+  const value = useMemo(
+    () => ({ showToast, dismissToast, appRole, notificationChannel }),
+    [appRole, dismissToast, notificationChannel, showToast],
+  );
 
   return (
     <ToastContext.Provider value={value}>
@@ -45,6 +87,14 @@ export function ToastProvider({ children }) {
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </ToastContext.Provider>
   );
+}
+
+function safeLocalStorageGet(key) {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
 }
 
 function ToastContainer({ toasts, onDismiss }) {

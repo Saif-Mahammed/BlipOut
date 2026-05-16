@@ -8,6 +8,51 @@ export const USER_ROLES = {
   THELA_VENDOR: "thela_vendor",
 };
 
+export const PRODUCT_SURFACES = {
+  CONSUMER: {
+    product: "BlipOut Consumer",
+    purpose: "Customers ordering",
+    domain: "blipout.com",
+    app: "Main Play Store app",
+    role: USER_ROLES.CUSTOMER,
+    pathBase: "/",
+    logoPath: "/brand/blipout-consumer.png",
+    manifestPath: "/manifest-consumer.json",
+  },
+  MERCHANT: {
+    product: "BlipOut Merchant",
+    purpose: "Store owners",
+    domain: "merchant.blipout.com",
+    app: "Merchant app",
+    role: USER_ROLES.STORE_OWNER,
+    pathBase: "/merchant",
+    logoPath: "/brand/blipout-merchant.png",
+    manifestPath: "/manifest-merchant.json",
+  },
+  VENDOR: {
+    product: "BlipOut Vendor",
+    purpose: "Small vendors/street vendors",
+    domain: "vendor.blipout.com",
+    app: "Vendor Lite app",
+    role: USER_ROLES.THELA_VENDOR,
+    pathBase: "/vendor",
+    logoPath: "/brand/blipout-vendor.png",
+    manifestPath: "/manifest-vendor.json",
+  },
+  DELIVERY: {
+    product: "BlipOut Delivery",
+    purpose: "Riders/Chela",
+    domain: "driver.blipout.com",
+    app: "Delivery partner app",
+    role: USER_ROLES.LOCAL_MOBILITY_PROVIDER,
+    pathBase: "/driver",
+    logoPath: "/brand/blipout-driver.png",
+    manifestPath: "/manifest-driver.json",
+  },
+};
+
+export const PRODUCT_DOMAINS = Object.values(PRODUCT_SURFACES).map((surface) => surface.domain);
+
 export const STORAGE_KEYS = {
   USER_ROLE: "blipout_user_role",
   ROLE_LOCK: "blipout_role_lock",
@@ -27,12 +72,36 @@ export const STORAGE_KEYS = {
 
 export const ROUTES = {
   HOME: "/",
+  PLATFORM_HOME: "/platform",
+  PRODUCT_LOGIN: "/login",
+  PRODUCT_SIGNUP: "/signup",
+  PRODUCT_APP: "/app",
+  MERCHANT_HOME: "/merchant",
+  MERCHANT_LOGIN: "/merchant/login",
+  MERCHANT_SIGNUP: "/merchant/signup",
+  MERCHANT_APP: "/merchant/app",
+  VENDOR_HOME: "/vendor",
+  VENDOR_LOGIN: "/vendor/login",
+  VENDOR_SIGNUP: "/vendor/signup",
+  VENDOR_APP: "/vendor/app",
+  DRIVER_HOME: "/driver",
+  DRIVER_LOGIN: "/driver/login",
+  DRIVER_SIGNUP: "/driver/signup",
+  DRIVER_APP: "/driver/app",
+  CUSTOMER_HOME: "/customers",
+  STORE_OWNER_HOME: "/store-owners",
+  DELIVERY_PARTNER_HOME: "/delivery-partners",
+  THELA_VENDOR_HOME: "/small-vendors",
   CALLBACK: "/callback",
   LOGIN_CUSTOMER: "/login-customer",
   LOGIN_STORE: "/login-store",
   LOGIN_PARTNER: "/login-partner",
   LOGIN_THELA: "/login-thela",
   SIGNUP: "/signup",
+  SIGNUP_CUSTOMER: "/signup-customer",
+  SIGNUP_STORE: "/signup-store",
+  SIGNUP_PARTNER: "/signup-delivery-partner",
+  SIGNUP_THELA: "/signup-small-vendor",
   FORGOT_PASSWORD: "/forgot-password",
   RESET_PASSWORD: "/reset-password",
   CUSTOMER_ONBOARDING: "/onboarding",
@@ -60,6 +129,119 @@ export const ROUTES = {
   COMMUNITY: "/community",
   NOT_FOUND: "*",
 };
+
+export function getHomeRoute(role) {
+  switch (normalizeRole(role)) {
+    case USER_ROLES.STORE_OWNER:
+      return ROUTES.STORE_OWNER_HOME;
+    case USER_ROLES.LOCAL_MOBILITY_PROVIDER:
+      return ROUTES.DELIVERY_PARTNER_HOME;
+    case USER_ROLES.THELA_VENDOR:
+      return ROUTES.THELA_VENDOR_HOME;
+    case USER_ROLES.CUSTOMER:
+    default:
+      return ROUTES.CUSTOMER_HOME;
+  }
+}
+
+export function getLoginRoute(role) {
+  switch (normalizeRole(role)) {
+    case USER_ROLES.STORE_OWNER:
+      return ROUTES.LOGIN_STORE;
+    case USER_ROLES.LOCAL_MOBILITY_PROVIDER:
+      return ROUTES.LOGIN_PARTNER;
+    case USER_ROLES.THELA_VENDOR:
+      return ROUTES.LOGIN_THELA;
+    case USER_ROLES.CUSTOMER:
+    default:
+      return ROUTES.LOGIN_CUSTOMER;
+  }
+}
+
+export function getSignupRoute(role) {
+  switch (normalizeRole(role)) {
+    case USER_ROLES.STORE_OWNER:
+      return ROUTES.SIGNUP_STORE;
+    case USER_ROLES.LOCAL_MOBILITY_PROVIDER:
+      return ROUTES.SIGNUP_PARTNER;
+    case USER_ROLES.THELA_VENDOR:
+      return ROUTES.SIGNUP_THELA;
+    case USER_ROLES.CUSTOMER:
+    default:
+      return ROUTES.SIGNUP_CUSTOMER;
+  }
+}
+
+export function getProductSurfaceForHost(hostname) {
+  const normalizedHost = String(hostname || "")
+    .trim()
+    .toLowerCase()
+    .replace(/^www\./, "");
+
+  return Object.values(PRODUCT_SURFACES).find((surface) => surface.domain === normalizedHost) || null;
+}
+
+export function getRoleForProductHost(hostname) {
+  return getProductSurfaceForHost(hostname)?.role || null;
+}
+
+export function getProductSurfaceForPath(pathname) {
+  const normalizedPath = String(pathname || "/").trim().toLowerCase() || "/";
+
+  if (normalizedPath === "/") {
+    return PRODUCT_SURFACES.CONSUMER;
+  }
+
+  return Object.values(PRODUCT_SURFACES)
+    .filter((surface) => surface.pathBase && surface.pathBase !== "/")
+    .sort((a, b) => b.pathBase.length - a.pathBase.length)
+    .find((surface) => {
+      const base = surface.pathBase.toLowerCase();
+      return normalizedPath === base || normalizedPath.startsWith(`${base}/`);
+    }) || null;
+}
+
+export function getRoleForProductPath(pathname) {
+  return getProductSurfaceForPath(pathname)?.role || null;
+}
+
+export function getCurrentProductSurface() {
+  if (typeof window === "undefined") return null;
+  return getProductSurfaceForPath(window.location.pathname) || getProductSurfaceForHost(window.location.hostname);
+}
+
+export function getCurrentProductRole() {
+  if (typeof window === "undefined") return null;
+  return getCurrentProductSurface()?.role || null;
+}
+
+export function getProductSurfaceForRole(role) {
+  const normalizedRole = normalizeRole(role);
+  return Object.values(PRODUCT_SURFACES).find((surface) => surface.role === normalizedRole) || null;
+}
+
+export function getProductBaseRoute(role) {
+  return getProductSurfaceForRole(role)?.pathBase || ROUTES.HOME;
+}
+
+export function getProductHomeRoute(role) {
+  return getProductBaseRoute(role);
+}
+
+export function getProductLoginRoute(role) {
+  const base = getProductBaseRoute(role);
+  return base === "/" ? ROUTES.PRODUCT_LOGIN : `${base}/login`;
+}
+
+export function getProductSignupRoute(role) {
+  const base = getProductBaseRoute(role);
+  return base === "/" ? ROUTES.PRODUCT_SIGNUP : `${base}/signup`;
+}
+
+export function getProductAppRoute(role) {
+  const base = getProductBaseRoute(role);
+  return base === "/" ? ROUTES.PRODUCT_APP : `${base}/app`;
+}
 
 export function normalizeRole(role) {
   if (!role) {

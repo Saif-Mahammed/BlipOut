@@ -24,6 +24,7 @@ import { attachRequestContext } from "./middleware/request-context.js";
 import { requestLogger } from "./middleware/request-logger.js";
 import { createRateLimiter } from "./middleware/rate-limit.js";
 import { attachLanguage } from "./middleware/language.js";
+import { enforcePlatformEnabled } from "./middleware/platform-lockdown.js";
 import { env } from "./config/env.js";
 
 const app = express();
@@ -55,6 +56,9 @@ const allowedOrigins = [
   "https://api.blipout.com",
   "https://www.blipout.com",
   "https://blipout.com",
+  "https://merchant.blipout.com",
+  "https://vendor.blipout.com",
+  "https://driver.blipout.com",
   ...(env.nodeEnv === "production"
     ? []
     : ["http://localhost:5173", "http://127.0.0.1:5173"]),
@@ -251,6 +255,7 @@ app.get(["/developer-portal", "/developer-portal/panel"], (req, res) => {
   sendPortalHtml(res, developerPanelHtml);
 });
 
+app.use(enforcePlatformEnabled);
 app.use("/api/v1/public", publicRoutes);
 app.use("/api/v1/auth", authRoutes);
 app.use("/api/v1", requireAuth, apiRoutes);

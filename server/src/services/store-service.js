@@ -18,6 +18,9 @@ export async function createStore(client, { actor, input }) {
   const autoApproval = Boolean(
     businessConfig.appSettings[APP_SETTINGS.STORE_AUTO_APPROVAL]
   );
+  const vendorType = input.vendorType === "BIG_STORE" ? "BIG_STORE" : "KIRANA";
+  const gstRegistered = vendorType === "BIG_STORE" ? Boolean(input.gstRegistered) : false;
+  const gstin = gstRegistered ? input.gstin ?? null : null;
 
   const storeResult = await client.query(
     `
@@ -68,10 +71,10 @@ export async function createStore(client, { actor, input }) {
       input.pincode,
       input.latitude ?? null,
       input.longitude ?? null,
-      input.gstRegistered,
-      input.gstin ?? null,
+      gstRegistered,
+      gstin,
       input.billingAddress,
-      input.vendorType || "KIRANA",
+      vendorType,
       autoApproval ? "approved" : "pending",
     ]
   );
@@ -291,6 +294,11 @@ export async function updateStoreDetails(client, { actor, storeId, input }) {
   }
 
   const currentStore = existing.rows[0];
+  const canUseGst = currentStore.vendor_type === "BIG_STORE";
+  const gstRegistered = canUseGst
+    ? (typeof input.gstRegistered === "boolean" ? input.gstRegistered : null)
+    : false;
+  const gstin = canUseGst && gstRegistered !== false ? input.gstin ?? null : null;
 
   if (
     actor.profile.default_role !== ROLES.ADMIN &&
@@ -324,8 +332,8 @@ export async function updateStoreDetails(client, { actor, storeId, input }) {
       input.addressLine1 ?? null,
       input.description ?? null,
       typeof input.visibilityActive === "boolean" ? input.visibilityActive : null,
-      typeof input.gstRegistered === "boolean" ? input.gstRegistered : null,
-      input.gstin ?? null,
+      gstRegistered,
+      gstin,
       input.billingAddress ?? null,
     ]
   );

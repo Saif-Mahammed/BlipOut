@@ -122,6 +122,7 @@ export const PAYMENT_PURPOSE = {
   PRODUCT_BOOST_FEE: "product_boost_fee",
   WALLET_TOPUP: "wallet_topup",
   WALLET_REFUND: "wallet_refund",
+  ORDER_REFUND: "order_refund",
 };
 
 export const WALLET_DIRECTION = {

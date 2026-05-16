@@ -32,6 +32,19 @@ export async function createRazorpayOrder(payload) {
   return razorpay.orders.create(payload);
 }
 
+export async function createRazorpayRefund(paymentId, payload) {
+  const razorpay = getRazorpayInstance();
+  try {
+    return await razorpay.payments.refund(paymentId, payload);
+  } catch (error) {
+    throw new AppError(
+      error?.error?.description || error?.message || "Could not create Razorpay refund.",
+      502,
+      "RAZORPAY_REFUND_FAILED",
+    );
+  }
+}
+
 export function calculateInclusiveGstPaise(amountPaise, gstRate = 18) {
   const totalPaise = Number(amountPaise);
   const rate = Number(gstRate);
@@ -81,6 +94,26 @@ export async function fetchPaidRazorpayOrder(razorpayOrderId) {
   }
 
   return razorpayOrder;
+}
+
+export async function fetchPaidRazorpayPaymentLink(paymentLinkId) {
+  const razorpay = getRazorpayInstance();
+  let paymentLink = null;
+  try {
+    paymentLink = await razorpay.paymentLink.fetch(paymentLinkId);
+  } catch {
+    throw new AppError("Razorpay payment link was not found.", 400, "PAYMENT_LINK_NOT_FOUND");
+  }
+
+  if (!paymentLink || paymentLink.status !== "paid") {
+    throw new AppError(
+      "Payment link has not been marked paid by Razorpay.",
+      400,
+      "PAYMENT_LINK_NOT_PAID",
+    );
+  }
+
+  return paymentLink;
 }
 
 export function assertRazorpayOrderContext(

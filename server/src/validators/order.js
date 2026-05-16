@@ -15,6 +15,7 @@ export const placeOrderSchema = z.object({
   gatewayOrderId: z.string().min(3).optional(),
   gatewayPaymentId: z.string().min(3).optional(),
   gatewaySignature: z.string().min(16).optional(),
+  gatewayPaymentLinkId: z.string().min(3).optional(),
   gatewayTransferId: z.string().min(3).nullable().optional(),
   gatewayTransferStatus: z.string().max(64).nullable().optional(),
   items: z

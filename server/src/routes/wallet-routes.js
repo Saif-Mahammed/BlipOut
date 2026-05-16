@@ -12,7 +12,7 @@ import { walletTopupSchema } from "../validators/wallet.js";
 import { query } from "../db/pool.js";
 import { withTransaction } from "../db/transaction.js";
 import { debitWallet } from "../services/wallet-service.js";
-import { WALLET_TRANSACTION_TYPE } from "../config/constants.js";
+import { ROLES, WALLET_TRANSACTION_TYPE } from "../config/constants.js";
 import { AppError } from "../utils/app-error.js";
 
 const router = Router();
@@ -43,6 +43,10 @@ router.post(
   "/withdrawal-requests",
   createRateLimiter({ prefix: "wallet-withdraw", max: 5, windowMs: 60 * 1000, keyBy: "user" }),
   asyncHandler(async (req, res) => {
+    if (req.auth.profile.default_role === ROLES.CUSTOMER) {
+      throw new AppError("Customer wallet withdrawals are not available.", 403, "CUSTOMER_WITHDRAWALS_DISABLED");
+    }
+
     const amount = Number(req.body?.amount);
     const method = String(req.body?.method || "upi").trim().toLowerCase();
     const accountDetail = String(req.body?.accountDetail || "").trim();

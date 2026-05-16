@@ -119,7 +119,7 @@ router.post(
 );
 router.patch(
   "/:orderId/status",
-  requireRole(ROLES.STORE_OWNER, ROLES.THELA_VENDOR, ROLES.LOCAL_MOBILITY_PROVIDER, ROLES.ADMIN),
+  requireRole(ROLES.CUSTOMER, ROLES.STORE_OWNER, ROLES.THELA_VENDOR, ROLES.LOCAL_MOBILITY_PROVIDER, ROLES.ADMIN),
   validate({ body: updateOrderStatusSchema }),
   asyncHandler(patchOrderStatus)
 );

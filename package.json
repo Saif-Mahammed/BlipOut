@@ -14,6 +14,7 @@
     "localdb:start": "node server/scripts/localdb-start.js",
     "localdb:stop": "node server/scripts/localdb-stop.js",
     "localdb:reset": "node server/scripts/localdb-reset.js",
+    "android:verify-apps": "node blipout_app/verify-android-apps.mjs",
     "test": "node --no-warnings --no-experimental-webstorage --experimental-vm-modules node_modules/.bin/jest",
     "build": "vite build",
     "lint": "eslint . --max-warnings 0",

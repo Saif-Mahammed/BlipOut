@@ -138,6 +138,16 @@ import { BlipOutWordmark } from "@/components/brand/BlipOutWordmark";
 
 const SalesBarChart = lazy(() => import("@/components/SalesBarChart"));
 
+function mergeOrdersById(baseOrders = [], incomingOrders = []) {
+  const merged = new Map();
+  [...baseOrders, ...incomingOrders].forEach((order) => {
+    const key = order?.backendOrderId || order?.id || order?.orderNumber;
+    if (!key) return;
+    merged.set(key, { ...(merged.get(key) || {}), ...order });
+  });
+  return Array.from(merged.values());
+}
+
 function WithdrawalRequestPanel({ walletBalance, lockedBalance = 0, payoutSetup, storeOwnerRole }) {
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState("upi");
@@ -552,6 +562,19 @@ const storeLocations = [];
 // Historical orders for completed orders section
 const historicalOrders = [];
 
+const isLinkedStoreWalletOrder = (order = {}) =>
+  Boolean(order.ownerDashboardLinked || order.isBackendOrder || order.backendOrderId);
+
+const getOrderPayoutAmount = (order = {}) => {
+  const directPayout = Number(order.storePayoutAmount ?? order.store_payout_amount);
+  if (Number.isFinite(directPayout) && directPayout > 0) {
+    return directPayout;
+  }
+
+  const price = Number(order.price ?? order.grand_total ?? order.total);
+  return Number.isFinite(price) && price > 0 ? price : 0;
+};
+
 const getStoreOwnerEarnings = (orders = []) => {
   const activeCapturedStatuses = new Set([
     "Pending",
@@ -779,6 +802,7 @@ const StoreOwnerDashboard = () => {
             bannerUrl: resolveAssetUrl(ownerStore.banner_url),
             isOpen: ownerStore.visibility_active !== false,
             onboardingStatus: ownerStore.onboarding_status || "",
+            vendorType: ownerStore.vendor_type || "KIRANA",
             gstRegistered: Boolean(ownerStore.gst_registered),
             gstin: ownerStore.gstin || "",
             billingAddress: ownerStore.billing_address || ownerStore.address_line_1 || "",
@@ -809,56 +833,62 @@ const StoreOwnerDashboard = () => {
       setOwnerReservations(reservationResponse?.data || []);
       const backendOrdersList = Array.isArray(backendOrdersResponse?.data)
         ? backendOrdersResponse.data
-        : backendOrdersResponse?.data?.data || [];
+        : backendOrdersResponse?.orders ||
+          backendOrdersResponse?.items ||
+          backendOrdersResponse?.data?.data ||
+          backendOrdersResponse?.data?.orders ||
+          backendOrdersResponse?.data?.items ||
+          [];
       const backendOrders = backendOrdersList.map(
         mapBackendOrderToOwnerCard
       );
       const mergedOwnerOrders = backendOrders;
-      const backendInventory = (backendProductsResponse?.data || []).map(
+      const backendProductsList = Array.isArray(backendProductsResponse?.data)
+        ? backendProductsResponse.data
+        : backendProductsResponse?.products ||
+          backendProductsResponse?.items ||
+          backendProductsResponse?.data?.data ||
+          backendProductsResponse?.data?.products ||
+          backendProductsResponse?.data?.items ||
+          [];
+      const backendInventory = backendProductsList.map(
         mapBackendProductToInventoryItem
       );
 
-      if (mergedOwnerOrders.length > 0) {
-        const nextOrders = mergeOrdersById(
-          [],
-          mergedOwnerOrders.filter((order) => order.status !== "Completed")
-        );
-        const nextCompletedOrders = mergeOrdersById(
-          [],
-          mergedOwnerOrders.filter((order) => order.status === "Completed")
-        );
+      const nextOrders = mergeOrdersById(
+        [],
+        mergedOwnerOrders.filter((order) => order.status !== "Completed")
+      );
+      const nextCompletedOrders = mergeOrdersById(
+        [],
+        mergedOwnerOrders.filter((order) => order.status === "Completed")
+      );
 
-        setOrders(nextOrders);
-        setCompletedOrdersList(nextCompletedOrders);
-        setCompletedOrders(nextCompletedOrders.length);
-        setActiveOrders(
-          nextOrders.filter((order) => ACTIVE_OWNER_STATUSES.includes(order.status)).length
-        );
-        setEarnings(getDisplayEarnings(nextCompletedOrders));
-        const payoutSummary = getStoreOwnerEarnings(mergedOwnerOrders);
-        const nextOwnerWalletBalance = Number(
-          walletResponse?.data?.wallet?.current_balance ??
-            payoutSummary.captured + payoutSummary.settled
-        );
-        setOwnerWalletBalance(nextOwnerWalletBalance);
+      setOrders(nextOrders);
+      setCompletedOrdersList(nextCompletedOrders);
+      setCompletedOrders(nextCompletedOrders.length);
+      setActiveOrders(
+        nextOrders.filter((order) => ACTIVE_OWNER_STATUSES.includes(order.status)).length
+      );
+      setEarnings(getDisplayEarnings(nextCompletedOrders));
+      const payoutSummary = getStoreOwnerEarnings(mergedOwnerOrders);
+      const nextOwnerWalletBalance = Number(
+        walletResponse?.data?.wallet?.current_balance ??
+          payoutSummary.captured + payoutSummary.settled
+      );
+      setOwnerWalletBalance(nextOwnerWalletBalance);
+      syncInventoryState(backendInventory);
 
-        if (mergedOwnerOrders.some((order) => order.status === "Pending")) {
-          showToast(
-            `New order from ${
-              mergedOwnerOrders.find(o =>
-                o.status === 'Pending' || o.status === 'pending'
-              )?.customer || 'a customer'
-            }! Go to Orders to accept.`,
-            'info'
-          );
-          setOrdersTab("pending");
-        }
-      } else {
-        setOwnerWalletBalance(0);
-      }
-
-      if (backendInventory.length > 0) {
-        syncInventoryState(backendInventory);
+      if (mergedOwnerOrders.some((order) => order.status === "Pending")) {
+        showToast(
+          `New order from ${
+            mergedOwnerOrders.find(o =>
+              o.status === 'Pending' || o.status === 'pending'
+            )?.customer || 'a customer'
+          }! Go to Orders to accept.`,
+          'info'
+        );
+        setOrdersTab("pending");
       }
     } else {
       setOrders([]);
@@ -1088,6 +1118,7 @@ const StoreOwnerDashboard = () => {
     logoUrl: "",
     bannerUrl: "",
     onboardingStatus: "",
+    vendorType: "KIRANA",
     gstRegistered: false,
     gstin: "",
     billingAddress: "",
@@ -2458,6 +2489,7 @@ const StoreOwnerDashboard = () => {
       }
 
       try {
+        const isBigStore = nextSettings.vendorType === "BIG_STORE";
         const response = await updateBackendStore(
           backendStoreId,
           {
@@ -2465,8 +2497,8 @@ const StoreOwnerDashboard = () => {
             phone: nextSettings.phone,
             email: nextSettings.email,
             addressLine1: nextSettings.address,
-            gstRegistered: Boolean(nextSettings.gstRegistered),
-            gstin: nextSettings.gstRegistered ? nextSettings.gstin || null : null,
+            gstRegistered: isBigStore ? Boolean(nextSettings.gstRegistered) : false,
+            gstin: isBigStore && nextSettings.gstRegistered ? nextSettings.gstin || null : null,
             billingAddress: nextSettings.billingAddress || nextSettings.address,
           },
           "store_owner"
@@ -2484,6 +2516,7 @@ const StoreOwnerDashboard = () => {
             address: updatedStore.address_line_1 || nextSettings.address,
             gstRegistered: Boolean(updatedStore.gst_registered),
             gstin: updatedStore.gstin || "",
+            vendorType: updatedStore.vendor_type || nextSettings.vendorType || "KIRANA",
             billingAddress: updatedStore.billing_address || nextSettings.billingAddress || nextSettings.address,
             backendStoreId: updatedStore.id,
           }));
@@ -5748,47 +5781,58 @@ const StoreOwnerDashboard = () => {
               </div>
 
               <div className="rounded-2xl border border-[#4f46e5]/10 bg-[#faf8ff] p-4">
-                <div className="flex items-center justify-between gap-4">
+                {storeSettings.vendorType === "BIG_STORE" ? (
+                  <>
+                    <div className="flex items-center justify-between gap-4">
+                      <div>
+                        <Label htmlFor="gstRegistered">GST registered Big Store</Label>
+                        <p className="mt-1 text-xs text-[#464555]">
+                          Enable this only when this Big Store must show GST on invoices.
+                        </p>
+                      </div>
+                      <Switch
+                        id="gstRegistered"
+                        checked={Boolean(storeSettings.gstRegistered)}
+                        onCheckedChange={(checked) =>
+                          setStoreSettings((prev) => ({ ...prev, gstRegistered: checked }))
+                        }
+                      />
+                    </div>
+                    {storeSettings.gstRegistered ? (
+                      <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+                        <div className="space-y-2">
+                          <Label htmlFor="gstin">GSTIN</Label>
+                          <Input
+                            id="gstin"
+                            name="gstin"
+                            value={storeSettings.gstin || ""}
+                            onChange={handleSettingsChange}
+                            placeholder="22AAAAA0000A1Z5"
+                            className="h-10 sm:h-12 text-sm sm:text-base"
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="billingAddress">Billing address</Label>
+                          <Input
+                            id="billingAddress"
+                            name="billingAddress"
+                            value={storeSettings.billingAddress || ""}
+                            onChange={handleSettingsChange}
+                            placeholder="Use store address if same"
+                            className="h-10 sm:h-12 text-sm sm:text-base"
+                          />
+                        </div>
+                      </div>
+                    ) : null}
+                  </>
+                ) : (
                   <div>
-                    <Label htmlFor="gstRegistered">GST registered store</Label>
+                    <p className="text-sm font-semibold text-[#131b2e]">GST registration</p>
                     <p className="mt-1 text-xs text-[#464555]">
-                      Enable this for Big Stores or any seller that must show GST on invoices.
+                      GST details are available only for Big Stores. Kirana stores stay non-GST unless reclassified.
                     </p>
                   </div>
-                  <Switch
-                    id="gstRegistered"
-                    checked={Boolean(storeSettings.gstRegistered)}
-                    onCheckedChange={(checked) =>
-                      setStoreSettings((prev) => ({ ...prev, gstRegistered: checked }))
-                    }
-                  />
-                </div>
-                {storeSettings.gstRegistered ? (
-                  <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
-                    <div className="space-y-2">
-                      <Label htmlFor="gstin">GSTIN</Label>
-                      <Input
-                        id="gstin"
-                        name="gstin"
-                        value={storeSettings.gstin || ""}
-                        onChange={handleSettingsChange}
-                        placeholder="22AAAAA0000A1Z5"
-                        className="h-10 sm:h-12 text-sm sm:text-base"
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="billingAddress">Billing address</Label>
-                      <Input
-                        id="billingAddress"
-                        name="billingAddress"
-                        value={storeSettings.billingAddress || ""}
-                        onChange={handleSettingsChange}
-                        placeholder="Use store address if same"
-                        className="h-10 sm:h-12 text-sm sm:text-base"
-                      />
-                    </div>
-                  </div>
-                ) : null}
+                )}
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -6225,8 +6269,8 @@ const StoreOwnerDashboard = () => {
         ) : null}
         <div className="grid grid-cols-3 gap-3">
           {[
-            { label: "Pending", value: pendingOrders.length, color: "bg-[#fff7e8] text-[#b66b07]" },
-            { label: "Active", value: activeOwnerOrders.length, color: "bg-[#eef9f1] text-[#1e7e4a]" },
+            { label: "Pending", value: pendingOrders.length, color: "border border-[#4f46e5]/10 bg-white text-[#131b2e] shadow-sm" },
+            { label: "Active", value: activeOwnerOrders.length, color: "border border-[#4f46e5]/10 bg-white text-[#1f8f4f] shadow-sm" },
             {
               label: "Done today",
               value: completedOrdersList.filter((o) => {
@@ -6235,7 +6279,7 @@ const StoreOwnerDashboard = () => {
                 today.setHours(0, 0, 0, 0);
                 return d >= today;
               }).length,
-              color: "bg-[#e2e7ff] text-[#3525cd]",
+              color: "border border-[#4f46e5]/10 bg-white text-[#4f46e5] shadow-sm",
             },
           ].map((s) => (
             <div key={s.label} className={`rounded-2xl px-4 py-3 text-center ${s.color}`}>
@@ -7080,19 +7124,22 @@ const StoreOwnerDashboard = () => {
                     ))}
                   </div>
                   <div className="mt-3 space-y-2 max-h-40 overflow-y-auto">
-                    {orderDetailState.proofs.length ? (
-                      orderDetailState.proofs.map((proof) => (
-                        <a
-                          key={proof.id}
-                          href={proof.file_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="flex items-center justify-between rounded-xl bg-[#f8f6f0] px-3 py-2 text-sm text-[#2b3939]"
+	                    {orderDetailState.proofs.length ? (
+	                      orderDetailState.proofs.map((proof) => {
+                          const proofUrl = resolveAssetUrl(proof.file_url);
+                          return (
+	                        <a
+	                          key={proof.id}
+	                          href={proofUrl || "#"}
+	                          target="_blank"
+	                          rel="noreferrer"
+	                          className="flex items-center justify-between rounded-xl bg-[#f8f6f0] px-3 py-2 text-sm text-[#2b3939]"
                         >
-                          <span>{String(proof.proof_type || "proof").replaceAll("_", " ")}</span>
-                          <span className="text-xs text-[#7a665b]">View</span>
-                        </a>
-                      ))
+	                          <span>{String(proof.proof_type || "proof").replaceAll("_", " ")}</span>
+	                          <span className="text-xs text-[#7a665b]">View</span>
+	                        </a>
+	                      );
+                        })
                     ) : (
                       <div className="flex flex-col items-center justify-center py-6 text-center">
                         <ImageOff className="h-7 w-7 text-[#4f46e5]/30" />

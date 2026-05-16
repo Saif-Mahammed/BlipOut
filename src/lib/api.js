@@ -979,6 +979,14 @@ export function createRazorpayOrder(payload, role) {
   });
 }
 
+export function createRazorpayPaymentLink(payload, role = USER_ROLES.CUSTOMER) {
+  return apiRequest("/api/v1/payments/razorpay/create-payment-link", {
+    method: "POST",
+    body: payload,
+    role,
+  });
+}
+
 export function verifyStoreOrderPayment(payload, role = USER_ROLES.CUSTOMER) {
   return apiRequest("/api/v1/payments/razorpay/verify-store-order", {
     method: "POST",

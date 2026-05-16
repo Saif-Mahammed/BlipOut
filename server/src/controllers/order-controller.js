@@ -98,6 +98,17 @@ export async function getOrders(req, res) {
     })
   );
 
+  if ((isStoreOwner && req.query.storeId) || isDeliveryPartner) {
+    const list = Array.isArray(data?.data) ? data.data : data;
+    return res.json({
+      success: true,
+      data: list,
+      orders: list,
+      items: list,
+      pagination: data?.pagination ?? null,
+    });
+  }
+
   res.json({ success: true, data });
 }
 
@@ -136,6 +147,17 @@ function escapeHtml(value) {
 
 function money(value) {
   return `Rs ${Number(value || 0).toFixed(2)}`;
+}
+
+function paymentFlowLabel(value, fallback = "online_payment") {
+  const labels = {
+    razorpay_payment_link: "Razorpay Payment Link",
+    razorpay_platform_hold: "Razorpay Online Payment",
+    razorpay_route: "Razorpay Route Transfer",
+    wallet_ledger: "Wallet Ledger",
+    gateway: "Online Payment",
+  };
+  return labels[value] || labels[fallback] || fallback || "Online Payment";
 }
 
 async function isFeatureEnabled(key) {
@@ -185,6 +207,7 @@ function writePdfInvoice({ res, invoiceNumber, order, customer, address, items, 
     ["Items subtotal", order.subtotal],
     ["Product GST", order.product_tax_total],
     ["Delivery fee", order.delivery_fee],
+    ["Convenience fee", order.convenience_fee],
     ["Platform fee", order.platform_fee],
     ["Platform GST", order.platform_fee_tax],
     ["Discount", -Number(order.discount_total || 0)],
@@ -226,6 +249,8 @@ export async function getOrderInvoice(req, res) {
   const platformGstin = platformGstinResult.rows[0]?.value || "Not registered";
   const storeGstin = store.gst_registered && store.gstin ? store.gstin : "Not registered";
   const invoiceNumber = `BLIP-${order.order_number || String(order.id).slice(0, 8)}`;
+  const invoiceStatus = String(order.payment_status || "").toLowerCase() === "paid" ? "Paid" : order.payment_status || "Pending";
+  const flowLabel = paymentFlowLabel(order.payment_flow, order.payment_method);
   const taxTotal =
     Number(order.product_tax_total || 0) +
     Number(order.platform_fee_tax || 0);
@@ -251,11 +276,11 @@ export async function getOrderInvoice(req, res) {
       <tr>
         <td>${escapeHtml(payment.payment_purpose)}</td>
         <td>${escapeHtml(payment.status)}</td>
-        <td>${escapeHtml(payment.gateway_provider || order.payment_method)}</td>
+        <td>${escapeHtml(payment.gateway_provider === "razorpay" ? flowLabel : paymentFlowLabel(payment.gateway_provider, order.payment_method))}</td>
         <td>${money(payment.amount)}</td>
       </tr>
     `).join("")
-    : `<tr><td>${escapeHtml(order.payment_method)}</td><td>${escapeHtml(order.payment_status)}</td><td>${escapeHtml(order.payment_flow || "")}</td><td>${money(order.grand_total)}</td></tr>`;
+    : `<tr><td>${escapeHtml(order.payment_method)}</td><td>${escapeHtml(order.payment_status)}</td><td>${escapeHtml(flowLabel)}</td><td>${money(order.grand_total)}</td></tr>`;
 
   const wantsPdf = req.query.format === "pdf" || String(req.get("accept") || "").includes("application/pdf");
   if (wantsPdf && await isFeatureEnabled(FEATURE_FLAGS.PDF_INVOICE_ENABLED)) {
@@ -283,10 +308,11 @@ export async function getOrderInvoice(req, res) {
     *{box-sizing:border-box}
     body{margin:0;background:#f5f6fa;color:#1e1633;font-family:Arial,Helvetica,sans-serif}
     .page{max-width:980px;margin:0 auto;padding:24px}
-    .sheet{background:#fff;border:1px solid #dedcf0;border-radius:8px;padding:24px}
+    .sheet{background:#fff;border:1px solid #dedcf0;border-radius:14px;padding:24px;box-shadow:0 18px 48px rgba(40,34,88,.08)}
     .top{display:flex;justify-content:space-between;gap:18px;border-bottom:1px solid #ece9ff;padding-bottom:18px}
     h1{margin:0;font-size:28px} h2{font-size:16px;margin:0 0 10px}
     .muted{color:#6f7291;font-size:13px;line-height:1.5}
+    .badge{display:inline-flex;align-items:center;border-radius:999px;background:#eaf8ef;color:#18723b;padding:6px 10px;font-weight:800;font-size:12px;margin-top:10px}
     .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:18px}
     .box{border:1px solid #ece9ff;border-radius:8px;padding:14px;background:#faf9ff}
     table{width:100%;border-collapse:collapse;margin-top:18px;font-size:13px}
@@ -309,11 +335,12 @@ export async function getOrderInvoice(req, res) {
         <div>
           <h1>BlipOut Tax Invoice</h1>
           <p class="muted">Invoice ${escapeHtml(invoiceNumber)} · Order ${escapeHtml(order.order_number)} · ${new Date(order.created_at).toLocaleString("en-IN")}</p>
+          <span class="badge">${escapeHtml(invoiceStatus)}</span>
         </div>
         <div class="muted">
           <strong>BlipOut local commerce</strong><br>
           BlipOut GSTIN: ${escapeHtml(platformGstin)}<br>
-          Payment flow: ${escapeHtml(order.payment_flow || order.payment_method)}<br>
+          Payment flow: ${escapeHtml(flowLabel)}<br>
           Records retained in BlipOut order tables for at least 90 days.
         </div>
       </div>
@@ -329,6 +356,7 @@ export async function getOrderInvoice(req, res) {
         <div><span>Items subtotal</span><strong>${money(order.subtotal)}</strong></div>
         <div><span>Product GST</span><strong>${money(order.product_tax_total)}</strong></div>
         <div><span>Delivery fee</span><strong>${money(order.delivery_fee)}</strong></div>
+        <div><span>Convenience fee</span><strong>${money(order.convenience_fee)}</strong></div>
         <div><span>Platform fee</span><strong>${money(order.platform_fee)}</strong></div>
         <div><span>Platform GST</span><strong>${money(order.platform_fee_tax)}</strong></div>
         <div><span>Discount</span><strong>- ${money(order.discount_total)}</strong></div>

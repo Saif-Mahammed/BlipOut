@@ -7,7 +7,7 @@ function urlBase64ToUint8Array(base64String) {
   return Uint8Array.from([...rawData].map((char) => char.charCodeAt(0)));
 }
 
-export async function requestPushPermission(api) {
+export async function requestPushPermission(api, role = "customer") {
   if (!("serviceWorker" in navigator) || !("PushManager" in window) || !env.vapidPublicKey) {
     return false;
   }
@@ -26,7 +26,7 @@ export async function requestPushPermission(api) {
   await api("/api/v1/push/subscribe", {
     method: "POST",
     body: { subscription },
-    role: "customer",
+    role,
   });
 
   return true;

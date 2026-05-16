@@ -42,13 +42,78 @@
     <meta name="apple-mobile-web-app-title" content="BlipOut">
     <script>
       (function () {
+        var host = window.location.hostname.replace(/^www\./, "");
+        var surfaces = {
+          "blipout.com": {
+            title: "BlipOut",
+            description: "Order from nearby stores and track local deliveries.",
+            manifest: "/manifest-consumer.json",
+            icon: "/brand/blipout-consumer.png",
+            theme: "#4f46e5",
+            canonical: "https://blipout.com/",
+            pathBase: "/"
+          },
+          "merchant.blipout.com": {
+            title: "BlipOut Merchant",
+            description: "Manage BlipOut store inventory, orders, proofs, and payouts.",
+            manifest: "/manifest-merchant.json",
+            icon: "/brand/blipout-merchant.png",
+            theme: "#4f46e5",
+            canonical: "https://merchant.blipout.com/",
+            pathBase: "/merchant"
+          },
+          "vendor.blipout.com": {
+            title: "BlipOut Vendor",
+            description: "Go live as a BlipOut small vendor and manage simple selling.",
+            manifest: "/manifest-vendor.json",
+            icon: "/brand/blipout-vendor.png",
+            theme: "#4f46e5",
+            canonical: "https://vendor.blipout.com/",
+            pathBase: "/vendor"
+          },
+          "driver.blipout.com": {
+            title: "BlipOut Driver",
+            description: "Manage BlipOut delivery pickups, routes, and handover proof.",
+            manifest: "/manifest-driver.json",
+            icon: "/brand/blipout-driver.png",
+            theme: "#4f46e5",
+            canonical: "https://driver.blipout.com/",
+            pathBase: "/driver"
+          }
+        };
+        var path = window.location.pathname.toLowerCase();
+        var pathSurface = [surfaces["merchant.blipout.com"], surfaces["vendor.blipout.com"], surfaces["driver.blipout.com"]]
+          .find(function (item) { return path === item.pathBase || path.indexOf(item.pathBase + "/") === 0; });
+        var surface = surfaces[host] || pathSurface || surfaces["blipout.com"];
+        if (pathSurface && host === "blipout.com") {
+          surface = Object.assign({}, pathSurface, {
+            canonical: "https://blipout.com" + pathSurface.pathBase
+          });
+        }
+        document.title = surface.title + " — BlipOut";
+        document.querySelector('meta[name="description"]')?.setAttribute("content", surface.description);
+        document.querySelector('meta[name="theme-color"]')?.setAttribute("content", surface.theme);
+        document.querySelector('meta[property="og:title"]')?.setAttribute("content", surface.title);
+        document.querySelector('meta[property="og:description"]')?.setAttribute("content", surface.description);
+        document.querySelector('meta[property="og:image"]')?.setAttribute("content", surface.canonical.replace(/\/$/, "") + surface.icon);
+        document.querySelector('meta[property="og:url"]')?.setAttribute("content", surface.canonical);
+        document.querySelector('meta[name="twitter:title"]')?.setAttribute("content", surface.title);
+        document.querySelector('meta[name="twitter:description"]')?.setAttribute("content", surface.description);
+        document.querySelector('meta[name="twitter:image"]')?.setAttribute("content", surface.canonical.replace(/\/$/, "") + surface.icon);
+        document.querySelector('link[rel="canonical"]')?.setAttribute("href", surface.canonical);
+        document.querySelector('link[rel="icon"]')?.setAttribute("href", surface.icon);
+        document.querySelector('link[rel="apple-touch-icon"]')?.setAttribute("href", surface.icon);
+        document.querySelector('link[rel="manifest"]')?.setAttribute("href", surface.manifest);
+        document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute("content", surface.title);
+      })();
+    </script>
+    <script>
+      (function () {
         try {
           localStorage.removeItem("blipout_theme");
           localStorage.removeItem("theme");
           document.documentElement.classList.remove("dark");
           document.documentElement.style.colorScheme = "light";
-          var metaTheme = document.querySelector('meta[name="theme-color"]');
-          if (metaTheme) metaTheme.setAttribute("content", "#4f46e5");
         } catch {
           document.documentElement.classList.remove("dark");
           document.documentElement.style.colorScheme = "light";

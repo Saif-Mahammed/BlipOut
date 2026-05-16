@@ -10,6 +10,10 @@ import {
   STORAGE_KEYS,
   USER_ROLES,
   getDashboardRoute,
+  getProductHomeRoute,
+  getProductLoginRoute,
+  getProductSurfaceForRole,
+  getProductSignupRoute,
   normalizeRole,
 } from "@/lib/app-config";
 
@@ -102,6 +106,7 @@ export default function Login({ role: initialRole }) {
   const [showPassword, setShowPassword] = useState(false);
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginError, setLoginError] = useState("");
+  const productSurface = getProductSurfaceForRole(role);
 
   useEffect(() => {
     safeLocalStorageSet(STORAGE_KEYS.USER_ROLE, role);
@@ -148,6 +153,9 @@ export default function Login({ role: initialRole }) {
       panelBody={currentMeta.panelBody}
       supportCards={[]}
       compactMobile
+      homeRoute={getProductHomeRoute(role)}
+      brandLogo={productSurface?.logoPath}
+      brandName={productSurface?.product}
     >
       {isRedirecting && isSignedIn ? (
         <div className="rounded-[1.7rem] bg-[linear-gradient(135deg,#131b2e_0%,#283044_58%,#4f46e5_100%)] px-6 py-7 text-[#faf8ff]">
@@ -166,7 +174,7 @@ export default function Login({ role: initialRole }) {
           <div className="mx-auto w-full max-w-md rounded-[1.45rem] border border-[#131b2e]/8 bg-[linear-gradient(180deg,rgba(255,255,255,0.99),rgba(247,245,255,0.96))] p-4 shadow-[0_18px_46px_rgba(30,22,51,0.08)] sm:rounded-[2rem] sm:p-6">
             <div className="flex items-center gap-3">
               <img
-                src="/blipout-logo-mark.jpg"
+                src={productSurface?.logoPath || "/blipout-logo-mark.jpg"}
                 alt="BlipOut logo"
                 className="h-12 w-12 rounded-2xl object-cover shadow-[0_10px_24px_rgba(30,22,51,0.1)]"
               />
@@ -187,7 +195,7 @@ export default function Login({ role: initialRole }) {
               {loginTabs.map((item) => (
                 <Link
                   key={item.role}
-                  to={item.route}
+                  to={getProductLoginRoute(item.role)}
                   className={`flex h-10 min-w-0 items-center justify-center rounded-xl px-1.5 text-center transition-colors sm:h-11 sm:rounded-full sm:px-4 ${
                     role === item.role
                       ? "bg-white text-[#131b2e] shadow-[0_10px_24px_rgba(30,22,51,0.1)]"
@@ -285,7 +293,7 @@ export default function Login({ role: initialRole }) {
             ) : (
               <div className="mt-5 text-center text-sm text-[#464555]">
                 Don’t have an account?{" "}
-                <Link className="font-semibold text-[#4f46e5]" to="/signup">
+                <Link className="font-semibold text-[#4f46e5]" to={getProductSignupRoute(role)}>
                   Sign up
                 </Link>
               </div>

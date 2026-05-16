@@ -24,7 +24,7 @@ Customers only see sellers that satisfy BlipOut visibility controls, including a
 4.4 Wallet top-ups are non-refundable except where required by law or approved by BlipOut. Wallet balances may be used for eligible future orders and are subject to wallet limits, KYC, fraud checks, and platform controls.
 
 5. ORDERS, CANCELLATIONS, AND REFUNDS
-Orders may be cancelled before acceptance where the app allows it. Once a seller confirms or preparation begins, cancellation and refund eligibility may depend on order status, seller actions, delivery status, item condition, proof photos, dispute review, and applicable law. Approved refunds may be credited to the BlipOut wallet or original payment method depending on the payment flow.
+Orders may be cancelled before acceptance where the app allows it. Once a seller confirms or preparation begins, cancellation and refund eligibility may depend on order status, seller actions, delivery status, item condition, proof photos, dispute review, and applicable law. Approved refunds are returned to the original payment method where possible, with wallet fallback when gateway refund is unavailable. Unless required by law, the platform convenience fee is non-refundable and may be retained for payment, compliance, and platform processing records. Eligible approved refunds include applicable product GST and refundable delivery/order charges.
 
 6. DELIVERY
 BlipOut controls delivery operations through its delivery systems and approved delivery partners. Vendor self-delivery is not allowed unless BlipOut explicitly enables it through platform controls. Delivery availability depends on coverage, distance, rider availability, weather, operational restrictions, and serviceability. Delivery ETAs are estimates only.
