@@ -928,7 +928,7 @@ export default function App() {
             <div className="col-span-2 lg:col-span-1">
               <BlipOutWordmark
                 markClassName="rounded-xl"
-                textClassName="text-white"
+                variant="dark"
               />
               <p className="mt-4 text-sm font-medium text-white/60">Hyperlocal commerce, delivered.</p>
               <p className="mt-2 text-xs font-medium text-white/40">© 2026 BlipOut</p>
