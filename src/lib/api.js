@@ -692,6 +692,18 @@ export function getPendingStores(role) {
   return apiRequest("/api/v1/admin/stores/pending", { role });
 }
 
+export function getAdminAllStores(params = {}, role) {
+  const qs = new URLSearchParams();
+  if (params.status) qs.set("status", params.status);
+  if (params.search) qs.set("search", params.search);
+  if (params.page) qs.set("page", String(params.page));
+  return apiRequest(`/api/v1/admin/stores?${qs}`, { role });
+}
+
+export function getAdminStoreProducts(storeId, role) {
+  return apiRequest(`/api/v1/admin/stores/${storeId}/products`, { role });
+}
+
 export function updateStoreApproval(storeId, payload, role) {
   return apiRequest(`/api/v1/admin/stores/${storeId}/onboarding`, {
     method: "PATCH",

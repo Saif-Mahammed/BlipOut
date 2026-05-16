@@ -8,6 +8,8 @@ import {
   getBusinessConfiguration,
   getStats,
   getSummary,
+  getStoreProducts,
+  listAllStores,
   listLocalities,
   listPendingStores,
   listUsers,
@@ -37,6 +39,8 @@ router.get("/config", asyncHandler(getBusinessConfiguration));
 router.get("/stats", asyncHandler(getStats));
 router.get("/users", asyncHandler(listUsers));
 router.get("/stores/pending", asyncHandler(listPendingStores));
+router.get("/stores", asyncHandler(listAllStores));
+router.get("/stores/:storeId/products", asyncHandler(getStoreProducts));
 router.patch("/stores/:storeId/onboarding", auditLog("update_store_onboarding"), asyncHandler(updateStoreOnboarding));
 router.patch(
   "/feature-flags",

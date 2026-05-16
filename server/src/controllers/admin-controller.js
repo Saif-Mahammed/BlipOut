@@ -224,3 +224,46 @@ export async function updateStoreOnboarding(req, res) {
 
   res.json({ success: true, data: result.rows[0] || null });
 }
+
+export async function listAllStores(req, res) {
+  const { page, limit, offset } = parsePagination(req.query, { defaultLimit: 50, maxLimit: 100 });
+  const search = sanitizeSearchTerm(req.query.search);
+  const status = req.query.status || null;
+  const params = [search ? `%${search}%` : null, status, limit, offset];
+
+  const [result, totalResult] = await Promise.all([
+    query(
+      `select id, business_name, city, locality_name, onboarding_status, is_active, visibility_active,
+              vendor_type, created_at
+       from stores
+       where deleted_at is null
+         and ($1::text is null or business_name ilike $1 or city ilike $1)
+         and ($2::text is null or onboarding_status = $2)
+       order by created_at desc
+       limit $3 offset $4`,
+      params
+    ),
+    query(
+      `select count(*)::int as total from stores
+       where deleted_at is null
+         and ($1::text is null or business_name ilike $1 or city ilike $1)
+         and ($2::text is null or onboarding_status = $2)`,
+      [params[0], params[1]]
+    ),
+  ]);
+
+  res.json({ success: true, data: paginationEnvelope({ data: result.rows, page, limit, total: Number(totalResult.rows[0]?.total || 0) }) });
+}
+
+export async function getStoreProducts(req, res) {
+  const { limit, offset } = parsePagination(req.query, { defaultLimit: 50, maxLimit: 100 });
+  const result = await query(
+    `select id, name, description, price, category, unit, stock_quantity, is_available
+     from product_sessions
+     where store_id = $1 and deleted_at is null
+     order by created_at desc
+     limit $2 offset $3`,
+    [req.params.storeId, limit, offset]
+  );
+  res.json({ success: true, data: result.rows });
+}

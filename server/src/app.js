@@ -56,6 +56,8 @@ const allowedOrigins = [
   "https://api.blipout.com",
   "https://www.blipout.com",
   "https://blipout.com",
+  "http://blipout.com",
+  "http://www.blipout.com",
   "https://merchant.blipout.com",
   "https://vendor.blipout.com",
   "https://driver.blipout.com",

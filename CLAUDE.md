@@ -23,7 +23,7 @@
 | Payments | Razorpay live key `rzp_live_SdRjy0jo5EjH7R` |
 | AI | Gemini primary · Groq fallback (backend routes only) |
 | Frontend host | GoDaddy (SPA, `.htaccess`) |
-| Backend host | Utho VPS · PM2 process `blipout-api` |
+| Backend host | Utho VPS · systemd service `blipout-backend` |
 | Android | `/blipout_app/` — Gradle multi-module (app, driver_app, merchant_app, vendor_app) |
 
 **Key URLs (production)**
@@ -85,8 +85,8 @@ npm test
 npm run android:verify-apps
 
 # VPS
-pm2 restart blipout-api
-pm2 logs blipout-api
+systemctl restart blipout-backend
+journalctl -u blipout-backend -f
 curl -fsS https://api.blipout.com/api/health
 curl -fsS https://api.blipout.com/api/readiness
 ```
@@ -161,8 +161,7 @@ git pull --ff-only origin main
 npm ci
 npm run server:migrate
 npm run build
-pm2 restart blipout-api
-pm2 save
+systemctl restart blipout-backend
 
 # Upload dirs (must exist and be writable)
 server/uploads/order-proofs
@@ -197,7 +196,7 @@ curl -fsS https://api.blipout.com/api/health
 | Skill | When to use |
 |---|---|
 | `/frontend-design` | Before writing any UI component or page |
-| `/blipout-deploy` | VPS deploy, PM2 restart, migration runs |
+| `/blipout-deploy` | VPS deploy, systemd restart, migration runs |
 | `/blipout-db` | Schema changes, migration authoring, query debugging |
 | `/security-review` | Before any auth / payment / admin change goes to prod |
 | `/simplify` | After a feature lands — trim, don't expand |

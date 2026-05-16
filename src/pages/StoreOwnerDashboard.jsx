@@ -135,6 +135,7 @@ import {
   requestWalletWithdrawal,
 } from "@/lib/api";
 import { BlipOutWordmark } from "@/components/brand/BlipOutWordmark";
+import StoreApprovalPending from "@/pages/StoreApprovalPending";
 
 const SalesBarChart = lazy(() => import("@/components/SalesBarChart"));
 
@@ -377,8 +378,19 @@ function StoreAssetUploadField({ id, label, description, previewUrl, isUploading
 function isStoreUsableAfterOnboarding(store) {
   if (!store) return false;
   const status = String(store.onboarding_status || "").trim().toLowerCase();
-  if (!status) return true;
-  return !["rejected", "blocked", "suspended", "deleted"].includes(status);
+  return status === "approved";
+}
+
+function isStoreAwaitingApproval(store) {
+  if (!store) return false;
+  const status = String(store.onboarding_status || "").trim().toLowerCase();
+  return ["pending", "under_review", "submitted"].includes(status);
+}
+
+function isStoreRejected(store) {
+  if (!store) return false;
+  const status = String(store.onboarding_status || "").trim().toLowerCase();
+  return ["rejected", "blocked", "suspended"].includes(status);
 }
 
 const KNOWN_INVENTORY_IMAGE_OVERRIDES = {
@@ -760,6 +772,7 @@ const StoreOwnerDashboard = () => {
   const [ownerReservations, setOwnerReservations] = useState([]);
   const [payoutSetup, setPayoutSetup] = useState(null);
   const [isSavingPayoutSetup, setIsSavingPayoutSetup] = useState(false);
+  const [pendingStoreData, setPendingStoreData] = useState(null);
 
   const syncOwnerBackendData = useCallback(async () => {
     if (ownerSyncInFlightRef.current) {
@@ -778,10 +791,22 @@ const StoreOwnerDashboard = () => {
 
     const ownerStore = bootstrapResponse?.data?.stores?.[0] || null;
 
+    if (!ownerStore) {
+      navigate(ROUTES.STORE_OWNER_ONBOARDING, { replace: true });
+      return;
+    }
+
+    if (isStoreAwaitingApproval(ownerStore) || isStoreRejected(ownerStore)) {
+      setPendingStoreData(ownerStore);
+      return;
+    }
+
     if (!isStoreUsableAfterOnboarding(ownerStore)) {
       navigate(ROUTES.STORE_OWNER_ONBOARDING, { replace: true });
       return;
     }
+
+    setPendingStoreData(null);
 
     setBackendOnline(Boolean(healthResponse?.success));
     setBackendProfile(profileResponse?.data?.profile || null);
@@ -6427,6 +6452,16 @@ const StoreOwnerDashboard = () => {
         return renderDashboardContent();
     }
   };
+
+  if (pendingStoreData) {
+    return (
+      <StoreApprovalPending
+        store={pendingStoreData}
+        onRefresh={syncOwnerBackendData}
+        refreshing={loading}
+      />
+    );
+  }
 
   return (
     <div className="store-owner-dashboard min-h-screen max-w-[100vw] overflow-x-hidden bg-[linear-gradient(180deg,#f2f3ff_0%,#eef1ff_100%)] font-['Instrument_Sans',sans-serif] text-[#171b1a] safe-area-inset-bottom touch-manipulation">
