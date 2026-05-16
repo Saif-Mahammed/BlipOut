@@ -182,6 +182,39 @@
     /* Withdrawal payout modal */
     #withdrawal-modal{position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.65);backdrop-filter:blur(4px);display:grid;place-items:center;padding:24px}
     #withdrawal-modal[hidden]{display:none!important}
+    /* Vendor detail drawer */
+    #vendor-drawer{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.7);backdrop-filter:blur(6px);display:flex;align-items:flex-start;justify-content:flex-end}
+    #vendor-drawer[hidden]{display:none!important}
+    .vd-panel{width:min(680px,100%);height:100vh;overflow-y:auto;background:linear-gradient(180deg,#1c1b1b,#131313);border-left:1px solid var(--line);display:flex;flex-direction:column;box-shadow:-8px 0 48px rgba(0,0,0,.5)}
+    .vd-header{position:sticky;top:0;z-index:2;background:#1c1b1b;border-bottom:1px solid var(--line);padding:18px 20px;display:flex;align-items:center;gap:14px}
+    .vd-logo{width:52px;height:52px;border-radius:10px;object-fit:cover;background:#2a2a2a;border:1px solid var(--line);flex-shrink:0}
+    .vd-logo-fallback{width:52px;height:52px;border-radius:10px;background:#2a2a2a;border:1px solid var(--line);flex-shrink:0;display:grid;place-items:center;font-size:22px}
+    .vd-title{flex:1;min-width:0}
+    .vd-title h2{margin:0;font-family:var(--font-heading);font-size:18px;font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .vd-title p{margin:4px 0 0;font-size:12px;color:var(--muted)}
+    .vd-close{min-height:36px;padding:0 14px}
+    .vd-body{padding:20px;display:grid;gap:20px}
+    .vd-banner{width:100%;height:140px;border-radius:10px;object-fit:cover;border:1px solid var(--line);background:#2a2a2a}
+    .vd-section{border:1px solid var(--line);border-radius:8px;background:rgba(32,32,31,.98);overflow:hidden}
+    .vd-section-head{padding:12px 16px;border-bottom:1px solid var(--line);font-family:var(--font-mono);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:var(--muted)}
+    .vd-info-grid{display:grid;grid-template-columns:1fr 1fr;gap:0}
+    .vd-info-cell{padding:12px 16px;border-bottom:1px solid rgba(229,226,225,.05)}
+    .vd-info-cell:nth-child(odd){border-right:1px solid rgba(229,226,225,.05)}
+    .vd-info-label{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin-bottom:4px}
+    .vd-info-value{font-size:13px;color:var(--ink);word-break:break-word}
+    .vd-photos-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px;padding:14px}
+    .vd-photo-item{display:flex;flex-direction:column;gap:6px}
+    .vd-photo-img{width:100%;aspect-ratio:1;border-radius:8px;object-fit:cover;border:1px solid var(--line);cursor:pointer}
+    .vd-photo-img:hover{opacity:.88}
+    .vd-photo-label{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);text-align:center}
+    .vd-product-row{display:flex;align-items:center;gap:12px;padding:11px 16px;border-bottom:1px solid rgba(229,226,225,.05)}
+    .vd-product-row:last-child{border-bottom:none}
+    .vd-product-img{width:38px;height:38px;border-radius:6px;object-fit:cover;background:#2a2a2a;border:1px solid var(--line);flex-shrink:0}
+    .vd-product-name{flex:1;font-size:13px;font-weight:600;color:var(--ink)}
+    .vd-product-cat{font-size:11px;color:var(--muted);margin-top:2px}
+    .vd-product-price{font-size:14px;font-weight:800;color:var(--good);flex-shrink:0}
+    .vd-empty{padding:28px 16px;text-align:center;color:var(--muted);font-size:13px}
+    .vd-loading{padding:40px;text-align:center;color:var(--muted);font-size:13px}
     .wd-card{width:min(500px,100%);border:1px solid var(--line);border-radius:12px;background:linear-gradient(180deg,rgba(32,32,31,.99),rgba(20,20,19,.99));padding:28px;box-shadow:0 8px 48px rgba(0,0,0,.5)}
     .wd-title{font-family:var(--font-heading);font-size:20px;font-weight:600;color:var(--ink);margin:0 0 6px}
     .wd-subtitle{font-size:13px;color:var(--muted);margin:0 0 18px}
@@ -236,6 +269,20 @@
         <button class="btn btn-ghost" id="wd-cancel">Cancel</button>
         <button class="btn btn-success" id="wd-ok">Mark as Sent</button>
       </div>
+    </div>
+  </div>
+  <!-- Vendor detail drawer -->
+  <div id="vendor-drawer" hidden>
+    <div class="vd-panel">
+      <div class="vd-header">
+        <div id="vd-logo-wrap"></div>
+        <div class="vd-title">
+          <h2 id="vd-name">Loading…</h2>
+          <p id="vd-meta"></p>
+        </div>
+        <button class="btn btn-ghost vd-close" onclick="closeVendorDrawer()">✕ Close</button>
+      </div>
+      <div class="vd-body" id="vd-body"><div class="vd-loading">Loading store details…</div></div>
     </div>
   </div>
   <main id="login" class="login-wrap">
@@ -625,10 +672,10 @@
           shell("Pricing controls","Simple controls for fees. The backend still hard-rejects delivery beyond 10 km.",`<div class="pricing-panel">${preview}<div>${renderConfigGroups(pricingRows,[["Delivery pricing",["convenience_fee_enabled","convenience_fee_amount","delivery_fee_enabled","delivery_unit_meters","delivery_unit_price","delivery_fee_cap_enabled","delivery_fee_cap_amount","coverage_radius_km","self_delivery_enabled"]]])}</div></div>`);
           document.getElementById("pricingPreview").onsubmit=previewPricing;
         } else if(active==="Vendor Controls"||active==="Store Control Center"){
-          const rows=(await api("/vendors")).map((v)=>`<tr><td><strong>${esc(v.business_name)}</strong><br><span class="muted">${esc(v.owner_email||"")}</span></td><td>${statusPill(v.vendor_type)}</td><td>${statusPill(v.status)}</td><td>${v.is_blocklisted?statusPill("blocked"):statusPill(v.onboarding_status)}</td><td>${v.photos_approved?statusPill("photos approved"):statusPill("photos pending")}</td><td><button class="btn btn-success" onclick="approveVendor('${esc(v.id)}',true)">Approve</button> <button class="btn btn-danger" onclick="blockVendor('${esc(v.id)}')">Blocklist</button></td></tr>`);
+          const rows=(await api("/vendors")).map((v)=>`<tr><td><strong>${esc(v.business_name)}</strong><br><span class="muted">${esc(v.owner_email||"")}</span></td><td>${statusPill(v.vendor_type)}</td><td>${statusPill(v.status)}</td><td>${v.is_blocklisted?statusPill("blocked"):statusPill(v.onboarding_status)}</td><td>${v.photos_approved?statusPill("photos approved"):statusPill("photos pending")}</td><td><div class="action-cluster"><button class="btn btn-ghost" onclick="viewVendor('${esc(v.id)}')">View</button><button class="btn btn-success" onclick="approveVendor('${esc(v.id)}',true)">Approve</button><button class="btn btn-danger" onclick="blockVendor('${esc(v.id)}')">Blocklist</button></div></td></tr>`);
           shell(active,"Approve, control, and blocklist vendors without changing code.",table(["Vendor","Type","State","Approval","Photos","Action"],rows));
         } else if(active==="Thela Control Center"){
-          const rows=(await api("/thela")).map((v)=>`<tr><td>${esc(v.full_name||"Vendor")}</td><td>${esc(v.email||"")}</td><td>${statusPill(v.subscription_status||"unknown")}</td><td>${v.is_broadcasting?statusPill("live"):statusPill("offline")}</td><td><button class="btn btn-success" onclick="api('/thela/${esc(v.id)}/first-working-month',{method:'PATCH'}).then(render)">Free month</button></td></tr>`);
+          const rows=(await api("/thela")).map((v)=>`<tr><td>${esc(v.full_name||"Vendor")}</td><td>${esc(v.email||"")}</td><td>${statusPill(v.subscription_status||"unknown")}</td><td>${v.is_broadcasting?statusPill("live"):statusPill("offline")}</td><td><div class="action-cluster"><button class="btn btn-success" onclick="api('/thela/${esc(v.id)}/first-working-month',{method:'PATCH'}).then(render)">Free month</button><button class="btn btn-danger" onclick="deleteThelaVendor('${esc(v.id)}','${esc(v.full_name||v.email||"this vendor")}')">Delete</button></div></td></tr>`);
           shell("Thela control center","Thela-specific subscription and live status controls.",table(["Vendor","Email","Subscription","Live","Action"],rows));
         } else if(active==="Photo Verification"){
           const rows=(await api("/vendor-photos/pending")).map((p)=>`<tr><td>${esc(p.business_name)}</td><td>${esc(p.photo_type)}</td><td><a class="pill" href="${esc(p.url)}" target="_blank">Open photo</a></td><td>${date(p.uploaded_at)}</td><td><button class="btn btn-success" onclick="api('/vendor-photos/${esc(p.id)}/approve',{method:'PATCH'}).then(render)">Approve</button> <button class="btn btn-danger" onclick="rejectPhoto('${esc(p.id)}')">Reject</button></td></tr>`);
@@ -665,8 +712,10 @@
           shell("Delivery controls","Create, rotate, and remove delivery boy credentials from one clean control center.",`<div class="setup-grid">${checklist}</div><div class="split-panel">${createForm}${guide}</div>${table(["Partner","Phone","Vehicle","Status","Availability","Active trips","Completed 30d","Blocklist","Controls"],rows)}`);
           document.getElementById("partnerForm").onsubmit=createPartner;
         } else if(active==="Location Access Control"){
-          const rows=(await api("/locations")).map((l)=>`<tr><td>${esc(l.city)}, ${esc(l.state)}</td><td>${esc(l.center_lat)}, ${esc(l.center_lng)}</td><td>${esc(l.radius_km)} km</td><td>${l.active?statusPill("active"):statusPill("inactive")}</td></tr>`);
-          shell("Location access control","Launch city controls and approved regions.",table(["Location","Center","Radius","Status"],rows));
+          const rows=(await api("/locations")).map((l)=>`<tr><td><strong>${esc(l.city)}</strong>, ${esc(l.state)}</td><td class="muted">${esc(Number(l.center_lat).toFixed(4))}, ${esc(Number(l.center_lng).toFixed(4))}</td><td>${esc(l.radius_km)} km</td><td>${l.active?statusPill("active"):statusPill("inactive")}</td><td><div class="action-cluster"><button class="btn btn-ghost" onclick="api('/locations/${esc(l.id)}',{method:'PATCH',body:JSON.stringify({active:${!l.active}})}).then(render)">${l.active?"Deactivate":"Activate"}</button><button class="btn btn-danger" onclick="deleteLocation('${esc(l.id)}','${esc(l.city)}')">Delete</button></div></td></tr>`);
+          const addForm=`<form id="addLocationForm" class="card card-pad stack" style="max-width:520px"><h2>Add service area</h2><input class="field" name="city" placeholder="City (e.g. Guntakal)" required><input class="field" name="state" placeholder="State (e.g. Andhra Pradesh)" required><input class="field" name="centerLat" type="number" step="any" placeholder="Centre latitude" required><input class="field" name="centerLng" type="number" step="any" placeholder="Centre longitude" required><input class="field" name="radiusKm" type="number" step="0.1" placeholder="Radius km (default 15)" value="15"><button class="btn btn-primary" type="submit">Add location</button><p id="addLocMsg" class="error"></p></form>`;
+          shell("Location access control","Approved service areas — the app enforces these boundaries for customers.",`${addForm}${table(["Location","Centre","Radius","Status","Action"],rows)}`);
+          document.getElementById("addLocationForm").onsubmit=async(e)=>{e.preventDefault();const f=new FormData(e.target);const msg=document.getElementById("addLocMsg");try{await api("/locations",{method:"POST",body:JSON.stringify({city:f.get("city"),state:f.get("state"),centerLat:Number(f.get("centerLat")),centerLng:Number(f.get("centerLng")),radiusKm:Number(f.get("radiusKm")||15),active:true})});e.target.reset();render();}catch(err){msg.textContent=err.message;}};
         } else if(active==="AI Scan Feature Control"){
           const rows=(await api("/ai-scan/usage")).map((s)=>`<tr><td>${esc(s.vendor_id)}</td><td>${esc(s.provider_used)}</td><td>${s.was_free?statusPill("free"):money(s.amount_charged)}</td><td>${esc(s.product_name_detected||"")}</td><td>${statusPill(s.success?"success":"failed")}</td><td>${date(s.scanned_at)}</td></tr>`);
           shell("AI scan feature control","Scan usage, provider controls, and vendor overrides.",table(["Vendor","Provider","Charge","Product","Status","Date"],rows));
@@ -683,7 +732,7 @@
           const rows=(await api("/stores")).map((s)=>`<tr><td><strong>${esc(s.business_name||"Unnamed store")}</strong><br><span class="muted">${esc(s.owner_email||"")}</span></td><td>${esc(s.owner_name||"Owner")}</td><td>${statusPill(s.onboarding_status)}</td><td>${esc(s.total_orders||0)}</td><td>${money(s.total_revenue)}</td><td><button class="btn btn-success" onclick="storeStatus('${esc(s.id)}','approved')">Approve</button> <button class="btn btn-danger" onclick="storeStatus('${esc(s.id)}','rejected')">Reject</button></td></tr>`);
           shell("Stores","Approve storefronts and review order/revenue activity.",table(["Store","Owner","Status","Orders","Revenue","Action"],rows));
         } else if(active==="Orders"){
-          const rows=(await api("/orders")).map((o)=>`<tr><td><strong>${esc(o.order_number||String(o.id).slice(0,8))}</strong></td><td>${esc(o.customer_name||"Customer")}</td><td>${esc(o.store_name||"Store")}</td><td>${statusPill(o.status)}</td><td>${money(o.grand_total)}</td><td>${o.pickup_photo_url?statusPill("yes"):statusPill("missing")}</td><td>${o.dropoff_photo_url?statusPill("yes"):statusPill("missing")}</td><td>${date(o.created_at)}</td></tr>`);
+          const rows=(await api("/orders")).map((o)=>{const pickupCell=o.pickup_photo_url?`<a href="${esc(o.pickup_photo_url)}" target="_blank" rel="noopener"><img src="${esc(o.pickup_photo_url)}" alt="pickup" style="height:40px;width:40px;object-fit:cover;border-radius:6px;border:1px solid #e2e8f0" onerror="this.outerHTML='<span class=\\'pill\\'>broken</span>'"></a>`:statusPill("missing");const dropCell=o.dropoff_photo_url?`<a href="${esc(o.dropoff_photo_url)}" target="_blank" rel="noopener"><img src="${esc(o.dropoff_photo_url)}" alt="dropoff" style="height:40px;width:40px;object-fit:cover;border-radius:6px;border:1px solid #e2e8f0" onerror="this.outerHTML='<span class=\\'pill\\'>broken</span>'"></a>`:statusPill("missing");return `<tr><td><strong>${esc(o.order_number||String(o.id).slice(0,8))}</strong></td><td>${esc(o.customer_name||"Customer")}</td><td>${esc(o.store_name||"Store")}</td><td>${statusPill(o.status)}</td><td>${money(o.grand_total)}</td><td>${pickupCell}</td><td>${dropCell}</td><td>${date(o.created_at)}</td></tr>`});
           shell("Orders","Track fulfilment, proof capture, and payment totals.",table(["Order","Customer","Store","Status","Total","Pickup","Dropoff","Date"],rows));
         } else if(active==="Transactions"){
           const rows=(await api("/transactions")).map((t)=>`<tr><td><strong>${esc(t.full_name||"User")}</strong><br><span class="muted">${esc(t.email||"")}</span></td><td>${statusPill(t.transaction_type)}</td><td>${money(t.amount)}</td><td>${esc(t.note||t.description||"")}</td><td>${date(t.created_at)}</td></tr>`);
@@ -735,6 +784,100 @@
     async function previewPricing(e){e.preventDefault();const data=await api("/pricing/preview",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});document.getElementById("pricingMsg").innerHTML=`<strong>Delivery ${money(data.finalDeliveryFee)}</strong><br><span class="muted">Convenience ${money(data.convenienceFee)} · Total fees ${money(data.totalFees)}</span>`;}
     async function approveVendor(id,approved){await api(`/vendors/${encodeURIComponent(id)}/approval`,{method:"PATCH",body:JSON.stringify({approved})});render();}
     async function blockVendor(id){const reason=await adminPrompt("Reason for blocklist?","e.g. Repeated fraud or T&C violation");if(!reason)return;try{await api(`/vendors/${encodeURIComponent(id)}/blocklist`,{method:"PATCH",body:JSON.stringify({reason,blocklisted:true})});toast("Vendor blocklisted.","success");render();}catch(err){toast(err.message,"error");}}
+    const API_BASE="https://api.blipout.com";
+    function vdImgSrc(path){return path?(path.startsWith("http")?path:API_BASE+path):"";}
+    function closeVendorDrawer(){document.getElementById("vendor-drawer").hidden=true;}
+    document.getElementById("vendor-drawer").addEventListener("click",function(e){if(e.target===this)closeVendorDrawer();});
+    async function viewVendor(id){
+      const drawer=document.getElementById("vendor-drawer");
+      const body=document.getElementById("vd-body");
+      const nameEl=document.getElementById("vd-name");
+      const metaEl=document.getElementById("vd-meta");
+      const logoWrap=document.getElementById("vd-logo-wrap");
+      drawer.hidden=false;
+      nameEl.textContent="Loading…";
+      metaEl.textContent="";
+      logoWrap.textContent="";
+      body.textContent="";
+      body.insertAdjacentHTML("beforeend","<div class=\"vd-loading\">Fetching store details…</div>");
+      try{
+        const [store,products,photos]=await Promise.all([
+          api("/vendors/"+encodeURIComponent(id)),
+          api("/vendors/"+encodeURIComponent(id)+"/products"),
+          api("/vendors/"+encodeURIComponent(id)+"/photos"),
+        ]);
+        nameEl.textContent=store.business_name||"Store";
+        metaEl.textContent=(store.vendor_type||"store")+" · "+(store.city||"")+(store.state?", "+store.state:"")+(store.owner_name?" · "+store.owner_name:"");
+        if(store.logo_url){
+          const logoImg=document.createElement("img");
+          logoImg.src=vdImgSrc(store.logo_url);
+          logoImg.className="vd-logo";
+          logoImg.alt="Logo";
+          logoImg.onerror=function(){this.hidden=true;};
+          logoWrap.appendChild(logoImg);
+        }
+        body.textContent="";
+        const bannerSrc=vdImgSrc(store.banner_url||"");
+        if(bannerSrc){
+          const bannerDiv=document.createElement("div");
+          bannerDiv.className="vd-banner";
+          const bannerImg=document.createElement("img");
+          bannerImg.src=bannerSrc;
+          bannerImg.alt="Banner";
+          bannerImg.style.cssText="width:100%;height:100%;object-fit:cover;display:block;";
+          bannerImg.onerror=function(){bannerDiv.hidden=true;};
+          bannerDiv.appendChild(bannerImg);
+          body.appendChild(bannerDiv);
+        }
+        const infoGrid=document.createElement("div");
+        infoGrid.className="vd-section";
+        const cells=[
+          ["Phone",store.phone||"—"],["Email",store.email||"—"],
+          ["Address",store.address_line_1||"—"],["Locality",store.locality_name||"—"],
+          ["City",store.city||"—"],["State",store.state||"—"],
+          ["Onboarding",store.onboarding_status||"—"],["Status",store.status||"—"],
+          ["Owner",store.owner_name||"—"],["Owner email",store.owner_email||"—"],
+          ["Photos approved",store.photos_approved?"Yes":"No"],["Active",store.is_active?"Yes":"No"],
+        ];
+        let infoHtml="<div class=\"vd-section-head\">Store Info</div><div class=\"vd-info-grid\">";
+        cells.forEach(([label,val])=>{infoHtml+="<div class=\"vd-info-cell\"><div class=\"vd-info-label\">"+esc(label)+"</div><div class=\"vd-info-value\">"+esc(val)+"</div></div>";});
+        infoHtml+="</div>";
+        infoGrid.insertAdjacentHTML("beforeend",infoHtml);
+        body.appendChild(infoGrid);
+        const photosSection=document.createElement("div");
+        photosSection.className="vd-section";
+        if(photos.length===0){
+          photosSection.insertAdjacentHTML("beforeend","<div class=\"vd-section-head\">Uploaded Photos</div><div class=\"vd-empty\">No photos uploaded yet.</div>");
+        } else {
+          let photosHtml="<div class=\"vd-section-head\">Uploaded Photos ("+esc(String(photos.length))+")</div><div class=\"vd-photos-grid\">";
+          photos.forEach((p)=>{
+            const src=vdImgSrc(p.url||"");
+            photosHtml+="<div class=\"vd-photo-item\"><a href=\""+esc(src)+"\" target=\"_blank\"><img class=\"vd-photo-img\" src=\""+esc(src)+"\" alt=\""+esc(p.photo_type||"photo")+"\" onerror=\"this.parentElement.parentElement.hidden=true\"></a><span class=\"vd-photo-label\">"+esc(p.photo_type||"photo")+" · "+esc(p.status||"")+"</span></div>";
+          });
+          photosHtml+="</div>";
+          photosSection.insertAdjacentHTML("beforeend",photosHtml);
+        }
+        body.appendChild(photosSection);
+        const productsSection=document.createElement("div");
+        productsSection.className="vd-section";
+        if(products.length===0){
+          productsSection.insertAdjacentHTML("beforeend","<div class=\"vd-section-head\">Products</div><div class=\"vd-empty\">No products added yet.</div>");
+        } else {
+          let prodHtml="<div class=\"vd-section-head\">Products ("+esc(String(products.length))+")</div>";
+          products.forEach((p)=>{
+            const imgSrc=vdImgSrc(p.image_url||"");
+            prodHtml+="<div class=\"vd-product-row\">";
+            if(imgSrc)prodHtml+="<img class=\"vd-product-img\" src=\""+esc(imgSrc)+"\" alt=\"\" onerror=\"this.hidden=true\">";
+            prodHtml+="<div><div class=\"vd-product-name\">"+esc(p.name||"")+"</div><div class=\"vd-product-cat\">"+esc(p.category||"")+(p.unit?" · "+esc(p.unit):"")+"</div></div><div class=\"vd-product-price\">₹"+esc(String(Number(p.price||0).toLocaleString("en-IN")))+"</div></div>";
+          });
+          productsSection.insertAdjacentHTML("beforeend",prodHtml);
+        }
+        body.appendChild(productsSection);
+      }catch(err){
+        body.textContent="";
+        body.insertAdjacentHTML("beforeend","<div class=\"vd-empty\" style=\"color:var(--danger)\">Error loading details: "+esc(err.message)+"</div>");
+      }
+    }
     async function rejectPhoto(id){const reason=await adminPrompt("Reject reason?","e.g. Blurry image or unrelated content");if(!reason)return;try{await api(`/vendor-photos/${encodeURIComponent(id)}/reject`,{method:"PATCH",body:JSON.stringify({reason})});toast("Photo rejected.","success");render();}catch(err){toast(err.message,"error");}}
     async function replyTicket(id){const message=await adminPrompt("Reply to customer on WhatsApp and ticket thread","Your message");if(!message)return;try{await api(`/support/${encodeURIComponent(id)}/reply`,{method:"POST",body:JSON.stringify({message})});toast("Reply sent.","success");render();}catch(err){toast(err.message,"error");}}
     async function createCoupon(e){e.preventDefault();const msg=document.getElementById("couponMsg");try{await api("/coupons",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});msg.style.color="var(--good)";msg.textContent="Coupon created.";e.target.reset();render()}catch(err){msg.style.color="var(--danger)";msg.textContent=err.message;}}
@@ -751,6 +894,8 @@
     async function rejectWithdrawal(txnId){const note=await adminPrompt("Reject this withdrawal and return the amount to the user wallet?","Reason for rejection");if(!note)return;try{await api(`/withdrawal-requests/${encodeURIComponent(txnId)}/reject`,{method:"PATCH",body:JSON.stringify({note})});toast("Withdrawal rejected and wallet reversed.","success");render();}catch(err){toast(err.message,"error");}}
     async function reverseWithdrawal(txnId){const note=await adminPrompt("Reverse this missing-account payout and return the amount to the wallet?","Missing payout account / not actually sent");if(!note)return;try{await api(`/withdrawal-requests/${encodeURIComponent(txnId)}/reverse-processed`,{method:"PATCH",body:JSON.stringify({note})});toast("Processed withdrawal reversed to wallet.","success");render();}catch(err){toast(err.message,"error");}}
     async function deleteDeliveryPartner(id,name){const ok=await adminConfirm("Delete delivery credentials for "+name+"?\n\nThis removes the rider login. Active assigned orders must be completed, cancelled, or reassigned first.","Delete rider","Delete","btn-danger");if(!ok)return;try{await api(`/delivery-partners/${encodeURIComponent(id)}`,{method:"DELETE"});toast("Delivery partner credentials deleted.","success");render();}catch(err){toast(err.message,"error");}}
+    async function deleteThelaVendor(id,name){const ok=await adminConfirm("Permanently delete thela vendor "+name+"?\n\nThis removes their profile, subscriptions, and order history. Active orders must be closed first.","Delete thela vendor","Delete","btn-danger");if(!ok)return;try{await api(`/thela/${encodeURIComponent(id)}`,{method:"DELETE"});toast(name+" deleted.","success");render();}catch(err){toast(err.message,"error");}}
+    async function deleteLocation(id,city){const ok=await adminConfirm("Remove "+city+" from approved service areas?\n\nCustomers in this area will no longer be able to use BlipOut until it is re-added.","Remove service area","Remove","btn-danger");if(!ok)return;try{await api(`/locations/${encodeURIComponent(id)}`,{method:"DELETE"});toast(city+" removed.","success");render();}catch(err){toast(err.message,"error");}}
     async function renderStaff(){
       const staff=await api("/staff");
       const careCount=staff.filter((s)=>s.panel==="customer_care"&&s.is_active).length;

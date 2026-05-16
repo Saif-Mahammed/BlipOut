@@ -136,7 +136,7 @@ export async function getOrderDetails(req, res) {
   });
 }
 
-function escapeHtml(value) {
+function _escapeHtml(value) {
   return String(value ?? "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -145,7 +145,7 @@ function escapeHtml(value) {
     .replace(/'/g, "&#039;");
 }
 
-function money(value) {
+function _money(value) {
   return `Rs ${Number(value || 0).toFixed(2)}`;
 }
 
@@ -160,69 +160,318 @@ function paymentFlowLabel(value, fallback = "online_payment") {
   return labels[value] || labels[fallback] || fallback || "Online Payment";
 }
 
-async function isFeatureEnabled(key) {
+async function _isFeatureEnabled(key) {
   const { rows } = await query("select is_enabled from feature_flags where key=$1", [key]);
   return rows[0]?.is_enabled === true;
 }
 
-function writePdfInvoice({ res, invoiceNumber, order, customer, address, items, payments, platformGstin, storeGstin, taxTotal }) {
-  const doc = new PDFDocument({ size: "A4", margin: 42, info: { Title: invoiceNumber } });
-  res.setHeader("Content-Type", "application/pdf");
-  res.setHeader("Content-Disposition", `attachment; filename="${invoiceNumber}.pdf"`);
-  doc.pipe(res);
+function buildInvoiceHtml({ invoiceNumber, order, customer, address, items, payments, platformGstin, storeGstin, storeGstRegistered, taxTotal, flowLabel, invoiceStatus }) {
+  const rupee = (v) => "₹" + Number(v || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const esc = (s) => s == null ? "" : String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const invoiceDate = new Date(order.created_at).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+  const invoiceTime = new Date(order.created_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
 
-  doc.fontSize(20).fillColor("#1e1633").text("BlipOut Tax Invoice", { continued: false });
-  doc.moveDown(0.4).fontSize(9).fillColor("#6f7291")
-    .text(`Invoice ${invoiceNumber}`)
-    .text(`Order ${order.order_number || order.id}`)
-    .text(`Date ${new Date(order.created_at).toLocaleString("en-IN")}`)
-    .text(`BlipOut GSTIN: ${platformGstin}`)
-    .text(`Store GSTIN: ${storeGstin}`);
+  // Separate GST items (rate > 0) from non-GST items
+  const gstItems = items.filter((i) => Number(i.gst_rate_snapshot || 0) > 0);
+  const noGstItems = items.filter((i) => Number(i.gst_rate_snapshot || 0) === 0);
+  const isGstInvoice = storeGstRegistered && gstItems.length > 0;
+  const invoiceTitle = isGstInvoice ? "TAX INVOICE" : noGstItems.length > 0 && gstItems.length === 0 ? "BILL OF SUPPLY" : "TAX INVOICE";
 
-  doc.moveDown().fontSize(11).fillColor("#1e1633").text("Customer", { underline: true });
-  doc.fontSize(9).fillColor("#4f4b70")
-    .text(customer.full_name || "Customer")
-    .text(customer.email || "")
-    .text(customer.phone || "")
-    .text(address.label || address.address_line1 || order.delivery_address || "");
+  function buildGstItemRows(itemList, startIdx) {
+    return itemList.map((item, i) => {
+      const qty = Number(item.quantity || 1);
+      const rate = Number(item.unit_price || 0);
+      const gstRate = Number(item.gst_rate_snapshot || 0);
+      const mode = String(item.gst_mode_snapshot || "intra_gst");
+      const taxable = (qty * rate);
+      const tax = Number(item.tax_amount || 0);
+      const total = Number(item.total_amount || 0);
+      const isIntra = mode !== "inter_gst";
+      const halfRate = gstRate / 2;
+      const halfTax = tax / 2;
 
-  doc.moveDown().fontSize(11).fillColor("#1e1633").text("Store", { underline: true });
-  doc.fontSize(9).fillColor("#4f4b70")
-    .text(order.store_name || "Store")
-    .text(`Rider: ${order.delivery_partner_name || "Assigned when ready"}`);
+      return `<tr>
+        <td class="center">${startIdx + i + 1}</td>
+        <td>${esc(item.product_name_snapshot)}</td>
+        <td class="center">${esc(String(qty))}</td>
+        <td class="right">${rupee(rate)}</td>
+        <td class="right">${rupee(taxable)}</td>
+        ${isIntra
+          ? `<td class="center">${halfRate}%</td><td class="right">${rupee(halfTax)}</td><td class="center">${halfRate}%</td><td class="right">${rupee(halfTax)}</td><td class="center">—</td><td class="right">—</td>`
+          : `<td class="center">—</td><td class="right">—</td><td class="center">—</td><td class="right">—</td><td class="center">${gstRate}%</td><td class="right">${rupee(tax)}</td>`
+        }
+        <td class="right bold">${rupee(total)}</td>
+      </tr>`;
+    }).join("");
+  }
 
-  doc.moveDown().fontSize(11).fillColor("#1e1633").text("Items", { underline: true });
-  doc.fontSize(8).fillColor("#4f4b70");
-  items.forEach((item, index) => {
-    const taxable = Number(item.total_amount || 0) - Number(item.tax_amount || 0);
-    doc.text(
-      `${index + 1}. ${item.product_name_snapshot} | Qty ${item.quantity} | Rate ${money(item.unit_price)} | GST ${item.gst_rate_snapshot || 0}% | Taxable ${money(taxable)} | Tax ${money(item.tax_amount)} | Total ${money(item.total_amount)}`,
-      { width: 510 },
-    );
-  });
-  if (!items.length) doc.text("No line items found for this order.");
+  function buildNoGstItemRows(itemList, startIdx) {
+    return itemList.map((item, i) => {
+      const qty = Number(item.quantity || 1);
+      const rate = Number(item.unit_price || 0);
+      const total = Number(item.total_amount || 0);
+      return `<tr>
+        <td class="center">${startIdx + i + 1}</td>
+        <td>${esc(item.product_name_snapshot)}</td>
+        <td class="center">${esc(String(qty))}</td>
+        <td class="right">${rupee(rate)}</td>
+        <td class="right bold">${rupee(total)}</td>
+      </tr>`;
+    }).join("");
+  }
 
-  doc.moveDown().fontSize(11).fillColor("#1e1633").text("Totals", { underline: true });
-  [
-    ["Items subtotal", order.subtotal],
-    ["Product GST", order.product_tax_total],
-    ["Delivery fee", order.delivery_fee],
-    ["Convenience fee", order.convenience_fee],
-    ["Platform fee", order.platform_fee],
-    ["Platform GST", order.platform_fee_tax],
-    ["Discount", -Number(order.discount_total || 0)],
-    ["Grand total", order.grand_total],
-  ].forEach(([label, value]) => doc.fontSize(9).fillColor("#4f4b70").text(`${label}: ${money(value)}`));
+  const paymentRowsHtml = (payments.length
+    ? payments
+    : [{ payment_purpose: order.payment_method, status: order.payment_status, gateway_provider: flowLabel, amount: order.grand_total }])
+    .map((p) => `<tr>
+      <td>${esc(p.payment_purpose || "payment")}</td>
+      <td>${esc(p.gateway_provider === "razorpay" ? flowLabel : (p.gateway_provider || flowLabel))}</td>
+      <td class="center"><span class="status-chip ${String(p.status || "").toLowerCase()}">${esc(p.status || "—")}</span></td>
+      <td class="right bold">${rupee(p.amount)}</td>
+    </tr>`).join("");
 
-  doc.moveDown().fontSize(11).fillColor("#1e1633").text("Payments", { underline: true });
-  const paymentRows = payments.length ? payments : [{ payment_purpose: order.payment_method, status: order.payment_status, gateway_provider: order.payment_flow, amount: order.grand_total }];
-  paymentRows.forEach((payment) => {
-    doc.fontSize(8).fillColor("#4f4b70").text(`${payment.payment_purpose || "payment"} | ${payment.status || ""} | ${payment.gateway_provider || ""} | ${money(payment.amount)}`);
-  });
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>${esc(invoiceTitle)} — ${esc(invoiceNumber)}</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{background:#f0eff4;font-family:'Inter',Arial,sans-serif;font-size:13px;color:#1a1a2e;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .print-btn-bar{display:flex;justify-content:center;gap:12px;padding:16px;background:#fff;border-bottom:1px solid #e5e5f0}
+    .print-btn-bar button{min-height:40px;padding:0 20px;border:0;border-radius:999px;font-weight:700;font-size:13px;cursor:pointer;transition:.15s}
+    .btn-print{background:#4f46e5;color:#fff}
+    .btn-print:hover{background:#4338ca}
+    .btn-close{background:#f0eff4;color:#6b7280;border:1px solid #d1d5db}
+    .page{max-width:900px;margin:20px auto;padding:0 16px 40px}
+    .sheet{background:#fff;border-radius:16px;box-shadow:0 4px 40px rgba(0,0,0,.10);overflow:hidden}
+    .inv-header{background:linear-gradient(135deg,#4f46e5,#6366f1);padding:28px 32px;display:flex;justify-content:space-between;align-items:flex-start;gap:20px}
+    .inv-brand{color:#fff}
+    .inv-brand .logo-mark{width:44px;height:44px;background:rgba(255,255,255,.18);border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:18px;color:#fff;margin-bottom:8px;letter-spacing:-1px}
+    .inv-brand .company{font-size:17px;font-weight:800;line-height:1.2}
+    .inv-brand .subtitle{font-size:11px;color:rgba(255,255,255,.7);margin-top:3px}
+    .inv-meta{text-align:right;color:#fff}
+    .inv-title{font-size:22px;font-weight:800;letter-spacing:.05em;color:#fff}
+    .inv-num{font-size:13px;color:rgba(255,255,255,.85);margin-top:4px}
+    .inv-date{font-size:12px;color:rgba(255,255,255,.7);margin-top:2px}
+    .inv-status{display:inline-flex;align-items:center;margin-top:8px;padding:4px 12px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(255,255,255,.2);color:#fff;letter-spacing:.04em}
+    .parties{display:grid;grid-template-columns:1fr 1fr 1fr;gap:0;border-bottom:1px solid #ededf5}
+    .party{padding:20px 24px;border-right:1px solid #ededf5}
+    .party:last-child{border-right:0}
+    .party-label{font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#9ca3af;margin-bottom:8px}
+    .party-name{font-size:14px;font-weight:700;color:#1a1a2e;margin-bottom:4px}
+    .party-detail{font-size:12px;color:#6b7280;line-height:1.55}
+    .gstin-tag{display:inline-block;background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;border-radius:4px;font-size:10px;font-weight:700;padding:2px 7px;margin-top:5px;letter-spacing:.05em}
+    .section-block{padding:24px 24px 0}
+    .section-head{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#4f46e5;margin-bottom:12px;padding-bottom:8px;border-bottom:2px solid #ededf5;display:flex;justify-content:space-between;align-items:center}
+    .section-badge{background:#eef2ff;color:#4f46e5;border-radius:999px;padding:2px 10px;font-size:10px;font-weight:700}
+    table{width:100%;border-collapse:collapse;font-size:12px;margin-bottom:16px}
+    th{background:#f8f7ff;color:#6b7280;font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;padding:9px 10px;border-bottom:1px solid #ededf5;border-top:1px solid #ededf5}
+    td{padding:10px;border-bottom:1px solid #f3f3f8;vertical-align:top;color:#1a1a2e}
+    tr:last-child td{border-bottom:0}
+    tr:hover td{background:#fafafe}
+    .center{text-align:center}
+    .right{text-align:right}
+    .bold{font-weight:700}
+    .nogst-note{font-size:11px;color:#9ca3af;font-style:italic;margin:8px 0 0}
+    .totals-wrap{display:flex;justify-content:flex-end;padding:0 24px 8px}
+    .totals-table{width:min(380px,100%)}
+    .totals-table td{padding:8px 10px;font-size:13px}
+    .totals-table .lbl{color:#6b7280}
+    .totals-table .val{text-align:right;font-weight:600}
+    .totals-table .grand td{background:#4f46e5;color:#fff;font-size:15px;font-weight:800;border-radius:8px}
+    .totals-table .tax-note{color:#9ca3af;font-size:11px}
+    .tax-summary{padding:0 24px 16px}
+    .tax-summary-box{background:#f8f7ff;border:1px solid #ededf5;border-radius:8px;padding:12px 16px;font-size:12px;color:#6b7280}
+    .tax-summary-box strong{color:#4f46e5}
+    .payments-section{padding:0 24px 24px}
+    .status-chip{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:700;letter-spacing:.04em}
+    .status-chip.paid,.status-chip.captured{background:#d1fae5;color:#065f46}
+    .status-chip.pending{background:#fef3c7;color:#92400e}
+    .status-chip.failed{background:#fee2e2;color:#991b1b}
+    .status-chip.refunded{background:#dbeafe;color:#1e40af}
+    .inv-footer{background:#f8f7ff;border-top:1px solid #ededf5;padding:16px 24px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+    .footer-note{font-size:11px;color:#9ca3af;line-height:1.5;max-width:500px}
+    .footer-brand{font-size:10px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#6b7280;text-align:right}
+    .footer-brand span{color:#4f46e5}
+    @media print{
+      body{background:#fff}
+      .print-btn-bar{display:none!important}
+      .page{margin:0;padding:0;max-width:100%}
+      .sheet{border-radius:0;box-shadow:none}
+      @page{size:A4;margin:12mm 10mm}
+    }
+    @media(max-width:640px){
+      .parties{grid-template-columns:1fr}
+      .party{border-right:0;border-bottom:1px solid #ededf5}
+      .inv-header{flex-direction:column}
+      .inv-meta{text-align:left}
+      table{display:block;overflow-x:auto;white-space:nowrap}
+      .totals-wrap{padding:0 12px 8px}
+    }
+  </style>
+</head>
+<body>
+  <div class="print-btn-bar">
+    <button class="btn-print" onclick="window.print()">🖨 Print / Save as PDF</button>
+  </div>
+  <main class="page">
+    <div class="sheet">
+      <!-- HEADER -->
+      <div class="inv-header">
+        <div class="inv-brand">
+          <div class="logo-mark">B</div>
+          <div class="company">BlipOut</div>
+          <div class="subtitle">Operated by Nocturnix Technologies Pvt. Ltd.</div>
+        </div>
+        <div class="inv-meta">
+          <div class="inv-title">${esc(invoiceTitle)}</div>
+          <div class="inv-num">${esc(invoiceNumber)}</div>
+          <div class="inv-date">${esc(invoiceDate)} · ${esc(invoiceTime)}</div>
+          <div class="inv-status">${esc(invoiceStatus)}</div>
+        </div>
+      </div>
 
-  doc.moveDown().fontSize(8).fillColor("#6f7291")
-    .text(`Total tax collected: ${money(taxTotal)}. Generated from immutable order item, tax, payment, payout, and delivery snapshots stored by BlipOut.`);
-  doc.end();
+      <!-- PARTIES -->
+      <div class="parties">
+        <div class="party">
+          <div class="party-label">Sold by / Operator</div>
+          <div class="party-name">Nocturnix Technologies Pvt. Ltd.</div>
+          <div class="party-detail">
+            Operating as BlipOut<br>
+            Hyperlocal Commerce Platform<br>
+            ${platformGstin !== "Not registered" ? `<span class="gstin-tag">GSTIN ${esc(platformGstin)}</span>` : `<span class="gstin-tag" style="background:#fff7ed;color:#9a3412;border-color:#fed7aa">Platform GST pending</span>`}
+          </div>
+        </div>
+        <div class="party">
+          <div class="party-label">Fulfilled by (Store)</div>
+          <div class="party-name">${esc(order.store_name || "Store")}</div>
+          <div class="party-detail">
+            Rider: ${esc(order.delivery_partner_name || "Assigned when ready")}<br>
+            ${storeGstRegistered && storeGstin !== "Not registered"
+              ? `<span class="gstin-tag">GSTIN ${esc(storeGstin)}</span>`
+              : `<span class="gstin-tag" style="background:#f9fafb;color:#6b7280;border-color:#e5e7eb">Unregistered seller</span>`}
+          </div>
+        </div>
+        <div class="party">
+          <div class="party-label">Billed to (Customer)</div>
+          <div class="party-name">${esc(customer.full_name || "Customer")}</div>
+          <div class="party-detail">
+            ${esc(customer.phone || "")}${customer.email ? `<br>${esc(customer.email)}` : ""}<br>
+            ${esc(address.address_line1 || address.label || order.delivery_address || "")}
+            ${address.locality ? `<br>${esc(address.locality)}` : ""}
+            ${address.city ? ` · ${esc(address.city)}` : ""}
+          </div>
+        </div>
+      </div>
+
+      ${gstItems.length > 0 ? `
+      <!-- GST ITEMS SECTION -->
+      <div class="section-block">
+        <div class="section-head">
+          Taxable Items (GST applicable)
+          <span class="section-badge">${gstItems.length} item${gstItems.length > 1 ? "s" : ""}</span>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th class="center" style="width:36px">#</th>
+              <th>Description</th>
+              <th class="center">Qty</th>
+              <th class="right">Rate</th>
+              <th class="right">Taxable Value</th>
+              <th class="center">CGST %</th>
+              <th class="right">CGST ₹</th>
+              <th class="center">SGST %</th>
+              <th class="right">SGST ₹</th>
+              <th class="center">IGST %</th>
+              <th class="right">IGST ₹</th>
+              <th class="right">Total</th>
+            </tr>
+          </thead>
+          <tbody>${buildGstItemRows(gstItems, 0)}</tbody>
+        </table>
+      </div>
+      ` : ""}
+
+      ${noGstItems.length > 0 ? `
+      <!-- NON-GST ITEMS SECTION -->
+      <div class="section-block">
+        <div class="section-head">
+          Items without GST
+          <span class="section-badge" style="background:#f9fafb;color:#6b7280">${noGstItems.length} item${noGstItems.length > 1 ? "s" : ""}</span>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th class="center" style="width:36px">#</th>
+              <th>Description</th>
+              <th class="center">Qty</th>
+              <th class="right">Rate</th>
+              <th class="right">Amount</th>
+            </tr>
+          </thead>
+          <tbody>${buildNoGstItemRows(noGstItems, gstItems.length)}</tbody>
+        </table>
+        <p class="nogst-note">* Items listed above are sold by an unregistered seller or are exempt from GST. No tax credit is available on these items.</p>
+      </div>
+      ` : ""}
+
+      ${!items.length ? `<div class="section-block" style="padding-bottom:16px"><p style="color:#9ca3af;font-size:13px">No line items found for this order.</p></div>` : ""}
+
+      <!-- TOTALS -->
+      <div class="totals-wrap" style="padding-top:16px">
+        <table class="totals-table">
+          <tr><td class="lbl">Items subtotal</td><td class="val">${rupee(order.subtotal)}</td></tr>
+          ${Number(order.product_tax_total || 0) > 0 ? `<tr><td class="lbl">Product GST (CGST + SGST)</td><td class="val">${rupee(order.product_tax_total)}</td></tr>` : ""}
+          ${Number(order.delivery_fee || 0) > 0 ? `<tr><td class="lbl">Delivery fee</td><td class="val">${rupee(order.delivery_fee)}</td></tr>` : ""}
+          ${Number(order.convenience_fee || 0) > 0 ? `<tr><td class="lbl">Convenience fee</td><td class="val">${rupee(order.convenience_fee)}</td></tr>` : ""}
+          ${Number(order.platform_fee || 0) > 0 ? `<tr><td class="lbl">Platform fee</td><td class="val">${rupee(order.platform_fee)}</td></tr>` : ""}
+          ${Number(order.platform_fee_tax || 0) > 0 ? `<tr><td class="lbl">Platform GST</td><td class="val">${rupee(order.platform_fee_tax)}</td></tr>` : ""}
+          ${Number(order.discount_total || 0) > 0 ? `<tr><td class="lbl" style="color:#059669">Discount</td><td class="val" style="color:#059669">− ${rupee(order.discount_total)}</td></tr>` : ""}
+          <tr class="grand"><td>Grand Total</td><td>${rupee(order.grand_total)}</td></tr>
+        </table>
+      </div>
+
+      <!-- TAX SUMMARY -->
+      ${Number(taxTotal || 0) > 0 ? `
+      <div class="tax-summary">
+        <div class="tax-summary-box">
+          <strong>Total Tax Collected: ${rupee(taxTotal)}</strong>
+          ${gstItems.length > 0 ? ` (CGST ${rupee(taxTotal / 2)} + SGST ${rupee(taxTotal / 2)})` : ""}
+          &nbsp;·&nbsp; This invoice is generated from immutable order snapshots stored by BlipOut.
+          &nbsp;·&nbsp; E. &amp; O.E. Subject to jurisdiction of Indian courts.
+        </div>
+      </div>` : ""}
+
+      <!-- PAYMENTS -->
+      <div class="payments-section">
+        <div class="section-head">Payment Details</div>
+        <table>
+          <thead><tr><th>Purpose</th><th>Method</th><th class="center">Status</th><th class="right">Amount</th></tr></thead>
+          <tbody>${paymentRowsHtml}</tbody>
+        </table>
+      </div>
+
+      <!-- FOOTER -->
+      <div class="inv-footer">
+        <div class="footer-note">
+          This is a computer-generated invoice and does not require a physical signature.<br>
+          Records retained for a minimum of 90 days as per applicable regulations.<br>
+          Order reference: ${esc(order.order_number || order.id)}
+        </div>
+        <div class="footer-brand">
+          Powered by<br>
+          <span>NOCTURNIX TECHNOLOGIES</span><br>
+          PRIVATE LIMITED
+        </div>
+      </div>
+    </div>
+  </main>
+</body>
+</html>`;
 }
 
 export async function getOrderInvoice(req, res) {
@@ -255,125 +504,23 @@ export async function getOrderInvoice(req, res) {
     Number(order.product_tax_total || 0) +
     Number(order.platform_fee_tax || 0);
 
-  const itemRows = items.map((item, index) => {
-    const taxable = Number(item.total_amount || 0) - Number(item.tax_amount || 0);
-    return `
-      <tr>
-        <td>${index + 1}</td>
-        <td>${escapeHtml(item.product_name_snapshot)}</td>
-        <td>${escapeHtml(item.quantity)}</td>
-        <td>${money(item.unit_price)}</td>
-        <td>${escapeHtml(item.gst_rate_snapshot || 0)}% ${escapeHtml(item.gst_mode_snapshot || "no_gst")}</td>
-        <td>${money(taxable)}</td>
-        <td>${money(item.tax_amount)}</td>
-        <td>${money(item.total_amount)}</td>
-      </tr>
-    `;
-  }).join("");
-
-  const paymentRows = payments.length
-    ? payments.map((payment) => `
-      <tr>
-        <td>${escapeHtml(payment.payment_purpose)}</td>
-        <td>${escapeHtml(payment.status)}</td>
-        <td>${escapeHtml(payment.gateway_provider === "razorpay" ? flowLabel : paymentFlowLabel(payment.gateway_provider, order.payment_method))}</td>
-        <td>${money(payment.amount)}</td>
-      </tr>
-    `).join("")
-    : `<tr><td>${escapeHtml(order.payment_method)}</td><td>${escapeHtml(order.payment_status)}</td><td>${escapeHtml(flowLabel)}</td><td>${money(order.grand_total)}</td></tr>`;
-
-  const wantsPdf = req.query.format === "pdf" || String(req.get("accept") || "").includes("application/pdf");
-  if (wantsPdf && await isFeatureEnabled(FEATURE_FLAGS.PDF_INVOICE_ENABLED)) {
-    return writePdfInvoice({
-      res,
-      invoiceNumber,
-      order,
-      customer,
-      address,
-      items,
-      payments,
-      platformGstin,
-      storeGstin,
-      taxTotal,
-    });
-  }
-
-  const html = `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>${escapeHtml(invoiceNumber)}</title>
-  <style>
-    *{box-sizing:border-box}
-    body{margin:0;background:#f5f6fa;color:#1e1633;font-family:Arial,Helvetica,sans-serif}
-    .page{max-width:980px;margin:0 auto;padding:24px}
-    .sheet{background:#fff;border:1px solid #dedcf0;border-radius:14px;padding:24px;box-shadow:0 18px 48px rgba(40,34,88,.08)}
-    .top{display:flex;justify-content:space-between;gap:18px;border-bottom:1px solid #ece9ff;padding-bottom:18px}
-    h1{margin:0;font-size:28px} h2{font-size:16px;margin:0 0 10px}
-    .muted{color:#6f7291;font-size:13px;line-height:1.5}
-    .badge{display:inline-flex;align-items:center;border-radius:999px;background:#eaf8ef;color:#18723b;padding:6px 10px;font-weight:800;font-size:12px;margin-top:10px}
-    .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:18px}
-    .box{border:1px solid #ece9ff;border-radius:8px;padding:14px;background:#faf9ff}
-    table{width:100%;border-collapse:collapse;margin-top:18px;font-size:13px}
-    th,td{border-bottom:1px solid #ece9ff;padding:10px;text-align:left;vertical-align:top}
-    th{background:#f7f5ff;color:#4f4b70;font-size:11px;text-transform:uppercase;letter-spacing:.08em}
-    .totals{margin-left:auto;max-width:420px}
-    .totals div{display:flex;justify-content:space-between;border-bottom:1px solid #ece9ff;padding:9px 0}
-    .total{font-size:18px;font-weight:800}
-    .actions{display:flex;justify-content:flex-end;margin:18px 0}
-    button{min-height:42px;border:0;border-radius:999px;background:#6c5ce7;color:white;padding:0 18px;font-weight:700}
-    @media(max-width:720px){.page{padding:12px}.sheet{padding:16px}.top,.grid{grid-template-columns:1fr;display:grid}table{font-size:12px;display:block;overflow-x:auto;white-space:nowrap}}
-    @media print{body{background:#fff}.page{padding:0}.sheet{border:0}.actions{display:none}}
-  </style>
-</head>
-<body>
-  <main class="page">
-    <div class="actions"><button onclick="window.print()">Print or save PDF</button></div>
-    <section class="sheet">
-      <div class="top">
-        <div>
-          <h1>BlipOut Tax Invoice</h1>
-          <p class="muted">Invoice ${escapeHtml(invoiceNumber)} · Order ${escapeHtml(order.order_number)} · ${new Date(order.created_at).toLocaleString("en-IN")}</p>
-          <span class="badge">${escapeHtml(invoiceStatus)}</span>
-        </div>
-        <div class="muted">
-          <strong>BlipOut local commerce</strong><br>
-          BlipOut GSTIN: ${escapeHtml(platformGstin)}<br>
-          Payment flow: ${escapeHtml(flowLabel)}<br>
-          Records retained in BlipOut order tables for at least 90 days.
-        </div>
-      </div>
-      <div class="grid">
-        <div class="box"><h2>Customer</h2><div class="muted">${escapeHtml(customer.full_name || "Customer")}<br>${escapeHtml(customer.email || "")}<br>${escapeHtml(customer.phone || "")}<br>${escapeHtml(address.label || address.address_line1 || order.delivery_address || "")}</div></div>
-        <div class="box"><h2>Store</h2><div class="muted">${escapeHtml(order.store_name || "Store")}<br>Store GSTIN: ${escapeHtml(storeGstin)}<br>GST handled using product/store snapshots captured at order time.<br>Rider: ${escapeHtml(order.delivery_partner_name || "Assigned when ready")}</div></div>
-      </div>
-      <table>
-        <thead><tr><th>#</th><th>Item</th><th>Qty</th><th>Rate</th><th>GST</th><th>Taxable</th><th>Tax</th><th>Total</th></tr></thead>
-        <tbody>${itemRows || "<tr><td colspan='8'>No line items found for this order.</td></tr>"}</tbody>
-      </table>
-      <div class="totals">
-        <div><span>Items subtotal</span><strong>${money(order.subtotal)}</strong></div>
-        <div><span>Product GST</span><strong>${money(order.product_tax_total)}</strong></div>
-        <div><span>Delivery fee</span><strong>${money(order.delivery_fee)}</strong></div>
-        <div><span>Convenience fee</span><strong>${money(order.convenience_fee)}</strong></div>
-        <div><span>Platform fee</span><strong>${money(order.platform_fee)}</strong></div>
-        <div><span>Platform GST</span><strong>${money(order.platform_fee_tax)}</strong></div>
-        <div><span>Discount</span><strong>- ${money(order.discount_total)}</strong></div>
-        <div class="total"><span>Grand total</span><strong>${money(order.grand_total)}</strong></div>
-      </div>
-      <table>
-        <thead><tr><th>Payment</th><th>Status</th><th>Provider</th><th>Amount</th></tr></thead>
-        <tbody>${paymentRows}</tbody>
-      </table>
-      <p class="muted">Total tax collected: ${money(taxTotal)}. This invoice is generated from immutable order item, tax, payment, payout, and delivery snapshots stored by BlipOut.</p>
-    </section>
-  </main>
-</body>
-</html>`;
+  const html = buildInvoiceHtml({
+    invoiceNumber,
+    order,
+    customer,
+    address,
+    items,
+    payments,
+    platformGstin,
+    storeGstin,
+    storeGstRegistered: !!store.gst_registered,
+    taxTotal,
+    flowLabel,
+    invoiceStatus,
+  });
 
   res.setHeader("Content-Type", "text/html; charset=utf-8");
-  res.setHeader("Content-Disposition", `attachment; filename="${invoiceNumber}.html"`);
+  // No Content-Disposition so browser opens it directly (user can print → Save as PDF)
   return res.send(html);
 }
 

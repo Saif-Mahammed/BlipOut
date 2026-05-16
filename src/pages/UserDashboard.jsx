@@ -20,6 +20,7 @@ import {
   getPublicCategories,
   getPublicProducts,
   getPublicConfig,
+  getPublicServiceAreas,
   getPublicStores,
   reserveProduct,
   getReviews,
@@ -48,6 +49,7 @@ import {
   topupWallet,
   updateSessionProfile,
   updateOrderStatus,
+  searchGeocoding,
 } from "@/lib/api";
 import { BlipOutWordmark } from "@/components/brand/BlipOutWordmark";
 import NotInArea from "@/components/NotInArea";
@@ -452,6 +454,21 @@ const formatDisplayRupees = (value) => {
   return `₹${Math.round(Number.isFinite(amount) ? amount : 0).toLocaleString("en-IN")}`;
 };
 
+const haversineKm = (lat1, lng1, lat2, lng2) => {
+  const R = 6371;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLng = ((lng2 - lng1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos((lat1 * Math.PI) / 180) *
+      Math.cos((lat2 * Math.PI) / 180) *
+      Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+};
+
+const isWithinAnyServiceArea = (lat, lng, areas) =>
+  areas.some((a) => haversineKm(lat, lng, Number(a.center_lat), Number(a.center_lng)) <= Number(a.radius_km));
+
 const normalizeGeolocationPosition = (position) => ({
   latitude: Number(position.coords.latitude),
   longitude: Number(position.coords.longitude),
@@ -498,6 +515,37 @@ const buildCustomerAssistantFallbackReply = ({
 
   return `You currently have ₹${Number(walletBalance || 0).toLocaleString("en-IN")} in your wallet, ${Number(cartItemCount || 0)} cart item${Number(cartItemCount || 0) === 1 ? "" : "s"}, and ${Number(nearbyStoreCount || 0)} nearby stores available.`;
 };
+
+// Open native maps app on iOS/Android; falls back to Google Maps web
+function openNativeMaps(dest, origin = null, mode = "driving") {
+  const destStr = dest && typeof dest === "object" ? `${dest.lat},${dest.lng}` : String(dest || "").trim();
+  const originStr = origin && typeof origin === "object" ? `${origin.lat},${origin.lng}` : String(origin || "").trim();
+  if (!destStr) return;
+
+  const webUrl = `https://www.google.com/maps/dir/?api=1${originStr ? `&origin=${encodeURIComponent(originStr)}` : ""}&destination=${encodeURIComponent(destStr)}&travelmode=${mode}`;
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+  const isAndroid = /Android/.test(navigator.userAgent);
+
+  if (isIOS) {
+    const appleUrl = `maps://?daddr=${encodeURIComponent(destStr)}${originStr ? `&saddr=${encodeURIComponent(originStr)}` : ""}`;
+    const a = document.createElement("a");
+    a.href = appleUrl;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => window.open(webUrl, "_blank", "noopener,noreferrer"), 1000);
+  } else if (isAndroid) {
+    const intent = `intent://maps.google.com/maps?daddr=${encodeURIComponent(destStr)}${originStr ? `&saddr=${encodeURIComponent(originStr)}` : ""}&travelmode=${mode}#Intent;scheme=https;package=com.google.android.apps.maps;end`;
+    try {
+      window.location.href = intent;
+      setTimeout(() => window.open(webUrl, "_blank", "noopener,noreferrer"), 1500);
+    } catch {
+      window.open(webUrl, "_blank", "noopener,noreferrer");
+    }
+  } else {
+    window.open(webUrl, "_blank", "noopener,noreferrer");
+  }
+}
 
 const readStoredJson = (key, fallback) => {
   if (typeof window === "undefined") {
@@ -711,6 +759,8 @@ const UserDashboard = () => {
   const [deliveryEtaEnabled, setDeliveryEtaEnabled] = useState(false);
   const [reorderEnabled, setReorderEnabled] = useState(false);
   const [locationDenied, setLocationDenied] = useState(false);
+  const [outsideServiceArea, setOutsideServiceArea] = useState(false);
+  const [showAddressPicker, setShowAddressPicker] = useState(false);
   const [locationLabel, setLocationLabel] = useState("Choose location");
   const [showPushPrompt, setShowPushPrompt] = useState(false);
   const [backendSyncStamp, setBackendSyncStamp] = useState(null);
@@ -1834,21 +1884,17 @@ const UserDashboard = () => {
 
   const openDirectionsToStore = useCallback((order) => {
     const store = storeListings.find((entry) => entry.id === order?.storeId);
-    const origin = userLocation
-      ? `${userLocation.latitude},${userLocation.longitude}`
-      : "";
-    const destination = store?.location
-      ? `${store.location.latitude},${store.location.longitude}`
-      : "";
-    if (!origin || !destination) {
-      showToast("Store directions need your current location.", "error");
+    const dest = store?.location
+      ? { lat: store.location.latitude, lng: store.location.longitude }
+      : null;
+    if (!dest) {
+      showToast("Store location not available for this order.", "error");
       return;
     }
-    window.open(
-      `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}&travelmode=walking`,
-      "_blank",
-      "noopener,noreferrer",
-    );
+    const orig = userLocation
+      ? { lat: userLocation.latitude, lng: userLocation.longitude }
+      : null;
+    openNativeMaps(dest, orig, "driving");
   }, [showToast, storeListings, userLocation]);
 
   const openOrdersTab = useCallback(() => {
@@ -2344,31 +2390,35 @@ const UserDashboard = () => {
     currentLanguageCode,
   ]);
 
-  const handleAddSavedLocation = useCallback(async () => {
+  const handleAddSavedLocation = useCallback(() => {
+    setShowAddressPicker(true);
+  }, []);
+
+  const handleSavePickedAddress = useCallback(async (pickedAddress) => {
     const existingLocations = [
       ...(profileOverrides.savedLocations || currentUserProfile.savedLocations || []),
     ];
     const nextLocation = {
-      name: `Saved Place ${existingLocations.length + 1}`,
-      address:
-        currentUserProfile.address ||
-        existingLocations[0]?.address ||
-        "Add your address from profile details",
-      coords: existingLocations[0]?.coords || null,
+      name: pickedAddress.label || `Saved Place ${existingLocations.length + 1}`,
+      address: [pickedAddress.address_line_1, pickedAddress.locality, pickedAddress.city].filter(Boolean).join(", "),
+      coords: pickedAddress.latitude && pickedAddress.longitude
+        ? { latitude: pickedAddress.latitude, longitude: pickedAddress.longitude }
+        : null,
+      pincode: pickedAddress.pincode || "",
     };
-
     await persistProfileSettings(
       {
         ...profileOverrides,
         savedLocations: [...existingLocations, nextLocation],
       },
-      "Saved a new location for quick checkout."
+      "Saved a new delivery location."
     );
+    showToast("Location saved!", "success");
   }, [
-    currentUserProfile.address,
     currentUserProfile.savedLocations,
     persistProfileSettings,
     profileOverrides,
+    showToast,
   ]);
 
   const handleEditSavedLocation = useCallback(async (index) => {
@@ -2456,19 +2506,32 @@ const UserDashboard = () => {
       return;
     }
 
+    showToast("Preparing invoice…", "info");
+    let url = null;
     try {
       const blob = await downloadOrderInvoice(orderId, "customer");
-      const url = URL.createObjectURL(blob);
+      url = URL.createObjectURL(blob);
+
       const link = document.createElement("a");
       link.href = url;
       link.download = `blipout-invoice-${String(orderId).slice(0, 8)}.html`;
+      link.target = "_blank";
+      link.rel = "noopener";
       document.body.appendChild(link);
       link.click();
       link.remove();
-      URL.revokeObjectURL(url);
-      showToast("Invoice downloaded. Open it to print or save as PDF.");
+
+      showToast("Invoice downloaded. Open in browser → Print → Save as PDF.", "success");
+      setTimeout(() => URL.revokeObjectURL(url), 90000);
     } catch (error) {
-      showToast(error.message || "Could not download the invoice right now.", "error");
+      if (url) URL.revokeObjectURL(url);
+      const msg = error?.message || "Could not download the invoice.";
+      showToast(
+        msg.includes("401") || msg.includes("403")
+          ? "Session expired — please log in again to download your invoice."
+          : msg,
+        "error",
+      );
     }
   }, [showToast]);
 
@@ -2537,7 +2600,7 @@ const UserDashboard = () => {
       maximumAge: 60000
     };
 
-    const handleLocationSuccess = (position) => {
+    const handleLocationSuccess = async (position) => {
       const userCoords = normalizeGeolocationPosition(position);
 
       userLocationRef.current = userCoords;
@@ -2546,6 +2609,19 @@ const UserDashboard = () => {
       setLocationDenied(false);
       setLocationLabel("Current location");
       setMapCenter([userCoords.latitude, userCoords.longitude]);
+
+      try {
+        const areasResponse = await getPublicServiceAreas();
+        const areas = areasResponse?.data || [];
+        if (areas.length > 0) {
+          const within = isWithinAnyServiceArea(userCoords.latitude, userCoords.longitude, areas);
+          setOutsideServiceArea(!within);
+        } else {
+          setOutsideServiceArea(false);
+        }
+      } catch {
+        setOutsideServiceArea(false);
+      }
     };
 
     const handleLocationError = (error) => {
@@ -4146,7 +4222,7 @@ const UserDashboard = () => {
                   />
                 </div>
                 <div>
-                  <h3 className="text-lg font-semibold text-[#2b3939] line-clamp-1">
+                  <h3 className="text-lg font-semibold text-[#131b2e] line-clamp-1">
                     {store.name}
                   </h3>
                   <div className="flex items-center mt-1">
@@ -4157,7 +4233,7 @@ const UserDashboard = () => {
                       </span>
                     </div>
                     <span className="mx-2 text-gray-300">•</span>
-                    <span className="text-sm text-gray-600 flex items-center">
+                    <span className="text-sm text-[#464555] flex items-center">
                       <MapPin size={12} className="mr-1" />
                       {store.distance} km
                     </span>
@@ -4175,7 +4251,7 @@ const UserDashboard = () => {
               />
             </div>
 
-            <div className="mt-4 flex flex-col gap-2 text-sm text-gray-600 sm:flex-row sm:items-center sm:justify-between">
+            <div className="mt-4 flex flex-col gap-2 text-sm text-[#464555] sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-center">
                 <Clock size={14} className="mr-1" />
                 <span>{store.openHours}</span>
@@ -4186,13 +4262,13 @@ const UserDashboard = () => {
               </div>
             </div>
 
-            <p className="mt-3 text-sm text-gray-600 line-clamp-2">
+            <p className="mt-3 text-sm text-[#464555] line-clamp-2">
               {store.description}
             </p>
 
             {store.products && (
               <div className="mt-4">
-                <h4 className="text-sm font-medium text-[#2b3939] mb-2 flex items-center">
+                <h4 className="text-sm font-medium text-[#131b2e] mb-2 flex items-center">
                   <ShoppingBasket size={14} className="mr-1" />
                   Popular Products
                 </h4>
@@ -4224,10 +4300,10 @@ const UserDashboard = () => {
                           }
                         />
                       </div>
-                      <p className="text-xs text-[#2b3939] mt-1 truncate">
+                      <p className="text-xs text-[#131b2e] mt-1 truncate">
                         {product.name}
                       </p>
-                      <p className="text-xs font-medium text-[#2b3939]">
+                      <p className="text-xs font-medium text-[#131b2e]">
                         {product.price}
                       </p>
                     </motion.div>
@@ -4239,7 +4315,7 @@ const UserDashboard = () => {
                     onClick={() => onViewDetails(store.id)}
                   >
                     <div className="h-24 w-24 rounded-xl bg-[#f5f3ff] flex items-center justify-center">
-                      <p className="text-[#2b3939] text-xs font-medium">
+                      <p className="text-[#131b2e] text-xs font-medium">
                         View All
                       </p>
                     </div>
@@ -4250,11 +4326,11 @@ const UserDashboard = () => {
 
             {store.discounts && store.discounts.length > 0 && (
               <div className="mt-3 bg-[#f5f3ff] rounded-xl p-2 text-xs">
-                <div className="flex items-center font-medium text-[#2b3939] mb-1">
+                <div className="flex items-center font-medium text-[#131b2e] mb-1">
                   <Zap size={12} className="mr-1 text-amber-500" />
                   Current offers
                 </div>
-                <p className="text-gray-600 truncate">{store.discounts[0]}</p>
+                <p className="text-[#464555] truncate">{store.discounts[0]}</p>
               </div>
             )}
 
@@ -4267,6 +4343,17 @@ const UserDashboard = () => {
               >
                 View Store
               </Button>
+              <Button
+                variant="outlined"
+                className="py-2 px-3 text-sm border-[#4f46e5]/30 text-[#4f46e5] hover:bg-[#eef2ff]"
+                icon={<Navigation size={14} />}
+                title="Get directions"
+                onClick={() => {
+                  const destination = `${store.location?.latitude},${store.location?.longitude}`;
+                  const params = new URLSearchParams({ api: "1", destination, travelmode: "driving" });
+                  window.open(`https://www.google.com/maps/dir/?${params.toString()}`, "_blank", "noopener");
+                }}
+              />
               <a
                 href={buildStoreWhatsAppShareUrl(store)}
                 target="_blank"
@@ -4320,7 +4407,7 @@ const UserDashboard = () => {
           <div className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
           <div className="absolute bottom-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
             <button
-              className="p-1.5 bg-white rounded-full shadow-md text-[#2b3939]"
+              className="p-1.5 bg-white rounded-full shadow-md text-[#131b2e]"
               onClick={(event) => {
                 event.stopPropagation();
                 onClick(product);
@@ -4333,10 +4420,10 @@ const UserDashboard = () => {
         <div className="p-3 product-card-body-mobile">
           <div className="flex justify-between items-start">
             <div>
-              <h3 className="font-medium text-[#2b3939] line-clamp-1">{product.name}</h3>
-              <p className="text-sm text-gray-600">{product.category}</p>
+              <h3 className="font-medium text-[#131b2e] line-clamp-1">{product.name}</h3>
+              <p className="text-sm text-[#464555]">{product.category}</p>
             </div>
-            <p className="font-semibold text-[#2b3939]">{product.price}</p>
+            <p className="font-semibold text-[#131b2e]">{product.price}</p>
           </div>
           <div className="flex items-center mt-2">
             <img
@@ -4349,7 +4436,7 @@ const UserDashboard = () => {
                 handleCardImageError(event, product.storeName || `store-${product.storeId}`)
               }
             />
-            <span className="text-xs text-gray-500 truncate">{product.storeName}</span>
+            <span className="text-xs text-[#777587] truncate">{product.storeName}</span>
           </div>
           <button
             className="mt-3 flex w-full items-center justify-center rounded-xl bg-[#243430] px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-[#314641]"
@@ -4434,28 +4521,28 @@ const UserDashboard = () => {
           <div className="p-5 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] sm:p-6">
             <div className="flex justify-between items-start mb-4">
               <div>
-                <h2 className="text-2xl font-semibold text-[#2b3939]">
+                <h2 className="text-2xl font-semibold text-[#131b2e]">
                   {product.name}
                 </h2>
                 <div className="flex items-center mt-1">
-                  <span className="text-gray-500 text-sm flex items-center">
+                  <span className="text-[#777587] text-sm flex items-center">
                     <Store size={14} className="mr-1" />
                     from {product.storeName}
                   </span>
                 </div>
               </div>
-              <div className="text-xl font-bold text-[#2b3939]">
+              <div className="text-xl font-bold text-[#131b2e]">
                 {product.price}
               </div>
             </div>
 
             <div className="mt-6 space-y-6">
               <div>
-                <h3 className="text-lg font-medium text-[#2b3939] mb-2 flex items-center">
+                <h3 className="text-lg font-medium text-[#131b2e] mb-2 flex items-center">
                   <FileText size={18} className="mr-2" />
                   Product Details
                 </h3>
-                <p className="text-gray-600">
+                <p className="text-[#464555]">
                   This premium quality {product.name.toLowerCase()} is available
                   at {product.storeName}, located just {store?.distance}km away.
                   {store?.offers && ` Special offer: ${store.offers}`}
@@ -4464,7 +4551,7 @@ const UserDashboard = () => {
                 <div className="mt-4 flex items-center">
                   <div className="flex items-center space-x-2 mr-4">
                     <button
-                      className="w-8 h-8 rounded-full flex items-center justify-center border border-gray-300 text-gray-600 hover:bg-gray-100"
+                      className="w-8 h-8 rounded-full flex items-center justify-center border border-gray-300 text-[#464555] hover:bg-[#f2f1fa]"
                       onClick={() => setQuantity(q => Math.max(1, q - 1))}
                       aria-label="Decrease quantity"
                     >
@@ -4472,7 +4559,7 @@ const UserDashboard = () => {
                     </button>
                     <span className="w-8 text-center font-medium">{quantity}</span>
                     <button
-                      className="w-8 h-8 rounded-full flex items-center justify-center border border-gray-300 text-gray-600 hover:bg-gray-100"
+                      className="w-8 h-8 rounded-full flex items-center justify-center border border-gray-300 text-[#464555] hover:bg-[#f2f1fa]"
                       onClick={() => setQuantity(q => q + 1)}
                       aria-label="Increase quantity"
                     >
@@ -4489,7 +4576,7 @@ const UserDashboard = () => {
               </div>
 
               <div>
-                <h3 className="text-lg font-medium text-[#2b3939] mb-2 flex items-center">
+                <h3 className="text-lg font-medium text-[#131b2e] mb-2 flex items-center">
                   <Store size={18} className="mr-2" />
                   Store Information
                 </h3>
@@ -4506,7 +4593,7 @@ const UserDashboard = () => {
                   />
                   <div className="flex-1">
                     <div className="flex justify-between">
-                      <p className="font-medium text-[#2b3939]">
+                      <p className="font-medium text-[#131b2e]">
                         {product.storeName}
                       </p>
                       <div className="flex items-center text-amber-500">
@@ -4514,7 +4601,7 @@ const UserDashboard = () => {
                         <span className="ml-1">{store?.rating}</span>
                       </div>
                     </div>
-                    <div className="flex flex-wrap gap-2 mt-2 text-xs text-gray-600">
+                    <div className="flex flex-wrap gap-2 mt-2 text-xs text-[#464555]">
                       <span className="flex items-center">
                         <MapPin size={12} className="mr-1" />
                         {store?.distance}km
@@ -4534,7 +4621,7 @@ const UserDashboard = () => {
 
               {similarProducts.length > 0 && (
                 <div>
-                  <h3 className="text-lg font-medium text-[#2b3939] mb-2 flex items-center">
+                  <h3 className="text-lg font-medium text-[#131b2e] mb-2 flex items-center">
                     <ShoppingBag size={18} className="mr-2" />
                     Similar Products
                   </h3>
@@ -4567,7 +4654,7 @@ const UserDashboard = () => {
                         </div>
                         <div className="p-2">
                           <p className="text-xs font-medium line-clamp-1">{p.name}</p>
-                          <p className="text-xs text-gray-600">{p.price}</p>
+                          <p className="text-xs text-[#464555]">{p.price}</p>
                         </div>
                       </motion.div>
                     ))}
@@ -4577,11 +4664,11 @@ const UserDashboard = () => {
 
               {store?.offers && (
                 <div className="bg-[#ffeefa] rounded-xl p-4">
-                  <h3 className="text-sm font-medium text-[#2b3939] mb-1 flex items-center">
+                  <h3 className="text-sm font-medium text-[#131b2e] mb-1 flex items-center">
                     <Zap size={16} className="mr-1 text-pink-500" />
                     Special Offer
                   </h3>
-                  <p className="text-sm text-gray-600">{store.offers}</p>
+                  <p className="text-sm text-[#464555]">{store.offers}</p>
                 </div>
               )}
 
@@ -5215,7 +5302,7 @@ const UserDashboard = () => {
                   className="w-16 h-16 object-contain"
                 />
               </div>
-              <h1 className="text-3xl font-bold text-[#2b3939] px-4">
+              <h1 className="text-3xl font-bold text-[#131b2e] px-4">
                 {store.name}
               </h1>
               <div className="flex items-center mt-2">
@@ -5233,7 +5320,7 @@ const UserDashboard = () => {
             </div>
           </div>
 
-          <div className="px-6 py-4 border-b border-gray-200 flex items-center overflow-x-auto hide-scrollbar">
+          <div className="px-6 py-4 border-b border-[#e8e6f0] flex items-center overflow-x-auto hide-scrollbar">
             <button
               className={`px-4 py-2 whitespace-nowrap transition-colors ${activeTab === 'products' ? 'text-[#131b2e] font-medium border-b-2 border-[#4f46e5]' : 'text-[#464555] hover:text-[#131b2e]'}`}
               onClick={() => setActiveTab('products')}
@@ -5351,7 +5438,7 @@ const UserDashboard = () => {
                   <h2 className="mb-4 text-xl font-semibold text-[#131b2e]">
                     About {store.name}
                   </h2>
-                  <p className="text-gray-600 mb-4">{store.description}</p>
+                  <p className="text-[#464555] mb-4">{store.description}</p>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <Card className="p-4">
@@ -5361,23 +5448,23 @@ const UserDashboard = () => {
                       </h3>
                       <div className="space-y-2 text-sm">
                         <div className="flex justify-between">
-                          <span className="text-gray-600">Store Type:</span>
+                          <span className="text-[#464555]">Store Type:</span>
                           <span className="font-medium text-[#131b2e]">{store.model}</span>
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-gray-600">Specialization:</span>
+                          <span className="text-[#464555]">Specialization:</span>
                           <span className="font-medium text-[#131b2e]">{store.specialization}</span>
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-gray-600">Years in Business:</span>
+                          <span className="text-[#464555]">Years in Business:</span>
                           <span className="font-medium text-[#131b2e]">{store.businessYears} years</span>
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-gray-600">Owner:</span>
+                          <span className="text-[#464555]">Owner:</span>
                           <span className="font-medium text-[#131b2e]">{store.owner}</span>
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-gray-600">Popular For:</span>
+                          <span className="text-[#464555]">Popular For:</span>
                           <span className="font-medium text-[#131b2e]">{store.popularFor}</span>
                         </div>
                       </div>
@@ -5390,27 +5477,27 @@ const UserDashboard = () => {
                       </h3>
                       <div className="space-y-2 text-sm">
                         <div className="flex justify-between">
-                          <span className="text-gray-600">Opening Hours:</span>
+                          <span className="text-[#464555]">Opening Hours:</span>
                           <span className="font-medium text-[#131b2e]">{store.openHours}</span>
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-gray-600">Delivery:</span>
+                          <span className="text-[#464555]">Delivery:</span>
                           <span className="font-medium text-[#131b2e]">{store.delivery}</span>
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-gray-600">Payment Options:</span>
+                          <span className="text-[#464555]">Payment Options:</span>
                           <span className="font-medium text-[#131b2e]">{store.paymentOptions}</span>
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-gray-600">Price Range:</span>
+                          <span className="text-[#464555]">Price Range:</span>
                           <span className="font-medium text-[#131b2e]">{store.priceRange}</span>
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-gray-600">Distance:</span>
+                          <span className="text-[#464555]">Distance:</span>
                           <span className="font-medium text-[#131b2e]">{store.distance} km</span>
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-gray-600">ETA:</span>
+                          <span className="text-[#464555]">ETA:</span>
                           <span className="font-medium text-[#131b2e]">{store.eta}</span>
                         </div>
                       </div>
@@ -5420,11 +5507,11 @@ const UserDashboard = () => {
 
                 {store.offers && (
                   <Card variant="secondary" className="p-4">
-                    <h3 className="font-medium text-[#2b3939] mb-2 flex items-center">
+                    <h3 className="font-medium text-[#131b2e] mb-2 flex items-center">
                       <Zap size={16} className="mr-2 text-pink-500" />
                       Current offers
                     </h3>
-                    <p className="text-gray-700">{store.offers}</p>
+                    <p className="text-[#131b2e]">{store.offers}</p>
 
                     {store.discounts && store.discounts.length > 0 && (
                       <div className="mt-3 space-y-2">
@@ -5450,7 +5537,7 @@ const UserDashboard = () => {
             {activeTab === 'reviews' && (
               <div>
                 <div className="flex justify-between items-center mb-4">
-                  <h2 className="text-xl font-semibold text-[#2b3939]">
+                  <h2 className="text-xl font-semibold text-[#131b2e]">
                     Customer Reviews
                   </h2>
                   <Button
@@ -5468,7 +5555,7 @@ const UserDashboard = () => {
                 <div className="bg-[#f5f3ff] rounded-xl p-4 mb-6">
                   <div className="flex items-center">
                     <div className="mr-4 text-center">
-                      <div className="text-3xl font-bold text-[#2b3939]">{averageRating}</div>
+                      <div className="text-3xl font-bold text-[#131b2e]">{averageRating}</div>
                       <div className="flex text-amber-500 justify-center mt-1">
                         {Array(5).fill(0).map((_, i) => (
                           <Star
@@ -5479,7 +5566,7 @@ const UserDashboard = () => {
                           />
                         ))}
                       </div>
-                      <div className="text-sm text-gray-500 mt-1">
+                      <div className="text-sm text-[#777587] mt-1">
                         {mergedReviews.length || 0} reviews
                       </div>
                     </div>
@@ -5500,7 +5587,7 @@ const UserDashboard = () => {
                                   style={{ width: `${percentage}%` }}
                                 ></div>
                               </div>
-                              <div className="w-12 text-right ml-2 text-gray-500">
+                              <div className="w-12 text-right ml-2 text-[#777587]">
                                 {reviewsWithRating}
                               </div>
                             </div>
@@ -5516,8 +5603,8 @@ const UserDashboard = () => {
                     mergedReviews.map((review, index) => (
                       <Card key={index} className="p-4">
                         <div className="flex justify-between">
-                          <div className="font-medium text-[#2b3939] flex items-center">
-                            <User size={16} className="mr-2 text-gray-500" />
+                          <div className="font-medium text-[#131b2e] flex items-center">
+                            <User size={16} className="mr-2 text-[#777587]" />
                             {review.display_name || review.user}
                             {review.verified_purchase ? (
                               <span className="ml-2 rounded-full bg-[#e9fff5] px-2 py-0.5 text-[10px] font-semibold text-[#00a36c]">
@@ -5536,7 +5623,7 @@ const UserDashboard = () => {
                             ))}
                           </div>
                         </div>
-                        <p className="text-sm text-gray-600 mt-2">{review.comment}</p>
+                        <p className="text-sm text-[#464555] mt-2">{review.comment}</p>
                         {review.photo_url ? (
                           <img
                             src={review.photo_url}
@@ -5546,18 +5633,18 @@ const UserDashboard = () => {
                             decoding="async"
                           />
                         ) : null}
-                        <div className="flex justify-between items-center mt-3 pt-3 border-t border-gray-100 text-xs text-gray-500">
+                        <div className="flex justify-between items-center mt-3 pt-3 border-t border-gray-100 text-xs text-[#777587]">
                           <span>{review.created_at ? new Date(review.created_at).toLocaleDateString("en-IN") : "Recently"}</span>
                           <div className="flex space-x-2">
                             <button
-                              className="flex items-center hover:text-[#2b3939]"
+                              className="flex items-center hover:text-[#131b2e]"
                               onClick={() => handleReviewHelpful(review)}
                             >
                               <ThumbsUp size={12} className="mr-1" />
                               Helpful
                             </button>
                             <button
-                              className="flex items-center hover:text-[#2b3939]"
+                              className="flex items-center hover:text-[#131b2e]"
                               onClick={() => handleShareReview(review)}
                             >
                               <Share size={12} className="mr-1" />
@@ -5570,8 +5657,8 @@ const UserDashboard = () => {
                   ) : (
                     <div className="text-center py-8">
                       <Star size={36} className="mx-auto mb-3 text-gray-300" />
-                      <h3 className="text-lg font-medium text-[#2b3939] mb-1">No reviews yet</h3>
-                      <p className="text-gray-500 mb-4">Be the first to share your experience!</p>
+                      <h3 className="text-lg font-medium text-[#131b2e] mb-1">No reviews yet</h3>
+                      <p className="text-[#777587] mb-4">Be the first to share your experience!</p>
                       <Button
                         variant="primary"
                         icon={<PlusCircle size={16} />}
@@ -5589,16 +5676,17 @@ const UserDashboard = () => {
 
             {activeTab === 'location' && (
               <div>
-                <h2 className="text-xl font-semibold text-[#2b3939] mb-4">
+                <h2 className="text-xl font-semibold text-[#131b2e] mb-4">
                   Store Location
                 </h2>
 
-                <div className="rounded-2xl overflow-hidden h-64 mb-6 border border-gray-200 shadow-lg">
+                <div className="rounded-2xl overflow-hidden mb-6 border border-[#e8e6f0] shadow-lg" style={{height: "420px"}}>
                   <MapContainer
                     center={[store.location.latitude, store.location.longitude]}
-                    zoom={15}
-                    className="h-64 w-full"
-                    style={{ background: "#f9f9f9" }}
+                    zoom={16}
+                    className="w-full"
+                    style={{height: "420px"}}
+                    style={{ background: "#f9f9f9", height: "420px" }}
                     zoomAnimation={false}
                     markerZoomAnimation={false}
                     fadeAnimation={false}
@@ -5635,24 +5723,53 @@ const UserDashboard = () => {
                   </MapContainer>
                 </div>
 
+                {/* Navigate button */}
+                <div className="mb-5 flex gap-3">
+                  <button
+                    type="button"
+                    onClick={() => openNativeMaps(
+                      { lat: store.location.latitude, lng: store.location.longitude },
+                      userLocation ? { lat: userLocation.latitude, lng: userLocation.longitude } : null,
+                      "driving"
+                    )}
+                    className="flex-1 flex items-center justify-center gap-2 rounded-full bg-[#4f46e5] py-3 text-sm font-bold text-white shadow hover:bg-[#4338ca] active:scale-95 transition-all"
+                  >
+                    <Navigation size={16} />
+                    Navigate to {store.name}
+                  </button>
+                  {userLocation && (
+                    <button
+                      type="button"
+                      onClick={() => openNativeMaps(
+                        { lat: store.location.latitude, lng: store.location.longitude },
+                        { lat: userLocation.latitude, lng: userLocation.longitude },
+                        "walking"
+                      )}
+                      className="flex items-center gap-2 rounded-full border border-[#4f46e5]/20 bg-white px-5 py-3 text-sm font-bold text-[#4f46e5] hover:bg-[#eef2ff] active:scale-95 transition-all"
+                    >
+                      Walk
+                    </button>
+                  )}
+                </div>
+
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
                   <Card className="p-4">
-                    <h3 className="font-medium text-[#2b3939] mb-2 flex items-center">
+                    <h3 className="font-medium text-[#131b2e] mb-2 flex items-center">
                       <MapPin size={16} className="mr-2 text-red-500" />
                       Distance & Travel
                     </h3>
                     <div className="space-y-2 text-sm">
                       <div className="flex justify-between">
-                        <span className="text-gray-600">Distance from You:</span>
-                        <span className="font-medium text-[#2b3939]">{store.distance} km</span>
+                        <span className="text-[#464555]">Distance from You:</span>
+                        <span className="font-medium text-[#131b2e]">{store.distance} km</span>
                       </div>
                       <div className="flex justify-between">
-                        <span className="text-gray-600">Estimated Time:</span>
-                        <span className="font-medium text-[#2b3939]">{store.eta}</span>
+                        <span className="text-[#464555]">Estimated Time:</span>
+                        <span className="font-medium text-[#131b2e]">{store.eta}</span>
                       </div>
                       <div className="flex justify-between">
-                        <span className="text-gray-600">Location:</span>
-                        <span className="font-medium text-[#2b3939]">
+                        <span className="text-[#464555]">Location:</span>
+                        <span className="font-medium text-[#131b2e]">
                           {store.location.latitude.toFixed(4)}, {store.location.longitude.toFixed(4)}
                         </span>
                       </div>
@@ -5662,12 +5779,14 @@ const UserDashboard = () => {
                       className="w-full mt-3 py-2"
                       icon={<Navigation size={14} />}
                       onClick={() => {
+                        const destination = `${store.location.latitude},${store.location.longitude}`;
+                        const params = new URLSearchParams({ api: "1", destination, travelmode: "driving" });
                         if (userLocation) {
-                          const destination = `${store.location.latitude},${store.location.longitude}`;
-                          const origin = `${userLocation.latitude},${userLocation.longitude}`;
-                          const url = `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${destination}&travelmode=driving`;
-                          window.open(url, '_blank');
+                          params.set("origin", `${userLocation.latitude},${userLocation.longitude}`);
+                        } else {
+                          showToast("Enable location for turn-by-turn directions.", "info");
                         }
+                        window.open(`https://www.google.com/maps/dir/?${params.toString()}`, "_blank", "noopener");
                       }}
                     >
                       Get Directions
@@ -5675,11 +5794,11 @@ const UserDashboard = () => {
                   </Card>
 
                   <Card className="p-4">
-                    <h3 className="font-medium text-[#2b3939] mb-2 flex items-center">
+                    <h3 className="font-medium text-[#131b2e] mb-2 flex items-center">
                       <Share size={16} className="mr-2 text-blue-500" />
                       Share & Save
                     </h3>
-                    <p className="text-sm text-gray-600 mb-3">
+                    <p className="text-sm text-[#464555] mb-3">
                       Share this store with friends or save it to your favorites for quick access.
                     </p>
                     <div className="flex space-x-2">
@@ -5872,7 +5991,7 @@ const UserDashboard = () => {
                   {msg.type === "typing" ? (
                     <TypingIndicator />
                   ) : msg.type === "product-suggestions" ? (
-                    <div className="bg-white rounded-xl sm:rounded-2xl p-2 sm:p-3 border border-gray-200 shadow-sm">
+                    <div className="bg-white rounded-xl sm:rounded-2xl p-2 sm:p-3 border border-[#e8e6f0] shadow-sm">
                       <div className="flex gap-2 overflow-x-auto py-1 pb-2 hide-scrollbar">
                         {msg.products.map(product => (
                           <motion.div
@@ -5910,14 +6029,14 @@ const UserDashboard = () => {
                                   handleCardImageError(event, product.storeName || `store-${product.storeId}`)
                                 }
                               />
-                              <span className="text-[10px] text-gray-500 truncate">{product.storeName}</span>
+                              <span className="text-[10px] text-[#777587] truncate">{product.storeName}</span>
                             </div>
                           </motion.div>
                         ))}
                       </div>
                     </div>
                   ) : msg.type === "store-suggestions" ? (
-                    <div className="bg-white rounded-xl sm:rounded-2xl p-2 sm:p-3 border border-gray-200 shadow-sm">
+                    <div className="bg-white rounded-xl sm:rounded-2xl p-2 sm:p-3 border border-[#e8e6f0] shadow-sm">
                       <div className="grid grid-cols-2 gap-2">
                         {msg.stores.map(store => (
                           <motion.div
@@ -5942,7 +6061,7 @@ const UserDashboard = () => {
                             />
                             <div>
                               <div className="text-[10px] sm:text-xs font-medium truncate">{store.name}</div>
-                              <div className="text-[8px] sm:text-[10px] text-gray-500">{store.distance}km • {store.rating}★</div>
+                              <div className="text-[8px] sm:text-[10px] text-[#777587]">{store.distance}km • {store.rating}★</div>
                             </div>
                           </motion.div>
                         ))}
@@ -5990,7 +6109,7 @@ const UserDashboard = () => {
                         )}
                       </motion.div>
                       <div
-                        className={`text-[10px] sm:text-xs mt-1 text-gray-500 ${
+                        className={`text-[10px] sm:text-xs mt-1 text-[#777587] ${
                           msg.type === "user" ? "text-right" : "text-left"
                         }`}
                       >
@@ -6010,7 +6129,7 @@ const UserDashboard = () => {
               )}
             </div>
 
-            <div className="p-2 sm:p-3 border-t border-gray-200 bg-white">
+            <div className="p-2 sm:p-3 border-t border-[#e8e6f0] bg-white">
               <div className="mb-2 flex flex-wrap gap-1 sm:gap-2">
                 {/* Dynamic personalized chat suggestions */}
                 {getChatSuggestions().map((suggestion, index) => (
@@ -6122,10 +6241,10 @@ const UserDashboard = () => {
           onClick={(e) => e.stopPropagation()}
         >
           <div className="flex justify-between items-center mb-6">
-            <h2 className="text-xl font-semibold text-[#2b3939]">{t("PROFILE", currentLanguageCode)}</h2>
+            <h2 className="text-xl font-semibold text-[#131b2e]">{t("PROFILE", currentLanguageCode)}</h2>
             <button
               onClick={() => setShowUserProfile(false)}
-              className="p-2 rounded-full transition-colors hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500"
+              className="p-2 rounded-full transition-colors hover:bg-[#f2f1fa] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500"
               aria-label="Close profile menu"
             >
               <X size={20} />
@@ -6216,7 +6335,14 @@ const UserDashboard = () => {
               <Heart size={16} className="mr-2 text-[#ba6a4c]" />
               {t("SAVED_LOCATIONS", currentLanguageCode)}
             </h4>
-            <div className="space-y-3 text-gray-700">
+            <div className="space-y-3 text-[#131b2e]">
+              {currentUserProfile.savedLocations.length === 0 && (
+                <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[#d7c4b8] bg-[#faf9ff] py-6 text-center">
+                  <MapPin size={28} className="text-[#4f46e5]/30" />
+                  <p className="text-sm font-medium text-[#464555]">No saved locations yet</p>
+                  <p className="max-w-[220px] text-xs text-[#777587]">Add your home, work, or favourite spots to get there faster.</p>
+                </div>
+              )}
               {currentUserProfile.savedLocations.map((location, index) => (
                 <motion.div
                   key={index}
@@ -6251,7 +6377,7 @@ const UserDashboard = () => {
             </h4>
             <div className="space-y-2">
               <label className="flex flex-col gap-2 rounded-2xl border border-[#4f46e5]/10 bg-[#f2f3ff] px-3 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
-                <span className="font-medium text-gray-700">{t("LANGUAGE", currentLanguageCode)}</span>
+                <span className="font-medium text-[#131b2e]">{t("LANGUAGE", currentLanguageCode)}</span>
                 <select
                   value={currentLanguageCode}
                   onChange={(event) => {
@@ -6271,24 +6397,24 @@ const UserDashboard = () => {
                 </select>
               </label>
               <div className="flex items-center justify-between text-sm">
-                <span className="text-gray-700">{t("ORDER_UPDATES", currentLanguageCode)}</span>
+                <span className="text-[#131b2e]">{t("ORDER_UPDATES", currentLanguageCode)}</span>
                 <label className="relative inline-flex items-center cursor-pointer">
                   <input type="checkbox" className="sr-only peer" defaultChecked />
-                  <div className="w-9 h-5 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#2b3939]"></div>
+                  <div className="w-9 h-5 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#131b2e]"></div>
                 </label>
               </div>
               <div className="flex items-center justify-between text-sm">
-                <span className="text-gray-700">{t("PROMOTIONS_DEALS", currentLanguageCode)}</span>
+                <span className="text-[#131b2e]">{t("PROMOTIONS_DEALS", currentLanguageCode)}</span>
                 <label className="relative inline-flex items-center cursor-pointer">
                   <input type="checkbox" className="sr-only peer" defaultChecked />
-                  <div className="w-9 h-5 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#2b3939]"></div>
+                  <div className="w-9 h-5 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#131b2e]"></div>
                 </label>
               </div>
               <div className="flex items-center justify-between text-sm">
-                <span className="text-gray-700">{t("STORE_RECOMMENDATIONS", currentLanguageCode)}</span>
+                <span className="text-[#131b2e]">{t("STORE_RECOMMENDATIONS", currentLanguageCode)}</span>
                 <label className="relative inline-flex items-center cursor-pointer">
                   <input type="checkbox" className="sr-only peer" />
-                  <div className="w-9 h-5 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#2b3939]"></div>
+                  <div className="w-9 h-5 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#131b2e]"></div>
                 </label>
               </div>
             </div>
@@ -6458,13 +6584,13 @@ const UserDashboard = () => {
           onClick={(e) => e.stopPropagation()}
         >
           <div className="flex justify-between items-center mb-6">
-            <h2 className="text-xl font-semibold text-[#2b3939] flex items-center">
+            <h2 className="text-xl font-semibold text-[#131b2e] flex items-center">
               <Bell size={20} className="mr-2" />
               Notifications
             </h2>
             <button
               onClick={() => setShowNotifications(false)}
-              className="p-2 rounded-full transition-colors hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500"
+              className="p-2 rounded-full transition-colors hover:bg-[#f2f1fa] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500"
               aria-label="Close notifications"
             >
               <X size={20} />
@@ -6472,11 +6598,11 @@ const UserDashboard = () => {
           </div>
 
           <div className="flex items-center justify-between mb-4">
-            <div className="text-sm text-gray-600">
+            <div className="text-sm text-[#464555]">
               {notificationItems.filter((n) => !n.read).length} unread
             </div>
             <button
-              className="text-sm text-[#2b3939] hover:underline flex items-center"
+              className="text-sm text-[#131b2e] hover:underline flex items-center"
               onClick={markAllNotificationsRead}
             >
               <Check size={14} className="mr-1" />
@@ -6525,19 +6651,19 @@ const UserDashboard = () => {
                   </div>
                   <div className="flex-1">
                     <div className="flex justify-between">
-                      <h4 className="font-medium text-[#2b3939]">
+                      <h4 className="font-medium text-[#131b2e]">
                         {notification.title}
                       </h4>
-                      <span className="text-xs text-gray-500">
+                      <span className="text-xs text-[#777587]">
                         {notification.time}
                       </span>
                     </div>
-                    <p className="text-sm text-gray-600 mt-1">
+                    <p className="text-sm text-[#464555] mt-1">
                       {notification.message}
                     </p>
                     {notification.actionable && (
                       <button
-                        className="mt-2 text-xs font-medium text-[#2b3939] hover:underline flex items-center"
+                        className="mt-2 text-xs font-medium text-[#131b2e] hover:underline flex items-center"
                         onClick={() => handleNotificationAction(notification)}
                       >
                         {notification.actionText}
@@ -6594,15 +6720,15 @@ const UserDashboard = () => {
               <div className="flex flex-col items-center">
                 <div
                   className={`w-2 h-2 rounded-full flex-shrink-0 transition-colors ${
-                    done ? "bg-[#2b3939]" : "bg-gray-200"
-                  } ${active ? "ring-2 ring-[#2b3939]/30 ring-offset-1" : ""}`}
+                    done ? "bg-[#131b2e]" : "bg-gray-200"
+                  } ${active ? "ring-2 ring-[#131b2e]/30 ring-offset-1" : ""}`}
                 />
-                <span className={`text-[9px] mt-0.5 whitespace-nowrap ${done ? "text-[#2b3939] font-semibold" : "text-gray-300"}`}>
+                <span className={`text-[9px] mt-0.5 whitespace-nowrap ${done ? "text-[#131b2e] font-semibold" : "text-gray-300"}`}>
                   {step.split(" ")[0]}
                 </span>
               </div>
               {i < ORDER_STEPS.length - 1 && (
-                <div className={`h-px flex-1 mx-0.5 mb-3 ${i < activeIdx ? "bg-[#2b3939]" : "bg-gray-200"}`} />
+                <div className={`h-px flex-1 mx-0.5 mb-3 ${i < activeIdx ? "bg-[#131b2e]" : "bg-gray-200"}`} />
               )}
             </div>
           );
@@ -6631,7 +6757,7 @@ const UserDashboard = () => {
         <div>
           <div className="mb-6">
             <div className="flex justify-between items-center">
-              <h2 className="text-2xl font-semibold text-[#2b3939] mb-2">
+              <h2 className="text-2xl font-semibold text-[#131b2e] mb-2">
                 Search Results for "{searchTerm}"
               </h2>
               <Button
@@ -6651,7 +6777,7 @@ const UserDashboard = () => {
             </div>
 
             {filteredResults.allProducts && (
-              <p className="text-gray-600">
+              <p className="text-[#464555]">
                 {filteredResults.allProducts.length} products found across{" "}
                 {filteredResults.storeGroups?.length || 0} stores
               </p>
@@ -6660,14 +6786,14 @@ const UserDashboard = () => {
             {/* Enhanced search filters */}
             <div className="flex items-center mt-4 space-x-2 overflow-x-auto pb-2 hide-scrollbar">
               <button
-                className={`text-sm px-3 py-1.5 rounded-full border flex items-center ${showFilters ? 'bg-[#2b3939] text-white border-[#2b3939]' : 'bg-white text-[#2b3939] border-gray-200 hover:border-[#2b3939]'}`}
+                className={`text-sm px-3 py-1.5 rounded-full border flex items-center ${showFilters ? 'bg-[#131b2e] text-white border-[#131b2e]' : 'bg-white text-[#131b2e] border-[#e8e6f0] hover:border-[#131b2e]'}`}
                 onClick={() => setShowFilters(!showFilters)}
               >
                 <Filter size={14} className="mr-1.5" />
                 Filters
               </button>
 
-              <div className="flex items-center text-sm px-3 py-1.5 rounded-full bg-white border border-gray-200">
+              <div className="flex items-center text-sm px-3 py-1.5 rounded-full bg-white border border-[#e8e6f0]">
                 <Star size={14} className="mr-1.5 text-amber-500" />
                 <select
                   className="appearance-none bg-transparent pr-6 focus:outline-none"
@@ -6681,7 +6807,7 @@ const UserDashboard = () => {
                   <option value="price-low">Price: Low to High</option>
                   <option value="price-high">Price: High to Low</option>
                 </select>
-                <ChevronDown size={14} className="ml-1 text-gray-500" />
+                <ChevronDown size={14} className="ml-1 text-[#777587]" />
               </div>
 
               {categoryFilter && (
@@ -6690,7 +6816,7 @@ const UserDashboard = () => {
                   {categoryFilter}
                   <button
                     onClick={() => setCategoryFilter(null)}
-                    className="ml-1.5 text-gray-500 hover:text-[#2b3939]"
+                    className="ml-1.5 text-[#777587] hover:text-[#131b2e]"
                   >
                     <X size={14} />
                   </button>
@@ -6699,12 +6825,12 @@ const UserDashboard = () => {
             </div>
 
             {/* Search tabs */}
-            <div className="mt-4 flex border-b border-gray-200">
+            <div className="mt-4 flex border-b border-[#e8e6f0]">
               <button
                 className={`px-4 py-2 border-b-2 ${
                   !showProductView
-                    ? "border-[#2b3939] text-[#2b3939] font-medium"
-                    : "border-transparent text-gray-500 hover:text-[#2b3939]"
+                    ? "border-[#131b2e] text-[#131b2e] font-medium"
+                    : "border-transparent text-[#777587] hover:text-[#131b2e]"
                 } transition-colors`}
                 onClick={() => setShowProductView(false)}
               >
@@ -6714,8 +6840,8 @@ const UserDashboard = () => {
               <button
                 className={`px-4 py-2 border-b-2 ${
                   showProductView
-                    ? "border-[#2b3939] text-[#2b3939] font-medium"
-                    : "border-transparent text-gray-500 hover:text-[#2b3939]"
+                    ? "border-[#131b2e] text-[#131b2e] font-medium"
+                    : "border-transparent text-[#777587] hover:text-[#131b2e]"
                 } transition-colors`}
                 onClick={() => setShowProductView(true)}
               >
@@ -6727,21 +6853,21 @@ const UserDashboard = () => {
             {/* Advanced filters panel */}
             {showFilters && (
               <motion.div
-                className="mt-4 p-4 bg-[#f5f3ff] rounded-xl border border-gray-200"
+                className="mt-4 p-4 bg-[#f5f3ff] rounded-xl border border-[#e8e6f0]"
                 initial={{ opacity: 0, height: 0 }}
                 animate={{ opacity: 1, height: 'auto' }}
                 exit={{ opacity: 0, height: 0 }}
                 transition={{ duration: 0.2 }}
               >
-                <h3 className="font-medium text-[#2b3939] mb-3">Filter Results</h3>
+                <h3 className="font-medium text-[#131b2e] mb-3">Filter Results</h3>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                    <label className="block text-sm font-medium text-[#131b2e] mb-1">
                       Category
                     </label>
                     <select
-                      className="w-full p-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2b3939] focus:border-[#2b3939]"
+                      className="w-full p-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#131b2e] focus:border-[#131b2e]"
                       value={categoryFilter || ""}
                       onChange={(e) => setCategoryFilter(e.target.value || null)}
                     >
@@ -6753,11 +6879,11 @@ const UserDashboard = () => {
                   </div>
 
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                    <label className="block text-sm font-medium text-[#131b2e] mb-1">
                       Store Type
                     </label>
                     <select
-                      className="w-full p-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2b3939] focus:border-[#2b3939]"
+                      className="w-full p-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#131b2e] focus:border-[#131b2e]"
                       value={categoryFilter || ""}
                       onChange={(e) => setCategoryFilter(e.target.value || null)}
                     >
@@ -6769,11 +6895,11 @@ const UserDashboard = () => {
                   </div>
 
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                    <label className="block text-sm font-medium text-[#131b2e] mb-1">
                       Distance
                     </label>
                     <select
-                      className="w-full p-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2b3939] focus:border-[#2b3939]"
+                      className="w-full p-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#131b2e] focus:border-[#131b2e]"
                     >
                       <option value="any">Any Distance</option>
                       <option value="1">Within 1 km</option>
@@ -6861,7 +6987,7 @@ const UserDashboard = () => {
                               />
                             </div>
                             <div>
-                              <h3 className="text-lg font-semibold text-[#2b3939]">
+                              <h3 className="text-lg font-semibold text-[#131b2e]">
                                 {store.name}
                               </h3>
                               <div className="flex items-center mt-1 flex-wrap">
@@ -6872,7 +6998,7 @@ const UserDashboard = () => {
                                   </span>
                                 </div>
                                 <span className="mx-2 text-gray-300">•</span>
-                                <span className="text-sm text-gray-600">
+                                <span className="text-sm text-[#464555]">
                                   {store.distance} km
                                 </span>
                                 <span className="mx-2 text-gray-300">•</span>
@@ -6894,7 +7020,7 @@ const UserDashboard = () => {
                         </div>
 
                         <div className="pl-2 border-l-2 border-gray-100">
-                          <h4 className="text-sm font-medium text-[#2b3939] mb-2 flex items-center">
+                          <h4 className="text-sm font-medium text-[#131b2e] mb-2 flex items-center">
                             <ShoppingBag size={14} className="mr-1" />
                             {matchingProducts.length} matching products
                           </h4>
@@ -6919,10 +7045,10 @@ const UserDashboard = () => {
                                     }
                                   />
                                 </div>
-                                <p className="text-xs text-[#2b3939] mt-1 truncate">
+                                <p className="text-xs text-[#131b2e] mt-1 truncate">
                                   {product.name}
                                 </p>
-                                <p className="text-xs font-medium text-[#2b3939]">
+                                <p className="text-xs font-medium text-[#131b2e]">
                                   {product.price}
                                 </p>
                               </motion.div>
@@ -6934,7 +7060,7 @@ const UserDashboard = () => {
                                 whileHover={{ y: -4 }}
                                 whileTap={{ scale: 0.95 }}
                               >
-                                <p className="text-[#2b3939] text-xs font-medium text-center px-2">
+                                <p className="text-[#131b2e] text-xs font-medium text-center px-2">
                                   +{matchingProducts.length - 5} more products
                                 </p>
                               </motion.div>
@@ -6955,10 +7081,10 @@ const UserDashboard = () => {
               transition={{ duration: 0.3 }}
             >
               <Search size={40} className="mx-auto mb-4 text-gray-400" />
-              <h3 className="text-xl font-medium text-[#2b3939] mb-2">
+              <h3 className="text-xl font-medium text-[#131b2e] mb-2">
                 No products found
               </h3>
-              <p className="text-gray-600 mb-4">
+              <p className="text-[#464555] mb-4">
                 We couldn't find any products matching "{searchTerm}". Try a
                 different search term or browse our stores.
               </p>
@@ -7039,16 +7165,16 @@ const UserDashboard = () => {
                       <div className="text-xs sm:text-sm">Rating: {store.rating}⭐</div>
                       <button
                         onClick={() => {
-                          // Open Google Maps directions in a new tab
-                          const destination = `${store.location.latitude},${store.location.longitude}`;
-                          const origin = `${userLocation.latitude},${userLocation.longitude}`;
-                          const url = `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${destination}&travelmode=driving`;
-                          window.open(url, '_blank');
+                          openNativeMaps(
+                            { lat: store.location.latitude, lng: store.location.longitude },
+                            userLocation ? { lat: userLocation.latitude, lng: userLocation.longitude } : null,
+                            "driving"
+                          );
                         }}
-                        className="mt-2 w-full py-1.5 px-2 bg-[#2b3939] hover:bg-[#364646] text-white text-xs sm:text-sm rounded-md flex items-center justify-center gap-1.5 transition-colors"
+                        className="mt-2 w-full py-1.5 px-2 bg-[#4f46e5] hover:bg-[#4338ca] text-white text-xs sm:text-sm rounded-md flex items-center justify-center gap-1.5 transition-colors active:scale-95"
                       >
-                        <MapPin size={14} />
-                        Get Directions
+                        <Navigation size={14} />
+                        Navigate
                       </button>
                     </Popup>
                   </Marker>
@@ -7062,13 +7188,13 @@ const UserDashboard = () => {
         <div className="mb-6 grid grid-cols-1 gap-4 md:grid-cols-3">
           <Card variant="secondary" className="p-5 col-span-1 relative overflow-hidden">
             <div className="absolute top-0 right-0 h-20 w-20 rounded-full bg-[#fdd6fd] -mr-10 -mt-10"></div>
-            <h3 className="relative mb-2 text-lg font-semibold text-[#2b3939]">
+            <h3 className="relative mb-2 text-lg font-semibold text-[#131b2e]">
               Nearby stores
             </h3>
-            <p className="relative mb-1 text-3xl font-bold text-[#2b3939]">
+            <p className="relative mb-1 text-3xl font-bold text-[#131b2e]">
               {visibleStores.length}
             </p>
-            <p className="relative mb-3 text-gray-600">
+            <p className="relative mb-3 text-[#464555]">
               Stores currently visible within your local shopping radius.
             </p>
             <Button
@@ -7082,13 +7208,13 @@ const UserDashboard = () => {
 
           <Card variant="accent" className="p-5 col-span-1 relative overflow-hidden">
             <div className="absolute top-0 right-0 h-20 w-20 rounded-full bg-[#bce5ff] -mr-10 -mt-10"></div>
-            <h3 className="relative mb-2 text-lg font-semibold text-[#2b3939]">
+            <h3 className="relative mb-2 text-lg font-semibold text-[#131b2e]">
               Order activity
             </h3>
-            <p className="relative mb-1 text-3xl font-bold text-[#2b3939]">
+            <p className="relative mb-1 text-3xl font-bold text-[#131b2e]">
               {activeScheduledCount}
             </p>
-            <p className="relative mb-3 text-gray-600">
+            <p className="relative mb-3 text-[#464555]">
               Scheduled or active deliveries that still need your attention.
             </p>
             <Button
@@ -7102,13 +7228,13 @@ const UserDashboard = () => {
 
           <Card variant="primary" className="p-5 col-span-1 relative overflow-hidden">
             <div className="absolute top-0 right-0 h-20 w-20 rounded-full bg-[#ddd4ca] -mr-10 -mt-10"></div>
-            <h3 className="relative mb-2 text-lg font-semibold text-[#2b3939]">
+            <h3 className="relative mb-2 text-lg font-semibold text-[#131b2e]">
               Quick help
             </h3>
-            <p className="relative mb-1 text-3xl font-bold text-[#2b3939]">
+            <p className="relative mb-1 text-3xl font-bold text-[#131b2e]">
               {unreadNotificationsCount}
             </p>
-            <p className="relative mb-3 text-gray-600">
+            <p className="relative mb-3 text-[#464555]">
               Unread updates plus fast access to your orders, stores, and account details.
             </p>
             <Button
@@ -7123,7 +7249,7 @@ const UserDashboard = () => {
 
         <div className="mb-8">
           <div className="flex justify-between items-center mb-4">
-            <h2 className="text-2xl font-semibold text-[#2b3939]">
+            <h2 className="text-2xl font-semibold text-[#131b2e]">
               Nearby Stores
             </h2>
             <div className="flex space-x-2">
@@ -7183,7 +7309,7 @@ const UserDashboard = () => {
 
         <div className="mb-8">
           <div className="flex justify-between items-center mb-4">
-            <h2 className="text-2xl font-semibold text-[#2b3939]">
+            <h2 className="text-2xl font-semibold text-[#131b2e]">
               Popular Categories
             </h2>
             <Button
@@ -7222,7 +7348,7 @@ const UserDashboard = () => {
                     {category.accentIcon}
                   </motion.div>
                 </div>
-                <span className="text-sm font-medium text-[#2b3939] group-hover:font-semibold transition-all">
+                <span className="text-sm font-medium text-[#131b2e] group-hover:font-semibold transition-all">
                   {category.name}
                 </span>
               </motion.div>
@@ -7232,7 +7358,7 @@ const UserDashboard = () => {
 
         <div className="mb-8">
           <div className="flex justify-between items-center mb-4">
-            <h2 className="text-2xl font-semibold text-[#2b3939]">
+            <h2 className="text-2xl font-semibold text-[#131b2e]">
               Recent Orders
             </h2>
             <Button
@@ -7250,11 +7376,11 @@ const UserDashboard = () => {
               <Card key={order.id} className="p-4 hover:shadow-md transition-shadow">
                 <div className="flex justify-between items-start mb-3">
                   <div>
-                    <h3 className="font-medium text-[#2b3939] flex items-center">
+                    <h3 className="font-medium text-[#131b2e] flex items-center">
                       {order.item}
-                      <span className="ml-2 text-xs text-gray-500">{order.id}</span>
+                      <span className="ml-2 text-xs text-[#777587]">{order.id}</span>
                     </h3>
-                    <p className="text-sm text-gray-500">{order.store}</p>
+                    <p className="text-sm text-[#777587]">{order.store}</p>
                   </div>
                   <Badge
                     text={order.status}
@@ -7265,13 +7391,13 @@ const UserDashboard = () => {
                 </div>
                 <OrderStatusBar status={order.status} />
                 <div className="flex justify-between items-center text-sm">
-                  <div className="text-gray-600">{order.date}</div>
-                  <div className="font-medium text-[#2b3939]">
+                  <div className="text-[#464555]">{order.date}</div>
+                  <div className="font-medium text-[#131b2e]">
                     {order.amount}
                   </div>
                 </div>
                 <div className="mt-3 pt-3 border-t border-gray-100 flex justify-between items-center">
-                  <div className="text-xs text-gray-500">{formatRenderableValue(order.address)}</div>
+                  <div className="text-xs text-[#777587]">{formatRenderableValue(order.address)}</div>
                   <Button
                     variant="secondary"
                     className="py-1 px-3 text-xs"
@@ -7557,6 +7683,19 @@ const UserDashboard = () => {
 
         return (
           <div>
+            {outsideServiceArea && !locationDenied ? (
+              <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm">
+                <div className="flex items-start gap-3">
+                  <MapPin size={18} className="mt-0.5 shrink-0 text-amber-600" />
+                  <div>
+                    <p className="font-semibold text-amber-900">BlipOut isn&apos;t in your area yet</p>
+                    <p className="mt-1 text-amber-700">
+                      We&apos;re expanding fast. You can still browse stores, but ordering is only available in our approved service areas.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            ) : null}
             {locationDenied ? (
               <div className="mb-4 rounded-2xl border border-[#f6c6c6] bg-[#fff5f5] px-4 py-3 text-sm font-medium text-[#c24141]">
                 <div>Enable location to see stores near you.</div>
@@ -7638,8 +7777,8 @@ const UserDashboard = () => {
               <button
                 className={`px-3 py-1.5 rounded-full text-sm flex items-center ${
                   !categoryFilter
-                    ? "bg-[#2b3939] text-white"
-                    : "bg-white border border-gray-200 text-[#2b3939]"
+                    ? "bg-[#131b2e] text-white"
+                    : "bg-white border border-[#e8e6f0] text-[#131b2e]"
                 }`}
                 onClick={() => setCategoryFilter(null)}
               >
@@ -7649,8 +7788,8 @@ const UserDashboard = () => {
               <button
                 className={`px-3 py-1.5 rounded-full border text-sm flex items-center ${
                   sortOption === "rating"
-                    ? "bg-[#2b3939] text-white border-[#2b3939]"
-                    : "bg-white border-gray-200 text-[#2b3939]"
+                    ? "bg-[#131b2e] text-white border-[#131b2e]"
+                    : "bg-white border-[#e8e6f0] text-[#131b2e]"
                 }`}
                 onClick={() =>
                   setSortOption((prev) => (prev === "rating" ? "relevance" : "rating"))
@@ -7662,8 +7801,8 @@ const UserDashboard = () => {
               <button
                 className={`px-3 py-1.5 rounded-full border text-sm flex items-center ${
                   showFilters
-                    ? "bg-[#2b3939] text-white border-[#2b3939]"
-                    : "bg-white border-gray-200 text-[#2b3939]"
+                    ? "bg-[#131b2e] text-white border-[#131b2e]"
+                    : "bg-white border-[#e8e6f0] text-[#131b2e]"
                 }`}
                 onClick={() => setShowFilters((prev) => !prev)}
               >
@@ -7681,8 +7820,8 @@ const UserDashboard = () => {
                   key={type}
                   className={`px-3 py-1.5 rounded-full text-sm whitespace-nowrap ${
                     categoryFilter === type
-                      ? "bg-[#2b3939] text-white"
-                      : "bg-white border border-gray-200 text-[#2b3939]"
+                      ? "bg-[#131b2e] text-white"
+                      : "bg-white border border-[#e8e6f0] text-[#131b2e]"
                   }`}
                   onClick={() =>
                     setCategoryFilter((prev) => (prev === type ? null : type))
@@ -7804,15 +7943,15 @@ const UserDashboard = () => {
             <div className="flex justify-between items-start">
               <div>
                 <div className="flex items-center">
-                  <h3 className="font-medium text-[#2b3939]">
+                  <h3 className="font-medium text-[#131b2e]">
                     {order.item}
                   </h3>
                   <span className="mx-2 text-gray-300">•</span>
-                  <span className="text-sm text-gray-600">
+                  <span className="text-sm text-[#464555]">
                     {order.id}
                   </span>
                 </div>
-                <p className="text-sm text-gray-500 mt-1">
+                <p className="text-sm text-[#777587] mt-1">
                   {order.store}
                 </p>
               </div>
@@ -7826,13 +7965,13 @@ const UserDashboard = () => {
               />
             </div>
             <div className="flex justify-between items-center mt-3 text-sm">
-              <div className="text-gray-600">{order.date}</div>
-              <div className="font-medium text-[#2b3939]">
+              <div className="text-[#464555]">{order.date}</div>
+              <div className="font-medium text-[#131b2e]">
                 {order.amount}
               </div>
             </div>
             <div className="mt-3 pt-3 border-t border-gray-100 flex justify-between items-center">
-              <p className="text-sm text-gray-500 flex items-center">
+              <p className="text-sm text-[#777587] flex items-center">
                 <MapPin size={14} className="mr-1" />
                 {formatRenderableValue(order.address)}
               </p>
@@ -7901,15 +8040,15 @@ const UserDashboard = () => {
 
         return (
           <div>
-            <h2 className="text-2xl font-semibold text-[#2b3939] mb-6">
+            <h2 className="text-2xl font-semibold text-[#131b2e] mb-6">
               Your Orders
             </h2>
-            <div className="flex items-center mb-6 border-b border-gray-200">
+            <div className="flex items-center mb-6 border-b border-[#e8e6f0]">
               <button
                 className={`px-4 py-2 border-b-2 ${
                   orderViewFilter === "all"
-                    ? "border-[#2b3939] text-[#2b3939] font-medium"
-                    : "border-transparent text-gray-500 hover:text-[#2b3939]"
+                    ? "border-[#131b2e] text-[#131b2e] font-medium"
+                    : "border-transparent text-[#777587] hover:text-[#131b2e]"
                 }`}
                 onClick={() => setOrderViewFilter("all")}
               >
@@ -7918,8 +8057,8 @@ const UserDashboard = () => {
               <button
                 className={`px-4 py-2 border-b-2 ${
                   orderViewFilter === "active"
-                    ? "border-[#2b3939] text-[#2b3939] font-medium"
-                    : "border-transparent text-gray-500 hover:text-[#2b3939]"
+                    ? "border-[#131b2e] text-[#131b2e] font-medium"
+                    : "border-transparent text-[#777587] hover:text-[#131b2e]"
                 }`}
                 onClick={() => setOrderViewFilter("active")}
               >
@@ -7928,8 +8067,8 @@ const UserDashboard = () => {
               <button
                 className={`px-4 py-2 border-b-2 ${
                   orderViewFilter === "completed"
-                    ? "border-[#2b3939] text-[#2b3939] font-medium"
-                    : "border-transparent text-gray-500 hover:text-[#2b3939]"
+                    ? "border-[#131b2e] text-[#131b2e] font-medium"
+                    : "border-transparent text-[#777587] hover:text-[#131b2e]"
                 }`}
                 onClick={() => setOrderViewFilter("completed")}
               >
@@ -7993,7 +8132,7 @@ const UserDashboard = () => {
       case "schedule":
         return (
           <div>
-            <h2 className="text-2xl font-semibold text-[#2b3939] mb-6">
+            <h2 className="text-2xl font-semibold text-[#131b2e] mb-6">
               Scheduled Deliveries
             </h2>
             <div className="space-y-4">
@@ -8001,10 +8140,10 @@ const UserDashboard = () => {
                 <Card key={order.id} className="p-4 hover:shadow-md transition-shadow">
                   <div className="flex justify-between items-start">
                     <div>
-                      <h3 className="font-medium text-[#2b3939]">
+                      <h3 className="font-medium text-[#131b2e]">
                         {order.item}
                       </h3>
-                      <p className="text-sm text-gray-500 mt-1">
+                      <p className="text-sm text-[#777587] mt-1">
                         {order.store}
                       </p>
                     </div>
@@ -8017,21 +8156,21 @@ const UserDashboard = () => {
                   </div>
                   <OrderStatusBar status={order.status} />
                   <div className="mt-3 space-y-2">
-                    <div className="flex items-center text-sm text-gray-600">
+                    <div className="flex items-center text-sm text-[#464555]">
                       <CalendarIcon size={14} className="mr-2" />
                       <span>{order.date}</span>
                       <span className="mx-2">•</span>
                       <Clock size={14} className="mr-2" />
                       <span>{order.time}</span>
                     </div>
-                    <div className="flex items-center text-sm text-gray-600">
+                    <div className="flex items-center text-sm text-[#464555]">
                       <MapPin size={14} className="mr-2" />
                       <span>{formatRenderableValue(order.address)}</span>
                     </div>
                   </div>
                   <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2 bg-[#f5f3ff] rounded-xl p-3">
                     <div>
-                      <h4 className="text-xs font-medium text-[#2b3939] mb-1 flex items-center">
+                      <h4 className="text-xs font-medium text-[#131b2e] mb-1 flex items-center">
                         <Package size={12} className="mr-1" />
                         Order Items
                       </h4>
@@ -8045,21 +8184,21 @@ const UserDashboard = () => {
                       </ul>
                     </div>
                     <div>
-                      <h4 className="text-xs font-medium text-[#2b3939] mb-1 flex items-center">
+                      <h4 className="text-xs font-medium text-[#131b2e] mb-1 flex items-center">
                         <FileText size={12} className="mr-1" />
                         Order Details
                       </h4>
                       <div className="text-xs space-y-1">
                         <div className="flex justify-between">
-                          <span className="text-gray-600">Total:</span>
+                          <span className="text-[#464555]">Total:</span>
                           <span className="font-medium">{order.totalAmount}</span>
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-gray-600">Payment:</span>
+                          <span className="text-[#464555]">Payment:</span>
                           <span>{order.paymentMethod}</span>
                         </div>
                         {order.instructions && (
-                          <div className="text-gray-600 italic">{order.instructions}</div>
+                          <div className="text-[#464555] italic">{order.instructions}</div>
                         )}
                       </div>
                     </div>
@@ -8126,7 +8265,7 @@ const UserDashboard = () => {
       case "profile":
         return (
           <div>
-            <h2 className="text-2xl font-semibold text-[#2b3939] mb-6">
+            <h2 className="text-2xl font-semibold text-[#131b2e] mb-6">
               Your Profile
             </h2>
             <Card className="mb-6 overflow-hidden rounded-[28px] border border-[#4f46e5]/10 bg-[linear-gradient(135deg,#ffffff_0%,#faf8ff_58%,#e2e7ff_100%)] p-6 shadow-[0_20px_55px_rgba(31,24,20,0.07)]">
@@ -8257,6 +8396,13 @@ const UserDashboard = () => {
                 Saved Locations
               </h3>
               <div className="space-y-3">
+                {currentUserProfile.savedLocations.length === 0 && (
+                  <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[#d7c4b8] bg-[#faf9ff] py-5 text-center">
+                    <MapPin size={22} className="text-[#4f46e5]/30" />
+                    <p className="text-sm font-medium text-[#464555]">No saved locations</p>
+                    <p className="text-xs text-[#777587]">Tap below to add your first location</p>
+                  </div>
+                )}
                 {currentUserProfile.savedLocations.map((location, index) => (
                   <div
                     key={index}
@@ -8277,13 +8423,13 @@ const UserDashboard = () => {
                     </div>
                     <div className="flex space-x-1">
                       <button
-                        className="p-2 rounded-lg hover:bg-white text-gray-500"
+                        className="p-2 rounded-lg hover:bg-white text-[#777587]"
                         onClick={() => handleEditSavedLocation(index)}
                       >
                         <Pencil size={14} />
                       </button>
                       <button
-                        className="p-2 rounded-lg hover:bg-white text-gray-500"
+                        className="p-2 rounded-lg hover:bg-white text-[#777587]"
                         onClick={() => handleDeleteSavedLocation(index)}
                       >
                         <Trash2 size={14} />
@@ -9008,7 +9154,7 @@ const UserDashboard = () => {
           ) : null}
           {searchTerm && (
             <button
-              className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-700"
+              className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-[#131b2e]"
               onClick={() => {
                 setSearchTerm("");
                 setIsSearching(false);
@@ -9045,7 +9191,7 @@ const UserDashboard = () => {
             >
               <div className="flex justify-between items-center mb-6">
                 <button
-                  className="flex items-center rounded-2xl px-1 py-1 transition-colors hover:bg-[#f5f3ff] focus:outline-none focus:ring-2 focus:ring-[#2b3939] focus:ring-offset-2"
+                  className="flex items-center rounded-2xl px-1 py-1 transition-colors hover:bg-[#f5f3ff] focus:outline-none focus:ring-2 focus:ring-[#131b2e] focus:ring-offset-2"
                   onClick={() => {
                     setActiveTab("home");
                     setShowProductModal(false);
@@ -9060,7 +9206,7 @@ const UserDashboard = () => {
                 </button>
                 <button
                   onClick={() => setIsMobileMenuOpen(false)}
-                  className="p-2 rounded-full hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-[#2b3939] focus:ring-offset-2"
+                  className="p-2 rounded-full hover:bg-[#f2f1fa] focus:outline-none focus:ring-2 focus:ring-[#131b2e] focus:ring-offset-2"
                   aria-label="Close menu"
                 >
                   <X size={20} />
@@ -9087,10 +9233,10 @@ const UserDashboard = () => {
                 ].map((item) => (
                   <button
                     key={item.id}
-                    className={`w-full text-left p-3 rounded-2xl flex items-center focus:outline-none focus:ring-2 focus:ring-[#2b3939] ${
+                    className={`w-full text-left p-3 rounded-2xl flex items-center focus:outline-none focus:ring-2 focus:ring-[#131b2e] ${
                       activeTab === item.id
-                        ? "bg-[#f5f3ff] text-[#2b3939]"
-                        : "text-gray-600 hover:bg-[#f5f3ff]"
+                        ? "bg-[#f5f3ff] text-[#131b2e]"
+                        : "text-[#464555] hover:bg-[#f5f3ff]"
                     }`}
                     onClick={() => {
                       setActiveTab(item.id);
@@ -9106,7 +9252,7 @@ const UserDashboard = () => {
 
               <div className="pt-4 mt-4 border-t border-gray-100">
                 <button
-                  className="w-full text-left p-3 rounded-2xl flex items-center text-gray-600 hover:bg-[#f5f3ff] focus:outline-none focus:ring-2 focus:ring-[#2b3939]"
+                  className="w-full text-left p-3 rounded-2xl flex items-center text-[#464555] hover:bg-[#f5f3ff] focus:outline-none focus:ring-2 focus:ring-[#131b2e]"
                   onClick={() => {
                     openAssistantChat("Help me with my order, cart, or nearby stores");
                     setIsMobileMenuOpen(false);
@@ -9117,7 +9263,7 @@ const UserDashboard = () => {
                 </button>
 
                 <button
-                  className="w-full text-left p-3 rounded-2xl flex items-center text-gray-600 hover:bg-[#f5f3ff] focus:outline-none focus:ring-2 focus:ring-[#2b3939]"
+                  className="w-full text-left p-3 rounded-2xl flex items-center text-[#464555] hover:bg-[#f5f3ff] focus:outline-none focus:ring-2 focus:ring-[#131b2e]"
                   onClick={() => {
                     setShowNotifications(true);
                     setIsMobileMenuOpen(false);
@@ -9126,14 +9272,14 @@ const UserDashboard = () => {
                   <Bell size={20} className="mr-3" />
                   Notifications
                   {notificationItems.filter((n) => !n.read).length > 0 && (
-                    <span className="ml-2 bg-[#fdd6fd] text-[#2b3939] text-xs rounded-full w-5 h-5 flex items-center justify-center">
+                    <span className="ml-2 bg-[#fdd6fd] text-[#131b2e] text-xs rounded-full w-5 h-5 flex items-center justify-center">
                       {notificationItems.filter((n) => !n.read).length}
                     </span>
                   )}
                 </button>
 
                 <button
-                  className="w-full text-left p-3 rounded-2xl flex items-center text-gray-600 hover:bg-[#f5f3ff] focus:outline-none focus:ring-2 focus:ring-[#2b3939]"
+                  className="w-full text-left p-3 rounded-2xl flex items-center text-[#464555] hover:bg-[#f5f3ff] focus:outline-none focus:ring-2 focus:ring-[#131b2e]"
                   onClick={() => {
                     setActiveTab("profile");
                     setIsMobileMenuOpen(false);
@@ -9174,8 +9320,8 @@ const UserDashboard = () => {
 
       {/* Main Content with improved layout */}
       <main className="container mx-auto max-w-[1600px] px-3 py-4 pb-28 sm:px-6 md:py-6 md:pb-8 xl:px-8">
-        {/* Welcome Section with personalized greeting */}
-        <div className="mb-6 flex flex-col gap-4">
+        {/* Welcome Section with personalized greeting — home tab only */}
+        {activeTab === "home" && <div className="mb-6 flex flex-col gap-4">
           <div className="dashboard-hero-card overflow-hidden px-3 py-4 sm:px-6 sm:py-5">
             <div className="relative z-[1] grid gap-4 xl:grid-cols-[minmax(0,1.05fr)_minmax(340px,0.95fr)] xl:items-stretch">
               <div className="flex min-h-0 flex-col justify-between sm:min-h-[260px]">
@@ -9441,7 +9587,7 @@ const UserDashboard = () => {
               </button>
             ))}
           </div>
-        </div>
+        </div>}
 
         {activeTab === "home" ? (
           <div className="mb-6 grid gap-4 lg:grid-cols-[minmax(0,1.45fr)_minmax(280px,0.55fr)]">
@@ -10137,28 +10283,28 @@ const UserDashboard = () => {
               <button
                 type="button"
                 onClick={() => navigate(ROUTES.HOME)}
-                className="text-gray-600 hover:text-[#2b3939] transition-colors focus:outline-none focus:underline"
+                className="text-[#464555] hover:text-[#131b2e] transition-colors focus:outline-none focus:underline"
               >
                 Privacy
               </button>
               <button
                 type="button"
                 onClick={() => navigate(ROUTES.HOME)}
-                className="text-gray-600 hover:text-[#2b3939] transition-colors focus:outline-none focus:underline"
+                className="text-[#464555] hover:text-[#131b2e] transition-colors focus:outline-none focus:underline"
               >
                 Terms
               </button>
               <button
                 type="button"
                 onClick={() => navigate(ROUTES.COMMUNITY)}
-                className="text-gray-600 hover:text-[#2b3939] transition-colors focus:outline-none focus:underline"
+                className="text-[#464555] hover:text-[#131b2e] transition-colors focus:outline-none focus:underline"
               >
                 Community
               </button>
               <button
                 type="button"
                 onClick={handleEmailSupport}
-                className="text-gray-600 hover:text-[#2b3939] transition-colors focus:outline-none focus:underline"
+                className="text-[#464555] hover:text-[#131b2e] transition-colors focus:outline-none focus:underline"
               >
                 Support
               </button>
@@ -10167,8 +10313,192 @@ const UserDashboard = () => {
         </div>
       </footer>
       <BackToTop />
+
+      {showAddressPicker && (
+        <AddressPickerModal
+          onSave={handleSavePickedAddress}
+          onClose={() => setShowAddressPicker(false)}
+        />
+      )}
     </div>
   );
 };
+
+// ─── Address Picker Modal ────────────────────────────────────────────────────
+export function AddressPickerModal({ onSave, onClose }) {
+  const [query, setQuery] = React.useState("");
+  const [results, setResults] = React.useState([]);
+  const [searching, setSearching] = React.useState(false);
+  const [selected, setSelected] = React.useState(null);
+  const [label, setLabel] = React.useState("Home");
+  const [saving, setSaving] = React.useState(false);
+  const searchTimer = React.useRef(null);
+
+  const handleQueryChange = (e) => {
+    const val = e.target.value;
+    setQuery(val);
+    clearTimeout(searchTimer.current);
+    if (val.trim().length < 3) { setResults([]); return; }
+    searchTimer.current = setTimeout(async () => {
+      setSearching(true);
+      try {
+        const res = await searchGeocoding(val.trim(), 6);
+        setResults(Array.isArray(res?.data) ? res.data : []);
+      } catch { setResults([]); }
+      finally { setSearching(false); }
+    }, 500);
+  };
+
+  const handleSelect = (place) => {
+    setSelected(place);
+    setQuery(place.display_name);
+    setResults([]);
+  };
+
+  const handleUseGPS = () => {
+    if (!navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition(async (pos) => {
+      const { latitude, longitude } = pos.coords;
+      try {
+        const res = await geocodingSearch(`${latitude},${longitude}`, 1);
+        const place = Array.isArray(res?.data) && res.data[0];
+        if (place) { handleSelect(place); }
+        else {
+          setSelected({ lat: latitude, lon: longitude, display_name: `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`, address: {} });
+          setQuery("Current GPS location");
+        }
+      } catch {
+        setSelected({ lat: latitude, lon: longitude, display_name: "Current GPS location", address: {} });
+        setQuery("Current GPS location");
+      }
+    }, () => {});
+  };
+
+  const handleSave = async () => {
+    if (!selected) return;
+    setSaving(true);
+    try {
+      const addr = selected.address || {};
+      await onSave({
+        label: label.trim() || "Saved location",
+        address_line_1: (addr.road || addr.suburb || selected.display_name.split(",")[0] || "").trim(),
+        locality: (addr.suburb || addr.neighbourhood || addr.village || addr.town || "").trim() || "Unknown",
+        city: (addr.city || addr.town || addr.village || addr.county || "").trim() || "Unknown",
+        state: (addr.state || "").trim() || "Unknown",
+        pincode: (addr.postcode || "").trim() || "000000",
+        latitude: selected.lat,
+        longitude: selected.lon,
+      });
+      onClose();
+    } catch { /* parent handles error */ }
+    finally { setSaving(false); }
+  };
+
+  return (
+    <div className="fixed inset-0 z-[200] flex items-end justify-center bg-black/50 p-4 sm:items-center" onClick={onClose}>
+      <div className="w-full max-w-lg rounded-2xl bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between border-b border-[#e8e6f0] px-5 py-4">
+          <h2 className="text-lg font-bold text-[#131b2e]">Add delivery location</h2>
+          <button onClick={onClose} className="rounded-full p-2 text-[#777587] hover:bg-[#f2f1fa]"><X size={18} /></button>
+        </div>
+        <div className="p-5 space-y-4">
+          <div className="relative">
+            <div className="flex gap-2">
+              <div className="relative flex-1">
+                <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#777587]" />
+                <input
+                  type="text"
+                  value={query}
+                  onChange={handleQueryChange}
+                  placeholder="Search area, street or landmark…"
+                  className="w-full rounded-xl border border-[#e8e6f0] bg-[#faf9ff] py-3 pl-9 pr-3 text-sm text-[#131b2e] outline-none focus:border-[#4f46e5] focus:ring-2 focus:ring-[#4f46e5]/20"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={handleUseGPS}
+                className="flex items-center gap-1.5 rounded-xl border border-[#4f46e5]/20 bg-[#eef2ff] px-3 py-2 text-xs font-bold text-[#4f46e5] whitespace-nowrap"
+              >
+                <MapPin size={14} />
+                Use GPS
+              </button>
+            </div>
+            {(results.length > 0 || searching) && (
+              <div className="absolute left-0 right-0 top-full z-10 mt-1 rounded-xl border border-[#e8e6f0] bg-white shadow-lg overflow-hidden">
+                {searching ? (
+                  <div className="px-4 py-3 text-sm text-[#777587]">Searching…</div>
+                ) : (
+                  results.map((r, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() => handleSelect(r)}
+                      className="block w-full px-4 py-3 text-left text-sm text-[#131b2e] hover:bg-[#f2f1fa] border-b border-[#e8e6f0] last:border-0"
+                    >
+                      <div className="font-medium line-clamp-1">{r.display_name.split(",")[0]}</div>
+                      <div className="text-xs text-[#777587] line-clamp-1 mt-0.5">{r.display_name.split(",").slice(1, 3).join(",").trim()}</div>
+                    </button>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
+
+          {selected && (
+            <div className="rounded-xl overflow-hidden border border-[#e8e6f0]" style={{height: "240px"}}>
+              <MapContainer
+                center={[selected.lat, selected.lon]}
+                zoom={15}
+                style={{height: "240px", width: "100%"}}
+                zoomAnimation={false}
+              >
+                <Marker position={[selected.lat, selected.lon]}>
+                  <Popup>{query || "Selected location"}</Popup>
+                </Marker>
+              </MapContainer>
+            </div>
+          )}
+
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#777587]">Location label</label>
+            <div className="flex gap-2 flex-wrap">
+              {["Home", "Work", "Other"].map((l) => (
+                <button
+                  key={l}
+                  type="button"
+                  onClick={() => setLabel(l)}
+                  className={`rounded-full px-4 py-2 text-xs font-bold transition-colors ${label === l ? "bg-[#4f46e5] text-white" : "border border-[#e8e6f0] text-[#464555] hover:border-[#4f46e5]/40"}`}
+                >
+                  {l}
+                </button>
+              ))}
+              <input
+                type="text"
+                maxLength={40}
+                placeholder="Custom label"
+                value={["Home","Work","Other"].includes(label) ? "" : label}
+                onChange={(e) => setLabel(e.target.value)}
+                onFocus={() => { if (["Home","Work","Other"].includes(label)) setLabel(""); }}
+                className="flex-1 min-w-[100px] rounded-full border border-[#e8e6f0] px-4 py-2 text-xs font-medium text-[#131b2e] outline-none focus:border-[#4f46e5]"
+              />
+            </div>
+          </div>
+
+          <div className="flex gap-3 pt-1">
+            <button type="button" onClick={onClose} className="flex-1 rounded-full border border-[#e8e6f0] py-3 text-sm font-semibold text-[#464555]">Cancel</button>
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={!selected || saving}
+              className="flex-1 rounded-full bg-[#4f46e5] py-3 text-sm font-semibold text-white disabled:opacity-50"
+            >
+              {saving ? "Saving…" : "Save location"}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default UserDashboard;

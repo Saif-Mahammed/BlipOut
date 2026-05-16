@@ -434,6 +434,10 @@ export function getPublicConfig() {
   return apiRequest("/api/v1/public/config");
 }
 
+export function getPublicServiceAreas() {
+  return apiRequest("/api/v1/public/service-areas");
+}
+
 export function getPublicCategories() {
   return apiRequest("/api/v1/public/categories");
 }
@@ -1119,6 +1123,13 @@ export function getCommunityPost(postId) {
 
 export function likeCommunityPost(postId) {
   return apiRequest(`/api/v1/public/community/posts/${postId}/like`, { method: "POST" });
+}
+
+export function createCommunityPost(payload) {
+  return apiRequest("/api/v1/public/community/posts", {
+    method: "POST",
+    body: payload,
+  });
 }
 
 export function createSupportTicket(payload, role) {

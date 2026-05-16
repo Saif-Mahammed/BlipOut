@@ -492,13 +492,13 @@ router.get("/stats", async (req, res) => {
     errors24h,
     staff,
   ] = await Promise.all([
-    query("select count(*)::int as n from profiles"),
-    query("select count(*)::int as n from stores"),
+    query("select count(*)::int as n from profiles where deleted_at is null"),
+    query("select count(*)::int as n from stores where deleted_at is null"),
     query("select count(*)::int as n from orders where created_at > now() - interval '24 hours'"),
     query("select coalesce(sum(grand_total),0) as n from orders where status!='cancelled' and created_at > now() - interval '24 hours'"),
     query("select count(*)::int as n from profiles where default_role='thela_vendor' and is_broadcasting=true"),
     query("select count(*)::int as n from disputes where status in ('open','opened')"),
-    query("select count(*)::int as n from stores where lower(coalesce(onboarding_status,'')) in ('pending','submitted','under_review')"),
+    query("select count(*)::int as n from stores where deleted_at is null and lower(coalesce(onboarding_status,'')) in ('pending','submitted','under_review')"),
     query("select count(*)::int as n from orders where lower(coalesce(status,'')) not in ('delivered','completed','cancelled')"),
     query("select count(*)::int as n from profiles where default_role='local_mobility_provider'"),
     query("select count(*)::int as n from support_tickets where status not in ('resolved','closed')"),
@@ -563,7 +563,8 @@ router.get("/analytics/overview", async (req, res) => {
         select s.business_name, count(o.id)::int as orders
         from stores s
         join orders o on o.store_id=s.id
-        where o.created_at >= now() - ($1::int || ' days')::interval
+        where s.deleted_at is null
+          and o.created_at >= now() - ($1::int || ' days')::interval
         group by s.id, s.business_name
         order by orders desc
         limit 5
@@ -574,7 +575,7 @@ router.get("/analytics/overview", async (req, res) => {
       `
         select d::date as date, count(p.id)::int as signups
         from generate_series(current_date - ($1::int - 1), current_date, interval '1 day') d
-        left join profiles p on p.created_at::date=d::date
+        left join profiles p on p.created_at::date=d::date and p.deleted_at is null
         group by d
         order by d
       `,
@@ -630,7 +631,7 @@ router.get("/support/tickets", async (req, res) => {
     `
       select t.*, p.full_name as customer_name, p.phone as customer_phone
       from support_tickets t
-      left join profiles p on p.id=t.user_id
+      left join profiles p on p.id=t.requester_user_id
       where ($1::text is null or t.status=$1)
       order by
         case t.status when 'open' then 1 when 'in_progress' then 2 when 'waiting_customer' then 3 else 4 end,
@@ -645,7 +646,7 @@ router.get("/support/tickets", async (req, res) => {
 router.get("/support/:ticketId", async (req, res) => {
   const [ticket, messages] = await Promise.all([
     query(
-      "select t.*, p.full_name as customer_name, p.phone as customer_phone from support_tickets t left join profiles p on p.id=t.user_id where t.id=$1",
+      "select t.*, p.full_name as customer_name, p.phone as customer_phone from support_tickets t left join profiles p on p.id=t.requester_user_id where t.id=$1",
       [req.params.ticketId],
     ),
     query("select * from support_ticket_messages where ticket_id=$1 order by created_at asc", [
@@ -659,7 +660,7 @@ router.post("/support/:ticketId/reply", auditLog("create_support_ticketid_reply"
   const message = String(req.body?.message || "").trim();
   if (!message) return res.status(400).json({ success: false, error: "message required" });
   const ticketResult = await query(
-    "select t.*, p.phone as customer_phone from support_tickets t left join profiles p on p.id=t.user_id where t.id=$1",
+    "select t.*, p.phone as customer_phone from support_tickets t left join profiles p on p.id=t.requester_user_id where t.id=$1",
     [req.params.ticketId],
   );
   if (!ticketResult.rows.length) {
@@ -884,18 +885,49 @@ router.get("/vendors", async (req, res) => {
         p.full_name as owner_name,
         p.email as owner_email
       from stores s
-      join profiles p on p.id=s.owner_user_id
+      left join profiles p on p.id=s.owner_user_id and p.deleted_at is null
       where s.deleted_at is null
       order by s.created_at desc
-      limit 50
+      limit 100
     `,
   );
   res.json({ success: true, data: rows });
 });
 
 router.get("/vendors/:id", async (req, res) => {
-  const { rows } = await query("select * from stores where id=$1", [req.params.id]);
+  const { rows } = await query(
+    `select s.*, p.full_name as owner_name, p.email as owner_email, p.phone as owner_phone
+     from stores s
+     left join profiles p on p.id = s.owner_user_id
+     where s.id = $1`,
+    [req.params.id]
+  );
   res.json({ success: true, data: rows[0] || null });
+});
+
+router.get("/vendors/:id/products", async (req, res) => {
+  const { rows } = await query(
+    `select p.id, p.name, p.description, p.price, c.name as category, p.unit,
+            p.stock_qty, p.is_active, p.image_url, p.gst_rate, p.visibility_status, p.created_at
+     from products p
+     left join categories c on c.id = p.category_id
+     where p.store_id = $1 and p.deleted_at is null
+     order by p.created_at desc
+     limit 100`,
+    [req.params.id]
+  );
+  res.json({ success: true, data: rows });
+});
+
+router.get("/vendors/:id/photos", async (req, res) => {
+  const { rows } = await query(
+    `select id, photo_type, url, status, uploaded_at, rejection_reason as admin_note
+     from vendor_photos
+     where vendor_id = $1
+     order by uploaded_at desc`,
+    [req.params.id]
+  );
+  res.json({ success: true, data: rows });
 });
 
 router.patch("/vendors/:id", auditLog("update_vendors_id"), async (req, res) => {
@@ -987,6 +1019,46 @@ router.patch("/thela/:id/visibility", auditLog("update_thela_id_visibility"), as
     [req.params.id, req.body?.visible === true],
   );
   res.json({ success: true, data: rows[0] || null });
+});
+
+router.delete("/thela/:id", auditLog("delete_thela_id"), async (req, res) => {
+  const data = await withTransaction(async (client) => {
+    const profile = await client.query(
+      "select id, email, full_name, default_role from profiles where id=$1 and default_role='thela_vendor' for update",
+      [req.params.id],
+    );
+    if (!profile.rows.length) return null;
+
+    const activeOrders = await client.query(
+      `select count(*)::int as n from orders where user_id=$1
+       and lower(status) not in ('delivered','completed','cancelled','failed') and deleted_at is null`,
+      [req.params.id],
+    );
+    if (activeOrders.rows[0]?.n > 0) {
+      throw new AppError("Thela vendor has active orders. Close or cancel them first.", 409, "USER_HAS_ACTIVE_ORDERS");
+    }
+
+    const orders = await client.query("select id from orders where user_id=$1", [req.params.id]);
+    const orderIds = orders.rows.map((r) => r.id);
+
+    await client.query("delete from thela_subscriptions where user_id=$1", [req.params.id]);
+    await client.query("delete from thela_followers where vendor_id=$1", [req.params.id]);
+    await client.query("delete from thela_stop_requests where vendor_id=$1", [req.params.id]);
+    if (orderIds.length) {
+      await client.query("delete from order_status_history where order_id=any($1::uuid[])", [orderIds]);
+      await client.query("delete from order_comments where order_id=any($1::uuid[])", [orderIds]);
+      await client.query("delete from order_proofs where order_id=any($1::uuid[])", [orderIds]);
+      await client.query("delete from order_items where order_id=any($1::uuid[])", [orderIds]);
+      await client.query("delete from orders where id=any($1::uuid[])", [orderIds]);
+    }
+    await client.query("delete from wallet_transactions where user_id=$1", [req.params.id]);
+    await client.query("delete from user_roles where user_id=$1", [req.params.id]);
+    await client.query("delete from profiles where id=$1", [req.params.id]);
+    return { deleted: true, name: profile.rows[0].full_name };
+  });
+
+  if (!data) return res.status(404).json({ success: false, error: "Thela vendor not found" });
+  res.json({ success: true, data });
 });
 
 router.get("/vendor-photos/pending", async (req, res) => {
@@ -1263,6 +1335,12 @@ router.patch("/locations/:id", auditLog("update_locations_id"), async (req, res)
   res.json({ success: true, data: rows[0] || null });
 });
 
+router.delete("/locations/:id", auditLog("delete_locations_id"), async (req, res) => {
+  const { rows } = await query("delete from approved_locations where id=$1 returning id", [req.params.id]);
+  if (!rows.length) return res.status(404).json({ success: false, error: "Location not found" });
+  res.json({ success: true, data: { deleted: true } });
+});
+
 router.post("/locations/override", auditLog("create_locations_override"), async (req, res) => {
   const { rows } = await query(
     `
@@ -1298,7 +1376,7 @@ router.get("/audit-log", async (req, res) => {
     `
       select action, 'admin_action' as entity_type, target_id as entity_id, admin_profile_id::text as actor_name, created_at from admin_audit_log
       union all
-      select action, entity_type, entity_id, 'Saif' as actor_name, created_at from audit_logs
+      select action, entity_type, entity_id::text as entity_id, 'Saif' as actor_name, created_at from audit_logs
       order by created_at desc
       limit 100
     `,
@@ -1477,32 +1555,31 @@ router.post("/developer-updates", auditLog("create_developer_updates"), async (r
 
 router.get("/users", async (req, res) => {
   const params = [];
-  const conds = [];
+  const conds = ["deleted_at is null"];
   if (req.query.search) {
     params.push(`%${req.query.search}%`);
-    conds.push(`(full_name ilike $${params.length} or email ilike $${params.length})`);
+    conds.push(`(full_name ilike $${params.length} or email::text ilike $${params.length})`);
   }
   if (req.query.role) {
     params.push(req.query.role);
     conds.push(`default_role=$${params.length}`);
   }
-  const where = conds.length ? `where ${conds.join(" and ")}` : "";
-  params.push(50, (Number(req.query.page || 1) - 1) * 50);
+  const where = `where ${conds.join(" and ")}`;
+  params.push(100, (Number(req.query.page || 1) - 1) * 100);
   const { rows } = await query(
     `select
        id,
-       case when deleted_at is null then full_name else 'Deleted user' end as full_name,
-       case when deleted_at is null then email::text else 'deleted+' || id::text || '@deleted.blipout.local' end as email,
-       case when deleted_at is null then phone else null end as phone,
+       full_name,
+       email::text as email,
+       phone,
        default_role,
        email_verified,
        is_active,
-       deleted_at,
        created_at,
        subscription_status,
        is_broadcasting
      from profiles ${where}
-     order by deleted_at nulls first, created_at desc
+     order by created_at desc
      limit $${params.length - 1} offset $${params.length}`,
     params,
   );
@@ -1515,7 +1592,7 @@ router.get("/stores", async (req, res) => {
     ? (params.push(req.query.status), "where s.onboarding_status=$1")
     : "";
   const { rows } = await query(
-    `select s.id,s.business_name,s.onboarding_status,s.is_active,p.full_name as owner_name,p.email as owner_email,count(distinct o.id)::int as total_orders,coalesce(sum(o.grand_total),0) as total_revenue from stores s join profiles p on p.id=s.owner_user_id left join orders o on o.store_id=s.id and o.status!='cancelled' ${where} group by s.id,p.full_name,p.email order by s.created_at desc`,
+    `select s.id,s.business_name,s.onboarding_status,s.is_active,p.full_name as owner_name,p.email as owner_email,count(distinct o.id)::int as total_orders,coalesce(sum(o.grand_total),0) as total_revenue from stores s join profiles p on p.id=s.owner_user_id left join orders o on o.store_id=s.id and o.status!='cancelled' where s.deleted_at is null ${where ? 'and ' + where.replace('where ','') : ''} group by s.id,p.id order by s.created_at desc`,
     params,
   );
   res.json({ success: true, data: rows });
@@ -2081,7 +2158,7 @@ router.patch(
       await client.query(
         `
           update wallet_transactions
-          set status='failed', note = concat(coalesce(note, ''), $2)
+          set status='failed', note = concat(coalesce(note, ''), $2::text)
           where id=$1 and transaction_type='withdrawal'
         `,
         [withdrawal.id, `\nReversed by admin: ${note}`],

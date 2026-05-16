@@ -21,6 +21,7 @@ import {
 } from "../controllers/local-feature-controller.js";
 import { getPlatformConfigRows } from "../services/platform-config-service.js";
 import {
+  createCommunityPost,
   getCommunityPost,
   likeCommunityPost,
   listCommunityPosts,
@@ -61,6 +62,12 @@ router.get("/announcements", asyncHandler(async (req, res) => {
   return res.json({ success: true, data: rows });
 }));
 router.post("/cookie-consents", asyncHandler(createCookieConsent));
+router.get("/service-areas", asyncHandler(async (req, res) => {
+  const { rows } = await query(
+    "select id, city, state, country, center_lat, center_lng, radius_km from approved_locations where active=true order by city asc",
+  );
+  res.json({ success: true, data: rows });
+}));
 router.get("/community/posts", asyncHandler(async (req, res) => {
   const data = await listCommunityPosts({
     page: req.query.page,
@@ -76,6 +83,17 @@ router.get("/community/posts/:id", asyncHandler(async (req, res) => {
 router.post("/community/posts/:id/like", asyncHandler(async (req, res) => {
   const likeCount = await likeCommunityPost(req.params.id);
   res.json({ success: true, data: { like_count: likeCount } });
+}));
+router.post("/community/posts", asyncHandler(async (req, res) => {
+  // Light auth: if a session/profile exists use it, otherwise allow anonymous with provided name
+  const authorName = req.auth?.profile?.full_name || req.body?.authorName || "BlipOut User";
+  const data = await createCommunityPost({
+    title: req.body.title,
+    body: req.body.body,
+    authorName,
+    tags: req.body.tags,
+  });
+  res.status(201).json({ success: true, data });
 }));
 router.get("/config", asyncHandler(async (req, res) => {
   const config = await withTransaction((client) => loadBusinessConfig(client));

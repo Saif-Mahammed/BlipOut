@@ -150,6 +150,18 @@ app.use(
           ...customerCarePanelScriptHashes,
           ...developerPanelScriptHashes,
         ],
+        "style-src": [
+          "'self'",
+          "'unsafe-inline'",
+          "https://fonts.googleapis.com",
+          "https://cdn.jsdelivr.net",
+        ],
+        "font-src": [
+          "'self'",
+          "data:",
+          "https://fonts.gstatic.com",
+          "https://cdn.jsdelivr.net",
+        ],
         "img-src": [
           "'self'",
           "data:",
@@ -183,6 +195,12 @@ app.use(
     maxAge: "1d",
   }),
 );
+// Fallback for missing upload files — serve a clean SVG placeholder instead of 404
+app.use("/uploads", (req, res) => {
+  res.setHeader("Content-Type", "image/svg+xml");
+  res.setHeader("Cache-Control", "public, max-age=3600");
+  res.send(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400"><rect width="400" height="400" rx="16" fill="#f1eeff"/><text x="50%" y="48%" dominant-baseline="middle" text-anchor="middle" font-family="Arial,sans-serif" font-size="18" font-weight="600" fill="#6c5ce7">BlipOut</text><text x="50%" y="62%" dominant-baseline="middle" text-anchor="middle" font-family="Arial,sans-serif" font-size="13" fill="#a09bbf">Image not available</text></svg>`);
+});
 app.use(
   "/api",
   createRateLimiter({
