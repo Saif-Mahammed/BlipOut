@@ -375,12 +375,12 @@ function CheckMark() {
 function FooterLinks({ title, links }) {
   return (
     <nav className="grid gap-2.5">
-      <h3 className="text-[0.7rem] font-black uppercase tracking-[0.18em] text-[#131b2e]">{title}</h3>
+      <h3 className="text-[0.7rem] font-black uppercase tracking-[0.18em] text-white/40">{title}</h3>
       {links.map(([label, to]) => (
         to.startsWith("mailto:") || to.startsWith("tel:") ? (
-          <a key={label} className="text-sm text-[#464555] transition hover:text-[#4f46e5]" href={to}>{label}</a>
+          <a key={label} className="text-sm text-white/60 transition hover:text-white" href={to}>{label}</a>
         ) : (
-          <Link key={label} className="text-sm text-[#464555] transition hover:text-[#4f46e5]" to={to}>{label}</Link>
+          <Link key={label} className="text-sm text-white/60 transition hover:text-white" to={to}>{label}</Link>
         )
       ))}
     </nav>
