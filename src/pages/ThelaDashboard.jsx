@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   Activity,
   CheckCircle2,
@@ -37,7 +38,14 @@ import BackToTop from "@/components/BackToTop";
 import { AppShellTopBar, MobileBottomNav } from "@/components/AppShell";
 import { getDashboardGreeting } from "@/lib/greeting";
 
-const tabs = ["Go Live", "Stop Requests", "Inventory", "Earnings", "Access"];
+const TAB_IDS = ["Go Live", "Stop Requests", "Inventory", "Earnings", "Access"];
+const TAB_LABEL_KEYS = {
+  "Go Live": "tab_go_live",
+  "Stop Requests": "tab_stop_requests",
+  Inventory: "tab_inventory",
+  Earnings: "tab_earnings",
+  Access: "tab_access",
+};
 const LAUNCH_OFFER_ENDS_AT = Date.UTC(2026, 5, 15, 18, 29, 59, 999);
 function isFreeMonthOfferActive(platformConfig = {}) {
   return (
@@ -74,8 +82,8 @@ async function loadRazorpayCheckout() {
   return Boolean(window.Razorpay);
 }
 
-function formatDate(value) {
-  if (!value) return "Not set";
+function formatDate(value, fallback = "Not set") {
+  if (!value) return fallback;
   return new Date(value).toLocaleDateString("en-IN", {
     day: "numeric",
     month: "short",
@@ -109,6 +117,7 @@ function EmptyState({ title, body }) {
 }
 
 export default function ThelaDashboard() {
+  const { t } = useTranslation();
   const { user } = useUser();
   const { signOut } = useClerk();
   const [activeTab, setActiveTab] = useState("Go Live");
@@ -219,7 +228,7 @@ export default function ThelaDashboard() {
 
   const goLive = () => {
     if (!navigator.geolocation) {
-      setErrorMsg("Location is not available on this device.");
+      setErrorMsg(t("location_unavailable"));
       return;
     }
     const options = { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 };
@@ -232,7 +241,7 @@ export default function ThelaDashboard() {
           setBroadcastLocation({ lat, lon });
           setIsLive(true);
           setErrorMsg("");
-          setSuccessMsg("You are live. Nearby customers can now see your location.");
+          setSuccessMsg(t("broadcast_started"));
 
           // Continuously update position as vendor moves
           let consecutiveFailures = 0;
@@ -246,7 +255,7 @@ export default function ThelaDashboard() {
                 .catch(() => {
                   consecutiveFailures += 1;
                   if (consecutiveFailures >= 3) {
-                    setErrorMsg("Location broadcast is having trouble reaching the server. Your live status may be stale — try going offline and back online.");
+                    setErrorMsg(t("broadcast_trouble"));
                   }
                 });
             },
@@ -255,10 +264,10 @@ export default function ThelaDashboard() {
           );
         } catch (err) {
           setSuccessMsg("");
-          setErrorMsg(err.message || "Could not start broadcast. Please try again.");
+          setErrorMsg(err.message || t("broadcast_start_error"));
         }
       },
-      () => setErrorMsg("Location permission is required before going live."),
+      () => setErrorMsg(t("location_permission_required")),
       options,
     );
   };
@@ -273,10 +282,10 @@ export default function ThelaDashboard() {
       setIsLive(false);
       setBroadcastLocation(null);
       setErrorMsg("");
-      setSuccessMsg("Live broadcast stopped.");
+      setSuccessMsg(t("broadcast_stopped"));
     } catch (err) {
       setSuccessMsg("");
-      setErrorMsg(err.message || "Could not stop broadcast. Try again.");
+      setErrorMsg(err.message || t("broadcast_stop_error"));
     }
   };
 
@@ -286,7 +295,7 @@ export default function ThelaDashboard() {
       const order = orderResponse?.data || {};
       const ready = await loadRazorpayCheckout();
       if (!ready || !window.Razorpay) {
-        setErrorMsg("Payment checkout is not available right now.");
+        setErrorMsg(t("payment_unavailable"));
         return;
       }
       const checkout = new window.Razorpay({
@@ -299,14 +308,14 @@ export default function ThelaDashboard() {
         handler: async (payment) => {
           await renewThelaSubscription(payment);
           setErrorMsg("");
-          setSuccessMsg("Access renewed.");
+          setSuccessMsg(t("access_renewed"));
           load();
         },
       });
       checkout.open();
     } catch (error) {
       setSuccessMsg("");
-      setErrorMsg(error.message || "Could not start renewal.");
+      setErrorMsg(error.message || t("error_generic"));
     }
   };
 
@@ -328,11 +337,11 @@ export default function ThelaDashboard() {
       );
       setNewItem({ name: "", price: "", stock: "" });
       setErrorMsg("");
-      setSuccessMsg("Catalog item added.");
+      setSuccessMsg(t("catalog_item_added"));
       await load();
     } catch (err) {
       setSuccessMsg("");
-      setErrorMsg(err.message || "Could not add that item.");
+      setErrorMsg(err.message || t("error_generic"));
     }
   };
 
@@ -340,11 +349,11 @@ export default function ThelaDashboard() {
     try {
       await deleteThelaProduct(item.backendId, USER_ROLES.THELA_VENDOR);
       setErrorMsg("");
-      setSuccessMsg("Catalog item deleted.");
+      setSuccessMsg(t("catalog_item_deleted"));
       await load();
     } catch (err) {
       setSuccessMsg("");
-      setErrorMsg(err.message || "Could not delete that item.");
+      setErrorMsg(err.message || t("error_generic"));
     }
   };
 
@@ -353,11 +362,11 @@ export default function ThelaDashboard() {
     try {
       const response = await updateThelaPayoutSetup(payoutDraft, USER_ROLES.THELA_VENDOR);
       setPayoutSetup(response?.data || null);
-      setSuccessMsg("Razorpay seller payout setup saved.");
+      setSuccessMsg(t("payout_saved_success"));
       setErrorMsg("");
     } catch (err) {
       setSuccessMsg("");
-      setErrorMsg(err.message || "Could not save payout setup.");
+      setErrorMsg(err.message || t("error_generic"));
     } finally {
       setPayoutSaving(false);
     }
@@ -366,74 +375,78 @@ export default function ThelaDashboard() {
   const handleWithdraw = async () => {
     const amtNum = Number(withdrawalAmount);
     const balance = Number(wallet?.wallet?.current_balance || wallet?.balance || 0);
-    if (!amtNum || amtNum < 10) { setWithdrawalMsg({ type: "error", text: "Minimum withdrawal is ₹10." }); return; }
-    if (amtNum > balance) { setWithdrawalMsg({ type: "error", text: "Insufficient wallet balance." }); return; }
-    if (!withdrawalAccount.trim()) { setWithdrawalMsg({ type: "error", text: "Enter your UPI ID or bank account." }); return; }
+    if (!amtNum || amtNum < 10) { setWithdrawalMsg({ type: "error", text: t("withdrawal_min_error") }); return; }
+    if (amtNum > balance) { setWithdrawalMsg({ type: "error", text: t("withdrawal_insufficient") }); return; }
+    if (!withdrawalAccount.trim()) { setWithdrawalMsg({ type: "error", text: t("withdrawal_account_error") }); return; }
     setWithdrawalLoading(true);
     setWithdrawalMsg(null);
     try {
       await requestWalletWithdrawal({ amount: amtNum, method: withdrawalMethod, accountDetail: withdrawalAccount.trim() }, USER_ROLES.THELA_VENDOR);
-      setWithdrawalMsg({ type: "success", text: `₹${amtNum.toLocaleString("en-IN")} withdrawal requested. Processing within 1–2 business days.` });
+      setWithdrawalMsg({ type: "success", text: t("withdrawal_success", { amount: amtNum.toLocaleString("en-IN") }) });
       setWithdrawalAmount("");
       getWalletWithdrawalRequests(USER_ROLES.THELA_VENDOR)
         .then((result) => setWithdrawalHistory(Array.isArray(result?.data) ? result.data : []))
         .catch(() => {});
     } catch (err) {
-      setWithdrawalMsg({ type: "error", text: err.message || "Withdrawal failed." });
+      setWithdrawalMsg({ type: "error", text: err.message || t("error_generic") });
     } finally {
       setWithdrawalLoading(false);
     }
   };
 
   const stats = [
-    { label: "Followers", value: followers.length, icon: Activity },
-    { label: "Pending stops", value: requests.length, icon: Clock },
-    { label: "Seller payout", value: payoutSetup?.payoutSetupStatus === "active" ? "Ready" : "Setup needed", icon: Wallet },
+    { label: t("stat_followers"), value: followers.length, icon: Activity },
+    { label: t("stat_pending_stops"), value: requests.length, icon: Clock },
+    { label: t("stat_seller_payout"), value: payoutSetup?.payoutSetupStatus === "active" ? t("status_ready") : t("setup_needed"), icon: Wallet },
   ];
   const vendorSetupChecklist = useMemo(
     () => [
       {
-        label: "Access active",
-        detail: active ? `Available until ${formatDate(expiresAt)}` : "Renew access before broadcasting.",
+        label: t("checklist_access_active"),
+        detail: active ? t("checklist_access_until", { date: formatDate(expiresAt, t("not_set")) }) : t("checklist_access_expired_renew"),
         done: active,
         tab: "Access",
-        cta: active ? "View access" : "Renew",
+        cta: active ? t("cta_view_access") : t("cta_renew"),
         icon: CheckCircle2,
       },
       {
-        label: "Seller payout",
-        detail: payoutSetup?.payoutSetupStatus === "active" ? "Razorpay seller payout is ready." : "Add payout details for clean money flow.",
+        label: t("stat_seller_payout"),
+        detail: payoutSetup?.payoutSetupStatus === "active" ? t("checklist_payout_ready") : t("checklist_payout_missing"),
         done: payoutSetup?.payoutSetupStatus === "active",
         tab: "Earnings",
-        cta: "Setup payout",
+        cta: t("cta_setup_payout"),
         icon: Wallet,
       },
       {
-        label: "Mobile catalog",
-        detail: items.length ? `${items.length} item${items.length === 1 ? "" : "s"} listed.` : "Add at least one real item.",
+        label: t("mobile_catalog"),
+        detail: items.length
+          ? t(items.length === 1 ? "checklist_catalog_items" : "checklist_catalog_items_plural", { count: items.length })
+          : t("checklist_catalog_missing"),
         done: items.length > 0,
         tab: "Inventory",
-        cta: "Add item",
+        cta: t("cta_add_item"),
         icon: Plus,
       },
       {
-        label: "Broadcast location",
-        detail: isLive ? "Customers can discover your live radius." : "Go live only when you are available.",
+        label: t("broadcast_location"),
+        detail: isLive ? t("checklist_broadcast_live") : t("checklist_broadcast_offline"),
         done: isLive || Boolean(broadcastLocation),
         tab: "Go Live",
-        cta: isLive ? "View live map" : "Go live",
+        cta: isLive ? t("cta_view_live_map") : t("cta_go_live"),
         icon: Radio,
       },
       {
-        label: "Stop requests",
-        detail: requests.length ? `${requests.length} customer request${requests.length === 1 ? "" : "s"} waiting.` : "Incoming customer stop requests land here.",
+        label: t("tab_stop_requests"),
+        detail: requests.length
+          ? t(requests.length === 1 ? "checklist_stopreq_waiting" : "checklist_stopreq_waiting_plural", { count: requests.length })
+          : t("checklist_stopreq_empty"),
         done: requests.length > 0,
         tab: "Stop Requests",
-        cta: "Review requests",
+        cta: t("cta_review_requests"),
         icon: Clock,
       },
     ],
-    [active, broadcastLocation, expiresAt, isLive, items.length, payoutSetup?.payoutSetupStatus, requests.length],
+    [active, broadcastLocation, expiresAt, isLive, items.length, payoutSetup?.payoutSetupStatus, requests.length, t],
   );
 
   return (
@@ -443,16 +456,16 @@ export default function ThelaDashboard() {
         <header className="rounded-[32px] border border-[#131b2e]/10 bg-white/92 p-5 shadow-[0_24px_70px_rgba(30,22,51,0.08)] sm:p-6">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#4f46e5]">Vendor dashboard</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#4f46e5]">{t("vendor_dashboard")}</p>
               <h1 className="mt-2 text-3xl font-semibold sm:text-5xl">
                 {getDashboardGreeting(vendorName, "vendor")}
               </h1>
               <p className="mt-3 max-w-2xl text-sm leading-6 text-[#464555]">
-                Broadcast your location, handle stop requests, review wallet activity, and keep your mobile catalog tidy.
+                {t("vendor_dashboard_subtitle")}
               </p>
             </div>
             <button className="inline-flex min-h-12 items-center justify-center rounded-full border border-[#131b2e]/10 px-5 text-sm font-semibold transition-colors hover:bg-[#f2f3ff]" onClick={signOut}>
-              <LogOut className="mr-2 size-4" /> Sign out
+              <LogOut className="mr-2 size-4" /> {t("sign_out")}
             </button>
           </div>
           <div className="mt-6 grid gap-3 sm:grid-cols-3">
@@ -480,11 +493,11 @@ export default function ThelaDashboard() {
         <section className="mt-5 rounded-[32px] border border-[#131b2e]/10 bg-white/92 p-5 shadow-[0_18px_46px_rgba(30,22,51,0.06)] sm:p-6">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#777587]">Setup checklist</p>
-              <h2 className="mt-1 text-2xl font-semibold">Broadcast, payments, and requests in one flow</h2>
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#777587]">{t("setup_checklist")}</p>
+              <h2 className="mt-1 text-2xl font-semibold">{t("broadcast_payments_requests")}</h2>
             </div>
             <p className="text-sm font-semibold text-[#464555]">
-              {vendorSetupChecklist.filter((item) => item.done).length}/{vendorSetupChecklist.length} complete
+              {t("checklist_complete_count", { done: vendorSetupChecklist.filter((item) => item.done).length, total: vendorSetupChecklist.length })}
             </p>
           </div>
           <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
@@ -510,7 +523,7 @@ export default function ThelaDashboard() {
         </section>
 
         <nav aria-label="Main navigation" className="mt-5 flex gap-2 overflow-x-auto rounded-[24px] border border-[#131b2e]/10 bg-white/80 p-2 shadow-[0_16px_40px_rgba(30,22,51,0.06)]">
-          {tabs.map((tab) => (
+          {TAB_IDS.map((tab) => (
             <button
               key={tab}
               className={`min-h-11 shrink-0 rounded-2xl px-4 text-sm font-semibold transition-colors ${
@@ -518,7 +531,7 @@ export default function ThelaDashboard() {
               }`}
               onClick={() => setActiveTab(tab)}
             >
-              {tab}
+              {t(TAB_LABEL_KEYS[tab])}
             </button>
           ))}
         </nav>
@@ -528,32 +541,32 @@ export default function ThelaDashboard() {
             <div className="grid gap-6 lg:grid-cols-[1fr_0.95fr]">
               <div>
                 <span className={`inline-flex rounded-full px-4 py-2 text-sm font-semibold ${active ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}>
-                  {active ? `Active until ${formatDate(expiresAt)}` : "Access expired"}
+                  {active ? t("active_until", { date: formatDate(expiresAt, t("not_set")) }) : t("access_expired_label")}
                 </span>
-                <h2 className="mt-5 text-3xl font-semibold leading-tight">Go live when you are ready to serve nearby customers.</h2>
+                <h2 className="mt-5 text-3xl font-semibold leading-tight">{t("go_live_heading")}</h2>
                 <p className="mt-3 max-w-2xl text-sm leading-6 text-[#464555]">
-                  Your location is shared only while the broadcast is active. Customers nearby can send a stop request from their app.
+                  {t("go_live_subtext")}
                 </p>
                 <div className="mt-7">
                   {isLive ? (
                     <button className="inline-flex min-h-14 items-center rounded-full bg-[#dc2626] px-7 text-base font-semibold text-white" onClick={stopLive}>
-                      <Radio className="mr-2 size-5" /> Stop broadcast
+                      <Radio className="mr-2 size-5" /> {t("stop_broadcast")}
                     </button>
                   ) : (
                     <button disabled={!active} className="inline-flex min-h-14 items-center rounded-full bg-[#0f766e] px-7 text-base font-semibold text-white disabled:opacity-50" onClick={goLive}>
-                      <MapPin className="mr-2 size-5" /> Go live
+                      <MapPin className="mr-2 size-5" /> {t("cta_go_live")}
                     </button>
                   )}
                 </div>
               </div>
               <div className="rounded-[28px] border border-[#4f46e5]/10 bg-[#faf9ff] p-5">
-                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#777587]">Broadcast status</p>
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#777587]">{t("broadcast_status")}</p>
                 <div className="mt-5 flex items-center gap-3">
                   <span className={`h-3 w-3 rounded-full ${isLive ? "bg-emerald-500" : "bg-[#d1d5db]"}`} />
-                  <p className="text-lg font-semibold">{isLive ? "Live now" : "Not broadcasting"}</p>
+                  <p className="text-lg font-semibold">{isLive ? t("live_now") : t("not_broadcasting")}</p>
                 </div>
                 <p className="mt-3 text-sm leading-6 text-[#464555]">
-                  {isLive ? "Nearby customers can discover you and request a stop." : "Start a broadcast only when you are physically available."}
+                  {isLive ? t("broadcast_active_hint") : t("broadcast_inactive_hint")}
                 </p>
                 <div className="mt-5 overflow-hidden rounded-[24px] border border-[#4f46e5]/10 bg-white">
                   {broadcastLocation ? (
@@ -569,7 +582,7 @@ export default function ThelaDashboard() {
                         label="Cart"
                         title={isLive ? "Live push-cart vendor" : "Push-cart vendor"}
                       >
-                        <Popup>Current broadcast location</Popup>
+                        <Popup>{t("current_broadcast_location")}</Popup>
                       </Marker>
                       <Circle
                         center={[broadcastLocation.lat, broadcastLocation.lon]}
@@ -579,7 +592,7 @@ export default function ThelaDashboard() {
                     </MapContainer>
                   ) : (
                     <div className="grid h-[280px] place-items-center px-6 text-center text-sm font-semibold text-[#464555]">
-                      Start broadcasting to show your live 3km customer radius.
+                      {t("broadcast_start_radius_hint")}
                     </div>
                   )}
                 </div>
@@ -590,17 +603,17 @@ export default function ThelaDashboard() {
           {activeTab === "Stop Requests" ? (
             <div className="space-y-4">
               <button className="inline-flex min-h-11 items-center rounded-full border border-[#131b2e]/10 px-4 text-sm font-semibold hover:bg-[#f2f3ff]" onClick={load}>
-                <RefreshCw className="mr-2 size-4" /> Refresh
+                <RefreshCw className="mr-2 size-4" /> {t("refresh")}
               </button>
               {requests.length ? requests.map((request) => (
                 <div key={request.id} className="rounded-[24px] border border-[#131b2e]/10 p-4">
-                  <p className="font-semibold">{request.customer_name || "Customer"}</p>
-                  <p className="text-sm text-[#464555]">{formatDate(request.created_at)}</p>
-                  <button className="mt-3 min-h-11 rounded-full bg-[#4f46e5] px-5 text-sm font-semibold text-white" onClick={() => updateThelaStopRequest(request.id, { status: "acknowledged" }).then(load).catch((err) => setErrorMsg(err.message || "Could not update stop request."))}>
-                    On my way
+                  <p className="font-semibold">{request.customer_name || t("dp_customer_label")}</p>
+                  <p className="text-sm text-[#464555]">{formatDate(request.created_at, t("not_set"))}</p>
+                  <button className="mt-3 min-h-11 rounded-full bg-[#4f46e5] px-5 text-sm font-semibold text-white" onClick={() => updateThelaStopRequest(request.id, { status: "acknowledged" }).then(load).catch((err) => setErrorMsg(err.message || t("error_generic")))}>
+                    {t("on_my_way")}
                   </button>
                 </div>
-              )) : <EmptyState title="No pending stop requests" body="When nearby customers ask you to stop, their requests will appear here." />}
+              )) : <EmptyState title={t("stop_requests_empty_title")} body={t("stop_requests_empty_body")} />}
             </div>
           ) : null}
 
@@ -611,7 +624,7 @@ export default function ThelaDashboard() {
                   className="rounded-2xl border border-[#131b2e]/10 px-4 py-3 text-sm focus:border-[#4f46e5] focus:outline-none"
                   value={newItem.name}
                   onChange={(event) => setNewItem((current) => ({ ...current, name: event.target.value }))}
-                  placeholder="Item name"
+                  placeholder={t("item_name_placeholder")}
                   required
                 />
                 <input
@@ -622,7 +635,7 @@ export default function ThelaDashboard() {
                   inputMode="decimal"
                   value={newItem.price}
                   onChange={(event) => setNewItem((current) => ({ ...current, price: event.target.value }))}
-                  placeholder="Price"
+                  placeholder={t("price")}
                   required
                 />
                 <input
@@ -633,11 +646,11 @@ export default function ThelaDashboard() {
                   inputMode="numeric"
                   value={newItem.stock}
                   onChange={(event) => setNewItem((current) => ({ ...current, stock: event.target.value }))}
-                  placeholder="Stock"
+                  placeholder={t("so_product_stock")}
                   required
                 />
                 <button className="inline-flex min-h-12 items-center justify-center rounded-full bg-[#4f46e5] px-5 text-sm font-semibold text-white" type="submit">
-                  <Plus className="mr-2 size-4" /> Add item
+                  <Plus className="mr-2 size-4" /> {t("add_item_btn")}
                 </button>
               </form>
               <div className="mt-4 grid gap-3">
@@ -645,27 +658,27 @@ export default function ThelaDashboard() {
                   <div key={item.id} className="flex flex-col gap-3 rounded-[24px] border border-[#131b2e]/10 p-4 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                       <p className="font-semibold">{item.name}</p>
-                      <p className="text-sm text-[#464555]">{currency(item.price)} · Stock {item.stock}</p>
+                      <p className="text-sm text-[#464555]">{currency(item.price)} · {t("stock_label", { count: item.stock })}</p>
                     </div>
                     <button className="min-h-10 rounded-full border border-[#dc2626]/20 px-4 text-sm font-semibold text-[#dc2626]" type="button" onClick={() => removeItem(item)}>
-                      Delete
+                      {t("delete_item")}
                     </button>
                   </div>
-                )) : <EmptyState title="No catalog items yet" body="Add the first item when your real catalog is ready. Empty catalogs stay private and clean." />}
+                )) : <EmptyState title={t("catalog_empty_title")} body={t("catalog_empty_body")} />}
               </div>
               <div className="mt-6 rounded-[24px] border border-[#131b2e]/10 p-4">
-                <p className="font-semibold">Reservation requests</p>
-                <p className="mt-1 text-sm text-[#464555]">Customers can pre-book low-stock or sold-out items from your mobile catalog.</p>
+                <p className="font-semibold">{t("reservation_requests")}</p>
+                <p className="mt-1 text-sm text-[#464555]">{t("reservation_requests_body")}</p>
                 <div className="mt-4 grid gap-3">
                   {reservations.length ? reservations.map((reservation) => (
                     <div key={reservation.id} className="rounded-2xl bg-[#faf9ff] px-4 py-3">
                       <p className="font-semibold">{reservation.product_name}</p>
                       <p className="text-sm text-[#464555]">
-                        {reservation.customer_name || "Customer"} reserved {reservation.quantity} · stock {reservation.product_stock_qty}
+                        {t("customer_reserved", { name: reservation.customer_name || t("dp_customer_label"), qty: reservation.quantity, stock: reservation.product_stock_qty })}
                       </p>
                     </div>
                   )) : (
-                    <p className="rounded-2xl bg-[#faf9ff] px-4 py-3 text-sm text-[#464555]">No reservations yet.</p>
+                    <p className="rounded-2xl bg-[#faf9ff] px-4 py-3 text-sm text-[#464555]">{t("no_reservations")}</p>
                   )}
                 </div>
               </div>
@@ -677,14 +690,14 @@ export default function ThelaDashboard() {
               <div className="space-y-4">
                 <div className="rounded-[24px] border border-[#131b2e]/10 p-5">
                   <Wallet className="mb-4 text-[#4f46e5]" />
-                  <p className="text-sm text-[#464555]">Wallet balance</p>
+                  <p className="text-sm text-[#464555]">{t("wallet_balance")}</p>
                   <p className="mt-1 text-2xl font-semibold">{currency(earnings.total)}</p>
-                  <p className="mt-3 text-sm text-[#464555]">New customer payments require Razorpay Route payout setup.</p>
+                  <p className="mt-3 text-sm text-[#464555]">{t("wallet_payout_hint")}</p>
                 </div>
                 <div className="rounded-[24px] border border-[#131b2e]/10 p-5">
-                  <p className="font-semibold text-[#131b2e]">Withdraw from wallet</p>
+                  <p className="font-semibold text-[#131b2e]">{t("withdraw_from_wallet")}</p>
                   <p className="mt-1 text-sm text-[#464555]">
-                    Available: <span className="font-semibold text-[#131b2e]">₹{earnings.total.toLocaleString("en-IN")}</span>
+                    {t("available_balance", { amount: earnings.total.toLocaleString("en-IN") })}
                   </p>
                   <div className="mt-3 space-y-2">
                     <input
@@ -693,7 +706,7 @@ export default function ThelaDashboard() {
                       max={earnings.total}
                       value={withdrawalAmount}
                       onChange={(e) => setWithdrawalAmount(e.target.value)}
-                      placeholder="Amount (₹)"
+                      placeholder={t("amount_placeholder")}
                       className="w-full rounded-2xl border border-[#131b2e]/10 px-4 py-2.5 text-sm focus:border-[#4f46e5] focus:outline-none"
                     />
                     <select
@@ -701,14 +714,14 @@ export default function ThelaDashboard() {
                       onChange={(e) => setWithdrawalMethod(e.target.value)}
                       className="w-full rounded-2xl border border-[#131b2e]/10 px-4 py-2.5 text-sm focus:border-[#4f46e5] focus:outline-none"
                     >
-                      <option value="upi">UPI</option>
-                      <option value="bank">Bank transfer (NEFT/IMPS)</option>
+                      <option value="upi">{t("withdrawal_method_upi")}</option>
+                      <option value="bank">{t("withdrawal_method_bank")}</option>
                     </select>
                     <input
                       type="text"
                       value={withdrawalAccount}
                       onChange={(e) => setWithdrawalAccount(e.target.value)}
-                      placeholder={withdrawalMethod === "upi" ? "yourname@upi" : "Account number"}
+                      placeholder={withdrawalMethod === "upi" ? "yourname@upi" : t("account_number_placeholder")}
                       className="w-full rounded-2xl border border-[#131b2e]/10 px-4 py-2.5 text-sm focus:border-[#4f46e5] focus:outline-none"
                     />
                   </div>
@@ -723,16 +736,16 @@ export default function ThelaDashboard() {
                     onClick={handleWithdraw}
                     className="mt-3 min-h-11 w-full rounded-full bg-[#4f46e5] px-5 text-sm font-semibold text-white disabled:opacity-60"
                   >
-                    {withdrawalLoading ? "Requesting..." : "Request withdrawal"}
+                    {withdrawalLoading ? t("withdrawal_requesting") : t("request_withdrawal_btn")}
                   </button>
                 </div>
                 {withdrawalHistory.length > 0 && (
                   <div className="rounded-[24px] border border-[#131b2e]/10 p-5">
-                    <p className="font-semibold text-[#131b2e]">Withdrawal history</p>
+                    <p className="font-semibold text-[#131b2e]">{t("withdrawal_history")}</p>
                     <div className="mt-3 divide-y divide-[#f2f3ff]">
                       {withdrawalHistory.map((txn) => {
                         const reqStatus = txn.request_status || txn.status || "pending";
-                        const statusLabel = reqStatus === "processed" ? "Sent" : reqStatus === "rejected" ? "Rejected" : "Pending";
+                        const statusLabel = reqStatus === "processed" ? t("withdrawal_status_sent") : reqStatus === "rejected" ? t("withdrawal_status_rejected") : t("withdrawal_status_pending");
                         const statusCls = reqStatus === "processed" ? "bg-[#edf9f1] text-[#1f8f4f]" : reqStatus === "rejected" ? "bg-[#fff5f5] text-[#dc2626]" : "bg-[#fff8e6] text-[#92600a]";
                         const utr = txn.admin_note?.startsWith("UTR:") ? txn.admin_note : null;
                         return (
@@ -760,20 +773,20 @@ export default function ThelaDashboard() {
                 )}
               </div>
               <div className="rounded-[24px] border border-[#131b2e]/10 p-5">
-                <p className="font-semibold">Razorpay seller payout setup</p>
+                <p className="font-semibold">{t("razorpay_payout_setup")}</p>
                 <p className="mt-1 text-sm text-[#464555]">
-                  Add your Route linked account id so customer payments can transfer to your seller account.
+                  {t("razorpay_payout_body")}
                 </p>
                 <div className="mt-3 inline-flex rounded-full bg-[#e2e7ff] px-3 py-1 text-xs font-semibold text-[#3525cd]">
-                  {payoutSetup?.payoutSetupStatus === "active" ? "Route payout active" : "Route payout setup needed"}
+                  {payoutSetup?.payoutSetupStatus === "active" ? t("route_payout_active") : t("route_payout_needed")}
                 </div>
                 <div className="mt-4 grid gap-3">
                   {[
-                    ["razorpayRouteAccountId", "Razorpay linked account id", "acc_xxxxxxxxxxxxx"],
-                    ["payoutAccountName", "Account holder name", "Full name as per bank"],
-                    ["payoutUpiId", "UPI ID", "yourname@upi"],
-                    ["bankAccountNumber", "Bank account number", payoutSetup?.payoutBankAccountLast4 ? `Saved ending ${payoutSetup.payoutBankAccountLast4}` : "Account number"],
-                    ["ifsc", "IFSC", payoutSetup?.payoutIfscLast4 ? `Saved ending ${payoutSetup.payoutIfscLast4}` : "IFSC"],
+                    ["razorpayRouteAccountId", t("field_razorpay_account"), "acc_xxxxxxxxxxxxx"],
+                    ["payoutAccountName", t("field_account_holder"), t("account_holder_placeholder")],
+                    ["payoutUpiId", t("field_upi_id"), "yourname@upi"],
+                    ["bankAccountNumber", t("field_bank_account"), payoutSetup?.payoutBankAccountLast4 ? t("saved_ending", { last4: payoutSetup.payoutBankAccountLast4 }) : t("account_number_placeholder")],
+                    ["ifsc", t("field_ifsc"), payoutSetup?.payoutIfscLast4 ? t("saved_ending", { last4: payoutSetup.payoutIfscLast4 }) : t("field_ifsc")],
                   ].map(([key, label, placeholder]) => (
                     <label key={key} className="text-xs font-semibold uppercase tracking-[0.14em] text-[#464555]">
                       {label}
@@ -792,7 +805,7 @@ export default function ThelaDashboard() {
                   disabled={payoutSaving}
                   onClick={savePayoutSetup}
                 >
-                  {payoutSaving ? "Saving..." : "Save payout setup"}
+                  {payoutSaving ? t("payout_saving") : t("save_payout_setup")}
                 </button>
               </div>
             </div>
@@ -801,24 +814,24 @@ export default function ThelaDashboard() {
           {activeTab === "Access" ? (
             <div className="max-w-2xl">
               <CheckCircle2 className="mb-4 text-[#4f46e5]" />
-              <h2 className="text-3xl font-semibold leading-tight">{active ? "Access active" : "Access expired"}</h2>
+              <h2 className="text-3xl font-semibold leading-tight">{active ? t("checklist_access_active") : t("access_expired_label")}</h2>
               {freeMonthOfferActive ? (
                 <div className="mt-4 rounded-[24px] border border-[#22c55e]/20 bg-[#f7fdf8] p-5">
                   <span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-[#16a34a]">
-                    New vendor offer
+                    {t("vendor_offer_label")}
                   </span>
                   <p className="mt-4 text-sm text-[#464555]">
                     <span className="font-mono line-through text-[#9ca3af]">₹99/month</span>{" "}
-                    <span className="text-2xl font-bold text-[#22c55e]">FREE</span>
+                    <span className="text-2xl font-bold text-[#22c55e]">{t("vendor_offer_free")}</span>
                   </p>
                   <p className="mt-2 text-sm font-semibold text-[#131b2e]">
-                    Free for your first working month from 15/05/2026 to 15/06/2026.
+                    {t("vendor_offer_dates")}
                   </p>
                 </div>
               ) : null}
-              <p className="mt-3 text-sm leading-6 text-[#464555]">Renewals keep location broadcasting enabled for nearby customers.</p>
+              <p className="mt-3 text-sm leading-6 text-[#464555]">{t("renewals_hint")}</p>
               <button className="mt-6 min-h-12 rounded-full bg-[#4f46e5] px-6 text-sm font-semibold text-white" onClick={renew}>
-                Renew - ₹99
+                {t("renew_access_btn")}
               </button>
             </div>
           ) : null}
@@ -827,11 +840,11 @@ export default function ThelaDashboard() {
       <MobileBottomNav
         label="Small vendor mobile navigation"
         items={[
-          { id: "Go Live", label: "Live", icon: <Radio size={17} /> },
-          { id: "Stop Requests", label: "Stops", icon: <MapPin size={17} /> },
-          { id: "Inventory", label: "Items", icon: <Plus size={17} /> },
-          { id: "Earnings", label: "Earn", icon: <Wallet size={17} /> },
-          { id: "Access", label: "Access", icon: <CheckCircle2 size={17} /> },
+          { id: "Go Live", label: t("nav_live"), icon: <Radio size={17} /> },
+          { id: "Stop Requests", label: t("nav_stops"), icon: <MapPin size={17} /> },
+          { id: "Inventory", label: t("nav_items"), icon: <Plus size={17} /> },
+          { id: "Earnings", label: t("nav_earn"), icon: <Wallet size={17} /> },
+          { id: "Access", label: t("tab_access"), icon: <CheckCircle2 size={17} /> },
         ]}
         activeId={activeTab}
         onSelect={setActiveTab}

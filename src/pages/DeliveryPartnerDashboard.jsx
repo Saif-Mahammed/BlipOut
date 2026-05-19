@@ -65,9 +65,9 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 
 const PARTNER_ROLE = "local_mobility_provider";
 const TAB_OPTIONS = [
-  { id: "available", label: "Ready pickups" },
-  { id: "active", label: "On route" },
-  { id: "completed", label: "Completed" },
+  { id: "available", labelKey: "dp_ready_pickups" },
+  { id: "active", labelKey: "dp_status_on_route" },
+  { id: "completed", labelKey: "completed_deliveries" },
 ];
 const PROOF_TYPES = {
   ready_for_pickup: "pickup_photo",
@@ -117,42 +117,42 @@ function normalizeStatus(value = "") {
     .replace(/\b\w/g, (match) => match.toUpperCase());
 }
 
-function statusMeta(status) {
+function statusMeta(status, t) {
   switch (status) {
     case "ready_for_pickup":
       return {
-        label: "Pickup ready",
+        label: t("dp_status_pickup_ready"),
         chip: "border-[#efe1c6] bg-[#fff4de] text-[#b06b00]",
         accent: "bg-[#F39C12]",
-        help: "Store has packed the order and it is waiting for a rider.",
+        help: t("dp_status_pickup_help"),
       };
     case "out_for_delivery":
       return {
-        label: "On route",
+        label: t("dp_status_on_route"),
         chip: "border-[#d7d3fb] bg-[#e2e7ff] text-[#5d4ad8]",
         accent: "bg-[#4f46e5]",
-        help: "Package is with the rider and moving to the customer.",
+        help: t("dp_status_on_route_help"),
       };
     case "delivered":
       return {
-        label: "Delivered",
+        label: t("dp_status_delivered"),
         chip: "border-[#cfe9d9] bg-[#edf9f1] text-[#1f8f4f]",
         accent: "bg-[#2ECC71]",
-        help: "Delivery is closed and payout can be settled.",
+        help: t("dp_status_delivered_help"),
       };
     case "delivery_failed":
       return {
-        label: "Failed delivery",
+        label: t("dp_status_failed_delivery"),
         chip: "border-[#fecdd3] bg-[#fff1f2] text-[#be123c]",
         accent: "bg-[#e11d48]",
-        help: "Delivery attempt was unsuccessful. Store and customer have been notified.",
+        help: t("dp_status_failed_help"),
       };
     default:
       return {
         label: normalizeStatus(status),
         chip: "border-[#d8dcf0] bg-[#faf8ff] text-[#464555]",
         accent: "bg-[#A0A4B8]",
-        help: "Follow the next step shown on the order card.",
+        help: t("dp_status_default_help"),
       };
   }
 }
@@ -267,31 +267,31 @@ function buildAddressNavigationUrl(pickupAddress, dropAddress) {
   return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}&travelmode=driving`;
 }
 
-function buildActionConfig(tabId, order) {
+function buildActionConfig(tabId, order, t) {
   if (tabId === "available") {
     return {
-      label: "Claim pickup",
+      label: t("dp_claim_pickup"),
       nextStatus: "out_for_delivery",
       note: "Delivery partner accepted and picked up the order.",
-      success: "Pickup claimed and moved to the route board.",
+      success: t("dp_pickup_claimed_success"),
     };
   }
 
   if (tabId === "active") {
     if (order.status === "ready_for_pickup") {
       return {
-        label: "Start trip",
+        label: t("dp_start_trip"),
         nextStatus: "out_for_delivery",
         note: "Delivery partner picked up the order from the store.",
-        success: "Trip started and customer tracking is now live.",
+        success: t("dp_trip_started_success"),
       };
     }
 
     return {
-      label: "Complete delivery",
+      label: t("dp_complete_delivery"),
       nextStatus: "delivered",
       note: "Delivery partner confirmed customer handover.",
-      success: "Delivery marked as completed.",
+      success: t("dp_delivery_completed_success"),
     };
   }
 
@@ -1079,7 +1079,7 @@ export default function DeliveryPartnerDashboard() {
               onClick={handleLogout}
             >
               <LogOut size={16} className="mr-2" />
-              Logout
+              {t("dp_logout")}
             </Button>
           </div>
         </div>
@@ -1089,30 +1089,30 @@ export default function DeliveryPartnerDashboard() {
         <section className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
           {[
             {
-              label: "Ready pickups",
+              label: t("dp_ready_pickups"),
               value: summary.available,
-              note: "Orders waiting at the store",
+              note: t("dp_orders_waiting"),
               renderIcon: () => <Package size={20} />,
               iconTone: "bg-[#fff4de] text-[#F39C12]",
             },
             {
-              label: "Active runs",
+              label: t("dp_active_runs"),
               value: summary.active,
-              note: "Trips currently on your route",
+              note: t("dp_trips_on_route"),
               renderIcon: () => <Truck size={20} />,
               iconTone: "bg-[#e2e7ff] text-[#4f46e5]",
             },
             {
-              label: "Route payout",
+              label: t("dp_route_payout"),
               value: formatCurrency(summary.activePayout),
-              note: "Pending from active deliveries",
+              note: t("dp_pending_from_active"),
               renderIcon: () => <Wallet size={20} />,
               iconTone: "bg-[#edf9f1] text-[#2ECC71]",
             },
             {
-              label: "Settled payout",
+              label: t("dp_settled_payout"),
               value: formatCurrency(summary.completedPayout),
-              note: "Completed delivery earnings",
+              note: t("dp_completed_earnings"),
               renderIcon: () => <CheckCircle2 size={20} />,
               iconTone: "bg-[#eef3ff] text-[#06b6d4]",
             },
@@ -1157,16 +1157,16 @@ export default function DeliveryPartnerDashboard() {
                 <MapPin size={18} />
               </div>
               <div>
-                <p className="text-sm font-semibold text-[#131b2e]">Live rider location</p>
+                <p className="text-sm font-semibold text-[#131b2e]">{t("dp_live_rider_location")}</p>
                 <p className="mt-1 text-sm text-[#464555]">{partnerLocationStatus}</p>
               </div>
             </div>
             {partnerLocation ? (
               <Badge className="w-fit rounded-full border border-[#cfe9d9] bg-[#edf9f1] px-3 py-1 text-[#1f8f4f]">
-                Updated {new Date(partnerLocation.capturedAt).toLocaleTimeString("en-IN", {
+                {t("dp_updated_at", { time: new Date(partnerLocation.capturedAt).toLocaleTimeString("en-IN", {
                   hour: "numeric",
                   minute: "2-digit",
-                })}
+                }) })}
               </Badge>
             ) : null}
           </div>
@@ -1174,23 +1174,23 @@ export default function DeliveryPartnerDashboard() {
 
         <section className="mt-4 grid gap-3 rounded-[24px] border border-[#4f46e5]/10 bg-white p-4 shadow-sm sm:grid-cols-3">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#777587]">Rider profile</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#777587]">{t("dp_rider_profile")}</p>
             <p className="mt-1 text-base font-semibold text-[#131b2e]">{dashboardName}</p>
             <p className="mt-0.5 text-sm text-[#464555]">{profileEmail}</p>
           </div>
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#777587]">Phone</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#777587]">{t("dp_phone")}</p>
             <p className="mt-1 text-base font-semibold text-[#131b2e]">{profilePhone}</p>
             <p className="mt-0.5 text-sm text-[#464555]">{profileRole}</p>
           </div>
           <div className="flex flex-col gap-2 sm:items-end">
             <Button variant="outline" className="w-full rounded-2xl border-[#dcd7ff] sm:w-auto" onClick={() => setActiveTab("active")}>
               <Route size={16} className="mr-2" />
-              Active route
+              {t("dp_active_route")}
             </Button>
             <Button variant="ghost" className="w-full rounded-2xl sm:w-auto" onClick={handleLogout}>
               <LogOut size={16} className="mr-2" />
-              Logout
+              {t("dp_logout")}
             </Button>
           </div>
         </section>
@@ -1199,13 +1199,13 @@ export default function DeliveryPartnerDashboard() {
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#777587]">
-                Work faster
+                {t("dp_work_faster")}
               </p>
               <h2 className="mt-2 text-xl font-semibold text-[#131b2e]">
-                Jump into the next delivery step
+                {t("dp_jump_next_step")}
               </h2>
               <p className="mt-1 text-sm text-[#464555]">
-                Designed for one-handed mobile use: claim, navigate, prove, and close without hunting for the next action.
+                {t("dp_work_faster_body")}
               </p>
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -1217,8 +1217,8 @@ export default function DeliveryPartnerDashboard() {
                 <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#fff4de] text-[#F39C12]">
                   <Package size={18} />
                 </div>
-                <p className="mt-3 font-semibold text-[#131b2e]">Review ready pickups</p>
-                <p className="mt-1 text-sm text-[#464555]">{summary.available} waiting to be claimed</p>
+                <p className="mt-3 font-semibold text-[#131b2e]">{t("dp_review_ready_pickups")}</p>
+                <p className="mt-1 text-sm text-[#464555]">{t("dp_waiting_to_be_claimed", { count: summary.available })}</p>
               </button>
 
               <button
@@ -1229,8 +1229,8 @@ export default function DeliveryPartnerDashboard() {
                 <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#e2e7ff] text-[#4f46e5]">
                   <Truck size={18} />
                 </div>
-                <p className="mt-3 font-semibold text-[#131b2e]">Continue active runs</p>
-                <p className="mt-1 text-sm text-[#464555]">{summary.active} deliveries currently on route</p>
+                <p className="mt-3 font-semibold text-[#131b2e]">{t("dp_continue_active_runs")}</p>
+                <p className="mt-1 text-sm text-[#464555]">{t("dp_on_route", { count: summary.active })}</p>
               </button>
 
               <button
@@ -1238,7 +1238,7 @@ export default function DeliveryPartnerDashboard() {
                 onClick={() => {
                   const focusOrder = assignedOrders[0] || availableOrders[0] || null;
                   if (!focusOrder) {
-                    setNotification("No delivery route is ready yet. Check back in a moment.");
+                    setNotification(t("dp_no_route_ready"));
                     return;
                   }
                   setActiveTab(focusOrder.delivery_partner_id ? "active" : "available");
@@ -1249,8 +1249,8 @@ export default function DeliveryPartnerDashboard() {
                 <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#eef3ff] text-[#06b6d4]">
                   <Route size={18} />
                 </div>
-                <p className="mt-3 font-semibold text-[#131b2e]">Open navigation</p>
-                <p className="mt-1 text-sm text-[#464555]">Jump straight into the next route details</p>
+                <p className="mt-3 font-semibold text-[#131b2e]">{t("dp_open_navigation")}</p>
+                <p className="mt-1 text-sm text-[#464555]">{t("dp_jump_route_details")}</p>
               </button>
 
               <button
@@ -1261,8 +1261,8 @@ export default function DeliveryPartnerDashboard() {
                 <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#edf9f1] text-[#2ECC71]">
                   <Bot size={18} />
                 </div>
-                <p className="mt-3 font-semibold text-[#131b2e]">Ask rider assistant</p>
-                <p className="mt-1 text-sm text-[#464555]">Get quick help for proofs, notes, and handovers</p>
+                <p className="mt-3 font-semibold text-[#131b2e]">{t("dp_ask_rider_assistant")}</p>
+                <p className="mt-1 text-sm text-[#464555]">{t("dp_quick_help")}</p>
               </button>
             </div>
           </div>
@@ -1272,10 +1272,10 @@ export default function DeliveryPartnerDashboard() {
           <Card className="border border-[#4f46e5]/10 bg-[linear-gradient(180deg,#ffffff_0%,#faf8ff_100%)] shadow-[0_18px_42px_rgba(30,22,51,0.08)]">
             <CardHeader className="pb-3">
               <CardTitle className="text-2xl font-semibold text-[#131b2e]">
-                Delivery Board
+                {t("dp_delivery_board")}
               </CardTitle>
               <CardDescription className="text-[#464555]">
-                Claim ready pickups, move them to the route, upload proof, and close each handover cleanly.
+                {t("dp_delivery_board_desc")}
               </CardDescription>
             </CardHeader>
 	            <CardContent className="space-y-5">
@@ -1297,7 +1297,7 @@ export default function DeliveryPartnerDashboard() {
                         : "border border-[#4f46e5]/10 bg-white text-[#464555]"
                     }`}
                   >
-                    {tab.label}
+                    {t(tab.labelKey)}
                   </button>
                 ))}
               </div>
@@ -1373,8 +1373,8 @@ export default function DeliveryPartnerDashboard() {
                 ) : visibleOrders.length ? (
                   visibleOrders.map((order) => {
                     const store = storesById[order.store_id];
-                    const action = buildActionConfig(activeTab, order);
-                    const meta = statusMeta(order.status);
+                    const action = buildActionConfig(activeTab, order, t);
+                    const meta = statusMeta(order.status, t);
 
                     return (
                       <Card
@@ -1460,7 +1460,7 @@ export default function DeliveryPartnerDashboard() {
                                 {statusLoading[order.id] ? (
                                   <Loader2 size={16} className="mr-2 animate-spin" />
                                 ) : null}
-                                {statusLoading[order.id] ? "Updating..." : action.label}
+                                {statusLoading[order.id] ? t("dp_updating") : action.label}
                                 <ArrowRight size={16} className="ml-2" />
                               </Button>
                             ) : (
@@ -1579,8 +1579,8 @@ export default function DeliveryPartnerDashboard() {
                         {buildPickupAddress(detailOrder, detailStore)}
                       </p>
                     </div>
-                    <Badge className={statusMeta(detailOrder.status).chip}>
-                      {statusMeta(detailOrder.status).label}
+                    <Badge className={statusMeta(detailOrder.status, t).chip}>
+                      {statusMeta(detailOrder.status, t).label}
                     </Badge>
                   </div>
                   <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -1882,22 +1882,20 @@ export default function DeliveryPartnerDashboard() {
 
               <div className="space-y-4">
                 <div className="rounded-3xl border border-[#4f46e5]/10 bg-white p-4">
-                  <h3 className="font-semibold text-[#131b2e]">Next action</h3>
+                  <h3 className="font-semibold text-[#131b2e]">{t("dp_next_action")}</h3>
                   <p className="mt-2 text-sm text-[#464555]">
-                    Keep the workflow simple and move the delivery only one stage at a time.
+                    {t("dp_next_action_desc")}
                   </p>
-                  {buildActionConfig(
-                    detailOrder.status === "delivered" ? "completed" : detailOrder.delivery_partner_id ? "active" : "available",
-                    detailOrder
+                  {buildActionConfig(                    detailOrder.status === "delivered" ? "completed" : detailOrder.delivery_partner_id ? "active" : "available",
+                    detailOrder, t
                   ) ? (
                     <Button
                       className="mt-4 w-full"
                       disabled={
                         isUpdatingOrderId === detailOrder.id ||
                         (
-                          buildActionConfig(
-                            detailOrder.status === "delivered" ? "completed" : detailOrder.delivery_partner_id ? "active" : "available",
-                            detailOrder
+                          buildActionConfig(                            detailOrder.status === "delivered" ? "completed" : detailOrder.delivery_partner_id ? "active" : "available",
+                            detailOrder, t
                           )?.nextStatus === "delivered" &&
                           (!detailHasPickupProof || !detailHasPackageProof || !detailHasHandoverProof)
                         )
@@ -1905,44 +1903,40 @@ export default function DeliveryPartnerDashboard() {
                       onClick={() =>
                         handleOrderUpdate(
                           detailOrder.id,
-                          buildActionConfig(
-                            detailOrder.status === "delivered" ? "completed" : detailOrder.delivery_partner_id ? "active" : "available",
-                            detailOrder
+                          buildActionConfig(                            detailOrder.status === "delivered" ? "completed" : detailOrder.delivery_partner_id ? "active" : "available",
+                            detailOrder, t
                           )
                         )
                       }
                       title={
-                        buildActionConfig(
-                          detailOrder.status === "delivered" ? "completed" : detailOrder.delivery_partner_id ? "active" : "available",
-                          detailOrder
+                        buildActionConfig(                          detailOrder.status === "delivered" ? "completed" : detailOrder.delivery_partner_id ? "active" : "available",
+                          detailOrder, t
                         )?.nextStatus === "delivered" && (!detailHasPickupProof || !detailHasPackageProof || !detailHasHandoverProof)
                           ? !detailHasPickupProof
-                            ? "Upload pickup proof first"
+                            ? t("dp_upload_pickup_proof_first")
                             : !detailHasPackageProof
-                              ? "Upload package proof first"
-                            : "Upload delivery proof first"
+                              ? t("dp_upload_package_proof_first")
+                            : t("dp_upload_delivery_proof_first")
                           : ""
                       }
                     >
                       {statusLoading[detailOrder.id] ? (
                         <>
-                          <Loader2 size={16} className="mr-2 animate-spin" /> Updating...
+                          <Loader2 size={16} className="mr-2 animate-spin" /> {t("dp_updating")}
                         </>
-                      ) : buildActionConfig(
-                          detailOrder.status === "delivered" ? "completed" : detailOrder.delivery_partner_id ? "active" : "available",
-                          detailOrder
+                      ) : buildActionConfig(                          detailOrder.status === "delivered" ? "completed" : detailOrder.delivery_partner_id ? "active" : "available",
+                          detailOrder, t
                         )?.nextStatus === "delivered" ? (
                         !detailHasPickupProof
-                          ? "Upload pickup proof first"
+                          ? t("dp_upload_pickup_proof_first")
                           : !detailHasPackageProof
-                            ? "Upload package proof first"
+                            ? t("dp_upload_package_proof_first")
                             : !detailHasHandoverProof
-                              ? "Upload delivery proof first"
-                            : "Mark as delivered"
+                              ? t("dp_upload_delivery_proof_first")
+                            : t("dp_mark_as_delivered")
                       ) : (
-                        buildActionConfig(
-                          detailOrder.status === "delivered" ? "completed" : detailOrder.delivery_partner_id ? "active" : "available",
-                          detailOrder
+                        buildActionConfig(                          detailOrder.status === "delivered" ? "completed" : detailOrder.delivery_partner_id ? "active" : "available",
+                          detailOrder, t
                         )?.label
                       )}
                       <ArrowRight size={16} className="ml-2" />
@@ -1954,8 +1948,8 @@ export default function DeliveryPartnerDashboard() {
                           : "bg-[#edf9f1] text-[#1f8f4f]"
                       }`}>
 	                      {String(detailOrder.status || "").toLowerCase() === "delivery_failed"
-                          ? "Delivery failed. Refund handling has been triggered for the customer."
-                          : "This delivery is already closed."}
+                          ? t("dp_delivery_failed_closed")
+                          : t("dp_delivery_already_closed")}
 	                    </div>
 	                  )}
                   {detailOrder.status === "out_for_delivery" && (
@@ -1967,25 +1961,25 @@ export default function DeliveryPartnerDashboard() {
                         handleOrderUpdate(detailOrder.id, {
                           nextStatus: "delivery_failed",
                           note: "Delivery partner could not complete delivery. Marked as failed.",
-                          success: "Delivery marked as failed. The store and customer have been notified.",
+                          success: t("dp_delivery_failed_success"),
                         })
                       }
                     >
                       {statusLoading[detailOrder.id] ? (
                         <span className="flex items-center justify-center gap-2">
-                          <Loader2 size={15} className="animate-spin" /> Updating…
+                          <Loader2 size={15} className="animate-spin" /> {t("dp_updating")}
                         </span>
                       ) : (
-                        "Could not deliver — mark as failed"
+                        t("dp_could_not_deliver")
                       )}
                     </button>
                   )}
                 </div>
 
                 <div className="rounded-3xl border border-[#4f46e5]/10 bg-white p-4">
-                  <h3 className="font-semibold text-[#131b2e]">Rider notes</h3>
+                  <h3 className="font-semibold text-[#131b2e]">{t("dp_rider_notes")}</h3>
                   <p className="mt-2 text-sm text-[#464555]">
-                    Add a short update for the store or customer if anything changes on the route.
+                    {t("dp_rider_notes_desc")}
                   </p>
 
                   <ScrollArea className="mt-4 h-48 rounded-2xl border border-[#eceef7] bg-[#fafbff] p-3">
