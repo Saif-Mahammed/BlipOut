@@ -1202,3 +1202,19 @@ export function createSupportTicket(payload, role) {
     role,
   });
 }
+
+export function analyzeProductImage(imageBase64, mimeType = "image/jpeg") {
+  return apiRequest("/api/v1/vision/analyze-image", {
+    method: "POST",
+    body: { imageBase64, mimeType },
+    role: "store_owner",
+  });
+}
+
+export function voiceToProduct(text, language = "en") {
+  return apiRequest("/api/v1/vision/voice-to-product", {
+    method: "POST",
+    body: { text, language },
+    role: "store_owner",
+  });
+}

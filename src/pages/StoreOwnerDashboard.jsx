@@ -134,6 +134,8 @@ import {
   updateStoreProduct as updateBackendStoreProduct,
   updateOrderStatus as updateBackendOrderStatus,
   requestWalletWithdrawal,
+  analyzeProductImage,
+  voiceToProduct,
 } from "@/lib/api";
 import { BlipOutWordmark } from "@/components/brand/BlipOutWordmark";
 import StoreApprovalPending from "@/pages/StoreApprovalPending";
@@ -1130,10 +1132,13 @@ const StoreOwnerDashboard = () => {
     gstMode: "no_gst",
   });
   const [productAssistLoading, setProductAssistLoading] = useState(false);
+  const [productImageScanLoading, setProductImageScanLoading] = useState(false);
+  const [productVoiceLoading, setProductVoiceLoading] = useState(false);
   const [productImageUploadLoading, setProductImageUploadLoading] = useState(false);
   const [voiceCaptureTarget, setVoiceCaptureTarget] = useState("");
   const [addProductTab, setAddProductTab] = useState("basic");
   const productCameraInputRef = useRef(null);
+  const productScanInputRef = useRef(null);
 
   // Additional Analytics state
   const [analyticsTimeframe, setAnalyticsTimeframe] = useState("week");
@@ -2113,6 +2118,97 @@ const StoreOwnerDashboard = () => {
     showNotificationMsg,
     storeName,
   ]);
+
+  const handleProductImageScan = useCallback(async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const dataUrl = typeof reader.result === "string" ? reader.result : "";
+      const base64 = dataUrl.split(",")[1];
+      const mimeType = file.type || "image/jpeg";
+
+      setNewProduct((prev) => ({ ...prev, imageUrl: dataUrl, photoFileName: file.name }));
+      setProductImageScanLoading(true);
+
+      try {
+        const response = await analyzeProductImage(base64, mimeType);
+        const product = response?.data;
+        if (!product) throw new Error("No data");
+
+        setNewProduct((prev) => ({
+          ...prev,
+          name: product.name || prev.name,
+          description: product.description || prev.description,
+          category: product.category || prev.category,
+          price: product.price ? String(product.price) : prev.price,
+          weightUnit: product.unit || prev.weightUnit,
+        }));
+        setAddProductTab("details");
+        showNotificationMsg("Product details filled from image. Review and adjust before saving.", "success");
+      } catch {
+        showNotificationMsg("Image scan did not return details. Fill in manually.", "error");
+      } finally {
+        setProductImageScanLoading(false);
+      }
+    };
+    reader.readAsDataURL(file);
+  }, [showNotificationMsg]);
+
+  const handleVoiceToProduct = useCallback((currentLanguage) => {
+    const Recognition =
+      typeof window !== "undefined"
+        ? window.SpeechRecognition || window.webkitSpeechRecognition
+        : null;
+
+    if (!Recognition) {
+      showNotificationMsg("Voice input not supported in this browser. Try Chrome.", "error");
+      return;
+    }
+
+    const recognition = new Recognition();
+    const langMap = { te: "te-IN", hi: "hi-IN", ta: "ta-IN", en: "en-IN" };
+    recognition.lang = langMap[currentLanguage] || "en-IN";
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+    setProductVoiceLoading(true);
+
+    recognition.onresult = async (voiceEvent) => {
+      const transcript = voiceEvent.results?.[0]?.[0]?.transcript?.trim() || "";
+      if (!transcript) { setProductVoiceLoading(false); return; }
+
+      try {
+        const response = await voiceToProduct(transcript, currentLanguage);
+        const product = response?.data;
+        if (!product) throw new Error("No data");
+
+        setNewProduct((prev) => ({
+          ...prev,
+          name: product.name || prev.name,
+          description: product.description || prev.description,
+          category: product.category || prev.category,
+          price: product.price ? String(product.price) : prev.price,
+          weightUnit: product.unit || prev.weightUnit,
+          stockLevel: product.quantity || prev.stockLevel,
+        }));
+        setAddProductTab("details");
+        showNotificationMsg(`"${transcript}" → product details filled. Review before saving.`, "success");
+      } catch {
+        showNotificationMsg("Could not understand voice input. Please try again.", "error");
+      } finally {
+        setProductVoiceLoading(false);
+      }
+    };
+
+    recognition.onerror = () => {
+      showNotificationMsg("Voice capture failed. Please try again.", "error");
+      setProductVoiceLoading(false);
+    };
+
+    recognition.onend = () => setProductVoiceLoading(false);
+    recognition.start();
+  }, [showNotificationMsg]);
 
   // Handle edit product form
   const handleEditProductChange = (e) => {
@@ -8079,10 +8175,38 @@ const StoreOwnerDashboard = () => {
                   <Button
                     type="button"
                     variant="outline"
+                    onClick={() => handleVoiceToProduct(newProduct.localLanguage)}
+                    disabled={productVoiceLoading}
+                    title="Speak product details — AI fills all fields"
+                  >
+                    {productVoiceLoading ? (
+                      <Loader2 className="size-4 animate-spin text-[#e74c3c]" />
+                    ) : (
+                      <Mic className="size-4" />
+                    )}
+                    {productVoiceLoading ? "Listening…" : "Voice → Fill"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => productScanInputRef.current?.click()}
+                    disabled={productImageScanLoading}
+                    title="Snap or upload a photo — AI fills all fields"
+                  >
+                    {productImageScanLoading ? (
+                      <Loader2 className="size-4 animate-spin" />
+                    ) : (
+                      <Camera className="size-4" />
+                    )}
+                    {productImageScanLoading ? "Scanning…" : "Scan & Fill"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
                     onClick={() => startVoiceCapture("aiPrompt")}
                   >
                     <Mic className={`size-4 ${voiceCaptureTarget === "aiPrompt" ? "text-[#e74c3c]" : ""}`} />
-                    {voiceCaptureTarget === "aiPrompt" ? "Listening..." : "Speak"}
+                    {voiceCaptureTarget === "aiPrompt" ? "Listening..." : "Speak note"}
                   </Button>
                   <Button
                     type="button"
@@ -8090,7 +8214,7 @@ const StoreOwnerDashboard = () => {
                     onClick={() => productCameraInputRef.current?.click()}
                   >
                     <Camera className="size-4" />
-                    Take photo
+                    Photo only
                   </Button>
                   <Button
                     type="button"
@@ -8162,6 +8286,14 @@ const StoreOwnerDashboard = () => {
                 capture="environment"
                 className="hidden"
                 onChange={handleAddProductImage}
+              />
+              <input
+                ref={productScanInputRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                className="hidden"
+                onChange={handleProductImageScan}
               />
             </div>
 

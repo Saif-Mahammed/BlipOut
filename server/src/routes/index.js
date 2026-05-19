@@ -20,6 +20,7 @@ import notificationRoutes from "./notification-routes.js";
 import loyaltyRoutes from "./loyalty-routes.js";
 import wishlistRoutes from "./wishlist-routes.js";
 import vendorRoutes from "./vendor-routes.js";
+import visionRoutes from "./vision-routes.js";
 import walletRoutes from "./wallet-routes.js";
 import { query } from "../db/pool.js";
 import { logoutLocalSession, refreshLocalSession } from "../controllers/auth-controller.js";
@@ -30,6 +31,7 @@ const router = Router();
 
 router.use("/admin", requireAuth, adminRoutes);
 router.use("/ai", aiRoutes);
+router.use("/vision", visionRoutes);
 router.use("/alerts", alertRoutes);
 router.use("/cart", cartRoutes);
 router.use("/stores", storeRoutes);
