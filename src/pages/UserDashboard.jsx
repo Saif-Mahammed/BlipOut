@@ -136,6 +136,7 @@ import {
   Wallet,
   Loader2,
   Mic,
+  ArrowLeft,
 } from "lucide-react";
 import { LANGUAGE_OPTIONS, getSpeechLanguage, t, tf } from "@/lib/strings";
 
@@ -1360,6 +1361,9 @@ const UserDashboard = () => {
   const [liveRiderProgress, setLiveRiderProgress] = useState(0);
   const [etaTick, setEtaTick] = useState(Date.now());
   const [routeResult, setRouteResult] = useState(null);
+  const [storeNavStore, setStoreNavStore] = useState(null);
+  const [storeNavRoute, setStoreNavRoute] = useState(null);
+  const [storeNavLoading, setStoreNavLoading] = useState(false);
   const [customerOrderDetailState, setCustomerOrderDetailState] = useState({
     items: [],
     comments: [],
@@ -1746,6 +1750,57 @@ const UserDashboard = () => {
     selectedOrderRouteCoords,
     showCustomerOrderDetails,
   ]);
+
+  useEffect(() => {
+    if (!storeNavStore) {
+      setStoreNavRoute(null);
+      return;
+    }
+
+    setStoreNavLoading(true);
+    let cancelled = false;
+    let retryTimer = null;
+    let attempts = 0;
+
+    const computeNavRoute = () => {
+      if (cancelled) return;
+      if (!window.google?.maps) {
+        attempts += 1;
+        if (attempts <= 30) retryTimer = window.setTimeout(computeNavRoute, 250);
+        else setStoreNavLoading(false);
+        return;
+      }
+
+      const origin = userLocation
+        ? { lat: userLocation.latitude, lng: userLocation.longitude }
+        : null;
+      const destination = {
+        lat: storeNavStore.location.latitude,
+        lng: storeNavStore.location.longitude,
+      };
+
+      if (!origin) {
+        setStoreNavLoading(false);
+        return;
+      }
+
+      new window.google.maps.DirectionsService().route(
+        { origin, destination, travelMode: window.google.maps.TravelMode.DRIVING },
+        (result, status) => {
+          if (cancelled) return;
+          setStoreNavLoading(false);
+          if (status === "OK") setStoreNavRoute(result);
+        },
+      );
+    };
+
+    computeNavRoute();
+
+    return () => {
+      cancelled = true;
+      if (retryTimer) window.clearTimeout(retryTimer);
+    };
+  }, [storeNavStore, userLocation]);
 
   useEffect(() => {
     if (showProductModal || showStoreDetails) {
@@ -2556,6 +2611,18 @@ const UserDashboard = () => {
       showToast("We couldn't share that review right now.", "error");
     }
   }, [showToast]);
+
+  const handleOpenStoreNav = useCallback((store) => {
+    setStoreNavStore(store);
+    setStoreNavRoute(null);
+    setStoreNavLoading(true);
+  }, []);
+
+  const handleCloseStoreNav = useCallback(() => {
+    setStoreNavStore(null);
+    setStoreNavRoute(null);
+    setStoreNavLoading(false);
+  }, []);
 
   const handleShareOrder = useCallback(async (order) => {
     const orderLabel = order?.id || order?.orderNumber || "your BlipOut order";
@@ -4348,11 +4415,7 @@ const UserDashboard = () => {
                 className="py-2 px-3 text-sm border-[#4f46e5]/30 text-[#4f46e5] hover:bg-[#eef2ff]"
                 icon={<Navigation size={14} />}
                 title="Get directions"
-                onClick={() => {
-                  const destination = `${store.location?.latitude},${store.location?.longitude}`;
-                  const params = new URLSearchParams({ api: "1", destination, travelmode: "driving" });
-                  window.open(`https://www.google.com/maps/dir/?${params.toString()}`, "_blank", "noopener");
-                }}
+                onClick={() => handleOpenStoreNav(store)}
               />
               <a
                 href={buildStoreWhatsAppShareUrl(store)}
@@ -4376,7 +4439,7 @@ const UserDashboard = () => {
         </Card>
       </motion.div>
     );
-  }, [buildStoreWhatsAppShareUrl, triggerAssistantPrompt, viewProductDetails]);
+  }, [buildStoreWhatsAppShareUrl, handleOpenStoreNav, triggerAssistantPrompt, viewProductDetails]);
 
   // Product Card Component with enhanced animation and loading state
   const ProductCard = useCallback(({ product, onClick, isLoading }) => {
@@ -5778,16 +5841,7 @@ const UserDashboard = () => {
                       variant="primary"
                       className="w-full mt-3 py-2"
                       icon={<Navigation size={14} />}
-                      onClick={() => {
-                        const destination = `${store.location.latitude},${store.location.longitude}`;
-                        const params = new URLSearchParams({ api: "1", destination, travelmode: "driving" });
-                        if (userLocation) {
-                          params.set("origin", `${userLocation.latitude},${userLocation.longitude}`);
-                        } else {
-                          showToast("Enable location for turn-by-turn directions.", "info");
-                        }
-                        window.open(`https://www.google.com/maps/dir/?${params.toString()}`, "_blank", "noopener");
-                      }}
+                      onClick={() => handleOpenStoreNav(store)}
                     >
                       Get Directions
                     </Button>
@@ -10320,9 +10374,174 @@ const UserDashboard = () => {
           onClose={() => setShowAddressPicker(false)}
         />
       )}
+
+      {storeNavStore && (
+        <StoreNavigationDrawer
+          store={storeNavStore}
+          userLocation={userLocation}
+          route={storeNavRoute}
+          loading={storeNavLoading}
+          onClose={handleCloseStoreNav}
+        />
+      )}
     </div>
   );
 };
+
+// ─── Store Navigation Drawer ─────────────────────────────────────────────────
+function stripNavHtml(html) {
+  return String(html ?? "").replace(/<[^>]*>/g, "");
+}
+
+function StoreNavigationDrawer({ store, userLocation, route, loading, onClose }) {
+  const leg = route?.routes?.[0]?.legs?.[0] ?? null;
+  const steps = leg?.steps ?? [];
+  const totalDistance = leg?.distance?.text ?? null;
+  const totalDuration = leg?.duration?.text ?? null;
+
+  const mapCenter = userLocation
+    ? { lat: userLocation.latitude, lng: userLocation.longitude }
+    : { lat: store.location.latitude, lng: store.location.longitude };
+
+  React.useEffect(() => {
+    const handler = (e) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [onClose]);
+
+  React.useEffect(() => {
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = ""; };
+  }, []);
+
+  return (
+    <div className="fixed inset-0 z-[400] flex flex-col bg-white">
+      {/* Header */}
+      <div className="flex shrink-0 items-center gap-3 bg-[#4f46e5] px-4 py-3 text-white">
+        <button
+          type="button"
+          aria-label="Close navigation"
+          onClick={onClose}
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/15 transition hover:bg-white/25 active:scale-95"
+        >
+          <ArrowLeft size={18} />
+        </button>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-base font-bold leading-tight">{store.name}</p>
+          {totalDuration && totalDistance ? (
+            <p className="mt-0.5 text-xs font-medium text-indigo-200">
+              {totalDuration}&nbsp;·&nbsp;{totalDistance}
+            </p>
+          ) : loading ? (
+            <p className="mt-0.5 text-xs text-indigo-300">Calculating route…</p>
+          ) : !userLocation ? (
+            <p className="mt-0.5 text-xs text-indigo-300">Enable location for turn-by-turn directions</p>
+          ) : (
+            <p className="mt-0.5 text-xs text-indigo-300">Showing store location</p>
+          )}
+        </div>
+        {totalDuration && (
+          <span className="shrink-0 rounded-full bg-white/20 px-3 py-1 text-xs font-semibold">
+            {totalDuration}
+          </span>
+        )}
+      </div>
+
+      {/* Map */}
+      <div className="relative shrink-0" style={{ height: "45dvh", minHeight: 220 }}>
+        <MapContainer center={mapCenter} zoom={route ? 13 : 15} className="h-full w-full">
+          {route ? (
+            <DirectionsRenderer
+              directions={route}
+              options={{
+                suppressMarkers: false,
+                polylineOptions: {
+                  strokeColor: "#4f46e5",
+                  strokeWeight: 5,
+                  strokeOpacity: 0.95,
+                },
+              }}
+            />
+          ) : (
+            <>
+              <Marker position={[store.location.latitude, store.location.longitude]}>
+                <Popup>{store.name}</Popup>
+              </Marker>
+              {userLocation && (
+                <Marker position={[userLocation.latitude, userLocation.longitude]}>
+                  <Popup>You are here</Popup>
+                </Marker>
+              )}
+            </>
+          )}
+        </MapContainer>
+
+        {loading && (
+          <div className="absolute inset-0 flex items-center justify-center bg-white/60 backdrop-blur-sm">
+            <div className="flex flex-col items-center gap-2">
+              <div className="h-8 w-8 animate-spin rounded-full border-4 border-[#4f46e5] border-t-transparent" />
+              <span className="text-xs font-semibold text-[#4f46e5]">Finding best route…</span>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Steps panel */}
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <div className="flex shrink-0 items-center gap-3 border-b border-[#e8e6f0] bg-[#f8f7ff] px-4 py-2.5">
+          <MapPin size={15} className="shrink-0 text-[#4f46e5]" />
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold text-[#131b2e]">{store.name}</p>
+            {store.distance && (
+              <p className="text-xs text-[#464555]">{store.distance} km away · {store.storeType}</p>
+            )}
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-y-auto">
+          {steps.length > 0 ? (
+            <ol className="divide-y divide-[#f0eeff]">
+              {steps.map((step, idx) => (
+                <li key={idx} className="flex items-start gap-3 px-4 py-3">
+                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#eef2ff] text-[10px] font-bold text-[#4f46e5]">
+                    {idx + 1}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm leading-snug text-[#131b2e]">
+                      {stripNavHtml(step.instructions)}
+                    </p>
+                    <p className="mt-0.5 text-xs text-[#464555]">
+                      {step.distance?.text}
+                      {step.duration?.text ? ` · ${step.duration.text}` : ""}
+                    </p>
+                  </div>
+                </li>
+              ))}
+              <li className="flex items-start gap-3 px-4 py-3">
+                <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#4f46e5] text-white">
+                  <MapPin size={12} />
+                </span>
+                <p className="text-sm font-semibold text-[#131b2e]">Arrive at {store.name}</p>
+              </li>
+            </ol>
+          ) : !loading && userLocation ? (
+            <div className="flex flex-col items-center justify-center gap-2 py-10 text-center text-sm text-[#464555]">
+              <Navigation size={28} className="text-[#4f46e5]/40" />
+              <p>Route could not be computed.</p>
+              <p className="text-xs">Check your connection and try again.</p>
+            </div>
+          ) : !userLocation ? (
+            <div className="flex flex-col items-center justify-center gap-2 py-10 text-center text-sm text-[#464555]">
+              <MapPin size={28} className="text-[#4f46e5]/40" />
+              <p className="font-medium text-[#131b2e]">Location not shared</p>
+              <p className="text-xs">Allow location access to get turn-by-turn directions.</p>
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 // ─── Address Picker Modal ────────────────────────────────────────────────────
 export function AddressPickerModal({ onSave, onClose }) {

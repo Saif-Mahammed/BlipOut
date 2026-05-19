@@ -156,6 +156,20 @@ function statusMeta(status) {
   }
 }
 
+function getStoreTypeLabel(store) {
+  const t = String(store?.vendor_type || "").toUpperCase();
+  if (t === "KIRANA") return "Kirana Store";
+  if (t === "BIG_STORE") return "Big Store";
+  if (t === "THELA" || store?.default_role === "thela_vendor") return "Thela";
+  return "Store";
+}
+
+function getStoreDisplayName(store) {
+  const name = store?.business_name || store?.name || "Local store";
+  const type = getStoreTypeLabel(store);
+  return `${name} · ${type}`;
+}
+
 function buildPickupAddress(order, store) {
   const parts = [
     store?.business_name || store?.name,
@@ -170,6 +184,62 @@ function buildDropAddress(order) {
     order?.delivery_address || order?.customer_address || order?.address_label,
     "Customer drop point available after pickup"
   );
+}
+
+function openMapsNavigation(destination, origin = null) {
+  // destination / origin: { lat, lng } OR a plain address string
+  const destStr =
+    destination && typeof destination === "object"
+      ? `${destination.lat},${destination.lng}`
+      : String(destination || "").trim();
+
+  const originStr =
+    origin && typeof origin === "object"
+      ? `${origin.lat},${origin.lng}`
+      : String(origin || "").trim();
+
+  if (!destStr) return;
+
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+  const isAndroid = /Android/.test(navigator.userAgent);
+
+  if (isIOS) {
+    // Try Google Maps app first, fall back to Apple Maps
+    const gmaps = `comgooglemaps://?daddr=${encodeURIComponent(destStr)}&directionsmode=driving${originStr ? `&saddr=${encodeURIComponent(originStr)}` : ""}`;
+    const apple = `maps://?daddr=${encodeURIComponent(destStr)}${originStr ? `&saddr=${encodeURIComponent(originStr)}` : ""}`;
+    const web = `https://www.google.com/maps/dir/?api=1${originStr ? `&origin=${encodeURIComponent(originStr)}` : ""}&destination=${encodeURIComponent(destStr)}&travelmode=driving`;
+    // Try Google Maps app; if not installed, Apple Maps; then web
+    const a = document.createElement("a");
+    a.href = gmaps;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    // Fallback to Apple Maps after 800ms if Google Maps didn't open
+    setTimeout(() => {
+      const b = document.createElement("a");
+      b.href = apple;
+      b.target = "_blank";
+      document.body.appendChild(b);
+      b.click();
+      document.body.removeChild(b);
+      // Final fallback to web
+      setTimeout(() => window.open(web, "_blank", "noopener,noreferrer"), 600);
+    }, 800);
+  } else if (isAndroid) {
+    // Android: use geo: intent or Google Maps intent
+    const intent = `intent://maps.google.com/maps?daddr=${encodeURIComponent(destStr)}${originStr ? `&saddr=${encodeURIComponent(originStr)}` : ""}&travelmode=driving#Intent;scheme=https;package=com.google.android.apps.maps;end`;
+    const web = `https://www.google.com/maps/dir/?api=1${originStr ? `&origin=${encodeURIComponent(originStr)}` : ""}&destination=${encodeURIComponent(destStr)}&travelmode=driving`;
+    try {
+      window.location.href = intent;
+      setTimeout(() => window.open(web, "_blank", "noopener,noreferrer"), 1200);
+    } catch {
+      window.open(web, "_blank", "noopener,noreferrer");
+    }
+  } else {
+    // Desktop: just open Google Maps in new tab
+    const web = `https://www.google.com/maps/dir/?api=1${originStr ? `&origin=${encodeURIComponent(originStr)}` : ""}&destination=${encodeURIComponent(destStr)}&travelmode=driving`;
+    window.open(web, "_blank", "noopener,noreferrer");
+  }
 }
 
 function buildNavigationUrl(origin, destination, destinationLabel, waypoint = null) {
@@ -229,6 +299,196 @@ function buildActionConfig(tabId, order) {
 
 function hasProofType(proofs = [], proofType) {
   return proofs.some((proof) => proof?.proof_type === proofType);
+}
+
+// ─── Active Navigation Panel ──────────────────────────────────────────────────
+function ActiveNavigationPanel({ activeOrder, store, partnerLocation, storesById }) {
+  if (!activeOrder) return null;
+
+  const isPickupStage = ["ready_for_pickup", "confirmed", "accepted"].includes(
+    String(activeOrder.status || "").toLowerCase()
+  );
+
+  const storeLocation =
+    activeOrder?.storeLocation ||
+    (store?.latitude != null && store?.longitude != null
+      ? { lat: Number(store.latitude), lng: Number(store.longitude) }
+      : activeOrder?.store?.latitude != null
+        ? { lat: Number(activeOrder.store.latitude), lng: Number(activeOrder.store.longitude) }
+        : null);
+
+  const customerLocation =
+    activeOrder?.deliveryLocation ||
+    (activeOrder?.delivery_address?.latitude != null &&
+     activeOrder?.delivery_address?.longitude != null
+      ? { lat: Number(activeOrder.delivery_address.latitude), lng: Number(activeOrder.delivery_address.longitude) }
+      : null);
+
+  // Target pin: pickup store during pickup stage, customer during delivery stage
+  const targetLocation = isPickupStage ? storeLocation : customerLocation;
+
+  // Navigation destination and origin for native maps
+  const navDest = (() => {
+    const dest = isPickupStage ? storeLocation : customerLocation;
+    if (dest) return dest;
+    // Fall back to address strings
+    const pickupAddr = buildPickupAddress(activeOrder, store);
+    const dropAddr = buildDropAddress(activeOrder);
+    return isPickupStage ? pickupAddr : dropAddr;
+  })();
+  const navOrigin = partnerLocation || (isPickupStage ? null : storeLocation) || null;
+  const navAvailable = Boolean(navDest);
+
+  // Also keep URL for non-native fallback
+  const navUrl = (() => {
+    const origin = partnerLocation || storeLocation;
+    const dest = isPickupStage ? storeLocation : customerLocation;
+    if (origin && dest) {
+      return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(`${origin.lat},${origin.lng}`)}&destination=${encodeURIComponent(`${dest.lat},${dest.lng}`)}&travelmode=driving`;
+    }
+    const pickupAddr = buildPickupAddress(activeOrder, store);
+    const dropAddr = buildDropAddress(activeOrder);
+    if (pickupAddr && dropAddr) {
+      const from = encodeURIComponent(isPickupStage ? (partnerLocation ? `${partnerLocation.lat},${partnerLocation.lng}` : pickupAddr) : pickupAddr);
+      const to = encodeURIComponent(isPickupStage ? pickupAddr : dropAddr);
+      return `https://www.google.com/maps/dir/?api=1&origin=${from}&destination=${to}&travelmode=driving`;
+    }
+    return "";
+  })();
+
+  // Map center: midpoint between all available points
+  const mapCenter = (() => {
+    const points = [storeLocation, customerLocation, partnerLocation].filter(Boolean);
+    if (!points.length) return null;
+    const lat = points.reduce((s, p) => s + p.lat, 0) / points.length;
+    const lng = points.reduce((s, p) => s + p.lng, 0) / points.length;
+    return [lat, lng];
+  })();
+
+  const hasCoords = storeLocation && customerLocation;
+  const pickupAddr = buildPickupAddress(activeOrder, store);
+  const dropAddr = buildDropAddress(activeOrder);
+  const storeName = store?.business_name || store?.name || "Store";
+  const storeType = getStoreTypeLabel(store);
+
+  return (
+    <section className="mt-4 overflow-hidden rounded-[28px] border border-[#4f46e5]/20 bg-white shadow-[0_20px_50px_rgba(79,70,229,0.12)]">
+      {/* Header */}
+      <div className="flex items-center justify-between bg-[linear-gradient(135deg,#4f46e5_0%,#6366f1_100%)] px-5 py-3.5">
+        <div className="flex items-center gap-2.5">
+          <div className="flex size-8 items-center justify-center rounded-xl bg-white/20">
+            <Route size={16} className="text-white" />
+          </div>
+          <div>
+            <p className="text-xs font-black uppercase tracking-widest text-white/70">Live navigation</p>
+            <p className="text-sm font-black text-white">
+              {isPickupStage ? `Heading to pickup · ${storeType}` : "En route to customer"}
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1">
+          <span className="size-1.5 animate-pulse rounded-full bg-emerald-300" />
+          <span className="text-xs font-bold text-white">
+            {isPickupStage ? "Pickup" : "Drop-off"}
+          </span>
+        </div>
+      </div>
+
+      {/* Map */}
+      <div style={{ height: 300 }} className="relative w-full bg-[#f0eeff]">
+        {hasCoords && mapCenter ? (
+          <MapContainer
+            center={mapCenter}
+            zoom={13}
+            style={{ height: "100%", width: "100%" }}
+            zoomAnimation={false}
+            markerZoomAnimation={false}
+          >
+            {/* Store / pickup pin */}
+            <Marker position={[storeLocation.lat, storeLocation.lng]} label="P" title="Pickup store">
+              <Popup>📦 {storeName} ({storeType})</Popup>
+            </Marker>
+            {/* Customer / drop pin */}
+            <Marker position={[customerLocation.lat, customerLocation.lng]} label="D" title="Customer drop">
+              <Popup>🏠 {dropAddr}</Popup>
+            </Marker>
+            {/* Rider pin */}
+            {partnerLocation && (
+              <Marker position={[partnerLocation.lat, partnerLocation.lng]} label="You" animation="bounce" title="Your location">
+                <Popup>🛵 You are here</Popup>
+              </Marker>
+            )}
+            {/* Route line */}
+            <Polyline
+              positions={[
+                ...(partnerLocation ? [[partnerLocation.lat, partnerLocation.lng]] : []),
+                [storeLocation.lat, storeLocation.lng],
+                [customerLocation.lat, customerLocation.lng],
+              ]}
+              color="#4f46e5"
+              weight={4}
+              dashArray="8 5"
+            />
+          </MapContainer>
+        ) : (
+          <div className="flex h-full flex-col items-center justify-center gap-2 text-[#777587]">
+            <MapPin size={28} className="text-[#4f46e5]/40" />
+            <p className="text-sm font-semibold">Map unavailable — use Navigate button below</p>
+          </div>
+        )}
+      </div>
+
+      {/* Info + actions */}
+      <div className="space-y-3 p-4">
+        {/* Addresses */}
+        <div className="grid grid-cols-2 gap-2">
+          <div className={`rounded-2xl p-3 ${isPickupStage ? "bg-amber-50 ring-2 ring-amber-400/30" : "bg-[#faf9ff]"}`}>
+            <p className="text-[10px] font-black uppercase tracking-widest text-[#777587]">
+              {isPickupStage ? "▶ Pickup now" : "✓ Pickup"}
+            </p>
+            <p className="mt-1 text-xs font-bold text-[#131b2e]">{storeName}</p>
+            <p className="text-[11px] text-[#464555]">{storeType}</p>
+            <p className="mt-1 text-[11px] text-[#777587] line-clamp-2">{pickupAddr}</p>
+          </div>
+          <div className={`rounded-2xl p-3 ${!isPickupStage ? "bg-green-50 ring-2 ring-green-400/30" : "bg-[#faf9ff]"}`}>
+            <p className="text-[10px] font-black uppercase tracking-widest text-[#777587]">
+              {!isPickupStage ? "▶ Drop now" : "Next · Drop"}
+            </p>
+            <p className="mt-1 text-xs font-bold text-[#131b2e]">Customer</p>
+            <p className="mt-1 text-[11px] text-[#777587] line-clamp-2">{dropAddr}</p>
+          </div>
+        </div>
+
+        {/* Navigate button */}
+        <button
+          type="button"
+          disabled={!navAvailable}
+          onClick={() => navAvailable && openMapsNavigation(navDest, navOrigin)}
+          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#4f46e5] py-3.5 text-sm font-black text-white shadow-[0_8px_20px_rgba(79,70,229,0.35)] transition hover:bg-[#3d35c7] active:scale-95 disabled:opacity-40"
+        >
+          <Route size={16} />
+          {isPickupStage ? `Navigate to ${storeName}` : "Navigate to customer"}
+        </button>
+        {/* Secondary: open in browser maps as backup */}
+        {navUrl && (
+          <a
+            href={navUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex w-full items-center justify-center gap-1.5 py-1 text-xs text-[#777587] underline-offset-2 hover:text-[#4f46e5] hover:underline"
+          >
+            Open in browser maps ↗
+          </a>
+        )}
+
+        {/* Order number */}
+        <p className="text-center text-xs text-[#777587]">
+          Order {activeOrder.order_number || String(activeOrder.id).slice(0, 8).toUpperCase()} ·{" "}
+          ₹{Math.round(activeOrder.delivery_partner_payout_amount || 0)} payout
+        </p>
+      </div>
+    </section>
+  );
 }
 
 export default function DeliveryPartnerDashboard() {
@@ -870,6 +1130,24 @@ export default function DeliveryPartnerDashboard() {
           ))}
         </section>
 
+        {/* Active Navigation Panel — shown whenever there's a live delivery */}
+        {(() => {
+          const activeOrder =
+            assignedOrders.find((o) => o.status === "out_for_delivery") ||
+            assignedOrders.find((o) => o.status === "ready_for_pickup") ||
+            assignedOrders[0] ||
+            null;
+          const activeStore = activeOrder ? storesById[activeOrder.store_id] : null;
+          return (
+            <ActiveNavigationPanel
+              activeOrder={activeOrder}
+              store={activeStore}
+              partnerLocation={partnerLocation}
+              storesById={storesById}
+            />
+          );
+        })()}
+
         <section className="mt-4 rounded-[24px] border border-[#4f46e5]/10 bg-white p-4 shadow-sm">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-3">
@@ -1110,6 +1388,11 @@ export default function DeliveryPartnerDashboard() {
                               <h3 className="mt-2 text-lg font-semibold text-[#131b2e]">
                                 {store?.business_name || store?.name || "Local store pickup"}
                               </h3>
+                              {store && (
+                                <span className="inline-block rounded-full bg-[#eeeaff] px-2 py-0.5 text-[10px] font-bold text-[#4f46e5]">
+                                  {getStoreTypeLabel(store)}
+                                </span>
+                              )}
                               <p className="mt-1 text-sm text-[#464555]">
                                 {meta.help}
                               </p>
@@ -1372,7 +1655,7 @@ export default function DeliveryPartnerDashboard() {
                           label="P"
                           title="Pickup"
                         >
-                          <Popup>Pickup: {detailStore?.business_name || detailStore?.name || "Store"}</Popup>
+                          <Popup>📦 {detailStore?.business_name || detailStore?.name || "Store"} · {getStoreTypeLabel(detailStore)}</Popup>
                         </Marker>
                         <Marker
                           position={[detailDeliveryLocation.lat, detailDeliveryLocation.lng]}

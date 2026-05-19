@@ -141,7 +141,8 @@ export async function listPendingStores(req, res) {
   const [result, totalResult] = await Promise.all([
     query(
     `
-      select id, business_name, city, state, locality_name, onboarding_status
+      select id, business_name, city, state, locality_name, onboarding_status,
+             logo_url, banner_url, phone, email, address_line_1, created_at
       from stores
       where deleted_at is null
         and onboarding_status = 'pending'
@@ -234,7 +235,7 @@ export async function listAllStores(req, res) {
   const [result, totalResult] = await Promise.all([
     query(
       `select id, business_name, city, locality_name, onboarding_status, is_active, visibility_active,
-              vendor_type, created_at
+              vendor_type, created_at, logo_url, banner_url, phone, email, address_line_1
        from stores
        where deleted_at is null
          and ($1::text is null or business_name ilike $1 or city ilike $1)

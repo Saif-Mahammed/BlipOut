@@ -22,7 +22,7 @@ export const PRODUCT_SURFACES = {
   MERCHANT: {
     product: "BlipOut Merchant",
     purpose: "Store owners",
-    domain: "merchant.blipout.com",
+    domain: "blipout.com",
     app: "Merchant app",
     role: USER_ROLES.STORE_OWNER,
     pathBase: "/merchant",

@@ -194,6 +194,7 @@
     .vd-title p{margin:4px 0 0;font-size:12px;color:var(--muted)}
     .vd-close{min-height:36px;padding:0 14px}
     .vd-body{padding:20px;display:grid;gap:20px}
+    .vd-action-bar{padding:14px 20px;border-top:1px solid var(--line);background:#1a1a1a;display:flex;gap:10px;flex-wrap:wrap}
     .vd-banner{width:100%;height:140px;border-radius:10px;object-fit:cover;border:1px solid var(--line);background:#2a2a2a}
     .vd-section{border:1px solid var(--line);border-radius:8px;background:rgba(32,32,31,.98);overflow:hidden}
     .vd-section-head{padding:12px 16px;border-bottom:1px solid var(--line);font-family:var(--font-mono);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:var(--muted)}
@@ -283,6 +284,7 @@
         <button class="btn btn-ghost vd-close" onclick="closeVendorDrawer()">✕ Close</button>
       </div>
       <div class="vd-body" id="vd-body"><div class="vd-loading">Loading store details…</div></div>
+      <div id="vd-actions" class="vd-action-bar" hidden></div>
     </div>
   </div>
   <main id="login" class="login-wrap">
@@ -672,7 +674,7 @@
           shell("Pricing controls","Simple controls for fees. The backend still hard-rejects delivery beyond 10 km.",`<div class="pricing-panel">${preview}<div>${renderConfigGroups(pricingRows,[["Delivery pricing",["convenience_fee_enabled","convenience_fee_amount","delivery_fee_enabled","delivery_unit_meters","delivery_unit_price","delivery_fee_cap_enabled","delivery_fee_cap_amount","coverage_radius_km","self_delivery_enabled"]]])}</div></div>`);
           document.getElementById("pricingPreview").onsubmit=previewPricing;
         } else if(active==="Vendor Controls"||active==="Store Control Center"){
-          const rows=(await api("/vendors")).map((v)=>`<tr><td><strong>${esc(v.business_name)}</strong><br><span class="muted">${esc(v.owner_email||"")}</span></td><td>${statusPill(v.vendor_type)}</td><td>${statusPill(v.status)}</td><td>${v.is_blocklisted?statusPill("blocked"):statusPill(v.onboarding_status)}</td><td>${v.photos_approved?statusPill("photos approved"):statusPill("photos pending")}</td><td><div class="action-cluster"><button class="btn btn-ghost" onclick="viewVendor('${esc(v.id)}')">View</button><button class="btn btn-success" onclick="approveVendor('${esc(v.id)}',true)">Approve</button><button class="btn btn-danger" onclick="blockVendor('${esc(v.id)}')">Blocklist</button></div></td></tr>`);
+          const rows=(await api("/vendors")).map((v)=>`<tr><td><strong>${esc(v.business_name)}</strong><br><span class="muted">${esc(v.owner_email||"")}</span></td><td>${statusPill(v.vendor_type)}</td><td>${statusPill(v.status)}</td><td>${v.is_blocklisted?statusPill("blocked"):statusPill(v.onboarding_status)}</td><td>${v.photos_approved?statusPill("photos approved"):statusPill("photos pending")}</td><td><div class="action-cluster"><button class="btn btn-ghost" onclick="viewVendor('${esc(v.id)}')">View</button><button class="btn btn-success" onclick="approveVendor('${esc(v.id)}',true)">Approve</button><button class="btn btn-danger" onclick="blockVendor('${esc(v.id)}')">Blocklist</button>${v.owner_user_id?`<button class="btn btn-danger" onclick="deleteUser('${esc(v.owner_user_id)}','${esc(v.owner_email||v.business_name)}')">Delete</button>`:""}</div></td></tr>`);
           shell(active,"Approve, control, and blocklist vendors without changing code.",table(["Vendor","Type","State","Approval","Photos","Action"],rows));
         } else if(active==="Thela Control Center"){
           const rows=(await api("/thela")).map((v)=>`<tr><td>${esc(v.full_name||"Vendor")}</td><td>${esc(v.email||"")}</td><td>${statusPill(v.subscription_status||"unknown")}</td><td>${v.is_broadcasting?statusPill("live"):statusPill("offline")}</td><td><div class="action-cluster"><button class="btn btn-success" onclick="api('/thela/${esc(v.id)}/first-working-month',{method:'PATCH'}).then(render)">Free month</button><button class="btn btn-danger" onclick="deleteThelaVendor('${esc(v.id)}','${esc(v.full_name||v.email||"this vendor")}')">Delete</button></div></td></tr>`);
@@ -782,8 +784,8 @@
     async function saveFieldConfig(key,type){const field=document.getElementById(`cfg-${key}`);if(!field)return;await saveQuickConfig(key,type,field.value)}
     async function saveQuickConfig(key,type,value){if(!(await adminConfirm("Confirm this admin setting change? It can affect live vendors, orders, or customers.","Save config","Confirm","btn-primary")))return;try{await api(`/config/${encodeURIComponent(key)}`,{method:"PATCH",body:JSON.stringify({value,comment:"Admin panel guided edit"})});toast("Setting saved.","success");render();}catch(err){toast(err.message,"error");}}
     async function previewPricing(e){e.preventDefault();const data=await api("/pricing/preview",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});document.getElementById("pricingMsg").innerHTML=`<strong>Delivery ${money(data.finalDeliveryFee)}</strong><br><span class="muted">Convenience ${money(data.convenienceFee)} · Total fees ${money(data.totalFees)}</span>`;}
-    async function approveVendor(id,approved){await api(`/vendors/${encodeURIComponent(id)}/approval`,{method:"PATCH",body:JSON.stringify({approved})});render();}
-    async function blockVendor(id){const reason=await adminPrompt("Reason for blocklist?","e.g. Repeated fraud or T&C violation");if(!reason)return;try{await api(`/vendors/${encodeURIComponent(id)}/blocklist`,{method:"PATCH",body:JSON.stringify({reason,blocklisted:true})});toast("Vendor blocklisted.","success");render();}catch(err){toast(err.message,"error");}}
+    async function approveVendor(id,approved){try{await api(`/vendors/${encodeURIComponent(id)}/approval`,{method:"PATCH",body:JSON.stringify({approved})});toast(approved?"Vendor approved.":"Vendor suspended.","success");render();}catch(err){toast(err.message,"error");throw err;}}
+    async function blockVendor(id){const reason=await adminPrompt("Reason for blocklist?","e.g. Repeated fraud or T&C violation");if(!reason)return Promise.resolve();try{await api(`/vendors/${encodeURIComponent(id)}/blocklist`,{method:"PATCH",body:JSON.stringify({reason,blocklisted:true})});toast("Vendor blocklisted.","success");render();}catch(err){toast(err.message,"error");throw err;}}
     const API_BASE="https://api.blipout.com";
     function vdImgSrc(path){return path?(path.startsWith("http")?path:API_BASE+path):"";}
     function closeVendorDrawer(){document.getElementById("vendor-drawer").hidden=true;}
@@ -873,9 +875,42 @@
           productsSection.insertAdjacentHTML("beforeend",prodHtml);
         }
         body.appendChild(productsSection);
+        // Action bar
+        const actBar=document.getElementById("vd-actions");
+        actBar.hidden=false;
+        actBar.textContent="";
+        const storeId=store.id;
+        const storeName=store.business_name||"this store";
+        const isApproved=store.onboarding_status==="approved"&&store.is_active;
+        const isBlocked=store.is_blocklisted;
+        if(!isApproved){
+          const btn=document.createElement("button");btn.className="btn btn-success";btn.textContent="Approve";
+          btn.onclick=()=>approveVendor(storeId,true).then(()=>viewVendor(storeId)).catch((err)=>toast(err.message,"error"));
+          actBar.appendChild(btn);
+        } else {
+          const btn=document.createElement("button");btn.className="btn btn-danger";btn.textContent="Reject / suspend";
+          btn.onclick=()=>approveVendor(storeId,false).then(()=>viewVendor(storeId)).catch((err)=>toast(err.message,"error"));
+          actBar.appendChild(btn);
+        }
+        if(!isBlocked){
+          const btn=document.createElement("button");btn.className="btn btn-danger";btn.textContent="Blocklist";
+          btn.onclick=()=>blockVendor(storeId).then(()=>viewVendor(storeId)).catch(()=>{});
+          actBar.appendChild(btn);
+        }
+        if(store.owner_user_id){
+          const btn=document.createElement("button");btn.className="btn btn-danger";btn.textContent="Delete store & owner";
+          btn.onclick=async()=>{
+            const ok=await adminConfirm("Permanently delete "+storeName+" and the owner account?\n\nAll orders, products, and payment records will be removed. Active orders must be closed first.","Delete vendor","Delete","btn-danger");
+            if(!ok)return;
+            try{await api("/users/"+encodeURIComponent(store.owner_user_id),{method:"DELETE"});toast(storeName+" deleted.","success");closeVendorDrawer();render();}
+            catch(err){toast(err.message,"error");}
+          };
+          actBar.appendChild(btn);
+        }
       }catch(err){
         body.textContent="";
-        body.insertAdjacentHTML("beforeend","<div class=\"vd-empty\" style=\"color:var(--danger)\">Error loading details: "+esc(err.message)+"</div>");
+        const errDiv=document.createElement("div");errDiv.className="vd-empty";errDiv.style.color="var(--danger)";errDiv.textContent="Error loading details: "+err.message;body.appendChild(errDiv);
+        document.getElementById("vd-actions").hidden=true;
       }
     }
     async function rejectPhoto(id){const reason=await adminPrompt("Reject reason?","e.g. Blurry image or unrelated content");if(!reason)return;try{await api(`/vendor-photos/${encodeURIComponent(id)}/reject`,{method:"PATCH",body:JSON.stringify({reason})});toast("Photo rejected.","success");render();}catch(err){toast(err.message,"error");}}

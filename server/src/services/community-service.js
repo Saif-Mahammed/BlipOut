@@ -51,6 +51,29 @@ export async function likeCommunityPost(id) {
   return rows[0].like_count;
 }
 
+export async function createCommunityPost({ title, body, authorName, tags = [] }) {
+  const cleanTitle = String(title || "").trim().slice(0, 200);
+  const cleanBody = String(body || "").trim().slice(0, 5000);
+  const cleanAuthor = String(authorName || "BlipOut User").trim().slice(0, 100);
+  const cleanTags = Array.isArray(tags) ? tags.map((t) => String(t).trim().toLowerCase().slice(0, 40)).filter(Boolean).slice(0, 8) : [];
+
+  if (!cleanTitle) throw new AppError("Post title is required.", 400, "VALIDATION_ERROR");
+  if (!cleanBody) throw new AppError("Post content is required.", 400, "VALIDATION_ERROR");
+
+  const moderationEnabled = await isModerationEnabled();
+  // User posts go pending when moderation is on; published directly when off
+  const moderationStatus = moderationEnabled ? "pending" : "approved";
+  const isPublished = !moderationEnabled;
+
+  const { rows } = await query(
+    `insert into community_posts (title, body, author_name, tags, is_published, moderation_status)
+     values ($1, $2, $3, $4, $5, $6)
+     returning id, title, author_name, tags, is_published, moderation_status, created_at`,
+    [cleanTitle, cleanBody, cleanAuthor, cleanTags, isPublished, moderationStatus],
+  );
+  return { ...rows[0], moderated: moderationEnabled };
+}
+
 export async function getCommunityPost(id) {
   const moderationClause = await isModerationEnabled()
     ? "and moderation_status = 'approved'"

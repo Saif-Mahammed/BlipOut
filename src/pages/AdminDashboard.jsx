@@ -105,10 +105,11 @@ function ApprovalModal({ store, onClose, onConfirm, action }) {
   );
 }
 
-// ─── Store Products Drawer ─────────────────────────────────────────────────────
-function StoreProductsDrawer({ store, onClose }) {
+// ─── Store Detail Drawer ────────────────────────────────────────────────────────
+function StoreDetailDrawer({ store, onClose, onApprove, onReject }) {
   const [products, setProducts] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [productsLoading, setProductsLoading] = useState(true);
+  const API_BASE = "https://api.blipout.com";
 
   useEffect(() => {
     let cancelled = false;
@@ -119,60 +120,160 @@ function StoreProductsDrawer({ store, onClose }) {
       } catch {
         // silent
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) setProductsLoading(false);
       }
     })();
     return () => { cancelled = true; };
   }, [store.id]);
 
+  const isPending = store.onboarding_status === "pending";
+
+  const InfoRow = ({ label, value }) =>
+    value ? (
+      <div className="flex flex-col gap-0.5">
+        <span className="text-[10px] font-black uppercase tracking-widest text-[#777587]">{label}</span>
+        <span className="text-sm font-semibold text-[#131b2e]">{value}</span>
+      </div>
+    ) : null;
+
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
-      <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
+      <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
       <MotionDiv
-        initial={{ opacity: 0, y: 30 }}
+        initial={{ opacity: 0, y: 40 }}
         animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: 30 }}
-        transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
-        className="relative z-10 flex w-full max-w-lg flex-col rounded-t-[2rem] bg-white shadow-2xl sm:max-h-[80vh] sm:rounded-[2rem]"
+        exit={{ opacity: 0, y: 40 }}
+        transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+        className="relative z-10 flex w-full max-w-xl flex-col rounded-t-[2rem] bg-white shadow-2xl sm:max-h-[90vh] sm:rounded-[2rem]"
       >
-        <div className="flex items-start justify-between border-b border-[#131b2e]/6 p-5">
-          <div>
-            <p className="text-xs font-black uppercase tracking-widest text-[#4f46e5]">Products</p>
-            <h3 className="mt-0.5 text-base font-black text-[#131b2e]">{store.business_name}</h3>
+        {/* Header */}
+        <div className="flex shrink-0 items-start justify-between border-b border-[#131b2e]/6 p-5">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="size-12 shrink-0 overflow-hidden rounded-2xl border border-[#131b2e]/8 bg-[#f0eeff]">
+              {store.logo_url ? (
+                <img
+                  src={`${API_BASE}${store.logo_url}`}
+                  alt={store.business_name}
+                  className="size-full object-cover"
+                  onError={(e) => { e.currentTarget.style.display = "none"; }}
+                />
+              ) : (
+                <div className="flex size-full items-center justify-center">
+                  <Store size={18} className="text-[#4f46e5]/40" />
+                </div>
+              )}
+            </div>
+            <div className="min-w-0">
+              <p className="truncate text-base font-black text-[#131b2e]">{store.business_name}</p>
+              <p className="mt-0.5 text-xs text-[#777587]">
+                {[store.locality_name, store.city, store.state].filter(Boolean).join(", ") || "Location not set"}
+              </p>
+            </div>
           </div>
-          <button type="button" onClick={onClose} className="rounded-full p-1.5 text-[#464555] hover:bg-[#f0f0f8]">
+          <button type="button" onClick={onClose} className="ml-3 shrink-0 rounded-full p-1.5 text-[#464555] hover:bg-[#f0f0f8]">
             <X size={18} />
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4">
-          {loading ? (
-            <div className="space-y-3">
-              {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-14 w-full rounded-2xl" />)}
-            </div>
-          ) : products.length === 0 ? (
-            <div className="py-12 text-center text-sm text-[#464555]">
-              No products listed yet.
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {products.map((p) => (
-                <div key={p.id} className="flex items-center justify-between rounded-2xl border border-[#131b2e]/6 bg-[#faf9ff] p-3.5">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-bold text-[#131b2e]">{p.name}</p>
-                    <p className="mt-0.5 text-xs text-[#777587]">{p.category || "Uncategorised"}</p>
-                  </div>
-                  <div className="ml-4 flex shrink-0 items-center gap-3 text-right">
-                    <span className="text-sm font-black text-[#131b2e]">₹{Number(p.price).toLocaleString("en-IN")}</span>
-                    <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${p.is_available ? "bg-green-50 text-green-700" : "bg-[#f0f0f0] text-[#777587]"}`}>
-                      {p.is_available ? `${p.stock_quantity ?? "—"} in stock` : "Unavail."}
-                    </span>
-                  </div>
-                </div>
-              ))}
+        {/* Scrollable body */}
+        <div className="flex-1 overflow-y-auto">
+          {/* Banner */}
+          {store.banner_url && (
+            <div className="h-32 w-full overflow-hidden bg-[#f0eeff]">
+              <img
+                src={`${API_BASE}${store.banner_url}`}
+                alt="Store banner"
+                className="h-full w-full object-cover"
+                onError={(e) => { e.currentTarget.parentElement.style.display = "none"; }}
+              />
             </div>
           )}
+
+          <div className="space-y-5 p-5">
+            {/* Status + vendor type */}
+            <div className="flex flex-wrap gap-2">
+              <StatusChip status={store.onboarding_status} />
+              {store.vendor_type && (
+                <span className="rounded-full border border-[#131b2e]/10 px-2.5 py-1 text-xs font-bold capitalize text-[#464555]">
+                  {store.vendor_type}
+                </span>
+              )}
+              {store.is_active && (
+                <span className="rounded-full bg-green-50 px-2.5 py-1 text-xs font-bold text-green-700">Active</span>
+              )}
+              {store.visibility_active && (
+                <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-700">Visible</span>
+              )}
+            </div>
+
+            {/* Contact & address */}
+            <div className="grid grid-cols-2 gap-3 rounded-2xl border border-[#131b2e]/6 bg-[#faf9ff] p-4">
+              <InfoRow label="Phone" value={store.phone} />
+              <InfoRow label="Email" value={store.email} />
+              <InfoRow label="Address" value={store.address_line_1} />
+              <InfoRow label="City" value={[store.city, store.state].filter(Boolean).join(", ")} />
+              <InfoRow label="Locality" value={store.locality_name} />
+              <InfoRow label="Joined" value={store.created_at ? new Date(store.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : null} />
+            </div>
+
+            {/* Products */}
+            <div>
+              <p className="mb-3 text-xs font-black uppercase tracking-widest text-[#777587]">
+                Products listed
+              </p>
+              {productsLoading ? (
+                <div className="space-y-2">
+                  {Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-12 w-full rounded-2xl" />)}
+                </div>
+              ) : products.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-[#d8dcf0] py-8 text-center text-sm text-[#777587]">
+                  No products listed yet.
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {products.map((p) => (
+                    <div key={p.id} className="flex items-center justify-between rounded-2xl border border-[#131b2e]/6 bg-[#faf9ff] p-3.5">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-bold text-[#131b2e]">{p.name}</p>
+                        <p className="mt-0.5 text-xs text-[#777587]">{p.category || "Uncategorised"}</p>
+                      </div>
+                      <div className="ml-4 flex shrink-0 items-center gap-3">
+                        <span className="text-sm font-black text-[#131b2e]">₹{Number(p.price).toLocaleString("en-IN")}</span>
+                        <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${p.is_available ? "bg-green-50 text-green-700" : "bg-[#f0f0f0] text-[#777587]"}`}>
+                          {p.is_available ? `${p.stock_quantity ?? "—"} in stock` : "Unavailable"}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
         </div>
+
+        {/* Footer actions — only for pending stores */}
+        {isPending && (
+          <div className="shrink-0 border-t border-[#131b2e]/6 p-4">
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => { onApprove(store); onClose(); }}
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-full bg-[#4f46e5] py-3 text-sm font-black text-white shadow-[0_4px_12px_rgba(79,70,229,0.25)] hover:bg-[#3d35c7]"
+              >
+                <BadgeCheck size={15} />
+                Approve store
+              </button>
+              <button
+                type="button"
+                onClick={() => { onReject(store); onClose(); }}
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-full border border-red-200 bg-red-50 py-3 text-sm font-bold text-red-600 hover:bg-red-100"
+              >
+                <XCircle size={15} />
+                Reject
+              </button>
+            </div>
+          </div>
+        )}
       </MotionDiv>
     </div>
   );
@@ -404,13 +505,35 @@ export default function AdminDashboard() {
                       className="rounded-[24px] border border-[#131b2e]/6 bg-white p-4 shadow-[0_8px_24px_rgba(30,22,51,0.06)] sm:p-5"
                     >
                       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                        <div className="min-w-0">
-                          <p className="text-base font-black text-[#131b2e]">{store.business_name}</p>
-                          <p className="mt-0.5 text-sm text-[#464555]">
-                            {[store.locality_name, store.city, store.state].filter(Boolean).join(", ") || "Location not provided"}
-                          </p>
-                          <div className="mt-2 flex flex-wrap gap-2">
-                            <StatusChip status={store.onboarding_status} />
+                        <div className="flex min-w-0 gap-3">
+                          {/* Store logo */}
+                          <div className="size-12 shrink-0 overflow-hidden rounded-xl border border-[#131b2e]/8 bg-[#f0eeff]">
+                            {store.logo_url ? (
+                              <img
+                                src={`https://api.blipout.com${store.logo_url}`}
+                                alt={store.business_name}
+                                className="size-full object-cover"
+                                onError={(e) => { e.currentTarget.style.display = "none"; }}
+                              />
+                            ) : (
+                              <div className="flex size-full items-center justify-center">
+                                <Store size={18} className="text-[#4f46e5]/40" />
+                              </div>
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-base font-black text-[#131b2e]">{store.business_name}</p>
+                            <p className="mt-0.5 text-sm text-[#464555]">
+                              {[store.locality_name, store.city, store.state].filter(Boolean).join(", ") || "Location not provided"}
+                            </p>
+                            {(store.phone || store.email) && (
+                              <p className="mt-0.5 text-xs text-[#777587]">
+                                {[store.phone, store.email].filter(Boolean).join(" · ")}
+                              </p>
+                            )}
+                            <div className="mt-2 flex flex-wrap gap-2">
+                              <StatusChip status={store.onboarding_status} />
+                            </div>
                           </div>
                         </div>
 
@@ -490,19 +613,35 @@ export default function AdminDashboard() {
                         key={store.id}
                         className={`flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5 ${i > 0 ? "border-t border-[#131b2e]/6" : ""}`}
                       >
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p className="truncate text-sm font-bold text-[#131b2e]">{store.business_name}</p>
-                            {store.onboarding_status === "approved" && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-green-50 px-2 py-0.5 text-xs font-bold text-green-700">
-                                <BadgeCheck size={11} />
-                                Approved by BlipOut
-                              </span>
+                        <div className="flex min-w-0 items-center gap-3">
+                          <div className="size-9 shrink-0 overflow-hidden rounded-xl border border-[#131b2e]/8 bg-[#f0eeff]">
+                            {store.logo_url ? (
+                              <img
+                                src={`https://api.blipout.com${store.logo_url}`}
+                                alt={store.business_name}
+                                className="size-full object-cover"
+                                onError={(e) => { e.currentTarget.style.display = "none"; }}
+                              />
+                            ) : (
+                              <div className="flex size-full items-center justify-center">
+                                <Store size={14} className="text-[#4f46e5]/40" />
+                              </div>
                             )}
                           </div>
-                          <p className="mt-0.5 text-xs text-[#777587]">
-                            {[store.locality_name, store.city].filter(Boolean).join(", ") || "—"}
-                          </p>
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p className="truncate text-sm font-bold text-[#131b2e]">{store.business_name}</p>
+                              {store.onboarding_status === "approved" && (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-green-50 px-2 py-0.5 text-xs font-bold text-green-700">
+                                  <BadgeCheck size={11} />
+                                  Approved by BlipOut
+                                </span>
+                              )}
+                            </div>
+                            <p className="mt-0.5 text-xs text-[#777587]">
+                              {[store.locality_name, store.city].filter(Boolean).join(", ") || "—"}
+                            </p>
+                          </div>
                         </div>
                         <div className="flex shrink-0 items-center gap-2">
                           <StatusChip status={store.onboarding_status} />

@@ -1,7 +1,7 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Calendar, Gift, Heart, Mail, MessageSquareText, Phone, Tag, X } from "lucide-react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, Calendar, Gift, Heart, Mail, MessageSquareText, Pencil, Phone, Tag, X } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
-import { getCommunityPosts, getPublicConfig, likeCommunityPost } from "@/lib/api";
+import { createCommunityPost, getCommunityPosts, getPublicConfig, likeCommunityPost } from "@/lib/api";
 import { ROUTES } from "@/lib/app-config";
 import { BlipOutWordmark } from "@/components/brand/BlipOutWordmark";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -110,6 +110,44 @@ export default function Community() {
     }
   };
 
+  // Create post
+  const [showCreatePost, setShowCreatePost] = useState(false);
+  const [createForm, setCreateForm] = useState({ title: "", body: "", authorName: "", tags: "" });
+  const [createStatus, setCreateStatus] = useState(null); // null | "sending" | "success" | "error"
+  const [createError, setCreateError] = useState("");
+  const titleRef = useRef(null);
+
+  const handleOpenCreate = () => {
+    setCreateForm({ title: "", body: "", authorName: "", tags: "" });
+    setCreateStatus(null);
+    setCreateError("");
+    setShowCreatePost(true);
+    setTimeout(() => titleRef.current?.focus(), 100);
+  };
+
+  const handleCreatePost = async (e) => {
+    e.preventDefault();
+    if (!createForm.title.trim() || !createForm.body.trim()) return;
+    setCreateStatus("sending");
+    setCreateError("");
+    try {
+      const tags = createForm.tags
+        .split(",")
+        .map((t) => t.trim().toLowerCase())
+        .filter(Boolean);
+      await createCommunityPost({
+        title: createForm.title.trim(),
+        body: createForm.body.trim(),
+        authorName: createForm.authorName.trim() || undefined,
+        tags,
+      });
+      setCreateStatus("success");
+    } catch (err) {
+      setCreateStatus("error");
+      setCreateError(err?.message || "Could not submit your post. Please try again.");
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[#f2f3ff] text-[#131b2e]">
       <header className="sticky top-0 z-20 border-b border-[#131b2e]/8 bg-white/90 px-4 py-3 backdrop-blur-xl">
@@ -122,12 +160,21 @@ export default function Community() {
             <ArrowLeft size={18} />
           </button>
           <BlipOutWordmark className="scale-90" />
-          <button
-            onClick={() => navigate("/user-dashboard")}
-            className="rounded-full bg-[#4f46e5] px-4 py-2 text-sm font-semibold text-white"
-          >
-            Shop
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={handleOpenCreate}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#4f46e5] px-4 py-2 text-sm font-semibold text-white"
+            >
+              <Pencil size={14} />
+              Post
+            </button>
+            <button
+              onClick={() => navigate("/user-dashboard")}
+              className="rounded-full border border-[#131b2e]/10 bg-white px-4 py-2 text-sm font-semibold text-[#131b2e]"
+            >
+              Shop
+            </button>
+          </div>
         </div>
       </header>
 
@@ -298,6 +345,110 @@ export default function Community() {
           )
         )}
       </main>
+
+      {showCreatePost ? (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center" onClick={() => setShowCreatePost(false)}>
+          <div
+            className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-5 flex items-center justify-between">
+              <div>
+                <h2 className="text-xl font-bold text-[#131b2e]">Share with community</h2>
+                <p className="mt-0.5 text-sm text-[#8b8fa8]">Your post goes live after a quick review.</p>
+              </div>
+              <button onClick={() => setShowCreatePost(false)} className="rounded-full p-2 text-[#8b8fa8] hover:bg-[#f2f3ff]" aria-label="Close">
+                <X size={18} />
+              </button>
+            </div>
+
+            {createStatus === "success" ? (
+              <div className="rounded-xl bg-[#f0fdf4] p-6 text-center">
+                <p className="text-2xl">🎉</p>
+                <h3 className="mt-2 font-bold text-[#131b2e]">Post submitted!</h3>
+                <p className="mt-1 text-sm text-[#464555]">It will appear here once reviewed. Thank you for sharing with the community.</p>
+                <button
+                  onClick={() => setShowCreatePost(false)}
+                  className="mt-4 rounded-full bg-[#4f46e5] px-5 py-2 text-sm font-semibold text-white"
+                >
+                  Done
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleCreatePost} className="space-y-4">
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#8b8fa8]">Title *</label>
+                  <input
+                    ref={titleRef}
+                    type="text"
+                    required
+                    maxLength={200}
+                    placeholder="What's this post about?"
+                    value={createForm.title}
+                    onChange={(e) => setCreateForm((f) => ({ ...f, title: e.target.value }))}
+                    className="w-full rounded-xl border border-[#d8dcf0] bg-[#faf9ff] px-4 py-3 text-sm font-medium text-[#131b2e] outline-none focus:border-[#4f46e5] focus:ring-2 focus:ring-[#4f46e5]/20"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#8b8fa8]">Your post *</label>
+                  <textarea
+                    required
+                    rows={5}
+                    maxLength={5000}
+                    placeholder="Share a tip, experience, question, or update with the BlipOut community…"
+                    value={createForm.body}
+                    onChange={(e) => setCreateForm((f) => ({ ...f, body: e.target.value }))}
+                    className="w-full resize-y rounded-xl border border-[#d8dcf0] bg-[#faf9ff] px-4 py-3 text-sm font-medium text-[#131b2e] outline-none focus:border-[#4f46e5] focus:ring-2 focus:ring-[#4f46e5]/20"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#8b8fa8]">Your name</label>
+                    <input
+                      type="text"
+                      maxLength={100}
+                      placeholder="Display name (optional)"
+                      value={createForm.authorName}
+                      onChange={(e) => setCreateForm((f) => ({ ...f, authorName: e.target.value }))}
+                      className="w-full rounded-xl border border-[#d8dcf0] bg-[#faf9ff] px-4 py-3 text-sm font-medium text-[#131b2e] outline-none focus:border-[#4f46e5] focus:ring-2 focus:ring-[#4f46e5]/20"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#8b8fa8]">Tags</label>
+                    <input
+                      type="text"
+                      maxLength={200}
+                      placeholder="tip, question, store (comma-separated)"
+                      value={createForm.tags}
+                      onChange={(e) => setCreateForm((f) => ({ ...f, tags: e.target.value }))}
+                      className="w-full rounded-xl border border-[#d8dcf0] bg-[#faf9ff] px-4 py-3 text-sm font-medium text-[#131b2e] outline-none focus:border-[#4f46e5] focus:ring-2 focus:ring-[#4f46e5]/20"
+                    />
+                  </div>
+                </div>
+                {createStatus === "error" && (
+                  <p className="rounded-xl bg-[#fff1f2] px-4 py-3 text-sm font-semibold text-[#e11d48]">{createError}</p>
+                )}
+                <div className="flex gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setShowCreatePost(false)}
+                    className="flex-1 rounded-full border border-[#d8dcf0] py-3 text-sm font-semibold text-[#464555]"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={createStatus === "sending" || !createForm.title.trim() || !createForm.body.trim()}
+                    className="flex-1 rounded-full bg-[#4f46e5] py-3 text-sm font-semibold text-white disabled:opacity-50"
+                  >
+                    {createStatus === "sending" ? "Submitting…" : "Submit post"}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      ) : null}
 
       {selectedPost ? (
         <div className="fixed inset-0 z-50 bg-black/50 p-4" onClick={() => setSelectedPost(null)}>
