@@ -4827,7 +4827,7 @@ const UserDashboard = () => {
                     }}
                   >
                     <MessageSquare size={13} />
-                    Ask AI
+                    {t("ask_ai")}
                   </button>
                 </div>
               </div>
@@ -5959,8 +5959,8 @@ const UserDashboard = () => {
 
     // Get chat suggestions based on user preferences and context
     const getChatSuggestions = () => {
-      // Base suggestions
-      const baseSuggestions = chatSuggestions.slice(0, 2);
+      // Base suggestions — use i18n translations when available
+      const baseSuggestions = [t("chat_suggestion_1"), t("chat_suggestion_2")];
 
       // Personalized suggestions based on preferences
       const personalizedSuggestions = [];
@@ -6011,7 +6011,7 @@ const UserDashboard = () => {
               <Sparkles size={16} className="text-white" />
               <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-1 ring-[#4f46e5]/50" />
             </div>
-            <span className="hidden text-sm font-semibold tracking-wide pr-0.5 sm:block">Ask AI</span>
+            <span className="hidden text-sm font-semibold tracking-wide pr-0.5 sm:block">{t("ask_ai")}</span>
           </button>
         ) : (
           <motion.div
@@ -6028,7 +6028,7 @@ const UserDashboard = () => {
                   <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full bg-emerald-400 ring-2 ring-[#1e2840]" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-semibold leading-none sm:text-[15px]">{assistantName}</h3>
+                  <h3 className="text-sm font-semibold leading-none sm:text-[15px]">{t("chat_with_assistant")}</h3>
                   <p className="mt-0.5 text-[10px] text-white/60 sm:text-xs">Powered by Gemini · Always online</p>
                 </div>
               </div>
@@ -6160,7 +6160,7 @@ const UserDashboard = () => {
                                 className={`py-1 sm:py-1.5 px-2 sm:px-3 ${msg.secondaryAction ? "flex-1" : "w-full"} rounded-lg bg-[#4f46e5] text-center text-xs font-medium text-white shadow-sm transition-colors hover:bg-[#3525cd] focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-[#4f46e5] sm:rounded-xl sm:text-sm`}
                                 onClick={msg.action}
                               >
-                                {msg.actionText || "View Details"}
+                                {msg.actionText || t("view_details")}
                               </motion.button>
                             )}
 
@@ -6171,7 +6171,7 @@ const UserDashboard = () => {
                                 className="flex-1 rounded-lg border border-[#c7c4d8] bg-[#f5f3ff] px-2 py-1 text-center text-xs font-medium text-[#131b2e] transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-[#4f46e5]/20 sm:rounded-xl sm:px-3 sm:py-1.5 sm:text-sm"
                                 onClick={msg.secondaryAction}
                               >
-                                {msg.secondaryActionText || "More Options"}
+                                {msg.secondaryActionText || t("more_options")}
                               </motion.button>
                             )}
                           </div>
@@ -6223,7 +6223,7 @@ const UserDashboard = () => {
                   inputMode="text"
                   value={currentMessage}
                   onChange={(e) => setCurrentMessage(e.target.value)}
-                  placeholder="Ask anything — stores, orders, wallet…"
+                  placeholder={t("chat_placeholder")}
                   className="flex-1 rounded-lg border border-[#c7c4d8] px-2 py-1.5 text-xs transition-colors focus:border-[#4f46e5] focus:outline-none focus:ring-1 focus:ring-[#4f46e5] sm:rounded-xl sm:px-3 sm:py-2 sm:text-sm"
                   aria-label="Chat message input"
                 />
@@ -9738,7 +9738,7 @@ const UserDashboard = () => {
                     : []),
                   { label: savedLocationCount ? `${savedLocationCount} saved place${savedLocationCount === 1 ? "" : "s"}` : "Saved places", icon: <Bookmark size={17} />, onClick: openSavedHub },
                   { label: unreadNotificationsCount ? `${unreadNotificationsCount} update${unreadNotificationsCount === 1 ? "" : "s"}` : "Notifications", icon: <Bell size={17} />, onClick: () => setShowNotifications(true) },
-                  { label: "Ask BlipOut", icon: <Sparkles size={17} />, onClick: () => openAssistantChat("Help me find what I need nearby") },
+                  { label: t("ask_blipout"), icon: <Sparkles size={17} />, onClick: () => openAssistantChat("Help me find what I need nearby") },
                 ].map((item) => (
                   <button
                     key={item.label}

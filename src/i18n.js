@@ -182,6 +182,18 @@ const en = {
   no_stores: "No stores nearby.",
   no_results: "No results found.",
 
+  // ─── AI chat ──────────────────────────────────────────────
+  ask_ai: "Ask AI",
+  ask_blipout: "Ask BlipOut",
+  chat_with_assistant: "Chat with BlipOut AI",
+  chat_placeholder: "Ask about stores, products, or orders…",
+  view_details: "View Details",
+  more_options: "More Options",
+  chat_suggestion_1: "Find grocery stores near me",
+  chat_suggestion_2: "Show me stores open now",
+  chat_suggestion_3: "What's in my cart?",
+  chat_suggestion_4: "Track my latest order",
+
   // ─── Reviews ─────────────────────────────────────────────
   rate_order: "Rate this order",
   write_review: "Write a review",
@@ -378,6 +390,18 @@ const te = {
   no_products: "ఉత్పత్తులు జాబితా చేయబడలేదు.",
   no_stores: "సమీపంలో దుకాణాలు లేవు.",
   no_results: "ఫలితాలు కనుగొనబడలేదు.",
+
+  // ─── AI chat ──────────────────────────────────────────────
+  ask_ai: "AI ని అడగండి",
+  ask_blipout: "BlipOut ని అడగండి",
+  chat_with_assistant: "BlipOut AI తో చాట్ చేయండి",
+  chat_placeholder: "దుకాణాలు, ఉత్పత్తులు లేదా ఆర్డర్ల గురించి అడగండి…",
+  view_details: "వివరాలు చూడండి",
+  more_options: "మరిన్ని ఎంపికలు",
+  chat_suggestion_1: "నా దగ్గర కిరాణా దుకాణాలు చూపించు",
+  chat_suggestion_2: "ఇప్పుడు తెరిచిన దుకాణాలు చూపించు",
+  chat_suggestion_3: "నా కార్ట్‌లో ఏముంది?",
+  chat_suggestion_4: "నా చివరి ఆర్డర్ ట్రాక్ చేయి",
 
   // ─── Reviews ─────────────────────────────────────────────
   rate_order: "ఈ ఆర్డర్‌ను రేట్ చేయండి",
