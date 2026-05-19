@@ -61,7 +61,7 @@ import { requestPushPermission } from "@/lib/push";
 import { getFriendlyErrorMessage } from "@/lib/error-utils";
 import { formatAddress } from "@/lib/utils";
 import { resolveAssetUrl } from "@/lib/asset-url";
-import { getDashboardGreeting } from "@/lib/greeting";
+import { getDashboardGreeting, getFirstName } from "@/lib/greeting";
 import { triggerLightHaptic } from "@/lib/haptics";
 import {
   Sheet,
@@ -3184,7 +3184,7 @@ const UserDashboard = () => {
 
   const backendStatusLabel = useMemo(() => {
     if (!backendOnline) {
-      return "Offline";
+      return t("status_offline");
     }
 
     if (
@@ -3194,19 +3194,21 @@ const UserDashboard = () => {
       backendCatalog.publicProducts.length > 0 ||
       !walletLoading
     ) {
-      return "Live";
+      return t("status_live");
     }
 
     if (!backendSyncStamp) {
-      return "Connecting";
+      return t("status_connecting");
     }
 
-    return "Live";
+    return t("status_live");
   }, [
     backendCatalog.publicProducts.length,
     backendCatalog.publicStores.length,
     backendOnline,
     backendProfile,
+    t,
+    i18n.language,
     backendSyncStamp,
     walletLoading,
   ]);
@@ -5781,7 +5783,7 @@ const UserDashboard = () => {
                         <Marker
                           position={[userLocation.latitude, userLocation.longitude]}
                         >
-                          <Popup>Your location</Popup>
+                          <Popup>{t("your_location")}</Popup>
                         </Marker>
                         <Circle
                           center={[userLocation.latitude, userLocation.longitude]}
@@ -7274,7 +7276,7 @@ const UserDashboard = () => {
               className="relative z-10 py-2"
               onClick={() => setActiveTab("stores")}
             >
-              Browse stores
+{t("browse_stores")}
             </Button>
           </Card>
 
@@ -7580,43 +7582,43 @@ const UserDashboard = () => {
   const customerSetupChecklist = useMemo(
     () => [
       {
-        label: "Share location",
-        detail: userLocation ? `${visibleStores.length} nearby store${visibleStores.length === 1 ? "" : "s"} visible.` : "Enable location so the map and nearby stores update.",
+        label: t("checklist_share_location"),
+        detail: userLocation ? t("checklist_location_detail_set", {count: visibleStores.length}) : t("checklist_location_detail_unset"),
         done: Boolean(userLocation),
         icon: MapPin,
-        cta: userLocation ? "Refresh location" : "Share location",
+        cta: userLocation ? t("checklist_location_cta_refresh") : t("share_location"),
         action: requestUserLocation,
       },
       {
-        label: "Find a store",
-        detail: visibleStores.length ? "Store discovery is ready." : "Browse approved stores near your area.",
+        label: t("checklist_find_store"),
+        detail: visibleStores.length ? t("checklist_store_detail_set") : t("checklist_store_detail_unset"),
         done: visibleStores.length > 0,
         icon: Store,
-        cta: "Browse stores",
+        cta: t("browse_stores"),
         action: openStoresHub,
       },
       {
-        label: "Secure payment",
-        detail: walletEnabled ? `Wallet ready with ₹${walletBalance.toLocaleString("en-IN")}.` : "Razorpay checkout stays available at order time.",
+        label: t("checklist_secure_payment"),
+        detail: walletEnabled ? t("checklist_payment_detail_ready", {balance: walletBalance.toLocaleString("en-IN")}) : t("checklist_payment_detail_razorpay"),
         done: walletEnabled ? walletBalance > 0 : true,
         icon: Wallet,
-        cta: walletEnabled ? "Open wallet" : "Payment ready",
+        cta: walletEnabled ? t("checklist_payment_cta_open") : t("checklist_payment_cta_ready"),
         action: openWalletHub,
       },
       {
-        label: "Cart and checkout",
-        detail: cartItemCount ? `${cartItemCount} item${cartItemCount === 1 ? "" : "s"} ready for checkout.` : "Add products, then place one clean order per store.",
+        label: t("checklist_cart"),
+        detail: cartItemCount ? t("checklist_cart_detail_items", {count: cartItemCount}) : t("checklist_cart_detail_empty"),
         done: cartItemCount > 0,
         icon: ShoppingCart,
-        cta: cartItemCount ? "Open cart" : "Shop products",
+        cta: cartItemCount ? t("checklist_cart_cta_open") : t("checklist_cart_cta_shop"),
         action: cartItemCount ? openCartSheet : openStoresHub,
       },
       {
-        label: "Delivery tracking",
-        detail: activeScheduledCount ? `${activeScheduledCount} live order${activeScheduledCount === 1 ? "" : "s"} being tracked.` : "Orders show pickup, rider, and delivery progress here.",
+        label: t("checklist_delivery"),
+        detail: activeScheduledCount ? t("checklist_delivery_detail_active", {count: activeScheduledCount}) : t("checklist_delivery_detail_idle"),
         done: activeScheduledCount > 0 || deliveredOrdersCount > 0,
         icon: Truck,
-        cta: "Open orders",
+        cta: t("checklist_delivery_cta"),
         action: openOrdersHub,
       },
     ],
@@ -7633,6 +7635,8 @@ const UserDashboard = () => {
       visibleStores.length,
       walletBalance,
       walletEnabled,
+      t,
+      i18n.language,
     ],
   );
 
@@ -8317,7 +8321,7 @@ const UserDashboard = () => {
                     className="mt-4"
                     onClick={() => setActiveTab("stores")}
                   >
-                    Browse stores
+      {t("browse_stores")}
                   </Button>
                 </Card>
               )}
@@ -8792,7 +8796,7 @@ const UserDashboard = () => {
               className="flex items-center gap-2 rounded-full bg-[#4f46e5] px-6 py-3 text-sm font-semibold text-white shadow-lg transition-colors hover:bg-[#3525cd]"
             >
               <Search size={16} />
-              Browse stores
+{t("browse_stores")}
             </button>
           </div>
         );
@@ -9420,17 +9424,17 @@ const UserDashboard = () => {
               <div className="flex min-h-0 flex-col justify-between sm:min-h-[260px]">
                 <div>
                   <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#464555]">
-                    Customer dashboard
+                    {t("customer_dashboard")}
                   </p>
                   <h1 className="mt-2 text-[clamp(2rem,12vw,2.75rem)] font-bold leading-[1.08] text-[#131b2e] sm:text-[2.5rem] lg:text-[2.9rem]">
                     {isLoadingProfile ? (
                       <span className="inline-block h-8 w-40 rounded-full bg-white/50 align-middle" />
                     ) : (
-                      <>{getDashboardGreeting(username)}. What do you need nearby?</>
+                      <>{t(new Date().getHours() < 12 ? "good_morning" : new Date().getHours() < 17 ? "good_afternoon" : "good_evening")}, {getFirstName(username)}. {t("what_do_you_need_nearby")}</>
                     )}
                   </h1>
                   <p className="mt-2 max-w-2xl text-sm leading-6 text-[#464555] sm:text-base">
-                    Search products or stores first. Orders, wallet, saved places, and help stay one tap away.
+                    {t("hero_subtitle")}
                   </p>
                 </div>
 
@@ -9454,7 +9458,7 @@ const UserDashboard = () => {
                       inputMode="search"
                       value={searchTerm}
                       onChange={(event) => handleSearch(event.target.value)}
-                      placeholder="Search groceries, lunch, stores, or essentials"
+                      placeholder={t("search_placeholder_hero")}
                       className="h-12 w-full rounded-[18px] border-0 bg-transparent pl-10 pr-3 text-base font-medium text-[#131b2e] outline-none placeholder:text-[#9a9db5]"
                     />
                   </label>
@@ -9462,7 +9466,7 @@ const UserDashboard = () => {
                     type="submit"
                     className="min-h-12 rounded-[18px] bg-[#4f46e5] px-5 text-sm font-semibold text-white shadow-[0_12px_28px_rgba(108,92,231,0.24)] transition-colors hover:bg-[#3525cd]"
                   >
-                    {searchTerm.trim() ? "Search" : "Browse stores"}
+                    {searchTerm.trim() ? t("search") : t("browse_stores")}
                   </button>
                 </form>
 
@@ -9493,12 +9497,12 @@ const UserDashboard = () => {
                 <div className="mb-3 flex items-center justify-between gap-3">
                   <div>
                     <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#777587]">
-                      Nearby map
+                      {t("nearby_map")}
                     </p>
                     <p className="mt-1 text-sm font-medium text-[#131b2e]">
                       {userLocation
-                        ? `${visibleStores.length} stores around ${locationLabel.toLowerCase()}`
-                        : "Enable location to see stores near you"}
+                        ? t(visibleStores.length === 1 ? "one_store_around_location" : "stores_around_location", {count: visibleStores.length, location: locationLabel.toLowerCase()})
+                        : t("enable_location_prompt")}
                     </p>
                   </div>
                   <button
@@ -9524,7 +9528,7 @@ const UserDashboard = () => {
                       scrollWheelZoom={false}
                     >
                       <Marker position={[userLocation.latitude, userLocation.longitude]}>
-                        <Popup>Your location</Popup>
+                        <Popup>{t("your_location")}</Popup>
                       </Marker>
                       <Circle
                         center={[userLocation.latitude, userLocation.longitude]}
@@ -9586,14 +9590,14 @@ const UserDashboard = () => {
 	            <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
 	              <div>
 	                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#777587]">
-	                  Setup checklist
+	                  {t("setup_checklist")}
 	                </p>
 	                <h2 className="mt-1 text-xl font-semibold text-[#131b2e]">
-	                  Keep ordering, payment, and delivery ready
+	                  {t("checklist_header")}
 	                </h2>
 	              </div>
 	              <p className="text-sm font-semibold text-[#464555]">
-	                {customerSetupChecklist.filter((item) => item.done).length}/{customerSetupChecklist.length} complete
+	                {t("checklist_complete", {done: customerSetupChecklist.filter((item) => item.done).length, total: customerSetupChecklist.length})}
 	              </p>
 	            </div>
 	            <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
