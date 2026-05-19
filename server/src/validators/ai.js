@@ -5,6 +5,7 @@ export const chatRequestSchema = z.object({
   role: z
     .enum(["customer", "store_owner", "delivery_partner", "local_mobility_provider"])
     .optional(),
+  language: z.string().max(10).optional(),
   context: z
     .record(z.union([z.string(), z.number(), z.boolean(), z.null()]))
     .optional(),

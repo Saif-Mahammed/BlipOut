@@ -882,13 +882,13 @@ const UserDashboard = () => {
     return backendCatalog.publicStores.map((store, index) => {
       const fallback = {
         id: store.id || `store-${index + 1}`,
-        description: "This store is setting up its public profile.",
+        description: t("setting_up_profile"),
         address: "Address will appear after store approval",
         phone: "",
         email: "",
-        openHours: "Hours not set",
+        openHours: t("hours_not_set"),
         storeType: store.category_name || store.store_type || "local",
-        specialization: store.category_name || "Local commerce",
+        specialization: store.category_name || t("local_commerce"),
         imageUrl: resolveAssetUrl(store.logo_url || store.banner_url) || buildEmojiPlaceholderImage(store.business_name || store.name || "Store"),
         location: {
           latitude: Number(store.latitude || 0),
@@ -940,6 +940,8 @@ const UserDashboard = () => {
     backendCatalog.publicProducts,
     backendCatalog.publicStores,
     buildEmojiPlaceholderImage,
+    t,
+    i18n.language,
   ]);
 
   const storeListings = resolvedStoreListings;
@@ -4017,6 +4019,7 @@ const UserDashboard = () => {
         {
           message,
           role: "customer",
+          language: i18n.language,
           context: {
             activeTab,
             productName: selectedProduct?.name,
@@ -4346,7 +4349,7 @@ const UserDashboard = () => {
               <div className="mt-4">
                 <h4 className="text-sm font-medium text-[#131b2e] mb-2 flex items-center">
                   <ShoppingBasket size={14} className="mr-1" />
-                  Popular Products
+                  {t("popular_products")}
                 </h4>
                 <div className="flex space-x-2 overflow-x-auto pb-2 scrollbar-thin hide-scrollbar">
                   {store.products.slice(0, 3).map((product) => (
@@ -4392,7 +4395,7 @@ const UserDashboard = () => {
                   >
                     <div className="h-24 w-24 rounded-xl bg-[#f5f3ff] flex items-center justify-center">
                       <p className="text-[#131b2e] text-xs font-medium">
-                        View All
+                        {t("view_all")}
                       </p>
                     </div>
                   </motion.div>
@@ -4404,7 +4407,7 @@ const UserDashboard = () => {
               <div className="mt-3 bg-[#f5f3ff] rounded-xl p-2 text-xs">
                 <div className="flex items-center font-medium text-[#131b2e] mb-1">
                   <Zap size={12} className="mr-1 text-amber-500" />
-                  Current offers
+                  {t("current_offers")}
                 </div>
                 <p className="text-[#464555] truncate">{store.discounts[0]}</p>
               </div>
@@ -4417,7 +4420,7 @@ const UserDashboard = () => {
                 onClick={() => onViewDetails(store.id)}
                 icon={<Eye size={14} />}
               >
-                View Store
+                {t("view_store")}
               </Button>
               <Button
                 variant="outlined"
@@ -4814,7 +4817,7 @@ const UserDashboard = () => {
                     }}
                   >
                     <Store size={13} />
-                    View Store
+                    {t("view_store")}
                   </button>
                   <button
                     type="button"
@@ -7084,14 +7087,14 @@ const UserDashboard = () => {
                             className="px-3 py-1.5 text-sm"
                             onClick={() => viewStoreDetails(store.id)}
                           >
-                            View Store
+                            {t("view_store")}
                           </Button>
                         </div>
 
                         <div className="pl-2 border-l-2 border-gray-100">
                           <h4 className="text-sm font-medium text-[#131b2e] mb-2 flex items-center">
                             <ShoppingBag size={14} className="mr-1" />
-                            {matchingProducts.length} matching products
+                            {matchingProducts.length} {t("matching_products")}
                           </h4>
                           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
                             {matchingProducts.slice(0, 5).map((product) => (
@@ -8279,7 +8282,7 @@ const UserDashboard = () => {
                       icon={<Eye size={14} />}
                       onClick={() => viewStoreDetails(order.storeId)}
                     >
-                      View Store
+                      {t("view_store")}
                     </Button>
                     {order.status === "Pending" ? (
                       <Button
@@ -8288,7 +8291,7 @@ const UserDashboard = () => {
                         icon={<Check size={14} />}
                         onClick={() => handleOpenOrderDetails(order)}
                       >
-                        Track Order
+                        {t("track_order")}
                       </Button>
                     ) : (
                       <Button
@@ -9685,10 +9688,10 @@ const UserDashboard = () => {
               <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#777587]">
-                    Stores near you
+                    {t("stores_near_you")}
                   </p>
                   <h2 className="mt-1 text-xl font-semibold text-[#131b2e]">
-                    Browse local stores
+                    {t("browse_local_stores")}
                   </h2>
                 </div>
                 <button
@@ -9696,7 +9699,7 @@ const UserDashboard = () => {
                   onClick={openStoresHub}
                   className="min-h-11 rounded-full bg-[#131b2e] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#283044]"
                 >
-                  View all stores
+                  {t("view_all_stores")}
                 </button>
               </div>
               {visibleStores.length ? (
@@ -9712,14 +9715,14 @@ const UserDashboard = () => {
               ) : (
                 <div className="rounded-[22px] border border-dashed border-[#4f46e5]/20 bg-[#f2f3ff] px-5 py-8 text-center">
                   <p className="text-sm font-semibold text-[#131b2e]">
-                    Enable location to see stores near you
+                    {t("enable_location_prompt")}
                   </p>
                   <button
                     type="button"
                     onClick={requestUserLocation}
                     className="mt-3 min-h-11 rounded-full bg-[#4f46e5] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#3525cd]"
                   >
-                    Share Location
+                    {t("share_location")}
                   </button>
                 </div>
               )}
@@ -9727,17 +9730,17 @@ const UserDashboard = () => {
 
             <div className="rounded-[28px] border border-[#4f46e5]/10 bg-white/92 p-4 shadow-[0_14px_30px_rgba(30,22,51,0.06)]">
               <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#777587]">
-                Essentials
+                {t("essentials")}
               </p>
               <div className="mt-3 grid gap-2">
                 {[
-                  { label: `Cart ${cartItemCount ? `(${cartItemCount})` : ""}`, icon: <ShoppingCart size={17} />, onClick: openCartSheet },
-                  { label: activeScheduledCount ? `Track ${activeScheduledCount} live order${activeScheduledCount === 1 ? "" : "s"}` : "Order history", icon: <Truck size={17} />, onClick: openOrdersHub },
+                  { label: `${t("cart")}${cartItemCount ? ` (${cartItemCount})` : ""}`, icon: <ShoppingCart size={17} />, onClick: openCartSheet },
+                  { label: activeScheduledCount ? t("track_orders_label" + (activeScheduledCount === 1 ? "" : "_plural"), {count: activeScheduledCount}) : t("customer_order_history"), icon: <Truck size={17} />, onClick: openOrdersHub },
                   ...(walletEnabled
-                    ? [{ label: `Wallet ₹${walletBalance.toLocaleString("en-IN")}`, icon: <Wallet size={17} />, onClick: openWalletHub }]
+                    ? [{ label: `${t("wallet")} ₹${walletBalance.toLocaleString("en-IN")}`, icon: <Wallet size={17} />, onClick: openWalletHub }]
                     : []),
-                  { label: savedLocationCount ? `${savedLocationCount} saved place${savedLocationCount === 1 ? "" : "s"}` : "Saved places", icon: <Bookmark size={17} />, onClick: openSavedHub },
-                  { label: unreadNotificationsCount ? `${unreadNotificationsCount} update${unreadNotificationsCount === 1 ? "" : "s"}` : "Notifications", icon: <Bell size={17} />, onClick: () => setShowNotifications(true) },
+                  { label: savedLocationCount ? t("saved_places_count" + (savedLocationCount === 1 ? "" : "_plural"), {count: savedLocationCount}) : t("saved_places"), icon: <Bookmark size={17} />, onClick: openSavedHub },
+                  { label: unreadNotificationsCount ? t("notification_updates" + (unreadNotificationsCount === 1 ? "" : "_plural"), {count: unreadNotificationsCount}) : t("notifications"), icon: <Bell size={17} />, onClick: () => setShowNotifications(true) },
                   { label: t("ask_blipout"), icon: <Sparkles size={17} />, onClick: () => openAssistantChat("Help me find what I need nearby") },
                 ].map((item) => (
                   <button
@@ -9769,17 +9772,17 @@ const UserDashboard = () => {
               <div className="mb-4 flex items-center justify-between gap-3">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#777587]">
-                    Wallet activity
+                    {t("wallet_activity")}
                   </p>
                   <h2 className="mt-2 text-2xl font-semibold text-[#131b2e]">
-                    Recent transactions
+                    {t("recent_transactions")}
                   </h2>
                 </div>
                 <button
                   className="soft-chip px-4 py-2 text-sm font-medium transition-colors hover:bg-[#4f46e5] hover:text-white"
                   onClick={() => setShowWalletSheet(true)}
                 >
-                  Add money
+                  {t("add_money")}
                 </button>
               </div>
               <div className="flex flex-col gap-3">
@@ -9798,17 +9801,17 @@ const UserDashboard = () => {
                     const label = (() => {
                       const note = transaction.note || "";
                       const type = transaction.transaction_type || "";
-                      if (type === "topup") return "Wallet top-up";
-                      if (type === "refund") return "Refund received";
+                      if (type === "topup") return t("wallet_topup");
+                      if (type === "refund") return t("refund_received");
                       if (note.match(/BO-/i) || note.match(/order/i)) {
                         const matchedOrder = [...(scheduledOrdersState || []), ...(pastOrdersState || [])]
                           .filter(Boolean)
                           .find((o) => note.includes(o.id));
                         return matchedOrder
                           ? `Payment · ${matchedOrder.store || matchedOrder.storeName || "Store"}`
-                          : "Order payment";
+                          : t("order_payment");
                       }
-                      return note || "Wallet update";
+                      return note || t("wallet_update");
                     })();
                     const isCredit =
                       transaction.direction === "credit" ||

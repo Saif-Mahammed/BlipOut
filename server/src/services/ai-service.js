@@ -19,7 +19,18 @@ async function fetchWithTimeout(url, options) {
   }
 }
 
-function buildSystemPrompt({ role, profile, context }) {
+const LANGUAGE_NAMES = {
+  te: "Telugu (తెలుగు)",
+  hi: "Hindi (हिंदी)",
+  ta: "Tamil (தமிழ்)",
+  kn: "Kannada (ಕನ್ನಡ)",
+  ml: "Malayalam (മലയാളം)",
+  mr: "Marathi (मराठी)",
+  bn: "Bengali (বাংলা)",
+  gu: "Gujarati (ગુજરાતી)",
+};
+
+function buildSystemPrompt({ role, profile, context, language }) {
   const isOwner = role === "store_owner";
   const isDeliveryPartner =
     role === "delivery_partner" || role === "local_mobility_provider";
@@ -118,6 +129,11 @@ function buildSystemPrompt({ role, profile, context }) {
   lines.push("- Wallet is the primary payment method — top it up via the Wallet tab, use it at checkout.");
   lines.push("- If asked about the user personally (name, balance, orders), answer from the context above.");
   lines.push("- Always show money in Indian rupees using the ₹ symbol. Never use dollars or USD.");
+
+  const langName = language && LANGUAGE_NAMES[language];
+  if (langName) {
+    lines.push(`- IMPORTANT: The user's interface is in ${langName}. Respond ONLY in ${langName}. Do not use English except for brand names like BlipOut, Razorpay, and WhatsApp.`);
+  }
 
   return lines.filter((l) => l !== null && l !== undefined).join("\n");
 }
@@ -258,7 +274,7 @@ async function tryGroq({ systemPrompt, message, history }) {
 
 // ── Public entry point ───────────────────────────────────────────────────────
 
-export async function generateAssistantReply({ message, role, profile, context }) {
+export async function generateAssistantReply({ message, role, language, profile, context }) {
   if (!env.geminiApiKey && !env.groqApiKey) {
     return {
       text: buildFallbackReply({ message, role, context }),
@@ -267,7 +283,7 @@ export async function generateAssistantReply({ message, role, profile, context }
     };
   }
 
-  const systemPrompt = buildSystemPrompt({ role, profile, context });
+  const systemPrompt = buildSystemPrompt({ role, profile, context, language });
   const history = Array.isArray(context?.recentConversation) ? context.recentConversation.slice(-6) : [];
 
   // Try Gemini first, fall back to Groq

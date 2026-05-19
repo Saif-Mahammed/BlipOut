@@ -10,6 +10,7 @@ export async function postAssistantChat(req, res) {
   const data = await generateAssistantReply({
     message: req.body.message,
     role,
+    language: req.body.language || "en",
     profile: req.auth?.profile || null,
     context: {
       ...(req.body.context || {}),
