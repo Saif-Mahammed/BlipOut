@@ -3,11 +3,18 @@ export async function getAdminSummary(client) {
     `
       select
         count(*)::int as total_orders,
+        count(*) filter (where status = 'delivered')::int as completed_orders,
+        count(*) filter (where status = 'pending')::int as pending_orders,
         coalesce(sum(delivery_fee), 0) as total_delivery_fees_collected,
         coalesce(sum(platform_fee), 0) as total_platform_add_on_fee_collected,
         coalesce(sum(delivery_partner_payout_amount), 0) as total_delivery_payouts_due,
         coalesce(sum(platform_revenue_amount), 0) as total_platform_revenue,
-        coalesce(sum(platform_fee_tax), 0) as total_platform_fee_tax
+        coalesce(sum(platform_fee_tax), 0) as total_platform_fee_tax,
+        coalesce(sum(grand_total), 0) as total_gmv,
+        coalesce(sum(store_payout_amount), 0) as total_store_payouts,
+        coalesce(sum(tcs_gst_amount), 0) as total_tcs_gst,
+        coalesce(sum(tcs_it_amount), 0) as total_tcs_it,
+        coalesce(avg(grand_total), 0) as avg_order_value
       from orders
       where deleted_at is null
     `

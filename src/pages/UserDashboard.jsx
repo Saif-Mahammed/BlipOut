@@ -55,7 +55,8 @@ import { BlipOutWordmark } from "@/components/brand/BlipOutWordmark";
 import NotInArea from "@/components/NotInArea";
 import { useToast } from "@/components/toast-context";
 import BackToTop from "@/components/BackToTop";
-import { AppShellTopBar, MobileBottomNav } from "@/components/AppShell";
+import { AppShellTopBar, MobileBottomNav, LanguageSwitcher } from "@/components/AppShell";
+import { useTranslation } from "react-i18next";
 import { requestPushPermission } from "@/lib/push";
 import { getFriendlyErrorMessage } from "@/lib/error-utils";
 import { formatAddress } from "@/lib/utils";
@@ -672,14 +673,14 @@ function getOrderAlertTone(status = "", title = "") {
 const baseStoreListings = [];
 
 const chatSuggestions = [
-  "Find grocery stores near me",
-  "Show me stores open now",
+  "What's open near me right now?",
+  "Track my last order",
   "What's in my cart?",
-  "Track my latest order",
-  "Show nearby stores",
-  "Find fresh produce nearby",
-  "Where can I buy dairy products?",
-  "Find the lowest price for atta",
+  "How's my wallet balance?",
+  "Find fresh vegetables nearby",
+  "Which store has the best prices?",
+  "Recommend something for lunch",
+  "Show me dairy products",
 ];
 
 // User profile data with enhanced metadata
@@ -727,6 +728,7 @@ function getMeaningfulProfileValue(value, fallback = "") {
 
 // Enhanced UI Component with Performance Optimizations
 const UserDashboard = () => {
+  const { t, i18n } = useTranslation();
   const { signOut } = useClerk();
   const { user } = useUser();
   const navigate = useNavigate();
@@ -1468,7 +1470,7 @@ const UserDashboard = () => {
     initialChatMessageRef.current = {
       id: 1,
       type: "bot",
-      text: `Hi ${user?.firstName || currentUserProfile.name}! I'm the ${assistantName}. I can help you discover nearby stores, compare products, and keep track of local orders.`,
+      text: `Hey ${user?.firstName || currentUserProfile.name || "there"}! 👋 I'm your BlipOut AI — I know your wallet balance, nearby stores, cart, and orders in real time. Ask me anything: find the best deal on groceries, track your last order, or just say "what's open now?"`,
       timestamp: new Date(),
     };
   }
@@ -1495,6 +1497,13 @@ const UserDashboard = () => {
     languageCode: localStorage.getItem("blipout_language") || "en"
   });
   const currentLanguageCode = userPreferences.languageCode || "en";
+
+  // Sync i18next language → userPreferences so strings.js t() re-renders immediately
+  useEffect(() => {
+    const lang = i18n.language?.startsWith("te") ? "te" : "en";
+    setUserPreferences((prev) => prev.languageCode === lang ? prev : { ...prev, languageCode: lang });
+  }, [i18n.language]);
+
   const speechRecognitionSupported =
     typeof window !== "undefined" &&
     (window.SpeechRecognition || window.webkitSpeechRecognition);
@@ -5995,14 +6004,14 @@ const UserDashboard = () => {
         {!chatOpen ? (
           <button
             onClick={() => openAssistantChat("")}
-            className="mb-4 hidden items-center gap-2.5 rounded-full bg-[#4f46e5] px-4 py-3 text-white shadow-[0_14px_34px_rgba(108,92,231,0.3)] transition-all hover:bg-[#3525cd] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#4f46e5] sm:flex"
+            className="mb-4 flex items-center justify-center gap-2.5 rounded-full bg-[#4f46e5] text-white shadow-[0_14px_34px_rgba(108,92,231,0.35)] transition-all hover:bg-[#3525cd] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#4f46e5] h-14 w-14 sm:h-auto sm:w-auto sm:px-4 sm:py-3"
             aria-label="Open BlipOut AI chat"
           >
             <div className="relative flex h-7 w-7 items-center justify-center rounded-full bg-white/15">
-              <Sparkles size={15} className="text-white" />
-              <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-emerald-400 ring-1 ring-[#4f46e5]/50" />
+              <Sparkles size={16} className="text-white" />
+              <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-1 ring-[#4f46e5]/50" />
             </div>
-            <span className="text-sm font-semibold tracking-wide pr-0.5">Ask AI</span>
+            <span className="hidden text-sm font-semibold tracking-wide pr-0.5 sm:block">Ask AI</span>
           </button>
         ) : (
           <motion.div
@@ -6012,23 +6021,29 @@ const UserDashboard = () => {
             exit={{ y: 20, opacity: 0 }}
             transition={{ type: "spring", damping: 25 }}
           >
-            <div className="flex items-center justify-between bg-[linear-gradient(135deg,#131b2e_0%,#283044_52%,#4f46e5_100%)] p-3 text-white sm:p-4">
-              <div className="flex items-center">
-                <Sparkles size={18} className="mr-2 sm:w-5 sm:h-5" />
-                <h3 className="font-medium text-sm sm:text-base">Chat with {assistantName}</h3>
+            <div className="flex items-center justify-between bg-[linear-gradient(135deg,#131b2e_0%,#1e2840_52%,#4f46e5_100%)] px-4 py-3 text-white sm:px-5 sm:py-4">
+              <div className="flex items-center gap-2.5">
+                <div className="relative flex h-9 w-9 items-center justify-center rounded-full bg-white/12 ring-1 ring-white/20">
+                  <Sparkles size={17} className="text-white" />
+                  <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full bg-emerald-400 ring-2 ring-[#1e2840]" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold leading-none sm:text-[15px]">{assistantName}</h3>
+                  <p className="mt-0.5 text-[10px] text-white/60 sm:text-xs">Powered by Gemini · Always online</p>
+                </div>
               </div>
               <button
                 onClick={closeAssistantChat}
-                className="rounded-full p-1 transition-colors hover:bg-white/10"
+                className="rounded-full p-1.5 transition-colors hover:bg-white/10"
                 aria-label="Close chat"
               >
-                <X size={18} className="sm:w-5 sm:h-5" />
+                <X size={18} />
               </button>
             </div>
 
             <div
               ref={chatContainerRef}
-              className="flex-1 overflow-y-auto bg-[#f2f3ff] p-3 sm:p-4"
+              className="flex-1 overflow-y-auto bg-[#f4f3fb] p-3 sm:p-4"
             >
               {chatMessages.map((msg) => (
                 <motion.div
@@ -6208,7 +6223,7 @@ const UserDashboard = () => {
                   inputMode="text"
                   value={currentMessage}
                   onChange={(e) => setCurrentMessage(e.target.value)}
-                  placeholder={`Ask the ${assistantName}${userPreferences.favoriteCategories.length > 0 ? ` about ${userPreferences.favoriteCategories[0]}` : " about stores, products, or orders"}…`}
+                  placeholder="Ask anything — stores, orders, wallet…"
                   className="flex-1 rounded-lg border border-[#c7c4d8] px-2 py-1.5 text-xs transition-colors focus:border-[#4f46e5] focus:outline-none focus:ring-1 focus:ring-[#4f46e5] sm:rounded-xl sm:px-3 sm:py-2 sm:text-sm"
                   aria-label="Chat message input"
                 />
@@ -6254,11 +6269,11 @@ const UserDashboard = () => {
   // Mobile Navigation Component with enhanced animations
   const MobileNavigation = useCallback(() => {
     const tabs = [
-      { id: "home", label: "Home", icon: <Home size={20} /> },
-      { id: "stores", label: "Search", icon: <Search size={20} /> },
-      { id: "orders", label: "Orders", icon: <Package size={20} /> },
-      { id: "wallet", label: "Wallet", icon: <Wallet size={20} /> },
-      { id: "profile", label: "Profile", icon: <User size={20} /> },
+      { id: "home", label: t("home"), icon: <Home size={20} /> },
+      { id: "stores", label: t("search"), icon: <Search size={20} /> },
+      { id: "orders", label: t("orders"), icon: <Package size={20} /> },
+      { id: "wallet", label: t("wallet"), icon: <Wallet size={20} /> },
+      { id: "profile", label: t("profile"), icon: <User size={20} /> },
     ];
 
     return (
@@ -8758,6 +8773,26 @@ const UserDashboard = () => {
             </div>
           </div>
         );
+      case "saved":
+        return (
+          <div className="flex flex-col items-center justify-center px-6 py-24 text-center">
+            <div className="mb-5 flex h-20 w-20 items-center justify-center rounded-full bg-[#f0eefd]">
+              <Bookmark size={36} className="text-[#4f46e5]/40" />
+            </div>
+            <h2 className="mb-2 text-lg font-bold text-[#131b2e]">Nothing saved yet</h2>
+            <p className="mb-6 max-w-[260px] text-sm leading-relaxed text-[#777587]">
+              Tap the bookmark on any product or store to save it here for quick access later.
+            </p>
+            <button
+              type="button"
+              onClick={() => setActiveTab("stores")}
+              className="flex items-center gap-2 rounded-full bg-[#4f46e5] px-6 py-3 text-sm font-semibold text-white shadow-lg transition-colors hover:bg-[#3525cd]"
+            >
+              <Search size={16} />
+              Browse stores
+            </button>
+          </div>
+        );
       default:
         return <MainContent />;
     }
@@ -8964,7 +8999,7 @@ const UserDashboard = () => {
                   }}
                   aria-current={activeTab === tab ? "page" : undefined}
                 >
-                  {tab === "home" ? "Home" : tab === "stores" ? "Shop" : tab === "saved" ? "Saved" : tab === "orders" ? "Orders" : tab === "wallet" ? "Wallet" : "Account"}
+                  {tab === "home" ? t("home") : tab === "stores" ? t("stores") : tab === "saved" ? t("saved") : tab === "orders" ? t("orders") : tab === "wallet" ? t("wallet") : t("account")}
                   {activeTab === tab && (
                     <motion.div
                       layoutId="tab-indicator"
@@ -9038,6 +9073,7 @@ const UserDashboard = () => {
                   </button>
                 ) : null}
               </div>
+              <LanguageSwitcher />
               <div className="flex items-center gap-1 rounded-full border border-white/60 bg-white/74 p-1 shadow-[0_10px_24px_rgba(30,22,51,0.04)] backdrop-blur-sm">
                 <button
                   className="relative rounded-full p-2.5 transition-colors hover:bg-[#ece8ff] focus:outline-none focus:ring-2 focus:ring-[#4f46e5] focus:ring-offset-2"
@@ -9279,11 +9315,11 @@ const UserDashboard = () => {
 
               <div className="space-y-1">
                 {[
-                  { id: "home", label: "Home", icon: <Home size={20} /> },
-                  { id: "stores", label: "Search", icon: <Store size={20} /> },
-                  { id: "orders", label: "Orders", icon: <Package size={20} /> },
-                  { id: "schedule", label: "Saved places", icon: <CalendarIcon size={20} /> },
-                  { id: "profile", label: "Profile", icon: <User size={20} /> }
+                  { id: "home", label: t("home"), icon: <Home size={20} /> },
+                  { id: "stores", label: t("search"), icon: <Store size={20} /> },
+                  { id: "orders", label: t("orders"), icon: <Package size={20} /> },
+                  { id: "schedule", label: t("saved"), icon: <CalendarIcon size={20} /> },
+                  { id: "profile", label: t("profile"), icon: <User size={20} /> }
                 ].map((item) => (
                   <button
                     key={item.id}

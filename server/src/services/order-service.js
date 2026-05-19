@@ -83,7 +83,7 @@ function wasStorePayoutCreditedToWallet(order) {
   return metadata.source === "razorpay_platform_hold";
 }
 
-async function refundCustomerAndReversePayout(client, order, reason) {
+export async function refundCustomerAndReversePayout(client, order, reason) {
   const refundableAmount = calculateRefundableOrderAmount(order);
   const gatewayPaidAmount = Number(order.paid_via_gateway_amount || 0);
   const gatewayRefundAmount = roundMoney(Math.min(refundableAmount, gatewayPaidAmount));
@@ -529,7 +529,20 @@ export async function previewOrder(client, { actor, input }) {
   );
   const gatewayAmount = roundMoney(grandTotal - walletAmount);
   const platformRevenueAmount = roundMoney(convenienceFee + vendorEarnings.commission);
-  const storePayoutAmount = roundMoney(vendorEarnings.vendorNet + productTaxTotal);
+  const tcsGstConfig = businessConfig.taxConfigurations.tcs_gst;
+  const tcsItConfig = businessConfig.taxConfigurations.tcs_it;
+  const tcsGstAmount = calculateServiceTax({
+    amount: subtotal,
+    isEnabled: tcsGstConfig?.is_enabled ?? false,
+    rate: tcsGstConfig?.rate ?? 0,
+  }).taxAmount;
+  const storePayoutBeforeTcsIt = roundMoney(vendorEarnings.vendorNet + productTaxTotal - tcsGstAmount);
+  const tcsItAmount = calculateServiceTax({
+    amount: storePayoutBeforeTcsIt,
+    isEnabled: tcsItConfig?.is_enabled ?? false,
+    rate: tcsItConfig?.rate ?? 0,
+  }).taxAmount;
+  const storePayoutAmount = roundMoney(storePayoutBeforeTcsIt - tcsItAmount);
 
   return {
     subtotal,
@@ -554,6 +567,8 @@ export async function previewOrder(client, { actor, input }) {
     vendorCommission: vendorEarnings.commission,
     vendorNetEarning: vendorEarnings.vendorNet,
     vendorTypeSnapshot,
+    tcsGstAmount,
+    tcsItAmount,
   };
 }
 
@@ -707,7 +722,20 @@ export async function placeOrder(client, { actor, input }) {
   const hasPaidGatewayPaymentLink = Boolean(input.gatewayPaymentLinkId);
   let verifiedGatewayTransfer = null;
   const platformRevenueAmount = roundMoney(convenienceFee + vendorEarnings.commission);
-  const storePayoutAmount = roundMoney(vendorEarnings.vendorNet + productTaxTotal);
+  const tcsGstConfig = businessConfig.taxConfigurations.tcs_gst;
+  const tcsItConfig = businessConfig.taxConfigurations.tcs_it;
+  const tcsGstAmount = calculateServiceTax({
+    amount: subtotal,
+    isEnabled: tcsGstConfig?.is_enabled ?? false,
+    rate: tcsGstConfig?.rate ?? 0,
+  }).taxAmount;
+  const storePayoutBeforeTcsIt = roundMoney(vendorEarnings.vendorNet + productTaxTotal - tcsGstAmount);
+  const tcsItAmount = calculateServiceTax({
+    amount: storePayoutBeforeTcsIt,
+    isEnabled: tcsItConfig?.is_enabled ?? false,
+    rate: tcsItConfig?.rate ?? 0,
+  }).taxAmount;
+  const storePayoutAmount = roundMoney(storePayoutBeforeTcsIt - tcsItAmount);
   if (gatewayAmount > 0) {
     assertCondition(
       hasVerifiedGatewayPayment || hasPaidGatewayPaymentLink,
@@ -847,6 +875,8 @@ export async function placeOrder(client, { actor, input }) {
         tip_amount_paise,
         fulfillment_type,
         scheduled_for,
+        tcs_gst_amount,
+        tcs_it_amount,
         placed_at
       )
       values (
@@ -854,7 +884,7 @@ export async function placeOrder(client, { actor, input }) {
         $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
         $21, $22, $23, $24, $25, $26, $27, $28, $29, $30,
         $31, $32, $33, $34, $35, $36, $37, $38, $39, $40,
-        $41, $42, now()
+        $41, $42, $43, $44, now()
       )
       returning *
     `,
@@ -919,6 +949,8 @@ export async function placeOrder(client, { actor, input }) {
       tipAmountPaise,
       fulfillmentType,
       input.scheduledFor || null,
+      tcsGstAmount,
+      tcsItAmount,
     ],
   );
 

@@ -170,8 +170,33 @@ function extractGeminiText(json) {
   );
 }
 
-async function tryGemini({ systemPrompt, message }) {
+function buildGeminiHistory(recentConversation) {
+  if (!Array.isArray(recentConversation) || recentConversation.length === 0) return [];
+  return recentConversation.flatMap(({ message, reply }) => {
+    const turns = [];
+    if (message) turns.push({ role: "user", parts: [{ text: message }] });
+    if (reply) turns.push({ role: "model", parts: [{ text: reply }] });
+    return turns;
+  });
+}
+
+function buildGroqHistory(recentConversation) {
+  if (!Array.isArray(recentConversation) || recentConversation.length === 0) return [];
+  return recentConversation.flatMap(({ message, reply }) => {
+    const turns = [];
+    if (message) turns.push({ role: "user", content: message });
+    if (reply) turns.push({ role: "assistant", content: reply });
+    return turns;
+  });
+}
+
+async function tryGemini({ systemPrompt, message, history }) {
   if (!env.geminiApiKey) return null;
+
+  const contents = [
+    ...buildGeminiHistory(history),
+    { role: "user", parts: [{ text: message }] },
+  ];
 
   const res = await fetchWithTimeout(
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(env.geminiModel)}:generateContent`,
@@ -182,18 +207,11 @@ async function tryGemini({ systemPrompt, message }) {
         "x-goog-api-key": env.geminiApiKey,
       },
       body: JSON.stringify({
-        system_instruction: {
-          parts: [{ text: systemPrompt }],
-        },
-        contents: [
-          {
-            role: "user",
-            parts: [{ text: message }],
-          },
-        ],
+        system_instruction: { parts: [{ text: systemPrompt }] },
+        contents,
         generationConfig: {
-          maxOutputTokens: 768,
-          temperature: 0.7,
+          maxOutputTokens: 900,
+          temperature: 0.75,
         },
       }),
     }
@@ -208,8 +226,14 @@ async function tryGemini({ systemPrompt, message }) {
 
 // ── Groq (OpenAI-compatible) ─────────────────────────────────────────────────
 
-async function tryGroq({ systemPrompt, message }) {
+async function tryGroq({ systemPrompt, message, history }) {
   if (!env.groqApiKey) return null;
+
+  const messages = [
+    { role: "system", content: systemPrompt },
+    ...buildGroqHistory(history),
+    { role: "user", content: message },
+  ];
 
   const res = await fetchWithTimeout("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
@@ -219,12 +243,9 @@ async function tryGroq({ systemPrompt, message }) {
     },
     body: JSON.stringify({
       model: env.groqModel,
-      messages: [
-        { role: "system", content: systemPrompt },
-        { role: "user", content: message },
-      ],
-      max_tokens: 768,
-      temperature: 0.7,
+      messages,
+      max_tokens: 900,
+      temperature: 0.75,
     }),
   });
 
@@ -247,11 +268,12 @@ export async function generateAssistantReply({ message, role, profile, context }
   }
 
   const systemPrompt = buildSystemPrompt({ role, profile, context });
+  const history = Array.isArray(context?.recentConversation) ? context.recentConversation.slice(-6) : [];
 
   // Try Gemini first, fall back to Groq
   const result =
-    (await tryGemini({ systemPrompt, message })) ||
-    (await tryGroq({ systemPrompt, message }));
+    (await tryGemini({ systemPrompt, message, history })) ||
+    (await tryGroq({ systemPrompt, message, history }));
 
   if (!result) {
     return {

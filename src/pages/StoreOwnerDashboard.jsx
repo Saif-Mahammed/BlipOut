@@ -1,4 +1,5 @@
 import { lazy, useState, useEffect, useMemo, useCallback, Suspense, useRef } from "react";
+import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { useUser, useClerk } from "@/lib/auth-hooks";
 import { normalizeStatusMedia } from "@/lib/status-media";
@@ -679,6 +680,11 @@ const mapBackendOrderToOwnerCard = (order) => {
     item: "Store order",
     items: [],
     storePayoutAmount: Number(order.store_payout_amount || 0),
+    subtotal: Number(order.subtotal || 0),
+    productTaxTotal: Number(order.product_tax_total || 0),
+    vendorCommission: Number(order.vendor_commission || 0),
+    tcsGstAmount: Number(order.tcs_gst_amount || 0),
+    tcsItAmount: Number(order.tcs_it_amount || 0),
     paymentMethod:
       order.payment_method === "wallet"
         ? "Wallet"
@@ -736,6 +742,7 @@ const COLORS = [
 
 // Store Owner Dashboard Component
 const StoreOwnerDashboard = () => {
+  const { t } = useTranslation();
   const { user } = useUser();
   const { signOut } = useClerk();
   const navigate = useNavigate();
@@ -6841,7 +6848,7 @@ const StoreOwnerDashboard = () => {
           items={[
             {
               id: "orders",
-              label: "Orders",
+              label: t("my_orders"),
               icon: (
                 <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
@@ -6850,7 +6857,7 @@ const StoreOwnerDashboard = () => {
             },
             {
               id: "inventory",
-              label: "Products",
+              label: t("inventory"),
               icon: (
                 <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" />
@@ -6859,7 +6866,7 @@ const StoreOwnerDashboard = () => {
             },
             {
               id: "dashboard",
-              label: "Analytics",
+              label: t("analytics"),
               icon: (
                 <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 19V5m0 14h16M8 16V9m4 7V7m4 9v-4" />
@@ -6868,7 +6875,7 @@ const StoreOwnerDashboard = () => {
             },
             {
               id: "settings",
-              label: "Settings",
+              label: t("store_settings"),
               icon: (
                 <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
@@ -6959,6 +6966,40 @@ const StoreOwnerDashboard = () => {
                       <span className="text-sm text-muted-foreground">ETA</span>
                       <p className="font-medium text-sm">{selectedOrder.eta}</p>
                     </div>
+                  </div>
+                </Card>
+              </div>
+
+              {/* Payment breakdown */}
+              <div>
+                <h3 className="font-medium mb-2 text-sm">Payout Breakdown</h3>
+                <Card className="p-4">
+                  <div className="space-y-2 text-sm">
+                    {[
+                      { label: "Product subtotal", value: selectedOrder.subtotal, show: selectedOrder.subtotal > 0 },
+                      { label: "Product GST", value: selectedOrder.productTaxTotal, show: selectedOrder.productTaxTotal > 0 },
+                      { label: "BlipOut commission", value: -selectedOrder.vendorCommission, show: selectedOrder.vendorCommission > 0, negative: true },
+                      { label: "TCS — GST (Sec. 52)", value: -selectedOrder.tcsGstAmount, show: selectedOrder.tcsGstAmount > 0, negative: true, legal: true },
+                      { label: "TCS — IT (Sec. 194-O)", value: -selectedOrder.tcsItAmount, show: selectedOrder.tcsItAmount > 0, negative: true, legal: true },
+                    ].map((row) => row.show && (
+                      <div key={row.label} className="flex justify-between">
+                        <span className={`text-muted-foreground text-xs ${row.legal ? "italic" : ""}`}>{row.label}</span>
+                        <span className={`font-semibold text-xs ${row.negative ? "text-red-600" : "text-[#131b2e]"}`}>
+                          {row.negative ? "−" : "+"}₹{Math.abs(row.value).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </span>
+                      </div>
+                    ))}
+                    <div className="border-t border-[#131b2e]/8 pt-2 flex justify-between">
+                      <span className="text-xs font-black text-[#131b2e]">Net payout</span>
+                      <span className="text-xs font-black text-[#4f46e5]">
+                        ₹{Number(selectedOrder.storePayoutAmount || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </span>
+                    </div>
+                    {(selectedOrder.tcsGstAmount > 0 || selectedOrder.tcsItAmount > 0) && (
+                      <p className="mt-1 text-[10px] leading-relaxed text-[#777587]">
+                        TCS amounts are collected by BlipOut and remitted to the relevant tax authority. You may claim credit in your GST or IT returns.
+                      </p>
+                    )}
                   </div>
                 </Card>
               </div>

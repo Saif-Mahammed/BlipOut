@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import {
   ArrowRight,
@@ -492,6 +493,7 @@ function ActiveNavigationPanel({ activeOrder, store, partnerLocation, storesById
 }
 
 export default function DeliveryPartnerDashboard() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { user } = useUser();
   const { signOut } = useClerk();
@@ -2209,10 +2211,10 @@ export default function DeliveryPartnerDashboard() {
       <MobileBottomNav
         label="Delivery partner mobile navigation"
         items={[
-          { id: "available", label: "Available", icon: <Package size={18} /> },
-          { id: "active", label: "Active", icon: <Truck size={18} /> },
-          { id: "completed", label: "Earnings", icon: <Wallet size={18} /> },
-          { id: "profile", label: "Profile", icon: <ShieldCheck size={18} /> },
+          { id: "available", label: t("available"), icon: <Package size={18} /> },
+          { id: "active", label: t("active_delivery"), icon: <Truck size={18} /> },
+          { id: "completed", label: t("earnings"), icon: <Wallet size={18} /> },
+          { id: "profile", label: t("profile"), icon: <ShieldCheck size={18} /> },
         ]}
         activeId={activeTab}
         onSelect={(tabId) => {

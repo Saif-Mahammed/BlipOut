@@ -165,7 +165,7 @@ async function _isFeatureEnabled(key) {
   return rows[0]?.is_enabled === true;
 }
 
-function buildInvoiceHtml({ invoiceNumber, order, customer, address, items, payments, platformGstin, storeGstin, storeGstRegistered, taxTotal, flowLabel, invoiceStatus }) {
+function buildInvoiceHtml({ invoiceNumber, order, customer, address, items, payments, platformGstin, storeGstin, storeGstRegistered, taxTotal, flowLabel, invoiceStatus, tcsGstAmount, tcsItAmount }) {
   const rupee = (v) => "₹" + Number(v || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const esc = (s) => s == null ? "" : String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const invoiceDate = new Date(order.created_at).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
@@ -431,7 +431,7 @@ function buildInvoiceHtml({ invoiceNumber, order, customer, address, items, paym
           ${Number(order.platform_fee || 0) > 0 ? `<tr><td class="lbl">Platform fee</td><td class="val">${rupee(order.platform_fee)}</td></tr>` : ""}
           ${Number(order.platform_fee_tax || 0) > 0 ? `<tr><td class="lbl">Platform GST</td><td class="val">${rupee(order.platform_fee_tax)}</td></tr>` : ""}
           ${Number(order.discount_total || 0) > 0 ? `<tr><td class="lbl" style="color:#059669">Discount</td><td class="val" style="color:#059669">− ${rupee(order.discount_total)}</td></tr>` : ""}
-          <tr class="grand"><td>Grand Total</td><td>${rupee(order.grand_total)}</td></tr>
+          <tr class="grand"><td>Grand Total (Customer pays)</td><td>${rupee(order.grand_total)}</td></tr>
         </table>
       </div>
 
@@ -454,6 +454,28 @@ function buildInvoiceHtml({ invoiceNumber, order, customer, address, items, paym
           <tbody>${paymentRowsHtml}</tbody>
         </table>
       </div>
+
+      <!-- SELLER PAYOUT SUMMARY (TCS) -->
+      ${(tcsGstAmount > 0 || tcsItAmount > 0) ? `
+      <div class="payments-section">
+        <div class="section-head">Seller Payout & TCS Deductions</div>
+        <div class="tax-summary-box" style="background:#fff7ed;border-color:#fed7aa;color:#9a3412">
+          <strong style="color:#c2410c">Tax Collected at Source (TCS) — Statutory Deductions</strong><br>
+          BlipOut, as the e-commerce operator, is required to collect TCS and remit it to the relevant tax authority.<br>
+          Sellers may claim credit for these amounts in their respective GST returns (GSTR-8) and Income Tax returns (Form 26AS).
+        </div>
+        <table style="margin-top:12px">
+          <thead><tr><th>Description</th><th>Legal Basis</th><th class="right">Amount</th></tr></thead>
+          <tbody>
+            <tr><td>Seller subtotal (taxable supply value)</td><td>—</td><td class="right">${rupee(order.subtotal)}</td></tr>
+            <tr><td>Product GST (collected from customer)</td><td>CGST + SGST / IGST</td><td class="right">${rupee(order.product_tax_total)}</td></tr>
+            <tr><td>BlipOut commission deducted</td><td>Service agreement</td><td class="right" style="color:#dc2626">− ${rupee(order.vendor_commission)}</td></tr>
+            ${tcsGstAmount > 0 ? `<tr><td><strong>TCS — GST deducted</strong></td><td style="color:#9a3412">Sec. 52 CGST Act 2017</td><td class="right" style="color:#dc2626"><strong>− ${rupee(tcsGstAmount)}</strong></td></tr>` : ""}
+            ${tcsItAmount > 0 ? `<tr><td><strong>TCS — Income Tax deducted</strong></td><td style="color:#9a3412">Sec. 194-O IT Act 1961</td><td class="right" style="color:#dc2626"><strong>− ${rupee(tcsItAmount)}</strong></td></tr>` : ""}
+            <tr style="background:#f0fdf4"><td><strong>Net payout to seller</strong></td><td>—</td><td class="right bold" style="color:#15803d"><strong>${rupee(order.store_payout_amount)}</strong></td></tr>
+          </tbody>
+        </table>
+      </div>` : ""}
 
       <!-- FOOTER -->
       <div class="inv-footer">
@@ -517,6 +539,8 @@ export async function getOrderInvoice(req, res) {
     taxTotal,
     flowLabel,
     invoiceStatus,
+    tcsGstAmount: Number(order.tcs_gst_amount || 0),
+    tcsItAmount: Number(order.tcs_it_amount || 0),
   });
 
   res.setHeader("Content-Type", "text/html; charset=utf-8");

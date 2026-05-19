@@ -716,6 +716,69 @@ export function updateStoreApproval(storeId, payload, role) {
   });
 }
 
+export function getAdminConfig(role = "admin") {
+  return apiRequest("/api/v1/admin/config", { role });
+}
+
+export function getAdminReports(role = "admin") {
+  return apiRequest("/api/v1/admin/reports/summary", { role });
+}
+
+export function patchAdminFeatureFlags(changes, role = "admin") {
+  return apiRequest("/api/v1/admin/feature-flags", {
+    method: "PATCH",
+    body: { changes },
+    role,
+  });
+}
+
+export function patchAdminSettings(changes, role = "admin") {
+  return apiRequest("/api/v1/admin/settings", {
+    method: "PATCH",
+    body: { changes },
+    role,
+  });
+}
+
+export function patchAdminFees(changes, role = "admin") {
+  return apiRequest("/api/v1/admin/fees", {
+    method: "PATCH",
+    body: { changes },
+    role,
+  });
+}
+
+export function patchAdminTaxes(changes, role = "admin") {
+  return apiRequest("/api/v1/admin/taxes", {
+    method: "PATCH",
+    body: { changes },
+    role,
+  });
+}
+
+export function getAdminLocalities(params = {}, role = "admin") {
+  const qs = new URLSearchParams();
+  if (params.search) qs.set("search", params.search);
+  if (params.page) qs.set("page", String(params.page));
+  return apiRequest(`/api/v1/admin/localities?${qs}`, { role });
+}
+
+export function createAdminLocality(data, role = "admin") {
+  return apiRequest("/api/v1/admin/localities", {
+    method: "POST",
+    body: data,
+    role,
+  });
+}
+
+export function setAdminStoreVisibility(storeId, data, role = "admin") {
+  return apiRequest(`/api/v1/admin/stores/${storeId}/visibility`, {
+    method: "PATCH",
+    body: data,
+    role,
+  });
+}
+
 export function updateStoreProduct(productId, payload, role) {
   return apiRequest(`/api/v1/products/${productId}`, {
     method: "PATCH",

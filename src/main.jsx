@@ -1,4 +1,5 @@
 /* eslint-disable react-refresh/only-export-components */
+import "./i18n.js";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter as Router, Navigate, Route, Routes, useLocation } from "react-router-dom";

@@ -1965,48 +1965,45 @@ router.get("/return-requests", async (req, res) => {
 router.patch("/return-requests/:id/approve", auditLog("update_return_requests_id_approve"), async (req, res) => {
   const adminNote = String(req.body?.note || "Return approved by admin.").trim();
   const rr = await query(
-    `select rr.*, o.user_id as customer_user_id, o.store_id, o.store_payout_amount, s.owner_user_id as vendor_user_id
+    `select rr.*,
+            o.user_id, o.store_id, o.order_number, o.grand_total, o.convenience_fee, o.platform_fee,
+            o.paid_via_wallet_amount, o.paid_via_gateway_amount, o.store_payout_amount,
+            o.gateway_metadata_json
      from return_requests rr
      join orders o on o.id = rr.order_id
-     left join stores s on s.id = rr.store_id
      where rr.id = $1 and rr.status = 'pending'`,
     [req.params.id]
   );
   if (!rr.rowCount) return res.status(404).json({ success: false, error: "Return request not found or already processed." });
   const r = rr.rows[0];
 
+  // Build a minimal order object that refundCustomerAndReversePayout expects
+  const order = {
+    id: r.order_id,
+    user_id: r.user_id,
+    store_id: r.store_id,
+    order_number: r.order_number,
+    grand_total: r.grand_total,
+    convenience_fee: r.convenience_fee,
+    platform_fee: r.platform_fee,
+    paid_via_wallet_amount: r.paid_via_wallet_amount,
+    paid_via_gateway_amount: r.paid_via_gateway_amount,
+    store_payout_amount: r.store_payout_amount,
+    gateway_metadata_json: r.gateway_metadata_json,
+  };
+
   await withTransaction(async (client) => {
-    // Refund to customer wallet
+    // Refund via original payment method: Razorpay for card-paid orders,
+    // wallet for wallet-paid orders. Falls back to wallet if Razorpay API fails.
     if (Number(r.refund_amount) > 0) {
-      const { creditWallet } = await import("../services/wallet-service.js");
-      await creditWallet(client, {
-        userId: r.customer_user_id,
-        amount: Number(r.refund_amount),
-        transactionType: "refund",
-        referenceType: "return_request",
-        referenceId: r.id,
-        note: `Refund for return request — order #${r.order_id?.slice(0, 8)}`,
-      });
-      // Debit only the seller payout component from the vendor wallet. Platform,
-      // delivery, and gateway-paid amounts are reconciled separately.
-      if (r.vendor_user_id) {
-        const vendorDebitAmount = Math.min(
-          Number(r.refund_amount),
-          Number(r.store_payout_amount || 0),
-        );
-        const { debitWallet } = await import("../services/wallet-service.js");
-        if (vendorDebitAmount > 0) {
-          await debitWallet(client, {
-            userId: r.vendor_user_id,
-            amount: vendorDebitAmount,
-            transactionType: "refund",
-            referenceType: "return_request",
-            referenceId: r.id,
-            note: `Return deduction — order #${r.order_id?.slice(0, 8)}`,
-          });
-        }
-      }
+      const { refundCustomerAndReversePayout } = await import("../services/order-service.js");
+      await refundCustomerAndReversePayout(
+        client,
+        order,
+        `Return approved by admin — return request ${r.id}`,
+      );
     }
+
     await client.query(
       `update return_requests
        set status='approved', admin_note=$2, processed_by=$3, processed_at=now(), updated_at=now()
