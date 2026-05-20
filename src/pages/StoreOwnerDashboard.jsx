@@ -1,5 +1,6 @@
 import { lazy, useState, useEffect, useMemo, useCallback, Suspense, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { useAutoTranslate } from "@/hooks/useAutoTranslate";
 import { useNavigate } from "react-router-dom";
 import { useUser, useClerk } from "@/lib/auth-hooks";
 import { normalizeStatusMedia } from "@/lib/status-media";
@@ -8,7 +9,7 @@ import { resolveAssetUrl } from "@/lib/asset-url";
 import { getDashboardGreeting } from "@/lib/greeting";
 import { Circle, MapContainer, Marker, Polyline, Popup } from "@/components/MapPrimitives";
 import BackToTop from "@/components/BackToTop";
-import { AppShellTopBar, MobileBottomNav } from "@/components/AppShell";
+import { AppShellTopBar, MobileBottomNav, LanguageSwitcher } from "@/components/AppShell";
 
 // Import shadcn/ui components
 import { Button } from "@/components/ui/button";
@@ -153,6 +154,7 @@ function mergeOrdersById(baseOrders = [], incomingOrders = []) {
 }
 
 function WithdrawalRequestPanel({ walletBalance, lockedBalance = 0, payoutSetup, storeOwnerRole }) {
+  const { tx } = useAutoTranslate();
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState("upi");
   const [accountDetail, setAccountDetail] = useState(payoutSetup?.payoutUpiId || "");
@@ -213,18 +215,18 @@ function WithdrawalRequestPanel({ walletBalance, lockedBalance = 0, payoutSetup,
   return (
     <div className="mt-4 space-y-4">
       <div className="rounded-2xl border border-[#4f46e5]/10 bg-white p-5 shadow-sm">
-        <p className="font-semibold text-[#131b2e]">Withdraw from wallet</p>
+        <p className="font-semibold text-[#131b2e]">{tx("Withdraw from wallet")}</p>
         <p className="mt-1 text-sm text-[#464555]">
           Total balance: <span className="font-semibold text-[#131b2e]">₹{walletBalance.toLocaleString("en-IN")}</span>
         </p>
         {lockedBalance > 0 && (
           <div className="mt-2 rounded-xl bg-[#fff8e6] px-3 py-2 text-xs text-[#92600a]">
-            <span className="font-semibold">₹{lockedBalance.toLocaleString("en-IN")} held</span> — 7-day return window. Available to withdraw: <span className="font-semibold">₹{Math.max(0, walletBalance - lockedBalance).toLocaleString("en-IN")}</span>
+            <span className="font-semibold">₹{lockedBalance.toLocaleString("en-IN")} held</span> {tx("— 7-day return window. Available to withdraw:")} <span className="font-semibold">₹{Math.max(0, walletBalance - lockedBalance).toLocaleString("en-IN")}</span>
           </div>
         )}
         <div className="mt-4 space-y-3">
           <div>
-            <label className="text-xs font-semibold uppercase tracking-[0.14em] text-[#464555]">Amount (₹)</label>
+            <label className="text-xs font-semibold uppercase tracking-[0.14em] text-[#464555]">{tx("Amount (₹)")}</label>
             <input
               type="number"
               min="10"
@@ -236,14 +238,14 @@ function WithdrawalRequestPanel({ walletBalance, lockedBalance = 0, payoutSetup,
             />
           </div>
           <div>
-            <label className="text-xs font-semibold uppercase tracking-[0.14em] text-[#464555]">Method</label>
+            <label className="text-xs font-semibold uppercase tracking-[0.14em] text-[#464555]">{tx("Method")}</label>
             <select
               value={method}
               onChange={(e) => setMethod(e.target.value)}
               className="mt-1 w-full rounded-xl border border-[#131b2e]/10 px-4 py-2.5 text-sm focus:border-[#4f46e5] focus:outline-none"
             >
-              <option value="upi">UPI</option>
-              <option value="bank">Bank transfer (NEFT/IMPS)</option>
+              <option value="upi">{tx("UPI")}</option>
+              <option value="bank">{tx("Bank transfer (NEFT/IMPS)")}</option>
             </select>
           </div>
           <div>
@@ -275,9 +277,9 @@ function WithdrawalRequestPanel({ walletBalance, lockedBalance = 0, payoutSetup,
       </div>
 
       <div className="rounded-2xl border border-[#4f46e5]/10 bg-white p-5 shadow-sm">
-        <p className="font-semibold text-[#131b2e]">Withdrawal history</p>
+        <p className="font-semibold text-[#131b2e]">{tx("Withdrawal history")}</p>
         {historyLoading ? (
-          <p className="mt-3 text-sm text-[#777587]">Loading…</p>
+          <p className="mt-3 text-sm text-[#777587]">{tx("Loading…")}</p>
         ) : history.length ? (
           <div className="mt-3 divide-y divide-[#f2f3ff]">
             {history.map((txn) => (
@@ -307,7 +309,7 @@ function WithdrawalRequestPanel({ walletBalance, lockedBalance = 0, payoutSetup,
             ))}
           </div>
         ) : (
-          <p className="mt-3 text-sm text-[#777587]">No withdrawals yet.</p>
+          <p className="mt-3 text-sm text-[#777587]">{tx("No withdrawals yet.")}</p>
         )}
       </div>
     </div>
@@ -528,6 +530,7 @@ const mapBackendProductToInventoryItem = (product) => {
 
 // Store Animation Component
 const StoreActivityAnimation = ({ positions, orderId, status, activityLevel }) => {
+  const { tx } = useAutoTranslate();
   const [currentPosition, setCurrentPosition] = useState(positions[0]);
   const [currentIndex, setCurrentIndex] = useState(0);
 
@@ -547,7 +550,7 @@ const StoreActivityAnimation = ({ positions, orderId, status, activityLevel }) =
     <Marker position={currentPosition} icon={icon}>
       <Popup>
         <div className="text-black">
-          <p className="font-bold">Active Store</p>
+          <p className="font-bold">{tx("Active Store")}</p>
           <p>Order #{orderId}</p>
           <p>Status: {status}</p>
           <p>Activity: {activityLevel}%</p>
@@ -745,6 +748,7 @@ const COLORS = [
 // Store Owner Dashboard Component
 const StoreOwnerDashboard = () => {
   const { t } = useTranslation();
+  const { tx } = useAutoTranslate();
   const { user } = useUser();
   const { signOut } = useClerk();
   const navigate = useNavigate();
@@ -2163,18 +2167,22 @@ const StoreOwnerDashboard = () => {
         : null;
 
     if (!Recognition) {
-      showNotificationMsg("Voice input not supported in this browser. Try Chrome.", "error");
+      showNotificationMsg("Voice input not supported in this browser. Please use Chrome.", "error");
       return;
     }
 
     const recognition = new Recognition();
-    const langMap = { te: "te-IN", hi: "hi-IN", ta: "ta-IN", en: "en-IN" };
+    const langMap = { te: "te-IN", hi: "hi-IN", ta: "ta-IN", kn: "kn-IN", ml: "ml-IN", en: "en-IN" };
     recognition.lang = langMap[currentLanguage] || "en-IN";
     recognition.interimResults = false;
-    recognition.maxAlternatives = 1;
+    recognition.maxAlternatives = 3;
+    recognition.continuous = false;
     setProductVoiceLoading(true);
 
+    let apiCallPending = false;
+
     recognition.onresult = async (voiceEvent) => {
+      apiCallPending = true;
       const transcript = voiceEvent.results?.[0]?.[0]?.transcript?.trim() || "";
       if (!transcript) { setProductVoiceLoading(false); return; }
 
@@ -2193,21 +2201,34 @@ const StoreOwnerDashboard = () => {
           stockLevel: product.quantity || prev.stockLevel,
         }));
         setAddProductTab("details");
-        showNotificationMsg(`"${transcript}" → product details filled. Review before saving.`, "success");
+        showNotificationMsg(`Heard: "${transcript.slice(0, 60)}" — fields filled. Review before saving.`, "success");
       } catch {
-        showNotificationMsg("Could not understand voice input. Please try again.", "error");
+        showNotificationMsg("AI could not extract product details. Please try again.", "error");
       } finally {
         setProductVoiceLoading(false);
       }
     };
 
-    recognition.onerror = () => {
-      showNotificationMsg("Voice capture failed. Please try again.", "error");
+    recognition.onerror = (event) => {
+      if (event.error === "no-speech") {
+        showNotificationMsg("No speech detected. Hold the button and speak clearly.", "error");
+      } else if (event.error === "not-allowed") {
+        showNotificationMsg("Microphone access denied. Allow mic permission in your browser.", "error");
+      } else {
+        showNotificationMsg(`Voice error: ${event.error}. Try again.`, "error");
+      }
       setProductVoiceLoading(false);
     };
 
-    recognition.onend = () => setProductVoiceLoading(false);
-    recognition.start();
+    // onend fires after result — only clear if no API call is in flight
+    recognition.onend = () => { if (!apiCallPending) setProductVoiceLoading(false); };
+
+    try {
+      recognition.start();
+    } catch {
+      showNotificationMsg("Could not start voice input. Allow microphone access and try again.", "error");
+      setProductVoiceLoading(false);
+    }
   }, [showNotificationMsg]);
 
   // Handle edit product form
@@ -3047,7 +3068,7 @@ const StoreOwnerDashboard = () => {
                 d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"
               />
             </svg>
-            Dashboard
+            {tx("Dashboard")}
           </Button>
 
           <Button
@@ -3072,7 +3093,7 @@ const StoreOwnerDashboard = () => {
                 d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2 M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"
               />
             </svg>
-            Orders
+            {tx("Orders")}
             {orders.filter((o) => o.status === "Pending" || o.status === "pending").length > 0 && (
               <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] text-white">
                 {orders.filter((o) => o.status === "Pending" || o.status === "pending").length}
@@ -3102,7 +3123,7 @@ const StoreOwnerDashboard = () => {
                 d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"
               />
             </svg>
-            Inventory
+            {tx("Inventory")}
           </Button>
 
           <Button
@@ -3133,7 +3154,7 @@ const StoreOwnerDashboard = () => {
                 d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
               />
             </svg>
-            Settings
+            {tx("Settings")}
           </Button>
 
           <Separator className="my-3 sm:my-4" />
@@ -3187,7 +3208,7 @@ const StoreOwnerDashboard = () => {
                     </svg>
                   </div>
                   <CardDescription className="text-xs sm:text-sm font-medium text-[#464555]">
-                    Today's Orders
+                    {tx("Today's Orders")}
                   </CardDescription>
                 </div>
               </div>
@@ -3200,7 +3221,7 @@ const StoreOwnerDashboard = () => {
               </CardTitle>
               <div className="text-xs sm:text-sm mt-2 sm:mt-3 flex justify-between items-center">
                 <span className="font-medium text-[#464555]">
-                  Pending today
+                  {tx("Pending today")}
                 </span>
                 <Badge
                   variant="outline"
@@ -3227,7 +3248,7 @@ const StoreOwnerDashboard = () => {
                     </svg>
                   </div>
                   <CardDescription className="text-xs sm:text-sm font-medium text-[#464555]">
-                    Today's Revenue
+                    {tx("Today's Revenue")}
                   </CardDescription>
                 </div>
               </div>
@@ -3239,7 +3260,7 @@ const StoreOwnerDashboard = () => {
                 )}
               </CardTitle>
               <div className="text-xs sm:text-sm mt-2 sm:mt-3 flex justify-between items-center">
-                <span className="font-medium text-[#464555]">Active orders</span>
+                <span className="font-medium text-[#464555]">{tx("Active orders")}</span>
                 <Badge
                   className={`py-0.5 px-1.5 text-xs whitespace-nowrap ${
                     isLoading
@@ -3310,7 +3331,7 @@ const StoreOwnerDashboard = () => {
                     </svg>
                   </div>
                   <CardDescription className="text-xs sm:text-sm font-medium text-[#464555]">
-                    Available Products
+                    {tx("Available Products")}
                   </CardDescription>
                 </div>
               </div>
@@ -3426,7 +3447,7 @@ const StoreOwnerDashboard = () => {
                 ))}
               </div>
               <p className="mt-0.5 text-xs text-[#464555]">
-                Based on {completedOrders} orders
+                {tx("Based on")} {completedOrders} {tx("orders")}
               </p>
             </div>
           </div>
@@ -3453,7 +3474,7 @@ const StoreOwnerDashboard = () => {
                 <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#fff7e8] text-[#b66b07]">
                   <AlertTriangle size={18} />
                 </div>
-                <p className="mt-3 font-semibold text-[#131b2e]">Review pending orders</p>
+                <p className="mt-3 font-semibold text-[#131b2e]">{tx("Review pending orders")}</p>
                 <p className="mt-1 text-sm text-[#464555]">
                   {orders.filter((order) => order.status === "Pending" || order.status === "pending").length} waiting for action
                 </p>
@@ -3466,7 +3487,7 @@ const StoreOwnerDashboard = () => {
                 <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#eef9f1] text-[#1f8f4f]">
                   <CheckCircle size={18} />
                 </div>
-                <p className="mt-3 font-semibold text-[#131b2e]">Update inventory</p>
+                <p className="mt-3 font-semibold text-[#131b2e]">{tx("Update inventory")}</p>
                 <p className="mt-1 text-sm text-[#464555]">
                   Keep products, stock, and pricing accurate
                 </p>
@@ -3479,7 +3500,7 @@ const StoreOwnerDashboard = () => {
                 <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#e2e7ff] text-[#4f46e5]">
                   <Sparkles size={18} />
                 </div>
-                <p className="mt-3 font-semibold text-[#131b2e]">Publish store status</p>
+                <p className="mt-3 font-semibold text-[#131b2e]">{tx("Publish store status")}</p>
                 <p className="mt-1 text-sm text-[#464555]">
                   Update neighbourhood messaging and store visibility
                 </p>
@@ -3492,7 +3513,7 @@ const StoreOwnerDashboard = () => {
                 <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#eef3ff] text-[#06b6d4]">
                   <MessageSquare size={18} />
                 </div>
-                <p className="mt-3 font-semibold text-[#131b2e]">Ask assistant</p>
+                <p className="mt-3 font-semibold text-[#131b2e]">{tx("Ask assistant")}</p>
                 <p className="mt-1 text-sm text-[#464555]">
                   Get help with pricing, stock, or order handling
                 </p>
@@ -3508,7 +3529,7 @@ const StoreOwnerDashboard = () => {
             <Card className="min-h-[360px] overflow-hidden border border-gray-100 shadow-sm transition-all duration-200 hover:border-gray-200 hover:shadow">
               <CardHeader className="pb-2 px-4 sm:px-6 pt-4 sm:pt-5">
                 <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
-                  <CardTitle className="text-xl sm:text-2xl font-bold">Orders</CardTitle>
+                  <CardTitle className="text-xl sm:text-2xl font-bold">{tx("Orders")}</CardTitle>
                   <Tabs
                     defaultValue="pending"
                     value={ordersTab}
@@ -3592,7 +3613,7 @@ const StoreOwnerDashboard = () => {
                       <div className={`p-4 sm:p-6 border-t ${theme.border}`}>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
                           <div className="space-y-2">
-                            <Label htmlFor="priority">Priority</Label>
+                            <Label htmlFor="priority">{tx("Priority")}</Label>
                             <Select
                               value={filters.priority || "all"}
                               onValueChange={(value) =>
@@ -3606,16 +3627,16 @@ const StoreOwnerDashboard = () => {
                                 <SelectValue placeholder="Any Priority" />
                               </SelectTrigger>
                               <SelectContent>
-                                <SelectItem value="all">Any Priority</SelectItem>
-                                <SelectItem value="High">High</SelectItem>
-                                <SelectItem value="Medium">Medium</SelectItem>
-                                <SelectItem value="Low">Low</SelectItem>
+                                <SelectItem value="all">{tx("Any Priority")}</SelectItem>
+                                <SelectItem value="High">{tx("High")}</SelectItem>
+                                <SelectItem value="Medium">{tx("Medium")}</SelectItem>
+                                <SelectItem value="Low">{tx("Low")}</SelectItem>
                               </SelectContent>
                             </Select>
                           </div>
 
                           <div className="space-y-2">
-                            <Label htmlFor="type">Order Type</Label>
+                            <Label htmlFor="type">{tx("Order Type")}</Label>
                             <Select
                               value={filters.type || "all"}
                               onValueChange={(value) =>
@@ -3629,8 +3650,8 @@ const StoreOwnerDashboard = () => {
                                 <SelectValue placeholder="Any Type" />
                               </SelectTrigger>
                               <SelectContent>
-                                <SelectItem value="all">Any Type</SelectItem>
-                                <SelectItem value="Food">Food</SelectItem>
+                                <SelectItem value="all">{tx("Any Type")}</SelectItem>
+                                <SelectItem value="Food">{tx("Food")}</SelectItem>
                                 <SelectItem value="Medicine">
                                   Medicine
                                 </SelectItem>
@@ -3648,7 +3669,7 @@ const StoreOwnerDashboard = () => {
                           </div>
 
                           <div className="space-y-2">
-                            <Label htmlFor="minPrice">Min Price (₹)</Label>
+                            <Label htmlFor="minPrice">{tx("Min Price (₹)")}</Label>
                             <Input
                               id="minPrice"
                               type="number"
@@ -3660,7 +3681,7 @@ const StoreOwnerDashboard = () => {
                           </div>
 
                           <div className="space-y-2">
-                            <Label htmlFor="maxPrice">Max Price (₹)</Label>
+                            <Label htmlFor="maxPrice">{tx("Max Price (₹)")}</Label>
                             <Input
                               id="maxPrice"
                               type="number"
@@ -3686,7 +3707,7 @@ const StoreOwnerDashboard = () => {
                           </div>
 
                           <div className="space-y-2">
-                            <Label htmlFor="sortBy">Sort By</Label>
+                            <Label htmlFor="sortBy">{tx("Sort By")}</Label>
                             <Select
                               value={filters.sortBy}
                               onValueChange={(value) =>
@@ -3729,7 +3750,7 @@ const StoreOwnerDashboard = () => {
                             size="sm"
                             onClick={handleResetFilters}
                           >
-                            Reset Filters
+                            {tx("Reset Filters")}
                           </Button>
                         </div>
                       </div>
@@ -3763,24 +3784,24 @@ const StoreOwnerDashboard = () => {
                                   </div>
                                   <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:text-base mb-3">
                                     <div className="flex flex-col">
-                                      <span className="text-gray-500 text-xs">Customer</span>
+                                      <span className="text-gray-500 text-xs">{tx("Customer")}</span>
                                       <span className="font-medium truncate">{order.customer}</span>
                                     </div>
                                     <div className="flex flex-col">
-                                      <span className="text-gray-500 text-xs">Type</span>
+                                      <span className="text-gray-500 text-xs">{tx("Type")}</span>
                                       <span className="font-medium truncate">{order.type} ({order.quantity})</span>
                                     </div>
                                     <div className="flex flex-col">
-                                      <span className="text-gray-500 text-xs">Distance</span>
+                                      <span className="text-gray-500 text-xs">{tx("Distance")}</span>
                                       <span className="font-medium">{order.distance}</span>
                                     </div>
                                     <div className="flex flex-col">
-                                      <span className="text-gray-500 text-xs">ETA</span>
+                                      <span className="text-gray-500 text-xs">{tx("ETA")}</span>
                                       <span className="font-medium">{order.eta}</span>
                                     </div>
                                   </div>
                                   <div className="mb-4">
-                                    <div className="text-gray-500 text-xs">Amount</div>
+                                    <div className="text-gray-500 text-xs">{tx("Amount")}</div>
                                     <div className="font-semibold text-blue-600 text-lg">
                                       ₹{Math.round(Number(order.price || 0)).toLocaleString("en-IN")}
                                     </div>
@@ -3870,26 +3891,26 @@ const StoreOwnerDashboard = () => {
                                     
                                     <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:text-base mb-3">
                                       <div className="flex flex-col">
-                                        <span className="text-gray-500 text-xs">Customer</span>
+                                        <span className="text-gray-500 text-xs">{tx("Customer")}</span>
                                         <span className="font-medium truncate">{order.customer}</span>
                                       </div>
                                       <div className="flex flex-col">
-                                        <span className="text-gray-500 text-xs">Type</span>
+                                        <span className="text-gray-500 text-xs">{tx("Type")}</span>
                                         <span className="font-medium truncate">{order.type} ({order.quantity})</span>
                                       </div>
                                       <div className="flex flex-col">
-                                        <span className="text-gray-500 text-xs">Distance</span>
+                                        <span className="text-gray-500 text-xs">{tx("Distance")}</span>
                                         <span className="font-medium">{order.distance}</span>
                                       </div>
                                       <div className="flex flex-col">
-                                        <span className="text-gray-500 text-xs">ETA</span>
+                                        <span className="text-gray-500 text-xs">{tx("ETA")}</span>
                                         <span className="font-medium">{order.eta}</span>
                                       </div>
                                     </div>
                                     
                                     <div className="flex items-center justify-between mb-3">
                                       <div>
-                                        <div className="text-gray-500 text-xs">Amount received</div>
+                                        <div className="text-gray-500 text-xs">{tx("Amount received")}</div>
                                         <div className="font-semibold text-green-600 text-lg">
                                           ₹{Math.round(Number(order.price || 0)).toLocaleString("en-IN")}
                                         </div>
@@ -3898,7 +3919,7 @@ const StoreOwnerDashboard = () => {
                                         </div>
                                       </div>
                                       <div className="bg-blue-50 rounded-lg px-3 py-2 flex flex-col items-center">
-                                        <span className="text-xs text-gray-500">Live stage</span>
+                                        <span className="text-xs text-gray-500">{tx("Live stage")}</span>
                                         <span className="font-semibold text-blue-600">{order.status}</span>
                                       </div>
                                     </div>
@@ -3906,9 +3927,9 @@ const StoreOwnerDashboard = () => {
                                     {/* Progress bar */}
                                     <div className="mt-2 px-1">
                                       <div className="flex justify-between text-xs font-medium mb-1">
-                                        <span>Accepted</span>
-                                        <span>Ready</span>
-                                        <span>Delivered</span>
+                                        <span>{tx("Accepted")}</span>
+                                        <span>{tx("Ready")}</span>
+                                        <span>{tx("Delivered")}</span>
                                       </div>
                                       <Progress
                                         value={
@@ -4046,18 +4067,18 @@ const StoreOwnerDashboard = () => {
                                 
                                 <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs sm:text-sm mb-2">
                                   <div className="flex flex-col">
-                                    <span className="text-gray-500 text-2xs sm:text-xs">Customer</span>
+                                    <span className="text-gray-500 text-2xs sm:text-xs">{tx("Customer")}</span>
                                     <span className="font-medium truncate">{order.customer}</span>
                                   </div>
                                   <div className="flex flex-col">
-                                    <span className="text-gray-500 text-2xs sm:text-xs">Type</span>
+                                    <span className="text-gray-500 text-2xs sm:text-xs">{tx("Type")}</span>
                                     <span className="font-medium truncate">{order.type} ({order.quantity})</span>
                                   </div>
                                 </div>
 
                                 <div className="flex justify-between items-center mt-2">
                                   <div>
-                                    <span className="text-gray-500 text-2xs sm:text-xs">Earned</span>
+                                    <span className="text-gray-500 text-2xs sm:text-xs">{tx("Earned")}</span>
                                     <div className="font-semibold text-green-600 text-sm sm:text-base">
                                       {order.price} units
                                     </div>
@@ -4066,7 +4087,7 @@ const StoreOwnerDashboard = () => {
                                   {/* Rating display */}
                                   {order.customerRating && (
                                     <div className="flex flex-col items-end">
-                                      <span className="text-gray-500 text-2xs sm:text-xs mb-1">Rating</span>
+                                      <span className="text-gray-500 text-2xs sm:text-xs mb-1">{tx("Rating")}</span>
                                       <div className="flex text-amber-500">
                                         {[...Array(5)].map((_, i) => (
                                           <span
@@ -4087,7 +4108,7 @@ const StoreOwnerDashboard = () => {
 
                                 {order.feedback && (
                                   <div className="mt-2 bg-gray-50 p-2 rounded-md">
-                                    <span className="text-gray-500 text-2xs sm:text-xs">Feedback</span>
+                                    <span className="text-gray-500 text-2xs sm:text-xs">{tx("Feedback")}</span>
                                     <p className="italic text-xs sm:text-sm text-gray-700">
                                       "{order.feedback}"
                                     </p>
@@ -4116,7 +4137,7 @@ const StoreOwnerDashboard = () => {
                         </div>
                       ) : (
                         <div className="py-8 text-center">
-                          <p className={theme.muted}>No completed orders yet</p>
+                          <p className={theme.muted}>{tx("No completed orders yet")}</p>
                         </div>
                       )}
                     </ScrollArea>
@@ -4128,7 +4149,7 @@ const StoreOwnerDashboard = () => {
             {/* Store Status Card */}
             <Card className="overflow-hidden border border-gray-200 shadow-sm transition-all duration-200 hover:border-gray-300 hover:shadow">
               <CardHeader className="pb-2 sm:pb-3 px-4 sm:px-6 pt-4 sm:pt-5 border-b border-gray-100 flex flex-row items-center justify-between">
-                <CardTitle className="text-lg sm:text-xl font-bold">Store Status</CardTitle>
+                <CardTitle className="text-lg sm:text-xl font-bold">{tx("Store Status")}</CardTitle>
                 <Badge className="bg-purple-100 text-purple-800 px-2 py-0.5 text-xs font-medium">
                   {isLoading ? <Skeleton className="h-4 w-12 bg-gray-200" /> : "Real-time"}
                 </Badge>
@@ -4167,7 +4188,7 @@ const StoreOwnerDashboard = () => {
 
                 <div className="grid grid-cols-2 gap-4 mb-6">
                   <div className="bg-gray-50 rounded-lg p-3 border border-gray-100">
-                    <div className="text-xs text-gray-500 mb-1">Maintenance</div>
+                    <div className="text-xs text-gray-500 mb-1">{tx("Maintenance")}</div>
                     <div className="flex items-center gap-2">
                       <div className={`w-2 h-2 rounded-full ${
                         storeStatus.maintenance === "Good" 
@@ -4185,7 +4206,7 @@ const StoreOwnerDashboard = () => {
                   </div>
 
                   <div className="bg-gray-50 rounded-lg p-3 border border-gray-100">
-                    <div className="text-xs text-gray-500 mb-1">Last Inspection</div>
+                    <div className="text-xs text-gray-500 mb-1">{tx("Last Inspection")}</div>
                     <p className="text-sm font-semibold">
                       {isLoading ? (
                         <Skeleton className="h-5 w-20 bg-gray-200" />
@@ -4196,7 +4217,7 @@ const StoreOwnerDashboard = () => {
                   </div>
 
                   <div className="bg-gray-50 rounded-lg p-3 border border-gray-100 col-span-2">
-                    <div className="text-xs text-gray-500 mb-1">Delivery Range</div>
+                    <div className="text-xs text-gray-500 mb-1">{tx("Delivery Range")}</div>
                     <div className="flex items-center justify-between">
                       <p className="text-sm font-semibold">
                         {isLoading ? (
@@ -4230,7 +4251,7 @@ const StoreOwnerDashboard = () => {
             <Card className="overflow-hidden border border-[#4f46e5]/10 bg-white shadow-[0_18px_42px_rgba(30,22,51,0.07)]">
               <CardHeader className="px-4 py-4 sm:px-6">
                 <div className="flex justify-between items-center flex-wrap gap-2">
-                  <CardTitle className="text-xl">Live Operations Map</CardTitle>
+                  <CardTitle className="text-xl">{tx("Live Operations Map")}</CardTitle>
                   <div className="flex flex-wrap gap-2">
                     <Button
                       variant={
@@ -4287,18 +4308,18 @@ const StoreOwnerDashboard = () => {
                           <SelectValue placeholder="All Types" />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="all">All Types</SelectItem>
+                          <SelectItem value="all">{tx("All Types")}</SelectItem>
                           <SelectItem value="marketplace">
                             Marketplace
                           </SelectItem>
-                          <SelectItem value="service">Service</SelectItem>
-                          <SelectItem value="retail">Retail</SelectItem>
+                          <SelectItem value="service">{tx("Service")}</SelectItem>
+                          <SelectItem value="retail">{tx("Retail")}</SelectItem>
                           <SelectItem value="entrepreneur">
                             Entrepreneur
                           </SelectItem>
-                          <SelectItem value="research">Research</SelectItem>
-                          <SelectItem value="hub">Hub</SelectItem>
-                          <SelectItem value="supplier">Supplier</SelectItem>
+                          <SelectItem value="research">{tx("Research")}</SelectItem>
+                          <SelectItem value="hub">{tx("Hub")}</SelectItem>
+                          <SelectItem value="supplier">{tx("Supplier")}</SelectItem>
                         </SelectContent>
                       </Select>
 
@@ -4315,8 +4336,8 @@ const StoreOwnerDashboard = () => {
                           <SelectValue placeholder="Sort By" />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="name">Sort by Name</SelectItem>
-                          <SelectItem value="type">Sort by Type</SelectItem>
+                          <SelectItem value="name">{tx("Sort by Name")}</SelectItem>
+                          <SelectItem value="type">{tx("Sort by Type")}</SelectItem>
                           <SelectItem value="staff">
                             Sort by Staff Size
                           </SelectItem>
@@ -4455,7 +4476,7 @@ const StoreOwnerDashboard = () => {
                       >
                         {/* Current Store Position */}
                         <Marker position={centerPosition}>
-                          <Popup>Your Store</Popup>
+                          <Popup>{tx("Your Store")}</Popup>
                         </Marker>
 
                         {/* Store operating radius */}
@@ -4579,14 +4600,14 @@ const StoreOwnerDashboard = () => {
                     </h3>
                     <p className="text-sm sm:text-base text-gray-600 text-center max-w-md px-4">
                       Map and delivery features are currently disabled because
-                      the delivery radius is set to zero. Go to Settings to
+                      the delivery radius is set to zero. {tx("Go to Settings")} to
                       enable delivery service by setting a delivery radius.
                     </p>
                     <Button
                       className="mt-4 sm:mt-6 bg-[#2b3939] text-white hover:bg-[#1e2a2a]"
                       onClick={() => setActiveTab("settings")}
                     >
-                      Go to Settings
+                      {tx("Go to Settings")}
                     </Button>
                   </div>
                 )}
@@ -4620,7 +4641,7 @@ const StoreOwnerDashboard = () => {
                   <div className="grid grid-cols-2 gap-4">
                     <Card className="p-3">
                       <p className="text-xs sm:text-sm font-medium text-muted-foreground">
-                        Total Orders
+                        {tx("Total Orders")}
                       </p>
                       <p className="text-xl sm:text-2xl font-bold mt-1">
                         {isLoading ? (
@@ -4666,7 +4687,7 @@ const StoreOwnerDashboard = () => {
     );
   };
 
-  // Inventory Management Content
+  // {tx("Inventory Management")} Content
   const renderInventoryContent = () => {
     const stockStatus = {
       "In Stock": inventory.filter((item) => item.status === "In Stock").length,
@@ -4695,10 +4716,10 @@ const StoreOwnerDashboard = () => {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#777587]">
-              Inventory workspace
+              {tx("Inventory workspace")}
             </p>
             <h2 className="mt-2 text-xl font-bold text-[#131b2e] sm:text-3xl">
-              Inventory Management
+              {tx("Inventory Management")}
             </h2>
             <p className="mt-1 text-sm text-[#464555]">
               Keep products, stock levels, and pricing accurate across every customer surface.
@@ -4722,7 +4743,7 @@ const StoreOwnerDashboard = () => {
                 d="M12 4v16m8-8H4"
               />
             </svg>
-            Add New Product
+            {tx("Add New Product")}
           </Button>
         </div>
 
@@ -4731,9 +4752,9 @@ const StoreOwnerDashboard = () => {
           <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 flex items-start gap-3 mb-2">
             <AlertTriangle size={18} className="mt-0.5 text-red-500" />
             <div className="flex-1">
-              <p className="text-sm font-bold text-red-700">Low Stock Alert</p>
+              <p className="text-sm font-bold text-red-700">{tx("Low Stock Alert")}</p>
               <p className="text-xs text-red-500 mt-0.5">
-                {inventory.filter((p) => p.stockLevel > 0 && p.stockLevel <= 5).map((p) => p.name).join(", ")} — running very low. Consider restocking soon.
+                {inventory.filter((p) => p.stockLevel > 0 && p.stockLevel <= 5).map((p) => p.name).join(", ")} — {tx("running very low. Consider restocking soon.")}
               </p>
             </div>
           </div>
@@ -4742,7 +4763,7 @@ const StoreOwnerDashboard = () => {
           <div className="rounded-2xl border border-orange-200 bg-orange-50 px-4 py-3 flex items-start gap-3 mb-4">
             <Ban size={18} className="mt-0.5 text-orange-500" />
             <div className="flex-1">
-              <p className="text-sm font-bold text-orange-700">Out of Stock</p>
+              <p className="text-sm font-bold text-orange-700">{tx("Out of Stock")}</p>
               <p className="text-xs text-orange-500 mt-0.5">
                 {inventory.filter((p) => p.stockLevel === 0).map((p) => p.name).join(", ")} — currently out of stock and hidden from customers.
               </p>
@@ -4754,7 +4775,7 @@ const StoreOwnerDashboard = () => {
           <Card className="border border-[#4f46e5]/10 bg-[linear-gradient(180deg,#ffffff_0%,#fbfaff_100%)] shadow-sm">
             <CardHeader className="pb-2">
               <CardDescription className="text-base font-medium text-gray-600">
-                In Stock Products
+                {tx("In Stock Products")}
               </CardDescription>
               <CardTitle className="text-4xl font-bold text-[#2b3939]">
                 {isLoading ? (
@@ -4780,7 +4801,7 @@ const StoreOwnerDashboard = () => {
           <Card className="border border-[#4f46e5]/10 bg-[linear-gradient(180deg,#ffffff_0%,#fbfaff_100%)] shadow-sm">
             <CardHeader className="pb-2">
               <CardDescription className="text-base font-medium text-gray-600">
-                Low Stock Products
+                {tx("Low Stock Products")}
               </CardDescription>
               <CardTitle className="text-4xl font-bold text-[#2b3939]">
                 {isLoading ? (
@@ -4806,7 +4827,7 @@ const StoreOwnerDashboard = () => {
           <Card className="border border-[#4f46e5]/10 bg-[linear-gradient(180deg,#ffffff_0%,#fbfaff_100%)] shadow-sm">
             <CardHeader className="pb-2">
               <CardDescription className="text-base font-medium text-gray-600">
-                Out of Stock Products
+                {tx("Out of Stock Products")}
               </CardDescription>
               <CardTitle className="text-4xl font-bold text-[#2b3939]">
                 {isLoading ? (
@@ -4833,7 +4854,7 @@ const StoreOwnerDashboard = () => {
         <Card className="border border-[#4f46e5]/10 bg-white shadow-[0_18px_42px_rgba(30,22,51,0.06)]">
           <CardHeader className="pb-3">
             <CardTitle className="text-xl sm:text-2xl font-bold text-[#2b3939]">
-              Product Inventory
+              {tx("Product Inventory")}
             </CardTitle>
             <CardDescription className="text-sm sm:text-base font-medium text-gray-600">
               Manage your store inventory and stock levels
@@ -4868,12 +4889,12 @@ const StoreOwnerDashboard = () => {
                     <SelectValue placeholder="All Categories" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">All Categories</SelectItem>
-                    <SelectItem value="produce">Produce</SelectItem>
-                    <SelectItem value="dairy">Dairy</SelectItem>
-                    <SelectItem value="bakery">Bakery</SelectItem>
-                    <SelectItem value="beverages">Beverages</SelectItem>
-                    <SelectItem value="confectionery">Confectionery</SelectItem>
+                    <SelectItem value="all">{tx("All Categories")}</SelectItem>
+                    <SelectItem value="produce">{tx("Produce")}</SelectItem>
+                    <SelectItem value="dairy">{tx("Dairy")}</SelectItem>
+                    <SelectItem value="bakery">{tx("Bakery")}</SelectItem>
+                    <SelectItem value="beverages">{tx("Beverages")}</SelectItem>
+                    <SelectItem value="confectionery">{tx("Confectionery")}</SelectItem>
                   </SelectContent>
                 </Select>
 
@@ -4882,10 +4903,10 @@ const StoreOwnerDashboard = () => {
                     <SelectValue placeholder="All Status" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">All Status</SelectItem>
-                    <SelectItem value="in-stock">In Stock</SelectItem>
-                    <SelectItem value="low-stock">Low Stock</SelectItem>
-                    <SelectItem value="out-of-stock">Out of Stock</SelectItem>
+                    <SelectItem value="all">{tx("All Status")}</SelectItem>
+                    <SelectItem value="in-stock">{tx("In Stock")}</SelectItem>
+                    <SelectItem value="low-stock">{tx("Low Stock")}</SelectItem>
+                    <SelectItem value="out-of-stock">{tx("Out of Stock")}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -4940,17 +4961,17 @@ const StoreOwnerDashboard = () => {
                           </div>
                           <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
                             <div className="rounded-2xl bg-[#faf8ff] px-3 py-2.5">
-                              <p className="text-[11px] uppercase tracking-[0.14em] text-[#777587]">Category</p>
+                              <p className="text-[11px] uppercase tracking-[0.14em] text-[#777587]">{tx("Category")}</p>
                               <p className="mt-1 font-medium text-[#131b2e]">{product.category}</p>
                             </div>
                             <div className="rounded-2xl bg-[#faf8ff] px-3 py-2.5">
-                              <p className="text-[11px] uppercase tracking-[0.14em] text-[#777587]">Price</p>
+                              <p className="text-[11px] uppercase tracking-[0.14em] text-[#777587]">{tx("Price")}</p>
                               <p className="mt-1 font-medium text-[#131b2e]">{product.price}</p>
                             </div>
                           </div>
                           <div className="mt-4">
                             <div className="mb-1 flex items-center justify-between text-xs font-medium text-[#464555]">
-                              <span>Stock level</span>
+                              <span>{tx("Stock level")}</span>
                               <span>{product.stockLevel}%</span>
                             </div>
                             <Progress
@@ -5048,13 +5069,13 @@ const StoreOwnerDashboard = () => {
                               </AlertDialogTrigger>
                               <AlertDialogContent>
                                 <AlertDialogHeader>
-                                  <AlertDialogTitle>Delete this product?</AlertDialogTitle>
+                                  <AlertDialogTitle>{tx("Delete this product?")}</AlertDialogTitle>
                                   <AlertDialogDescription>
                                     This action cannot be undone.
                                   </AlertDialogDescription>
                                 </AlertDialogHeader>
                                 <AlertDialogFooter>
-                                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                  <AlertDialogCancel>{tx("Cancel")}</AlertDialogCancel>
                                   <AlertDialogAction onClick={() => handleDeleteProduct(product)}>
                                     Confirm
                                   </AlertDialogAction>
@@ -5077,7 +5098,7 @@ const StoreOwnerDashboard = () => {
                     Add your first product to get started.
                   </p>
                   <Button className="mt-5 rounded-full bg-[#4f46e5] text-white" onClick={() => setShowAddProductModal(true)}>
-                    Add Product
+                    {tx("Add Product")}
                   </Button>
                 </div>
               )}
@@ -5276,13 +5297,13 @@ const StoreOwnerDashboard = () => {
                               </AlertDialogTrigger>
                               <AlertDialogContent>
                                 <AlertDialogHeader>
-                                  <AlertDialogTitle>Delete this product?</AlertDialogTitle>
+                                  <AlertDialogTitle>{tx("Delete this product?")}</AlertDialogTitle>
                                   <AlertDialogDescription>
                                     This action cannot be undone.
                                   </AlertDialogDescription>
                                 </AlertDialogHeader>
                                 <AlertDialogFooter>
-                                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                  <AlertDialogCancel>{tx("Cancel")}</AlertDialogCancel>
                                   <AlertDialogAction onClick={() => handleDeleteProduct(product)}>
                                     Confirm
                                   </AlertDialogAction>
@@ -5303,7 +5324,7 @@ const StoreOwnerDashboard = () => {
                             Add your first product to get started.
                           </p>
                           <Button className="mt-5 rounded-full bg-[#4f46e5] text-white" onClick={() => setShowAddProductModal(true)}>
-                            Add Product
+                            {tx("Add Product")}
                           </Button>
                         </TableCell>
                       </TableRow>
@@ -5346,7 +5367,7 @@ const StoreOwnerDashboard = () => {
                     className="h-8 sm:h-10 w-8 sm:w-10 p-0 border-gray-200 hover:bg-gray-100"
                     disabled
                   >
-                    <span className="sr-only">Go to previous page</span>
+                    <span className="sr-only">{tx("Go to previous page")}</span>
                     <svg
                       xmlns="http://www.w3.org/2000/svg"
                       className="h-4 w-4 sm:h-5 sm:w-5"
@@ -5367,7 +5388,7 @@ const StoreOwnerDashboard = () => {
                     className="h-8 sm:h-10 w-8 sm:w-10 p-0 border-gray-200 hover:bg-gray-100"
                     disabled
                   >
-                    <span className="sr-only">Go to next page</span>
+                    <span className="sr-only">{tx("Go to next page")}</span>
                     <svg
                       xmlns="http://www.w3.org/2000/svg"
                       className="h-4 w-4 sm:h-5 sm:w-5"
@@ -5468,7 +5489,7 @@ const StoreOwnerDashboard = () => {
         <div ref={visibilitySectionRef} className="mb-6 flex flex-col gap-4 rounded-2xl border border-[#4f46e5]/10 bg-white px-5 py-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <p className="font-black text-[#131b2e]">Store visibility</p>
+              <p className="font-black text-[#131b2e]">{tx("Store visibility")}</p>
               {!isPubliclyApproved ? (
                 <span className="rounded-full bg-[#fff7e8] px-2.5 py-1 text-[0.68rem] font-black text-[#9a6400]">
                   Approval pending
@@ -5502,7 +5523,7 @@ const StoreOwnerDashboard = () => {
         <div className="rounded-2xl border border-[#4f46e5]/10 bg-white p-5">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <p className="font-semibold text-[#131b2e]">Neighbourhood status update</p>
+              <p className="font-semibold text-[#131b2e]">{tx("Neighbourhood status update")}</p>
               <p className="mt-1 text-sm text-[#464555]">
                 Publish a short Street Status story that customers can open from the home feed.
               </p>
@@ -5580,8 +5601,8 @@ const StoreOwnerDashboard = () => {
                     }
                     className="mt-1 w-full rounded-xl border border-[#131b2e]/10 px-4 py-2.5 text-sm focus:border-[#4f46e5] focus:outline-none"
                   >
-                    <option value="image">Image</option>
-                    <option value="video">Video</option>
+                    <option value="image">{tx("Image")}</option>
+                    <option value="video">{tx("Video")}</option>
                   </select>
                 </div>
                 <div>
@@ -5697,7 +5718,7 @@ const StoreOwnerDashboard = () => {
           </div>
         </div>
         <div ref={payoutSectionRef} className="mt-4 rounded-2xl border border-[#4f46e5]/10 bg-white p-5 shadow-sm">
-          <p className="font-semibold text-[#131b2e]">Bank &amp; withdrawal details</p>
+          <p className="font-semibold text-[#131b2e]">{tx("Bank &amp; withdrawal details")}</p>
           <p className="mt-1 text-sm text-[#464555]">
             Order payments are credited to your BlipOut wallet automatically — no bank setup needed to receive payments. Add your bank or UPI details here to request withdrawals.
           </p>
@@ -5809,7 +5830,7 @@ const StoreOwnerDashboard = () => {
         </div>
         <WithdrawalRequestPanel walletBalance={ownerWalletBalance} lockedBalance={ownerLockedBalance} payoutSetup={payoutSetup} storeOwnerRole="store_owner" />
         <div className="mt-4 rounded-2xl border border-[#4f46e5]/10 bg-white p-5">
-          <p className="font-semibold text-[#131b2e]">Reservation requests</p>
+          <p className="font-semibold text-[#131b2e]">{tx("Reservation requests")}</p>
           <p className="mt-1 text-sm text-[#464555]">
             Customers can reserve low-stock or sold-out items so your team can keep them aside.
           </p>
@@ -5829,7 +5850,7 @@ const StoreOwnerDashboard = () => {
           </div>
         </div>
         <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3">
-          <h2 className="text-2xl sm:text-3xl font-bold">Store Settings</h2>
+          <h2 className="text-2xl sm:text-3xl font-bold">{tx("Store Settings")}</h2>
           <Button
             className="w-full bg-[#4f46e5] text-white hover:bg-[#3525cd] sm:w-auto"
             onClick={handleSaveStoreSettings}
@@ -5848,7 +5869,7 @@ const StoreOwnerDashboard = () => {
                 d="M5 13l4 4L19 7"
               />
             </svg>
-            Save Changes
+            {tx("Save Changes")}
           </Button>
         </div>
 
@@ -5856,7 +5877,7 @@ const StoreOwnerDashboard = () => {
           {/* Store Information */}
           <Card ref={storeInfoSectionRef} className="overflow-hidden border-[#4f46e5]/10 bg-white shadow-[0_18px_45px_rgba(79,70,229,0.08)] lg:col-span-2">
             <CardHeader>
-              <CardTitle>Store Information</CardTitle>
+              <CardTitle>{tx("Store Information")}</CardTitle>
               <CardDescription>
                 Manage your store's basic information
               </CardDescription>
@@ -5864,7 +5885,7 @@ const StoreOwnerDashboard = () => {
             <CardContent className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label htmlFor="storeName">Store Name</Label>
+                  <Label htmlFor="storeName">{tx("Store Name")}</Label>
                   <Input
                     id="storeName"
                     value={storeSettings.name}
@@ -5874,7 +5895,7 @@ const StoreOwnerDashboard = () => {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="phone">Phone Number</Label>
+                  <Label htmlFor="phone">{tx("Phone Number")}</Label>
                   <Input
                     id="phone"
                     value={storeSettings.phone}
@@ -5886,7 +5907,7 @@ const StoreOwnerDashboard = () => {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="email">Email Address</Label>
+                <Label htmlFor="email">{tx("Email Address")}</Label>
                 <Input
                   id="email"
                   type="email"
@@ -5898,7 +5919,7 @@ const StoreOwnerDashboard = () => {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="address">Store Address</Label>
+                <Label htmlFor="address">{tx("Store Address")}</Label>
                 <Input
                   id="address"
                   value={storeSettings.address}
@@ -5913,7 +5934,7 @@ const StoreOwnerDashboard = () => {
                   <>
                     <div className="flex items-center justify-between gap-4">
                       <div>
-                        <Label htmlFor="gstRegistered">GST registered Big Store</Label>
+                        <Label htmlFor="gstRegistered">{tx("GST registered Big Store")}</Label>
                         <p className="mt-1 text-xs text-[#464555]">
                           Enable this only when this Big Store must show GST on invoices.
                         </p>
@@ -5929,7 +5950,7 @@ const StoreOwnerDashboard = () => {
                     {storeSettings.gstRegistered ? (
                       <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
                         <div className="space-y-2">
-                          <Label htmlFor="gstin">GSTIN</Label>
+                          <Label htmlFor="gstin">{tx("GSTIN")}</Label>
                           <Input
                             id="gstin"
                             name="gstin"
@@ -5940,7 +5961,7 @@ const StoreOwnerDashboard = () => {
                           />
                         </div>
                         <div className="space-y-2">
-                          <Label htmlFor="billingAddress">Billing address</Label>
+                          <Label htmlFor="billingAddress">{tx("Billing address")}</Label>
                           <Input
                             id="billingAddress"
                             name="billingAddress"
@@ -5955,7 +5976,7 @@ const StoreOwnerDashboard = () => {
                   </>
                 ) : (
                   <div>
-                    <p className="text-sm font-semibold text-[#131b2e]">GST registration</p>
+                    <p className="text-sm font-semibold text-[#131b2e]">{tx("GST registration")}</p>
                     <p className="mt-1 text-xs text-[#464555]">
                       GST details are available only for Big Stores. Kirana stores stay non-GST unless reclassified.
                     </p>
@@ -5965,7 +5986,7 @@ const StoreOwnerDashboard = () => {
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label htmlFor="operatingHours">Operating Hours</Label>
+                  <Label htmlFor="operatingHours">{tx("Operating Hours")}</Label>
                   <Input
                     id="operatingHours"
                     value={storeSettings.operatingHours}
@@ -6042,8 +6063,8 @@ const StoreOwnerDashboard = () => {
           {/* Profile */}
           <Card className="overflow-hidden border-[#4f46e5]/10 bg-white shadow-[0_18px_45px_rgba(79,70,229,0.08)]">
             <CardHeader>
-              <CardTitle>Store Profile</CardTitle>
-              <CardDescription>Manage your account details</CardDescription>
+              <CardTitle>{tx("Store Profile")}</CardTitle>
+              <CardDescription>{tx("Manage your account details")}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="rounded-[24px] border border-[#4f46e5]/10 bg-[#faf8ff] p-5">
@@ -6100,7 +6121,7 @@ const StoreOwnerDashboard = () => {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="fullName">Full Name</Label>
+                <Label htmlFor="fullName">{tx("Full Name")}</Label>
                 <Input
                   id="fullName"
                   value={ownerDisplayName}
@@ -6110,7 +6131,7 @@ const StoreOwnerDashboard = () => {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="userEmail">Email Address</Label>
+                <Label htmlFor="userEmail">{tx("Email Address")}</Label>
                 <Input
                   id="userEmail"
                   value={ownerEmail}
@@ -6140,7 +6161,7 @@ const StoreOwnerDashboard = () => {
         {/* Application Settings */}
         <Card className="border-[#4f46e5]/10 bg-white shadow-[0_18px_45px_rgba(79,70,229,0.08)]">
           <CardHeader>
-            <CardTitle>Application Settings</CardTitle>
+            <CardTitle>{tx("Application Settings")}</CardTitle>
             <CardDescription>
               Configure your dashboard preferences
             </CardDescription>
@@ -6154,7 +6175,7 @@ const StoreOwnerDashboard = () => {
                       htmlFor="notifications"
                       className="text-sm sm:text-base"
                     >
-                      Push Notifications
+                      {tx("Push Notifications")}
                     </Label>
 	                    <p className="text-xs text-[#464555] sm:text-sm">
                       Receive notifications for new orders and updates
@@ -6210,11 +6231,11 @@ const StoreOwnerDashboard = () => {
                       <SelectValue placeholder="Select default view" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="dashboard">Main Dashboard</SelectItem>
+                      <SelectItem value="dashboard">{tx("Main Dashboard")}</SelectItem>
                       <SelectItem value="inventory">
-                        Inventory Management
+                        {tx("Inventory Management")}
                       </SelectItem>
-                      <SelectItem value="settings">Settings</SelectItem>
+                      <SelectItem value="settings">{tx("Settings")}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -6228,24 +6249,24 @@ const StoreOwnerDashboard = () => {
                       <SelectValue placeholder="Select currency format" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="inr">Indian Rupee (₹)</SelectItem>
-                      <SelectItem value="usd">US Dollar ($)</SelectItem>
-                      <SelectItem value="eur">Euro (€)</SelectItem>
-                      <SelectItem value="gbp">British Pound (£)</SelectItem>
+                      <SelectItem value="inr">{tx("Indian Rupee (₹)")}</SelectItem>
+                      <SelectItem value="usd">{tx("US Dollar ($)")}</SelectItem>
+                      <SelectItem value="eur">{tx("Euro (€)")}</SelectItem>
+                      <SelectItem value="gbp">{tx("British Pound (£)")}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
 
                 <div className="space-y-2">
-                  <Label className="text-sm sm:text-base">Date Format</Label>
+                  <Label className="text-sm sm:text-base">{tx("Date Format")}</Label>
                   <Select defaultValue="dd-mm-yyyy">
 	                  <SelectTrigger className="h-10 border-[#4f46e5]/10 bg-white text-sm sm:h-12 sm:text-base">
                       <SelectValue placeholder="Select date format" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="dd-mm-yyyy">DD-MM-YYYY</SelectItem>
-                      <SelectItem value="mm-dd-yyyy">MM-DD-YYYY</SelectItem>
-                      <SelectItem value="yyyy-mm-dd">YYYY-MM-DD</SelectItem>
+                      <SelectItem value="dd-mm-yyyy">{tx("DD-MM-YYYY")}</SelectItem>
+                      <SelectItem value="mm-dd-yyyy">{tx("MM-DD-YYYY")}</SelectItem>
+                      <SelectItem value="yyyy-mm-dd">{tx("YYYY-MM-DD")}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -6521,7 +6542,7 @@ const StoreOwnerDashboard = () => {
             Completed · Last 7 days
           </p>
           {recentCompleted.length === 0 ? (
-            <p className="text-sm text-[#777587]">No completed orders in the last 7 days.</p>
+            <p className="text-sm text-[#777587]">{tx("No completed orders in the last 7 days.")}</p>
           ) : (
             recentCompleted.map((order) => (
               <div
@@ -6638,12 +6659,15 @@ const StoreOwnerDashboard = () => {
             </button>
           </div>
           <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto sm:gap-3">
+            <div className="hidden sm:block">
+              <LanguageSwitcher />
+            </div>
             <Button
               variant="ghost"
               onClick={refreshOwnerDashboard}
               className="hidden rounded-full border border-[#4f46e5]/14 bg-white px-3 py-2 text-xs font-semibold text-[#3525cd] shadow-sm hover:bg-[#f4f1ff] sm:flex"
             >
-              Refresh
+              {tx("Refresh")}
             </Button>
             <Button
               variant="ghost"
@@ -6695,7 +6719,7 @@ const StoreOwnerDashboard = () => {
                     <CardHeader className="pb-2 sm:pb-3">
                       <div className="flex justify-between items-center">
                   <CardTitle className="text-base font-semibold sm:text-lg">
-                          Notifications
+                          {tx("Notifications")}
                         </CardTitle>
                         <Button
                           variant="ghost"
@@ -6703,7 +6727,7 @@ const StoreOwnerDashboard = () => {
                           onClick={markAllNotificationsAsRead}
                           className="h-8 text-xs sm:text-sm py-1 px-3"
                         >
-                          Mark all read
+                          {tx("Mark all read")}
                         </Button>
                       </div>
                     </CardHeader>
@@ -6757,7 +6781,7 @@ const StoreOwnerDashboard = () => {
                         </div>
                       ) : (
                         <div className="p-4 text-center text-muted-foreground">
-                          <p className="text-xs sm:text-sm">No notifications</p>
+                          <p className="text-xs sm:text-sm">{tx("No notifications")}</p>
                         </div>
                       )}
                     </CardContent>
@@ -6776,7 +6800,7 @@ const StoreOwnerDashboard = () => {
                 <p className="text-sm sm:text-base font-medium">
                   {ownerDisplayName}
                 </p>
-                <p className="text-xs text-[#464555] sm:text-sm">Store</p>
+                <p className="text-xs text-[#464555] sm:text-sm">{tx("Store")}</p>
               </div>
             </div>
           </div>
@@ -6997,7 +7021,7 @@ const StoreOwnerDashboard = () => {
           {selectedOrder && (
             <div className="grid grid-cols-1 gap-4 overflow-x-hidden px-4 pb-4 md:grid-cols-2 md:px-6 md:pb-6">
               <div>
-                <h3 className="font-medium mb-2 text-sm">Order Information</h3>
+                <h3 className="font-medium mb-2 text-sm">{tx("Order Information")}</h3>
                 <Card className="p-4">
                   <div className="space-y-2">
                     <div className="flex justify-between">
@@ -7059,7 +7083,7 @@ const StoreOwnerDashboard = () => {
                       </p>
                     </div>
                     <div>
-                      <span className="text-sm text-muted-foreground">ETA</span>
+                      <span className="text-sm text-muted-foreground">{tx("ETA")}</span>
                       <p className="font-medium text-sm">{selectedOrder.eta}</p>
                     </div>
                   </div>
@@ -7068,7 +7092,7 @@ const StoreOwnerDashboard = () => {
 
               {/* Payment breakdown */}
               <div>
-                <h3 className="font-medium mb-2 text-sm">Payout Breakdown</h3>
+                <h3 className="font-medium mb-2 text-sm">{tx("Payout Breakdown")}</h3>
                 <Card className="p-4">
                   <div className="space-y-2 text-sm">
                     {[
@@ -7086,7 +7110,7 @@ const StoreOwnerDashboard = () => {
                       </div>
                     ))}
                     <div className="border-t border-[#131b2e]/8 pt-2 flex justify-between">
-                      <span className="text-xs font-black text-[#131b2e]">Net payout</span>
+                      <span className="text-xs font-black text-[#131b2e]">{tx("Net payout")}</span>
                       <span className="text-xs font-black text-[#4f46e5]">
                         ₹{Number(selectedOrder.storePayoutAmount || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </span>
@@ -7176,14 +7200,14 @@ const StoreOwnerDashboard = () => {
                       key={`order-map-${selectedOrder.id}`}
                     >
                       <Marker position={centerPosition}>
-                        <Popup>Your Store</Popup>
+                        <Popup>{tx("Your Store")}</Popup>
                       </Marker>
                       <Marker
                         position={selectedOrder.location}
                       >
                         <Popup>
                           <div className="text-black text-sm">
-                            <p className="font-bold">Delivery Destination</p>
+                            <p className="font-bold">{tx("Delivery Destination")}</p>
                             <p>Customer: {selectedOrder.customer}</p>
                             <p>Address: {formatAddress(selectedOrder.address, "N/A")}</p>
                           </div>
@@ -7216,10 +7240,10 @@ const StoreOwnerDashboard = () => {
 
               <div className="md:col-span-2 grid grid-cols-1 gap-4 overflow-x-hidden lg:grid-cols-3">
                 <Card className="min-w-0 p-4 lg:col-span-1">
-                  <h3 className="font-medium text-sm text-[#2b3939]">Order conversation</h3>
+                  <h3 className="font-medium text-sm text-[#2b3939]">{tx("Order conversation")}</h3>
                   <div className="mt-3 space-y-2 max-h-52 overflow-y-auto">
                     {isOrderDetailLoading ? (
-                      <p className="text-sm text-muted-foreground">Loading messages…</p>
+                      <p className="text-sm text-muted-foreground">{tx("Loading messages…")}</p>
                     ) : orderDetailState.comments.length ? (
                       orderDetailState.comments.map((comment) => (
                         <div key={comment.id || comment.created_at} className="my-1 flex items-start gap-2">
@@ -7242,8 +7266,8 @@ const StoreOwnerDashboard = () => {
                     ) : (
                       <div className="flex flex-col items-center justify-center py-6 text-center">
                         <MessageSquare className="h-7 w-7 text-[#4f46e5]/30" />
-                        <p className="mt-2 text-sm font-medium text-[#131b2e]">No messages yet</p>
-                        <p className="mt-1 text-xs text-[#464555]">Send a note to the customer below.</p>
+                        <p className="mt-2 text-sm font-medium text-[#131b2e]">{tx("No messages yet")}</p>
+                        <p className="mt-1 text-xs text-[#464555]">{tx("Send a note to the customer below.")}</p>
                       </div>
                     )}
                   </div>
@@ -7263,7 +7287,7 @@ const StoreOwnerDashboard = () => {
                 </Card>
 
                 <Card className="min-w-0 p-4 lg:col-span-1">
-                  <h3 className="font-medium text-sm text-[#2b3939]">Delivery proofs</h3>
+                  <h3 className="font-medium text-sm text-[#2b3939]">{tx("Delivery proofs")}</h3>
                   <p className="mt-1 text-xs text-muted-foreground">
                     Upload pickup, package, and handover proof for internal delivery verification. Customers never see these photos.
                   </p>
@@ -7291,7 +7315,7 @@ const StoreOwnerDashboard = () => {
                             event.target.value = "";
                           }}
                         />
-                        <span className="text-xs text-[#7a665b]">Upload</span>
+                        <span className="text-xs text-[#7a665b]">{tx("Upload")}</span>
                       </label>
                     ))}
                   </div>
@@ -7308,25 +7332,25 @@ const StoreOwnerDashboard = () => {
 	                          className="flex items-center justify-between rounded-xl bg-[#f8f6f0] px-3 py-2 text-sm text-[#2b3939]"
                         >
 	                          <span>{String(proof.proof_type || "proof").replaceAll("_", " ")}</span>
-	                          <span className="text-xs text-[#7a665b]">View</span>
+	                          <span className="text-xs text-[#7a665b]">{tx("View")}</span>
 	                        </a>
 	                      );
                         })
                     ) : (
                       <div className="flex flex-col items-center justify-center py-6 text-center">
                         <ImageOff className="h-7 w-7 text-[#4f46e5]/30" />
-                        <p className="mt-2 text-sm font-medium text-[#131b2e]">No proofs yet</p>
-                        <p className="mt-1 text-xs text-[#464555]">Upload pickup or handover photos below.</p>
+                        <p className="mt-2 text-sm font-medium text-[#131b2e]">{tx("No proofs yet")}</p>
+                        <p className="mt-1 text-xs text-[#464555]">{tx("Upload pickup or handover photos below.")}</p>
                       </div>
                     )}
                   </div>
                   {isUploadingProof ? (
-                    <p className="mt-2 text-xs text-[#7a665b]">Uploading proof…</p>
+                    <p className="mt-2 text-xs text-[#7a665b]">{tx("Uploading proof…")}</p>
                   ) : null}
                 </Card>
 
                 <Card className="min-w-0 p-4 lg:col-span-1">
-                  <h3 className="font-medium text-sm text-[#2b3939]">Dispute status</h3>
+                  <h3 className="font-medium text-sm text-[#2b3939]">{tx("Dispute status")}</h3>
                   {orderDetailState.dispute ? (
                     <>
                       <div className="mt-3 rounded-xl bg-[#f8f6f0] px-3 py-3">
@@ -7350,8 +7374,8 @@ const StoreOwnerDashboard = () => {
                         ) : (
                           <div className="flex flex-col items-center justify-center py-6 text-center">
                             <ShieldOff className="h-7 w-7 text-[#4f46e5]/30" />
-                            <p className="mt-2 text-sm font-medium text-[#131b2e]">No replies yet</p>
-                            <p className="mt-1 text-xs text-[#464555]">Add a clarification or resolution note below.</p>
+                            <p className="mt-2 text-sm font-medium text-[#131b2e]">{tx("No replies yet")}</p>
+                            <p className="mt-1 text-xs text-[#464555]">{tx("Add a clarification or resolution note below.")}</p>
                           </div>
                         )}
                       </div>
@@ -7481,7 +7505,7 @@ const StoreOwnerDashboard = () => {
                   setShowOrderDetails(false);
                 }}
               >
-                Mark as Completed
+                {tx("Mark as Completed")}
               </Button>
             )}
           </DialogFooter>
@@ -7712,7 +7736,7 @@ const StoreOwnerDashboard = () => {
 
               <div className="space-y-4">
                 <Card className="p-4">
-                  <h3 className="font-medium mb-2 text-sm">Capabilities</h3>
+                  <h3 className="font-medium mb-2 text-sm">{tx("Capabilities")}</h3>
                   <ul className="space-y-1">
                     {selectedLocation.capabilities.map((capability, index) => (
                       <li key={index} className="flex items-center text-sm">
@@ -7747,7 +7771,7 @@ const StoreOwnerDashboard = () => {
                       key={`location-map-${selectedLocation.id}`}
                     >
                       <Marker position={centerPosition}>
-                        <Popup>Your Store</Popup>
+                        <Popup>{tx("Your Store")}</Popup>
                       </Marker>
                       <Marker
                         position={selectedLocation.location}
@@ -7895,7 +7919,7 @@ const StoreOwnerDashboard = () => {
                     <div className="p-2 rounded-full bg-orange-500 text-white mr-2 text-xs">
                       💡
                     </div>
-                    <h4 className="font-medium text-sm">Innovation Hubs</h4>
+                    <h4 className="font-medium text-sm">{tx("Innovation Hubs")}</h4>
                   </div>
                   <p className="text-xs text-muted-foreground">
                     These centers foster new retail technologies and
@@ -8009,13 +8033,13 @@ const StoreOwnerDashboard = () => {
                 </h4>
                 <div className="grid grid-cols-2 gap-3">
                   <Card className="p-3 text-center bg-[#f8f6f0]">
-                    <p className="font-medium text-sm">Product Collaboration</p>
+                    <p className="font-medium text-sm">{tx("Product Collaboration")}</p>
                     <p className={`text-xs mt-1 ${theme.primaryText}`}>
                       Joint product development
                     </p>
                   </Card>
                   <Card className="p-3 text-center bg-purple-200">
-                    <p className="font-medium text-sm">Staff Training</p>
+                    <p className="font-medium text-sm">{tx("Staff Training")}</p>
                     <p className={`text-xs mt-1 ${theme.secondaryText}`}>
                       Skill development program
                     </p>
@@ -8029,7 +8053,7 @@ const StoreOwnerDashboard = () => {
                     </p>
                   </Card>
                   <Card className="p-3 text-center bg-[#f8f6f0]">
-                    <p className="font-medium text-sm">Business Investment</p>
+                    <p className="font-medium text-sm">{tx("Business Investment")}</p>
                     <p className={`text-xs mt-1 ${theme.accentText}`}>
                       Fund promising ventures
                     </p>
@@ -8143,7 +8167,7 @@ const StoreOwnerDashboard = () => {
         </DialogContent>
       </Dialog>
 
-      {/* Add Product Modal */}
+      {/* {tx("Add Product")} Modal */}
       <Dialog open={showAddProductModal} onOpenChange={setShowAddProductModal}>
         <DialogContent className="max-h-[90vh] max-w-[96vw] overflow-y-auto overflow-x-hidden border border-white/12 bg-[linear-gradient(180deg,#f7f8fc_0%,#eef0f9_100%)] sm:max-w-[860px] lg:max-w-[980px]">
           <DialogHeader className="border-b border-[#131b2e]/10 pb-4">
@@ -8245,9 +8269,9 @@ const StoreOwnerDashboard = () => {
                     className="min-h-[110px] border-[#131b2e]/10 bg-white/90 text-sm"
                   />
                   <div className="flex flex-wrap gap-2 text-xs text-[#464555]">
-                    <span className="rounded-full bg-[#4f46e5]/10 px-2.5 py-1">English first</span>
-                    <span className="rounded-full bg-[#06b6d4]/10 px-2.5 py-1">Local name optional</span>
-                    <span className="rounded-full bg-[#2ecc71]/10 px-2.5 py-1">Price per unit</span>
+                    <span className="rounded-full bg-[#4f46e5]/10 px-2.5 py-1">{tx("English first")}</span>
+                    <span className="rounded-full bg-[#06b6d4]/10 px-2.5 py-1">{tx("Local name optional")}</span>
+                    <span className="rounded-full bg-[#2ecc71]/10 px-2.5 py-1">{tx("Price per unit")}</span>
                   </div>
                 </div>
 
@@ -8374,17 +8398,17 @@ const StoreOwnerDashboard = () => {
                         <SelectValue placeholder="Select a category" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="Produce">Produce</SelectItem>
-                        <SelectItem value="Dairy">Dairy</SelectItem>
-                        <SelectItem value="Bakery">Bakery</SelectItem>
-                        <SelectItem value="Beverages">Beverages</SelectItem>
+                        <SelectItem value="Produce">{tx("Produce")}</SelectItem>
+                        <SelectItem value="Dairy">{tx("Dairy")}</SelectItem>
+                        <SelectItem value="Bakery">{tx("Bakery")}</SelectItem>
+                        <SelectItem value="Beverages">{tx("Beverages")}</SelectItem>
                         <SelectItem value="Confectionery">
                           Confectionery
                         </SelectItem>
-                        <SelectItem value="Grains">Grains</SelectItem>
-                        <SelectItem value="Oils">Oils</SelectItem>
-                        <SelectItem value="Sweeteners">Sweeteners</SelectItem>
-                        <SelectItem value="Other">Other</SelectItem>
+                        <SelectItem value="Grains">{tx("Grains")}</SelectItem>
+                        <SelectItem value="Oils">{tx("Oils")}</SelectItem>
+                        <SelectItem value="Sweeteners">{tx("Sweeteners")}</SelectItem>
+                        <SelectItem value="Other">{tx("Other")}</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
@@ -8438,9 +8462,9 @@ const StoreOwnerDashboard = () => {
                           <SelectValue placeholder="GST mode" />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="no_gst">No GST</SelectItem>
-                          <SelectItem value="gst_included">GST included</SelectItem>
-                          <SelectItem value="gst_extra">GST extra</SelectItem>
+                          <SelectItem value="no_gst">{tx("No GST")}</SelectItem>
+                          <SelectItem value="gst_included">{tx("GST included")}</SelectItem>
+                          <SelectItem value="gst_extra">{tx("GST extra")}</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>
@@ -8477,7 +8501,7 @@ const StoreOwnerDashboard = () => {
                         <SelectValue placeholder="Select a supplier" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="Other">Other</SelectItem>
+                        <SelectItem value="Other">{tx("Other")}</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
@@ -8858,17 +8882,17 @@ const StoreOwnerDashboard = () => {
                       <SelectValue placeholder="Select a category" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="Produce">Produce</SelectItem>
-                      <SelectItem value="Dairy">Dairy</SelectItem>
-                      <SelectItem value="Bakery">Bakery</SelectItem>
-                      <SelectItem value="Beverages">Beverages</SelectItem>
+                      <SelectItem value="Produce">{tx("Produce")}</SelectItem>
+                      <SelectItem value="Dairy">{tx("Dairy")}</SelectItem>
+                      <SelectItem value="Bakery">{tx("Bakery")}</SelectItem>
+                      <SelectItem value="Beverages">{tx("Beverages")}</SelectItem>
                       <SelectItem value="Confectionery">
                         Confectionery
                       </SelectItem>
-                      <SelectItem value="Grains">Grains</SelectItem>
-                      <SelectItem value="Oils">Oils</SelectItem>
-                      <SelectItem value="Sweeteners">Sweeteners</SelectItem>
-                      <SelectItem value="Other">Other</SelectItem>
+                      <SelectItem value="Grains">{tx("Grains")}</SelectItem>
+                      <SelectItem value="Oils">{tx("Oils")}</SelectItem>
+                      <SelectItem value="Sweeteners">{tx("Sweeteners")}</SelectItem>
+                      <SelectItem value="Other">{tx("Other")}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -8911,9 +8935,9 @@ const StoreOwnerDashboard = () => {
                         <SelectValue placeholder="GST mode" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="no_gst">No GST</SelectItem>
-                        <SelectItem value="gst_included">GST included</SelectItem>
-                        <SelectItem value="gst_extra">GST extra</SelectItem>
+                        <SelectItem value="no_gst">{tx("No GST")}</SelectItem>
+                        <SelectItem value="gst_included">{tx("GST included")}</SelectItem>
+                        <SelectItem value="gst_extra">{tx("GST extra")}</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
@@ -8962,7 +8986,7 @@ const StoreOwnerDashboard = () => {
                       <SelectValue placeholder="Select a supplier" />
                     </SelectTrigger>
                     <SelectContent>
-                        <SelectItem value="Other">Other</SelectItem>
+                        <SelectItem value="Other">{tx("Other")}</SelectItem>
                       </SelectContent>
                   </Select>
                 </div>
@@ -9141,7 +9165,7 @@ const StoreOwnerDashboard = () => {
               onClick={handleSaveEditedProduct}
               className="bg-[#2b3939] hover:bg-[#1e2a2a] text-white px-4 sm:px-6 text-xs sm:text-sm md:text-base py-1.5 sm:py-2"
             >
-              Save Changes
+              {tx("Save Changes")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -9158,7 +9182,7 @@ const StoreOwnerDashboard = () => {
                 <Sparkles size={18} />
               </div>
               <div>
-                <SheetTitle className="text-left text-[#171b1a]">BlipOut Assistant</SheetTitle>
+                <SheetTitle className="text-left text-[#171b1a]">{tx("BlipOut Assistant")}</SheetTitle>
                 <SheetDescription className="text-left">
                   Ask about orders, payouts, inventory, and store flow.
                 </SheetDescription>

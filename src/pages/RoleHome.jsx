@@ -1,4 +1,5 @@
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { useAutoTranslate } from "@/hooks/useAutoTranslate";
 import {
   ArrowRight,
   BadgeIndianRupee,
@@ -149,6 +150,8 @@ function getRoleHome(role) {
 }
 
 export default function RoleHome({ role }) {
+  const { tx } = useAutoTranslate();
+
   const normalizedRole = normalizeRole(role);
   const content = getRoleHome(normalizedRole);
   const theme = {
@@ -205,17 +208,17 @@ export default function RoleHome({ role }) {
           <nav className="hidden items-center gap-2 text-sm font-bold text-[#555569] sm:flex">
             {isProductSurface ? (
               <>
-                <Link className="rounded-full px-3 py-2 hover:bg-[#f1f1f5]" to={productHomeRoute}>Home</Link>
-                <Link className="rounded-full px-3 py-2 hover:bg-[#f1f1f5]" to={loginRoute}>Login</Link>
-                <Link className="rounded-full px-3 py-2 hover:bg-[#f1f1f5]" to={signupRoute}>Signup</Link>
-                <Link className="rounded-full px-3 py-2 hover:bg-[#f1f1f5]" to={productAppRoute}>App</Link>
+                <Link className="rounded-full px-3 py-2 hover:bg-[#f1f1f5]" to={productHomeRoute}>{tx("Home")}</Link>
+                <Link className="rounded-full px-3 py-2 hover:bg-[#f1f1f5]" to={loginRoute}>{tx("Login")}</Link>
+                <Link className="rounded-full px-3 py-2 hover:bg-[#f1f1f5]" to={signupRoute}>{tx("Signup")}</Link>
+                <Link className="rounded-full px-3 py-2 hover:bg-[#f1f1f5]" to={productAppRoute}>{tx("App")}</Link>
               </>
             ) : (
               <>
-                <Link className="rounded-full px-3 py-2 hover:bg-[#f1f1f5]" to={ROUTES.CUSTOMER_HOME}>Customers</Link>
-                <Link className="rounded-full px-3 py-2 hover:bg-[#f1f1f5]" to={ROUTES.STORE_OWNER_HOME}>Stores</Link>
-                <Link className="rounded-full px-3 py-2 hover:bg-[#f1f1f5]" to={ROUTES.THELA_VENDOR_HOME}>Vendors</Link>
-                <Link className="rounded-full px-3 py-2 hover:bg-[#f1f1f5]" to={ROUTES.DELIVERY_PARTNER_HOME}>Delivery</Link>
+                <Link className="rounded-full px-3 py-2 hover:bg-[#f1f1f5]" to={ROUTES.CUSTOMER_HOME}>{tx("Customers")}</Link>
+                <Link className="rounded-full px-3 py-2 hover:bg-[#f1f1f5]" to={ROUTES.STORE_OWNER_HOME}>{tx("Stores")}</Link>
+                <Link className="rounded-full px-3 py-2 hover:bg-[#f1f1f5]" to={ROUTES.THELA_VENDOR_HOME}>{tx("Vendors")}</Link>
+                <Link className="rounded-full px-3 py-2 hover:bg-[#f1f1f5]" to={ROUTES.DELIVERY_PARTNER_HOME}>{tx("Delivery")}</Link>
               </>
             )}
           </nav>
@@ -357,7 +360,7 @@ export default function RoleHome({ role }) {
 
       <footer className="border-t border-[#15151f]/8 bg-white px-4 py-6 sm:px-6 lg:px-8">
         <div className="mx-auto flex max-w-7xl flex-col gap-3 text-sm font-semibold text-[#555569] sm:flex-row sm:items-center sm:justify-between">
-          <p>BlipOut role apps share one backend workflow for orders, wallets, proofs, and support.</p>
+          <p>{tx("BlipOut role apps share one backend workflow for orders, wallets, proofs, and support.")}</p>
           <button
             type="button"
             onClick={() => navigate(ROUTES.PLATFORM_HOME)}

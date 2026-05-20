@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useAutoTranslate } from "@/hooks/useAutoTranslate";
 import { Link, useNavigate } from "react-router-dom";
 import { Building2, Compass, Eye, EyeOff, Loader2, ShoppingCart, Truck } from "lucide-react";
 import { useAuth, useHostedAuthActions } from "@/lib/auth-hooks";
@@ -96,6 +97,8 @@ function safeLocalStorageSet(key, value) {
 }
 
 export default function Login({ role: initialRole }) {
+  const { tx } = useAutoTranslate();
+
   const { isSignedIn } = useAuth();
   const { login } = useHostedAuthActions();
   const navigate = useNavigate();
@@ -226,7 +229,7 @@ export default function Login({ role: initialRole }) {
               }}
             >
               <label className="block">
-                <span className="mb-2 block text-sm font-medium text-[#464555]">Email</span>
+                <span className="mb-2 block text-sm font-medium text-[#464555]">{tx("Email")}</span>
                 <input
                   type="email"
                   name="email"
@@ -242,7 +245,7 @@ export default function Login({ role: initialRole }) {
               </label>
               <div className="relative">
                 <label className="block">
-                  <span className="mb-2 block text-sm font-medium text-[#464555]">Password</span>
+                  <span className="mb-2 block text-sm font-medium text-[#464555]">{tx("Password")}</span>
                   <input
                     type={showPassword ? "text" : "password"}
                     name="password"

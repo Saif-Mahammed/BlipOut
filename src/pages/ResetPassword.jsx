@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useAutoTranslate } from "@/hooks/useAutoTranslate";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { resetPassword } from "@/lib/api";
@@ -11,6 +12,8 @@ import { ROUTES } from "@/lib/app-config";
 import { getFriendlyErrorMessage } from "@/lib/error-utils";
 
 export default function ResetPassword() {
+  const { tx } = useAutoTranslate();
+
   const navigate = useNavigate();
   const { showToast } = useToast();
   const [searchParams] = useSearchParams();
@@ -70,7 +73,7 @@ export default function ResetPassword() {
           className="mx-auto h-14 w-14 rounded-2xl object-cover"
         />
         <h2 className="mt-5 text-center text-2xl font-bold text-[#131b2e]">
-          Reset password
+          {tx("Reset password")}
         </h2>
         <div className="mt-6 space-y-4">
           <PasswordField
@@ -102,7 +105,7 @@ export default function ResetPassword() {
           className="mt-5 w-full rounded-2xl bg-[#4f46e5] text-white hover:bg-[#3525cd]"
         >
           {isLoading ? <Loader2 className="mr-2 size-4 animate-spin" /> : null}
-          {isLoading ? "Please wait..." : "Update Password"}
+          {isLoading ? tx("Please wait...") : tx("Update Password")}
         </Button>
         <Link
           to={ROUTES.LOGIN_CUSTOMER}

@@ -184,7 +184,11 @@ app.use((req, res, next) => {
   next();
 });
 app.use("/webhooks", express.raw({ type: "application/json", limit: "512kb" }), razorpayWebhook);
-app.use(express.json({ limit: "100kb" }));
+// Vision routes handle their own body parsing (15mb for images); skip global parser for them
+app.use((req, _res, next) => {
+  if (req.path.startsWith("/api/v1/vision")) return next();
+  express.json({ limit: "100kb" })(req, _res, next);
+});
 app.use(cookieParser());
 app.use(express.urlencoded({ extended: true, limit: "100kb" }));
 app.use(requestLogger);

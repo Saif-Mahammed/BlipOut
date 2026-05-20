@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useAutoTranslate } from "@/hooks/useAutoTranslate";
 import { Loader2, MapPin, Search, Store as StoreIcon } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { createRazorpayOrder, createStore, createStoreProduct, getPublicConfig, searchGeocoding, verifyStoreOnboarding } from "@/lib/api";
@@ -96,6 +97,8 @@ async function loadRazorpayCheckout() {
 }
 
 export default function StoreOwnerOnboarding() {
+  const { tx } = useAutoTranslate();
+
   const navigate = useNavigate();
   const { user } = useUser();
   const { showToast } = useToast();
@@ -409,7 +412,7 @@ export default function StoreOwnerOnboarding() {
               ))}
             </select>
             <div className="md:col-span-2">
-              <p className="mb-2 text-sm font-semibold text-[#131b2e]">Store type</p>
+              <p className="mb-2 text-sm font-semibold text-[#131b2e]">{tx("Store type")}</p>
               <div className="grid gap-3 sm:grid-cols-2">
                 {vendorTypeOptions.map((option) => (
                   <button
@@ -464,7 +467,7 @@ export default function StoreOwnerOnboarding() {
               />
             </div>
 
-            {searching ? <p className="text-sm text-[#464555]">Searching addresses...</p> : null}
+            {searching ? <p className="text-sm text-[#464555]">{tx("Searching addresses...")}</p> : null}
 
             {searchResults.length ? (
               <div className="space-y-2">
@@ -534,7 +537,7 @@ export default function StoreOwnerOnboarding() {
             </div>
 
             <div className="rounded-2xl bg-[#f2f3ff] px-4 py-3 text-sm text-[#4b4484]">
-              <span className="font-semibold">Selected address:</span>{" "}
+              <span className="font-semibold">{tx("Selected address:")}</span>{" "}
               {form.address?.formattedAddress || "Search for an address or drag the pin to the exact storefront."}
             </div>
           </div>
@@ -683,7 +686,7 @@ export default function StoreOwnerOnboarding() {
               <div className="w-full rounded-[28px] border border-[#131b2e]/10 bg-white p-5 shadow-[0_18px_42px_rgba(30,22,51,0.08)] sm:w-[420px]">
                 <div className="flex items-start justify-between gap-4">
                   <div>
-                    <h2 className="text-xl font-bold">Activate Your Store</h2>
+                    <h2 className="text-xl font-bold">{tx("Activate Your Store")}</h2>
                     <p className="mt-1 text-sm text-[#464555]">
                       {activationDueToday === 0
                         ? isBigStore && launchFreeEnabled
@@ -712,7 +715,7 @@ export default function StoreOwnerOnboarding() {
                             "Kirana activation"
                           )}
                         </span>
-                        <b className="text-2xl font-bold text-[#22c55e]">FREE</b>
+                        <b className="text-2xl font-bold text-[#22c55e]">{tx("FREE")}</b>
                       </div>
                       <p className="text-sm font-semibold text-[#131b2e]">
                         {isBigStore
@@ -733,13 +736,13 @@ export default function StoreOwnerOnboarding() {
                           </div>
                         ))}
                       </div>
-                      <div className="border-t pt-2 flex justify-between text-base"><span>Due today</span><b className="font-mono">₹0.00</b></div>
+                      <div className="border-t pt-2 flex justify-between text-base"><span>{tx("Due today")}</span><b className="font-mono">₹0.00</b></div>
                     </>
                   ) : (
                     <>
-                      <div className="flex justify-between"><span>Platform access fee</span><b className="font-mono">₹{activationBase.toFixed(2)}</b></div>
-                      <div className="flex justify-between"><span>GST @ 18%</span><b className="font-mono">₹{activationGst.toFixed(2)}</b></div>
-                      <div className="border-t pt-2 flex justify-between text-base"><span>Total</span><b className="font-mono">₹{activationAmount.toFixed(2)}</b></div>
+                      <div className="flex justify-between"><span>{tx("Platform access fee")}</span><b className="font-mono">₹{activationBase.toFixed(2)}</b></div>
+                      <div className="flex justify-between"><span>{tx("GST @ 18%")}</span><b className="font-mono">₹{activationGst.toFixed(2)}</b></div>
+                      <div className="border-t pt-2 flex justify-between text-base"><span>{tx("Total")}</span><b className="font-mono">₹{activationAmount.toFixed(2)}</b></div>
                     </>
                   )}
                 </div>

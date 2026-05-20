@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useAutoTranslate } from "@/hooks/useAutoTranslate";
 import { Compass, LocateFixed, MapPin, Search } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import NotInArea from "@/components/NotInArea";
@@ -23,6 +24,8 @@ function StorePreviewCard({ store }) {
 }
 
 export default function CustomerOnboarding() {
+  const { tx } = useAutoTranslate();
+
   const navigate = useNavigate();
   const { showToast } = useToast();
   const [step, setStep] = useState(1);
@@ -243,7 +246,7 @@ export default function CustomerOnboarding() {
                 </div>
 
                 {searching ? (
-                  <div className="mt-3 text-sm text-[#464555]">Searching nearby areas...</div>
+                  <div className="mt-3 text-sm text-[#464555]">{tx("Searching nearby areas...")}</div>
                 ) : geoResults.length ? (
                   <div className="mt-3 space-y-2">
                     {geoResults.map((result) => (

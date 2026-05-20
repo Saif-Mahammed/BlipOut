@@ -1,4 +1,5 @@
 import { motion } from "framer-motion";
+import { useAutoTranslate } from "@/hooks/useAutoTranslate";
 
 const MotionDiv = motion.div;
 import { Clock, Mail, RefreshCcw, XCircle } from "lucide-react";
@@ -9,6 +10,8 @@ import { ROUTES } from "@/lib/app-config";
 const SUPPORT_EMAIL = "contact@blipout.com";
 
 export default function StoreApprovalPending({ store, onRefresh, refreshing = false }) {
+  const { tx } = useAutoTranslate();
+
   const isRejected = store?.onboarding_status === "rejected";
 
   return (
@@ -63,7 +66,7 @@ export default function StoreApprovalPending({ store, onRefresh, refreshing = fa
           {/* Store info */}
           {store?.business_name && (
             <div className="mt-6 rounded-2xl border border-[#131b2e]/6 bg-white p-4 shadow-sm">
-              <p className="text-xs font-black uppercase tracking-widest text-[#464555]">Your submission</p>
+              <p className="text-xs font-black uppercase tracking-widest text-[#464555]">{tx("Your submission")}</p>
               <p className="mt-2 text-base font-black text-[#131b2e]">{store.business_name}</p>
               {(store.city || store.locality_name) && (
                 <p className="mt-1 text-sm text-[#464555]">{[store.locality_name, store.city].filter(Boolean).join(", ")}</p>

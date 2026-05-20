@@ -1,6 +1,7 @@
 import { Router } from "express";
 import adminRoutes from "./admin-routes.js";
 import aiRoutes from "./ai-routes.js";
+import i18nRoutes from "./i18n-routes.js";
 import alertRoutes from "./alert-routes.js";
 import cartRoutes from "./cart-routes.js";
 import disputeRoutes from "./dispute-routes.js";
@@ -31,6 +32,7 @@ const router = Router();
 
 router.use("/admin", requireAuth, adminRoutes);
 router.use("/ai", aiRoutes);
+router.use("/i18n", i18nRoutes);
 router.use("/vision", visionRoutes);
 router.use("/alerts", alertRoutes);
 router.use("/cart", cartRoutes);

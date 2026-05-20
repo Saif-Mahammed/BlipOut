@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useAutoTranslate } from "@/hooks/useAutoTranslate";
 import {
   BadgeCheck,
   Banknote,
@@ -45,6 +46,7 @@ const MotionDiv = motion.div;
 
 // ─── Approval Modal ────────────────────────────────────────────────────────────
 function ApprovalModal({ store, onClose, onConfirm, action }) {
+  const { tx } = useAutoTranslate();
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const isApprove = action === "approved";
@@ -102,14 +104,14 @@ function ApprovalModal({ store, onClose, onConfirm, action }) {
                 : "bg-red-500 shadow-[0_8px_20px_rgba(239,68,68,0.25)] hover:bg-red-600"
             }`}
           >
-            {busy ? "Saving…" : isApprove ? "Approve store" : "Reject store"}
+            {busy ? tx("Saving…") : isApprove ? tx("Approve store") : tx("Reject store")}
           </button>
           <button
             type="button"
             onClick={onClose}
             className="rounded-full border border-[#131b2e]/10 px-5 py-3 text-sm font-bold text-[#131b2e] hover:border-[#4f46e5]/30"
           >
-            Cancel
+            {tx("Cancel")}
           </button>
         </div>
       </MotionDiv>
@@ -119,6 +121,7 @@ function ApprovalModal({ store, onClose, onConfirm, action }) {
 
 // ─── Store Detail Drawer ────────────────────────────────────────────────────────
 function StoreDetailDrawer({ store, onClose, onApprove, onReject }) {
+  const { tx } = useAutoTranslate();
   const [products, setProducts] = useState([]);
   const [productsLoading, setProductsLoading] = useState(true);
   const API_BASE = "https://api.blipout.com";
@@ -205,10 +208,10 @@ function StoreDetailDrawer({ store, onClose, onApprove, onReject }) {
                 </span>
               )}
               {store.is_active && (
-                <span className="rounded-full bg-green-50 px-2.5 py-1 text-xs font-bold text-green-700">Active</span>
+                <span className="rounded-full bg-green-50 px-2.5 py-1 text-xs font-bold text-green-700">{tx("Active")}</span>
               )}
               {store.visibility_active && (
-                <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-700">Visible</span>
+                <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-700">{tx("Visible")}</span>
               )}
             </div>
             <div className="grid grid-cols-2 gap-3 rounded-2xl border border-[#131b2e]/6 bg-[#fafaf8] p-4">
@@ -220,7 +223,7 @@ function StoreDetailDrawer({ store, onClose, onApprove, onReject }) {
               <InfoRow label="Joined" value={store.created_at ? new Date(store.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : null} />
             </div>
             <div>
-              <p className="mb-3 text-xs font-black uppercase tracking-widest text-[#777587]">Products listed</p>
+              <p className="mb-3 text-xs font-black uppercase tracking-widest text-[#777587]">{tx("Products listed")}</p>
               {productsLoading ? (
                 <div className="space-y-2">
                   {Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-12 w-full rounded-2xl" />)}
@@ -259,7 +262,7 @@ function StoreDetailDrawer({ store, onClose, onApprove, onReject }) {
                 className="flex flex-1 items-center justify-center gap-1.5 rounded-full bg-[#4f46e5] py-3 text-sm font-black text-white shadow-[0_4px_12px_rgba(79,70,229,0.25)] hover:bg-[#3d35c7]"
               >
                 <BadgeCheck size={15} />
-                Approve store
+                {tx("Approve store")}
               </button>
               <button
                 type="button"
@@ -267,7 +270,7 @@ function StoreDetailDrawer({ store, onClose, onApprove, onReject }) {
                 className="flex flex-1 items-center justify-center gap-1.5 rounded-full border border-red-200 bg-red-50 py-3 text-sm font-bold text-red-600 hover:bg-red-100"
               >
                 <XCircle size={15} />
-                Reject
+                {tx("Reject")}
               </button>
             </div>
           </div>
@@ -316,6 +319,7 @@ function StatCard({ icon: IconComponent, label, value, loading, accent = false }
 
 // ─── Tax/Fee config row ────────────────────────────────────────────────────────
 function TaxConfigRow({ config, onToggle, onRateChange, saving }) {
+  const { tx } = useAutoTranslate();
   const [localRate, setLocalRate] = useState(String(config.rate ?? ""));
   return (
     <div className="flex items-start gap-3 rounded-2xl border border-[#131b2e]/6 bg-[#fafaf8] p-4">
@@ -325,7 +329,7 @@ function TaxConfigRow({ config, onToggle, onRateChange, saving }) {
           <p className="mt-1 text-xs leading-relaxed text-[#777587]">{config.description}</p>
         )}
         <div className="mt-2 flex items-center gap-2">
-          <span className="text-xs text-[#464555]">Rate:</span>
+          <span className="text-xs text-[#464555]">{tx("Rate:")}</span>
           <input
             type="number"
             min="0"
@@ -397,6 +401,7 @@ const TABS = [
 
 // ─── Main Component ────────────────────────────────────────────────────────────
 export default function AdminDashboard() {
+  const { tx } = useAutoTranslate();
   const { showToast } = useToast();
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState(null);
@@ -697,12 +702,12 @@ export default function AdminDashboard() {
           <div>
             <div className="inline-flex items-center gap-1.5 rounded-full bg-[#eeeaff] px-3 py-1">
               <Shield size={12} className="text-[#4f46e5]" />
-              <span className="text-xs font-black uppercase tracking-widest text-[#4f46e5]">Admin</span>
+              <span className="text-xs font-black uppercase tracking-widest text-[#4f46e5]">{tx("Admin")}</span>
             </div>
             <h1 className="mt-3 text-2xl font-black tracking-tight text-[#131b2e] sm:text-3xl">
               {getDashboardGreeting("Admin", "admin")}
             </h1>
-            <p className="mt-1 text-sm text-[#464555]">Platform overview — stores, users, approvals, revenue, and configuration.</p>
+            <p className="mt-1 text-sm text-[#464555]">{tx("Platform overview — stores, users, approvals, revenue, and configuration.")}</p>
           </div>
           {pendingStores.length > 0 && (
             <div className="mt-3 flex items-center gap-2 rounded-full border border-amber-200 bg-amber-50 px-4 py-2 sm:mt-0">
@@ -716,12 +721,12 @@ export default function AdminDashboard() {
 
         {/* Stat cards */}
         <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-          <StatCard icon={Users} label="Total users" value={users.length || "—"} loading={loading} />
-          <StatCard icon={Store} label="Pending stores" value={pendingStores.length || "0"} loading={loading} accent />
-          <StatCard icon={Package} label="Total orders" value={stats?.total_orders ?? "—"} loading={loading} />
+          <StatCard icon={Users} label={tx("Total users")} value={users.length || "—"} loading={loading} />
+          <StatCard icon={Store} label={tx("Pending stores")} value={pendingStores.length || "0"} loading={loading} accent />
+          <StatCard icon={Package} label={tx("Total orders")} value={stats?.total_orders ?? "—"} loading={loading} />
           <StatCard
             icon={Banknote}
-            label="Platform revenue"
+            label={tx("Platform revenue")}
             value={stats?.total_platform_revenue != null
               ? `₹${Math.round(Number(stats.total_platform_revenue)).toLocaleString("en-IN")}`
               : "—"}
@@ -742,7 +747,7 @@ export default function AdminDashboard() {
                   : "text-[#464555] hover:text-[#131b2e]"
               }`}
             >
-              {tab.label}
+              {tx(tab.label)}
               {tab.id === "pending" && pendingStores.length > 0 && (
                 <span className={`ml-1.5 rounded-full px-1.5 py-0.5 text-xs font-black ${activeTab === "pending" ? "bg-white/25 text-white" : "bg-[#4f46e5]/10 text-[#4f46e5]"}`}>
                   {pendingStores.length}
@@ -764,8 +769,8 @@ export default function AdminDashboard() {
               ) : pendingStores.length === 0 ? (
                 <div className="rounded-3xl border border-dashed border-[#d8dcf0] bg-white p-12 text-center">
                   <BadgeCheck size={32} className="mx-auto text-green-400" />
-                  <p className="mt-3 text-base font-bold text-[#131b2e]">All caught up!</p>
-                  <p className="mt-1 text-sm text-[#464555]">No stores are waiting for approval right now.</p>
+                  <p className="mt-3 text-base font-bold text-[#131b2e]">{tx("All caught up!")}</p>
+                  <p className="mt-1 text-sm text-[#464555]">{tx("No stores are waiting for approval right now.")}</p>
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -798,11 +803,11 @@ export default function AdminDashboard() {
                       <div className="mt-4 flex flex-wrap gap-2">
                         <button type="button" onClick={() => setModal({ store, action: "approved" })} className="flex items-center gap-1.5 rounded-full bg-[#4f46e5] px-5 py-2.5 text-sm font-black text-white shadow-[0_4px_12px_rgba(79,70,229,0.25)] transition hover:bg-[#3d35c7]">
                           <BadgeCheck size={15} />
-                          Approve
+                          {tx("Approve")}
                         </button>
                         <button type="button" onClick={() => setModal({ store, action: "rejected" })} className="flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-5 py-2.5 text-sm font-bold text-red-600 transition hover:bg-red-100">
                           <XCircle size={15} />
-                          Reject
+                          {tx("Reject")}
                         </button>
                       </div>
                     </div>
@@ -829,7 +834,7 @@ export default function AdminDashboard() {
               ) : (
                 <div className="overflow-hidden rounded-[24px] border border-[#e8e4e0] bg-white shadow-[0_4px_16px_rgba(30,22,51,0.04)]">
                   {filteredStores.length === 0 ? (
-                    <div className="py-12 text-center text-sm text-[#464555]">No stores found.</div>
+                    <div className="py-12 text-center text-sm text-[#464555]">{tx("No stores found.")}</div>
                   ) : (
                     filteredStores.map((store, i) => (
                       <div key={store.id} className={`flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5 ${i > 0 ? "border-t border-[#131b2e]/6" : ""}`}>
@@ -895,7 +900,7 @@ export default function AdminDashboard() {
                 <div className="overflow-hidden rounded-[24px] border border-[#e8e4e0] bg-white shadow-[0_4px_16px_rgba(30,22,51,0.04)]">
                   <div className="sm:hidden">
                     {filteredUsers.length === 0 ? (
-                      <div className="py-10 text-center text-sm text-[#464555]">No users found.</div>
+                      <div className="py-10 text-center text-sm text-[#464555]">{tx("No users found.")}</div>
                     ) : filteredUsers.map((u, i) => (
                       <div key={u.id} className={`px-4 py-3.5 ${i > 0 ? "border-t border-[#131b2e]/6" : ""}`}>
                         <p className="text-sm font-bold text-[#131b2e]">{u.full_name || "Unnamed user"}</p>
@@ -907,14 +912,14 @@ export default function AdminDashboard() {
                   <table className="hidden w-full text-left text-sm sm:table">
                     <thead className="border-b border-[#131b2e]/6 bg-[#fafaf8]">
                       <tr>
-                        <th className="px-5 py-3 text-xs font-black uppercase tracking-widest text-[#777587]">Name</th>
-                        <th className="px-5 py-3 text-xs font-black uppercase tracking-widest text-[#777587]">Email</th>
-                        <th className="px-5 py-3 text-xs font-black uppercase tracking-widest text-[#777587]">Role</th>
+                        <th className="px-5 py-3 text-xs font-black uppercase tracking-widest text-[#777587]">{tx("Name")}</th>
+                        <th className="px-5 py-3 text-xs font-black uppercase tracking-widest text-[#777587]">{tx("Email")}</th>
+                        <th className="px-5 py-3 text-xs font-black uppercase tracking-widest text-[#777587]">{tx("Role")}</th>
                       </tr>
                     </thead>
                     <tbody>
                       {filteredUsers.length === 0 ? (
-                        <tr><td colSpan={3} className="px-5 py-8 text-center text-sm text-[#464555]">No users found.</td></tr>
+                        <tr><td colSpan={3} className="px-5 py-8 text-center text-sm text-[#464555]">{tx("No users found.")}</td></tr>
                       ) : filteredUsers.map((u, i) => (
                         <tr key={u.id} className={i > 0 ? "border-t border-[#131b2e]/6" : ""}>
                           <td className="px-5 py-3 font-semibold text-[#131b2e]">{u.full_name || "Unnamed user"}</td>
@@ -932,11 +937,11 @@ export default function AdminDashboard() {
           {/* ─── Revenue ─── */}
           {activeTab === "revenue" && (
             <MotionDiv key="revenue" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.18 }} className="space-y-4">
-              <h2 className="text-base font-black text-[#131b2e]">Revenue &amp; Reports</h2>
+              <h2 className="text-base font-black text-[#131b2e]">{tx("Revenue &amp; Reports")}</h2>
               {reportsLoading ? (
                 <div className="space-y-3">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-20 w-full rounded-2xl" />)}</div>
               ) : !reports ? (
-                <div className="rounded-3xl border border-dashed border-[#d8dcf0] bg-white p-12 text-center text-sm text-[#464555]">No report data available.</div>
+                <div className="rounded-3xl border border-dashed border-[#d8dcf0] bg-white p-12 text-center text-sm text-[#464555]">{tx("No report data available.")}</div>
               ) : (
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
                   {[
@@ -969,7 +974,7 @@ export default function AdminDashboard() {
               {configLoading ? (
                 <div className="space-y-3">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-16 w-full rounded-2xl" />)}</div>
               ) : !config ? (
-                <div className="rounded-3xl border border-dashed border-[#d8dcf0] bg-white p-12 text-center text-sm text-[#464555]">No configuration loaded.</div>
+                <div className="rounded-3xl border border-dashed border-[#d8dcf0] bg-white p-12 text-center text-sm text-[#464555]">{tx("No configuration loaded.")}</div>
               ) : (
                 <>
                   {/* Tax Configurations */}
@@ -978,10 +983,10 @@ export default function AdminDashboard() {
                       <div className="flex size-8 items-center justify-center rounded-xl bg-[#eeeaff]">
                         <Banknote size={15} className="text-[#4f46e5]" />
                       </div>
-                      <h3 className="text-sm font-black uppercase tracking-widest text-[#131b2e]">Tax Configurations</h3>
+                      <h3 className="text-sm font-black uppercase tracking-widest text-[#131b2e]">{tx("Tax Configurations")}</h3>
                     </div>
                     {taxConfigList.length === 0 ? (
-                      <p className="text-sm text-[#777587]">No tax configurations.</p>
+                      <p className="text-sm text-[#777587]">{tx("No tax configurations.")}</p>
                     ) : (
                       <div className="space-y-3">
                         {taxConfigList.map((tc) => (
@@ -996,7 +1001,7 @@ export default function AdminDashboard() {
                       </div>
                     )}
                     <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">
-                      <strong>TCS note:</strong> Enable TCS — GST and/or TCS — Income Tax to activate statutory deductions from seller payouts. Both are off by default. Consult your CA before enabling on live orders.
+                      <strong>{tx("TCS note:")}</strong> Enable TCS — GST and/or TCS — Income Tax to activate statutory deductions from seller payouts. Both are off by default. Consult your CA before enabling on live orders.
                     </div>
                   </section>
 
@@ -1006,10 +1011,10 @@ export default function AdminDashboard() {
                       <div className="flex size-8 items-center justify-center rounded-xl bg-[#eeeaff]">
                         <Settings size={15} className="text-[#4f46e5]" />
                       </div>
-                      <h3 className="text-sm font-black uppercase tracking-widest text-[#131b2e]">Feature Flags</h3>
+                      <h3 className="text-sm font-black uppercase tracking-widest text-[#131b2e]">{tx("Feature Flags")}</h3>
                     </div>
                     {featureFlagList.length === 0 ? (
-                      <p className="text-sm text-[#777587]">No feature flags.</p>
+                      <p className="text-sm text-[#777587]">{tx("No feature flags.")}</p>
                     ) : (
                       <div className="space-y-3">
                         {featureFlagList.map((ff) => (
@@ -1032,7 +1037,7 @@ export default function AdminDashboard() {
           {activeTab === "localities" && (
             <MotionDiv key="localities" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.18 }} className="space-y-4">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <h2 className="text-base font-black text-[#131b2e]">Localities</h2>
+                <h2 className="text-base font-black text-[#131b2e]">{tx("Localities")}</h2>
                 <div className="flex gap-2">
                   <div className="relative">
                     <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#777587]" />
@@ -1047,7 +1052,7 @@ export default function AdminDashboard() {
 
               {showLocalityForm && (
                 <div className="rounded-2xl border border-[#e2defa] bg-[#fafaf8] p-4 space-y-3">
-                  <p className="text-xs font-black uppercase tracking-widest text-[#464555]">New locality</p>
+                  <p className="text-xs font-black uppercase tracking-widest text-[#464555]">{tx("New locality")}</p>
                   <div className="grid grid-cols-2 gap-3">
                     {[
                       { key: "name", placeholder: "Locality name" },
@@ -1076,7 +1081,7 @@ export default function AdminDashboard() {
               ) : (
                 <div className="overflow-hidden rounded-[24px] border border-[#e8e4e0] bg-white shadow-[0_4px_16px_rgba(30,22,51,0.04)]">
                   {localities.length === 0 ? (
-                    <div className="py-10 text-center text-sm text-[#464555]">No localities found.</div>
+                    <div className="py-10 text-center text-sm text-[#464555]">{tx("No localities found.")}</div>
                   ) : localities.map((loc, i) => (
                     <div key={loc.id} className={`flex items-center gap-3 px-5 py-3.5 ${i > 0 ? "border-t border-[#131b2e]/6" : ""}`}>
                       <div className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-[#eeeaff]">
@@ -1100,7 +1105,7 @@ export default function AdminDashboard() {
           {activeTab === "coupons" && (
             <MotionDiv key="coupons" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.18 }} className="space-y-4">
               <div className="flex items-center justify-between">
-                <h2 className="text-base font-black text-[#131b2e]">Coupons</h2>
+                <h2 className="text-base font-black text-[#131b2e]">{tx("Coupons")}</h2>
                 <button type="button" onClick={() => setShowCouponForm((v) => !v)} className="flex items-center gap-1.5 rounded-full bg-[#4f46e5] px-4 py-2 text-sm font-black text-white hover:bg-[#3d35c7]">
                   <Plus size={14} />
                   New coupon
@@ -1109,12 +1114,12 @@ export default function AdminDashboard() {
 
               {showCouponForm && (
                 <div className="rounded-2xl border border-[#e2defa] bg-[#fafaf8] p-4 space-y-3">
-                  <p className="text-xs font-black uppercase tracking-widest text-[#464555]">New coupon</p>
+                  <p className="text-xs font-black uppercase tracking-widest text-[#464555]">{tx("New coupon")}</p>
                   <div className="grid grid-cols-2 gap-3">
                     <input type="text" placeholder="Coupon code (e.g. SAVE20)" value={newCoupon.code} onChange={(e) => setNewCoupon((p) => ({ ...p, code: e.target.value.toUpperCase() }))} className="rounded-xl border border-[#131b2e]/10 px-3 py-2 text-sm font-mono uppercase focus:border-[#4f46e5] focus:outline-none" />
                     <select value={newCoupon.discountType} onChange={(e) => setNewCoupon((p) => ({ ...p, discountType: e.target.value }))} className="rounded-xl border border-[#131b2e]/10 px-3 py-2 text-sm focus:border-[#4f46e5] focus:outline-none">
-                      <option value="fixed">Fixed (₹)</option>
-                      <option value="percentage">Percentage (%)</option>
+                      <option value="fixed">{tx("Fixed (₹)")}</option>
+                      <option value="percentage">{tx("Percentage (%)")}</option>
                     </select>
                     <input type="number" placeholder={newCoupon.discountType === "fixed" ? "Discount ₹" : "Discount %"} value={newCoupon.discountValue} onChange={(e) => setNewCoupon((p) => ({ ...p, discountValue: e.target.value }))} className="rounded-xl border border-[#131b2e]/10 px-3 py-2 text-sm focus:border-[#4f46e5] focus:outline-none" />
                     <input type="number" placeholder="Min order amount (₹)" value={newCoupon.minOrderAmount} onChange={(e) => setNewCoupon((p) => ({ ...p, minOrderAmount: e.target.value }))} className="rounded-xl border border-[#131b2e]/10 px-3 py-2 text-sm focus:border-[#4f46e5] focus:outline-none" />
@@ -1131,7 +1136,7 @@ export default function AdminDashboard() {
               ) : (
                 <div className="overflow-hidden rounded-[24px] border border-[#e8e4e0] bg-white shadow-[0_4px_16px_rgba(30,22,51,0.04)]">
                   {coupons.length === 0 ? (
-                    <div className="py-10 text-center text-sm text-[#464555]">No coupons yet.</div>
+                    <div className="py-10 text-center text-sm text-[#464555]">{tx("No coupons yet.")}</div>
                   ) : coupons.map((coupon, i) => (
                     <div key={coupon.id} className={`flex items-center gap-3 px-5 py-3.5 ${i > 0 ? "border-t border-[#131b2e]/6" : ""}`}>
                       <div className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-[#eeeaff]">

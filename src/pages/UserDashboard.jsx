@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import { useAutoTranslate } from "@/hooks/useAutoTranslate";
 import { flushSync } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { DirectionsRenderer } from "@react-google-maps/api";
@@ -367,7 +368,7 @@ const createStoreIcon = () => undefined;
 
 const getSeededPlaceholderImage = (seed, width = 900, height = 700) =>
   `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><defs><linearGradient id="g" x1="0%" x2="100%" y1="0%" y2="100%"><stop offset="0%" stop-color="#ffffff"/><stop offset="100%" stop-color="#eef1ff"/></linearGradient></defs><rect width="${width}" height="${height}" rx="36" fill="url(#g)"/><text x="50%" y="48%" dominant-baseline="middle" text-anchor="middle" font-size="72" fill="#131b2e" font-family="Sora, Manrope, Arial, sans-serif">${String(seed || "BlipOut").slice(0, 18)}</text><text x="50%" y="62%" dominant-baseline="middle" text-anchor="middle" font-size="34" fill="#4f46e5" font-family="Manrope, Arial, sans-serif">BlipOut local</text></svg>`
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><defs><linearGradient id="g" x1="0%" x2="100%" y1="0%" y2="100%"><stop offset="0%" stop-color="#ffffff"/><stop offset="100%" stop-color="#eef1ff"/></linearGradient></defs><rect width="${width}" height="${height}" rx="36" fill="url(#g)"/><text x="50%" y="48%" dominant-baseline="middle" text-anchor="middle" font-size="72" fill="#131b2e" font-family="Sora, Manrope, Arial, sans-serif">${String(seed || "BlipOut").slice(0, 18)}</text><text x="50%" y="62%" dominant-baseline="middle" text-anchor="middle" font-size="34" fill="#4f46e5" font-family="Manrope, Arial, sans-serif">{tx("BlipOut local")}</text></svg>`
   )}`;
 
 const PRODUCT_IMAGE_OVERRIDES = {
@@ -405,6 +406,8 @@ const KNOWN_BROKEN_UNSPLASH_IDS = [
 const WALLET_ORDER_MAX_AMOUNT = 1000000;
 
 const withUnsplashParams = (url, seed = "BlipOut") => {
+  const { tx } = useAutoTranslate();
+
   if (!url) {
     return url;
   }
@@ -727,6 +730,12 @@ function getMeaningfulProfileValue(value, fallback = "") {
 }
 
 // Enhanced UI Component with Performance Optimizations
+function setAppLanguage(code) {
+  if (!code) return;
+  try { localStorage.setItem("blipout_language", code); } catch {}
+  window.dispatchEvent(new CustomEvent("blipout:lang", { detail: code }));
+}
+
 const UserDashboard = () => {
   const { t, i18n } = useTranslation();
   const { signOut } = useClerk();
@@ -762,6 +771,7 @@ const UserDashboard = () => {
   const [deliveryEtaEnabled, setDeliveryEtaEnabled] = useState(false);
   const [reorderEnabled, setReorderEnabled] = useState(false);
   const [locationDenied, setLocationDenied] = useState(false);
+  const [locationPermBlocked, setLocationPermBlocked] = useState(false);
   const [outsideServiceArea, setOutsideServiceArea] = useState(false);
   const [showAddressPicker, setShowAddressPicker] = useState(false);
   const [locationLabel, setLocationLabel] = useState("Choose location");
@@ -870,7 +880,7 @@ const UserDashboard = () => {
 
   const buildEmojiPlaceholderImage = useCallback((label) => {
     const cleanLabel = String(label || "BlipOut").slice(0, 18);
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600"><defs><linearGradient id="g" x1="0%" x2="100%" y1="0%" y2="100%"><stop offset="0%" stop-color="#ffffff"/><stop offset="100%" stop-color="#eef1ff"/></linearGradient></defs><rect width="600" height="600" rx="60" fill="url(#g)"/><rect x="48" y="48" width="504" height="504" rx="48" fill="rgba(108,92,231,0.08)"/><text x="50%" y="46%" dominant-baseline="middle" text-anchor="middle" font-size="42" font-family="Outfit, Instrument Sans, Arial, sans-serif" fill="#131b2e">${cleanLabel}</text><text x="50%" y="58%" dominant-baseline="middle" text-anchor="middle" font-size="26" font-family="Instrument Sans, Arial, sans-serif" fill="#4f46e5">BlipOut local</text></svg>`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600"><defs><linearGradient id="g" x1="0%" x2="100%" y1="0%" y2="100%"><stop offset="0%" stop-color="#ffffff"/><stop offset="100%" stop-color="#eef1ff"/></linearGradient></defs><rect width="600" height="600" rx="60" fill="url(#g)"/><rect x="48" y="48" width="504" height="504" rx="48" fill="rgba(108,92,231,0.08)"/><text x="50%" y="46%" dominant-baseline="middle" text-anchor="middle" font-size="42" font-family="Outfit, Instrument Sans, Arial, sans-serif" fill="#131b2e">${cleanLabel}</text><text x="50%" y="58%" dominant-baseline="middle" text-anchor="middle" font-size="26" font-family="Instrument Sans, Arial, sans-serif" fill="#4f46e5">{tx("BlipOut local")}</text></svg>`;
     return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   }, []);
 
@@ -1212,7 +1222,10 @@ const UserDashboard = () => {
         return JSON.stringify(candidate) === JSON.stringify(prev) ? prev : candidate;
       });
       if (nextPreferredLanguage) {
-        localStorage.setItem("blipout_language", nextPreferredLanguage);
+        const currentLang = localStorage.getItem("blipout_language") || "en";
+        if (currentLang === "en" || currentLang === nextPreferredLanguage) {
+          setAppLanguage(nextPreferredLanguage);
+        }
         setUserPreferences((prev) => ({ ...prev, languageCode: nextPreferredLanguage }));
       }
     }
@@ -2434,7 +2447,7 @@ const UserDashboard = () => {
       preferredLanguage: profileDraft.preferredLanguage || currentLanguageCode,
       savedLocations: nextSavedLocations,
     };
-    localStorage.setItem("blipout_language", nextProfile.preferredLanguage);
+    setAppLanguage(nextProfile.preferredLanguage);
     setUserPreferences((prev) => ({ ...prev, languageCode: nextProfile.preferredLanguage }));
 
     await persistProfileSettings(nextProfile, "Profile updated successfully.");
@@ -2685,6 +2698,7 @@ const UserDashboard = () => {
 
       setUserLocation((prev) => (shouldReplaceLocation(prev, userCoords) ? userCoords : prev));
       setLocationDenied(false);
+      setLocationPermBlocked(false);
       setLocationLabel("Current location");
       setMapCenter([userCoords.latitude, userCoords.longitude]);
 
@@ -2706,8 +2720,9 @@ const UserDashboard = () => {
       const denied = error?.code === error?.PERMISSION_DENIED || error?.code === 1;
       const timedOut = error?.code === error?.TIMEOUT || error?.code === 3;
       const unavailable = error?.code === error?.POSITION_UNAVAILABLE || error?.code === 2;
+      if (denied) setLocationPermBlocked(true);
       const message = denied
-        ? "Location permission is blocked. Enable location for BlipOut, then tap Share Location again."
+        ? "Location is blocked in your browser. To fix: open browser Settings → Site Settings → Location → allow blipout.com."
         : timedOut
           ? "Location took too long. Move to a clearer signal area and try again."
           : unavailable
@@ -2724,6 +2739,18 @@ const UserDashboard = () => {
     };
 
     if (typeof navigator !== "undefined" && navigator.geolocation) {
+      // Pre-check permission state so UI can show browser settings hint immediately
+      if (navigator.permissions) {
+        navigator.permissions.query({ name: "geolocation" }).then((result) => {
+          if (result.state === "denied") {
+            setLocationPermBlocked(true);
+            setLocationDenied(true);
+            setLocationLabel("Location blocked");
+            setLoading(false);
+          }
+        }).catch(() => {});
+      }
+
       navigator.geolocation.getCurrentPosition(
         handleLocationSuccess,
         handleLocationError,
@@ -2837,7 +2864,7 @@ const UserDashboard = () => {
         languageCode: userPreferences.languageCode,
       }));
       if (userPreferences.languageCode) {
-        localStorage.setItem("blipout_language", userPreferences.languageCode);
+        setAppLanguage(userPreferences.languageCode);
       }
     } catch (e) {
       console.error("Error saving preferences:", e);
@@ -5465,10 +5492,10 @@ const UserDashboard = () => {
                         onChange={(e) => setSortProductsBy(e.target.value)}
                         aria-label="Sort products"
                       >
-                        <option value="popularity">Sort by: Popularity</option>
-                        <option value="price-low">Sort by: Price (Low to High)</option>
-                        <option value="price-high">Sort by: Price (High to Low)</option>
-                        <option value="name">Sort by: Name</option>
+                        <option value="popularity">{tx("Sort by: Popularity")}</option>
+                        <option value="price-low">{tx("Sort by: Price (Low to High)")}</option>
+                        <option value="price-high">{tx("Sort by: Price (High to Low)")}</option>
+                        <option value="name">{tx("Sort by: Name")}</option>
                       </select>
                       <ChevronDown size={14} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 transform text-[#8b84b3]" />
                     </div>
@@ -5502,8 +5529,8 @@ const UserDashboard = () => {
                 ) : (
                   <div className="text-center py-12">
                     <ShoppingBag size={48} className="mx-auto mb-4 text-[#a0a4b8]" />
-                    <h3 className="mb-1 text-lg font-medium text-[#131b2e]">No products available</h3>
-                    <p className="text-[#464555]">This store hasn't added any products yet.</p>
+                    <h3 className="mb-1 text-lg font-medium text-[#131b2e]">{tx("No products available")}</h3>
+                    <p className="text-[#464555]">{tx("This store hasn't added any products yet.")}</p>
                   </div>
                 )}
               </>
@@ -5525,23 +5552,23 @@ const UserDashboard = () => {
                       </h3>
                       <div className="space-y-2 text-sm">
                         <div className="flex justify-between">
-                          <span className="text-[#464555]">Store Type:</span>
+                          <span className="text-[#464555]">{tx("Store Type:")}</span>
                           <span className="font-medium text-[#131b2e]">{store.model}</span>
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-[#464555]">Specialization:</span>
+                          <span className="text-[#464555]">{tx("Specialization:")}</span>
                           <span className="font-medium text-[#131b2e]">{store.specialization}</span>
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-[#464555]">Years in Business:</span>
+                          <span className="text-[#464555]">{tx("Years in Business:")}</span>
                           <span className="font-medium text-[#131b2e]">{store.businessYears} years</span>
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-[#464555]">Owner:</span>
+                          <span className="text-[#464555]">{tx("Owner:")}</span>
                           <span className="font-medium text-[#131b2e]">{store.owner}</span>
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-[#464555]">Popular For:</span>
+                          <span className="text-[#464555]">{tx("Popular For:")}</span>
                           <span className="font-medium text-[#131b2e]">{store.popularFor}</span>
                         </div>
                       </div>
@@ -5554,27 +5581,27 @@ const UserDashboard = () => {
                       </h3>
                       <div className="space-y-2 text-sm">
                         <div className="flex justify-between">
-                          <span className="text-[#464555]">Opening Hours:</span>
+                          <span className="text-[#464555]">{tx("Opening Hours:")}</span>
                           <span className="font-medium text-[#131b2e]">{store.openHours}</span>
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-[#464555]">Delivery:</span>
+                          <span className="text-[#464555]">{tx("Delivery:")}</span>
                           <span className="font-medium text-[#131b2e]">{store.delivery}</span>
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-[#464555]">Payment Options:</span>
+                          <span className="text-[#464555]">{tx("Payment Options:")}</span>
                           <span className="font-medium text-[#131b2e]">{store.paymentOptions}</span>
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-[#464555]">Price Range:</span>
+                          <span className="text-[#464555]">{tx("Price Range:")}</span>
                           <span className="font-medium text-[#131b2e]">{store.priceRange}</span>
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-[#464555]">Distance:</span>
+                          <span className="text-[#464555]">{tx("Distance:")}</span>
                           <span className="font-medium text-[#131b2e]">{store.distance} km</span>
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-[#464555]">ETA:</span>
+                          <span className="text-[#464555]">{tx("ETA:")}</span>
                           <span className="font-medium text-[#131b2e]">{store.eta}</span>
                         </div>
                       </div>
@@ -5734,8 +5761,8 @@ const UserDashboard = () => {
                   ) : (
                     <div className="text-center py-8">
                       <Star size={36} className="mx-auto mb-3 text-gray-300" />
-                      <h3 className="text-lg font-medium text-[#131b2e] mb-1">No reviews yet</h3>
-                      <p className="text-[#777587] mb-4">Be the first to share your experience!</p>
+                      <h3 className="text-lg font-medium text-[#131b2e] mb-1">{tx("No reviews yet")}</h3>
+                      <p className="text-[#777587] mb-4">{tx("Be the first to share your experience!")}</p>
                       <Button
                         variant="primary"
                         icon={<PlusCircle size={16} />}
@@ -5837,15 +5864,15 @@ const UserDashboard = () => {
                     </h3>
                     <div className="space-y-2 text-sm">
                       <div className="flex justify-between">
-                        <span className="text-[#464555]">Distance from You:</span>
+                        <span className="text-[#464555]">{tx("Distance from You:")}</span>
                         <span className="font-medium text-[#131b2e]">{store.distance} km</span>
                       </div>
                       <div className="flex justify-between">
-                        <span className="text-[#464555]">Estimated Time:</span>
+                        <span className="text-[#464555]">{tx("Estimated Time:")}</span>
                         <span className="font-medium text-[#131b2e]">{store.eta}</span>
                       </div>
                       <div className="flex justify-between">
-                        <span className="text-[#464555]">Location:</span>
+                        <span className="text-[#464555]">{tx("Location:")}</span>
                         <span className="font-medium text-[#131b2e]">
                           {store.location.latitude.toFixed(4)}, {store.location.longitude.toFixed(4)}
                         </span>
@@ -6034,7 +6061,7 @@ const UserDashboard = () => {
                 </div>
                 <div>
                   <h3 className="text-sm font-semibold leading-none sm:text-[15px]">{t("chat_with_assistant")}</h3>
-                  <p className="mt-0.5 text-[10px] text-white/60 sm:text-xs">Powered by Gemini · Always online</p>
+                  <p className="mt-0.5 text-[10px] text-white/60 sm:text-xs">{tx("Powered by Gemini · Always online")}</p>
                 </div>
               </div>
               <button
@@ -6413,8 +6440,8 @@ const UserDashboard = () => {
               {currentUserProfile.savedLocations.length === 0 && (
                 <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[#d7c4b8] bg-[#faf9ff] py-6 text-center">
                   <MapPin size={28} className="text-[#4f46e5]/30" />
-                  <p className="text-sm font-medium text-[#464555]">No saved locations yet</p>
-                  <p className="max-w-[220px] text-xs text-[#777587]">Add your home, work, or favourite spots to get there faster.</p>
+                  <p className="text-sm font-medium text-[#464555]">{tx("No saved locations yet")}</p>
+                  <p className="max-w-[220px] text-xs text-[#777587]">{tx("Add your home, work, or favourite spots to get there faster.")}</p>
                 </div>
               )}
               {currentUserProfile.savedLocations.map((location, index) => (
@@ -6456,7 +6483,7 @@ const UserDashboard = () => {
                   value={currentLanguageCode}
                   onChange={(event) => {
                     const languageCode = event.target.value;
-                    localStorage.setItem("blipout_language", languageCode);
+                    setAppLanguage(languageCode);
                     setUserPreferences((prev) => ({ ...prev, languageCode }));
                     updateSessionProfile({ preferredLanguage: languageCode }, "customer").catch(() => {});
                     syncBackendData().catch(() => {});
@@ -6780,7 +6807,7 @@ const UserDashboard = () => {
     if (normalized === "cancelled") {
       return (
         <div className="flex items-center gap-1.5 mt-3">
-          <span className="text-xs font-semibold text-red-500">✕ Order Cancelled</span>
+          <span className="text-xs font-semibold text-red-500">{tx("✕ Order Cancelled")}</span>
         </div>
       );
     }
@@ -6875,11 +6902,11 @@ const UserDashboard = () => {
                   onChange={(e) => setSortOption(e.target.value)}
                   aria-label="Sort by"
                 >
-                  <option value="relevance">Relevance</option>
-                  <option value="rating">Highest Rated</option>
-                  <option value="distance">Nearest First</option>
-                  <option value="price-low">Price: Low to High</option>
-                  <option value="price-high">Price: High to Low</option>
+                  <option value="relevance">{tx("Relevance")}</option>
+                  <option value="rating">{tx("Highest Rated")}</option>
+                  <option value="distance">{tx("Nearest First")}</option>
+                  <option value="price-low">{tx("Price: Low to High")}</option>
+                  <option value="price-high">{tx("Price: High to Low")}</option>
                 </select>
                 <ChevronDown size={14} className="ml-1 text-[#777587]" />
               </div>
@@ -6933,7 +6960,7 @@ const UserDashboard = () => {
                 exit={{ opacity: 0, height: 0 }}
                 transition={{ duration: 0.2 }}
               >
-                <h3 className="font-medium text-[#131b2e] mb-3">Filter Results</h3>
+                <h3 className="font-medium text-[#131b2e] mb-3">{tx("Filter Results")}</h3>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
                   <div>
@@ -6945,7 +6972,7 @@ const UserDashboard = () => {
                       value={categoryFilter || ""}
                       onChange={(e) => setCategoryFilter(e.target.value || null)}
                     >
-                      <option value="">All Categories</option>
+                      <option value="">{tx("All Categories")}</option>
                       {Array.from(new Set(filteredResults.allProducts.map(p => p.category))).map(cat => (
                         <option key={cat} value={cat}>{cat}</option>
                       ))}
@@ -6961,7 +6988,7 @@ const UserDashboard = () => {
                       value={categoryFilter || ""}
                       onChange={(e) => setCategoryFilter(e.target.value || null)}
                     >
-                      <option value="">All Types</option>
+                      <option value="">{tx("All Types")}</option>
                       {Array.from(new Set(filteredResults.allProducts.map(p => p.storeType))).map(type => (
                         <option key={type} value={type}>{type.charAt(0).toUpperCase() + type.slice(1)}</option>
                       ))}
@@ -6975,11 +7002,11 @@ const UserDashboard = () => {
                     <select
                       className="w-full p-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#131b2e] focus:border-[#131b2e]"
                     >
-                      <option value="any">Any Distance</option>
-                      <option value="1">Within 1 km</option>
-                      <option value="2">Within 2 km</option>
-                      <option value="5">Within 5 km</option>
-                      <option value="10">Within 10 km</option>
+                      <option value="any">{tx("Any Distance")}</option>
+                      <option value="1">{tx("Within 1 km")}</option>
+                      <option value="2">{tx("Within 2 km")}</option>
+                      <option value="5">{tx("Within 5 km")}</option>
+                      <option value="10">{tx("Within 10 km")}</option>
                     </select>
                   </div>
                 </div>
@@ -7199,7 +7226,7 @@ const UserDashboard = () => {
                 <Marker
                   position={[userLocation.latitude, userLocation.longitude]}
                 >
-                  <Popup>Your location</Popup>
+                  <Popup>{tx("Your location")}</Popup>
                 </Marker>
                 <Circle
                   center={[userLocation.latitude, userLocation.longitude]}
@@ -7764,7 +7791,7 @@ const UserDashboard = () => {
                 <div className="flex items-start gap-3">
                   <MapPin size={18} className="mt-0.5 shrink-0 text-amber-600" />
                   <div>
-                    <p className="font-semibold text-amber-900">BlipOut isn&apos;t in your area yet</p>
+                    <p className="font-semibold text-amber-900">{tx("BlipOut isn't in your area yet")}</p>
                     <p className="mt-1 text-amber-700">
                       We&apos;re expanding fast. You can still browse stores, but ordering is only available in our approved service areas.
                     </p>
@@ -7773,15 +7800,26 @@ const UserDashboard = () => {
               </div>
             ) : null}
             {locationDenied ? (
-              <div className="mb-4 rounded-2xl border border-[#f6c6c6] bg-[#fff5f5] px-4 py-3 text-sm font-medium text-[#c24141]">
-                <div>Enable location to see stores near you.</div>
-                <button
-                  type="button"
-                  className="mt-3 min-h-12 rounded-full bg-[#4f46e5] px-5 font-semibold text-white"
-                  onClick={requestUserLocation}
-                >
-                  Share Location
-                </button>
+              <div className="mb-4 rounded-2xl border border-[#f6c6c6] bg-[#fff5f5] px-4 py-3 text-sm text-[#c24141]">
+                {locationPermBlocked ? (
+                  <>
+                    <p className="font-semibold">{tx("Location is blocked by your browser.")}</p>
+                    <p className="mt-1 font-normal text-[#c24141]/80">
+                      {tx("To fix: open your browser Settings → Site Settings → Location → allow blipout.com, then return here.")}
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p className="font-semibold">{tx("Enable location to see stores near you.")}</p>
+                    <button
+                      type="button"
+                      className="mt-3 min-h-12 rounded-full bg-[#4f46e5] px-5 font-semibold text-white"
+                      onClick={requestUserLocation}
+                    >
+                      {tx("Share Location")}
+                    </button>
+                  </>
+                )}
               </div>
             ) : null}
             <h2 className="text-2xl font-semibold text-[#131b2e] mb-6">
@@ -7921,7 +7959,7 @@ const UserDashboard = () => {
               searchTerm.trim() ? (
                 <div className="rounded-[28px] border border-[#131b2e]/8 bg-white px-6 py-12 text-center shadow-sm">
                   <Store className="mx-auto size-10 text-[#4f46e5]" />
-                  <h3 className="mt-4 text-xl font-semibold text-[#131b2e]">No stores found</h3>
+                  <h3 className="mt-4 text-xl font-semibold text-[#131b2e]">{tx("No stores found")}</h3>
                   <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#464555]">
                     Try a different search term or clear the search to browse nearby stores.
                   </p>
@@ -8266,11 +8304,11 @@ const UserDashboard = () => {
                       </h4>
                       <div className="text-xs space-y-1">
                         <div className="flex justify-between">
-                          <span className="text-[#464555]">Total:</span>
+                          <span className="text-[#464555]">{tx("Total:")}</span>
                           <span className="font-medium">{order.totalAmount}</span>
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-[#464555]">Payment:</span>
+                          <span className="text-[#464555]">{tx("Payment:")}</span>
                           <span>{order.paymentMethod}</span>
                         </div>
                         {order.instructions && (
@@ -8312,7 +8350,7 @@ const UserDashboard = () => {
               )) : (
                 <Card className="rounded-[28px] border border-dashed border-[#1d1714]/15 bg-white/80 p-8 text-center">
                   <CalendarIcon size={34} className="mx-auto mb-3 text-[#ba6a4c]" />
-                  <h3 className="text-lg font-semibold text-[#131b2e]">No scheduled deliveries yet</h3>
+                  <h3 className="text-lg font-semibold text-[#131b2e]">{tx("No scheduled deliveries yet")}</h3>
                   <p className="mt-2 text-sm text-[#464555]">
                     Once you place a wallet order, you can track its scheduled progress here.
                   </p>
@@ -8475,8 +8513,8 @@ const UserDashboard = () => {
                 {currentUserProfile.savedLocations.length === 0 && (
                   <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[#d7c4b8] bg-[#faf9ff] py-5 text-center">
                     <MapPin size={22} className="text-[#4f46e5]/30" />
-                    <p className="text-sm font-medium text-[#464555]">No saved locations</p>
-                    <p className="text-xs text-[#777587]">Tap below to add your first location</p>
+                    <p className="text-sm font-medium text-[#464555]">{tx("No saved locations")}</p>
+                    <p className="text-xs text-[#777587]">{tx("Tap below to add your first location")}</p>
                   </div>
                 )}
                 {currentUserProfile.savedLocations.map((location, index) => (
@@ -8786,7 +8824,7 @@ const UserDashboard = () => {
             <div className="mb-5 flex h-20 w-20 items-center justify-center rounded-full bg-[#f0eefd]">
               <Bookmark size={36} className="text-[#4f46e5]/40" />
             </div>
-            <h2 className="mb-2 text-lg font-bold text-[#131b2e]">Nothing saved yet</h2>
+            <h2 className="mb-2 text-lg font-bold text-[#131b2e]">{tx("Nothing saved yet")}</h2>
             <p className="mb-6 max-w-[260px] text-sm leading-relaxed text-[#777587]">
               Tap the bookmark on any product or store to save it here for quick access later.
             </p>
@@ -9452,7 +9490,7 @@ const UserDashboard = () => {
                 >
                   <label className="relative flex min-h-12 flex-1 items-center">
                     <Search size={18} className="absolute left-3 text-[#777587]" />
-                    <span className="sr-only">Search nearby stores and products</span>
+                    <span className="sr-only">{tx("Search nearby stores and products")}</span>
                     <input
                       type="search"
                       inputMode="search"
@@ -9510,7 +9548,7 @@ const UserDashboard = () => {
                     onClick={requestUserLocation}
                     className="min-h-10 rounded-full border border-[#4f46e5]/15 bg-white px-3 text-xs font-semibold text-[#3525cd] transition-colors hover:bg-[#e2e7ff]"
                   >
-                    Share Location
+                    {tx("Share Location")}
                   </button>
                 </div>
 
@@ -9571,14 +9609,14 @@ const UserDashboard = () => {
                     <div>
                       <MapPin size={28} className="mx-auto text-[#4f46e5]" />
                       <p className="mt-3 text-sm font-semibold text-[#131b2e]">
-                        Enable location to see stores near you
+                        {tx("Enable location to see stores near you")}
                       </p>
                       <button
                         type="button"
                         onClick={requestUserLocation}
                         className="mt-3 min-h-11 rounded-full bg-[#4f46e5] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#3525cd]"
                       >
-                        Share Location
+                        {tx("Share Location")}
                       </button>
                     </div>
                   </div>
@@ -9653,7 +9691,7 @@ const UserDashboard = () => {
                     <p className="text-sm font-semibold text-[#131b2e]">
                       Order from {activeOrder.store || activeOrder.storeName} is {activeOrder.status}
                     </p>
-                    <p className="text-xs text-[#464555]">Tap to track your order</p>
+                    <p className="text-xs text-[#464555]">{tx("Tap to track your order")}</p>
                   </div>
                 </div>
                 <ChevronRight size={16} className="text-[#464555]" />
@@ -9863,7 +9901,7 @@ const UserDashboard = () => {
                   <p className="text-3xl font-bold text-[#131b2e]">
                     ₹{walletBalance.toLocaleString("en-IN")}
                   </p>
-                  <p className="text-sm text-[#464555]">Current balance</p>
+                  <p className="text-sm text-[#464555]">{tx("Current balance")}</p>
                 </SheetHeader>
                 <div className="flex flex-wrap gap-3">
                   {[100, 250, 500, 1000].map((amt) => (
@@ -10038,13 +10076,13 @@ const UserDashboard = () => {
 	                    <OrderStatusBar status={selectedCustomerOrder.status} />
                     <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
                       <div className="rounded-2xl bg-[#f2f3ff] px-3 py-2">
-                        <div className="text-[#464555]">Payment</div>
+                        <div className="text-[#464555]">{tx("Payment")}</div>
                         <div className="font-medium text-[#221814]">
                           {selectedCustomerOrder.paymentMethod || "Wallet"}
                         </div>
                       </div>
                       <div className="rounded-2xl bg-[#f2f3ff] px-3 py-2">
-                        <div className="text-[#464555]">Total</div>
+                        <div className="text-[#464555]">{tx("Total")}</div>
                         <div className="font-medium text-[#221814]">
                           {formatDisplayRupees(
                             selectedCustomerOrder.totalAmount ||
@@ -10054,19 +10092,19 @@ const UserDashboard = () => {
                         </div>
                       </div>
                       <div className="rounded-2xl bg-[#f2f3ff] px-3 py-2">
-                        <div className="text-[#464555]">ETA</div>
+                        <div className="text-[#464555]">{tx("ETA")}</div>
                         <div className="font-medium text-[#221814]">
                           {liveEtaLabel}
                         </div>
                       </div>
                       <div className="rounded-2xl bg-[#f2f3ff] px-3 py-2">
-                        <div className="text-[#464555]">Address</div>
+                        <div className="text-[#464555]">{tx("Address")}</div>
                         <div className="font-medium text-[#221814]">
                           {formatRenderableValue(selectedCustomerOrder.address)}
                         </div>
                       </div>
                       <div className="rounded-2xl bg-[#f2f3ff] px-3 py-2">
-                        <div className="text-[#464555]">Rider</div>
+                        <div className="text-[#464555]">{tx("Rider")}</div>
                         <div className="font-medium text-[#221814]">
                           {selectedCustomerOrder.deliveryPerson || "Assigned when pickup is ready"}
                         </div>
@@ -10075,7 +10113,7 @@ const UserDashboard = () => {
                   </div>
 
                   <div className="rounded-[24px] border border-[#4f46e5]/10 bg-white/80 p-4">
-                    <h3 className="text-lg font-semibold text-[#221814]">Items in this order</h3>
+                    <h3 className="text-lg font-semibold text-[#221814]">{tx("Items in this order")}</h3>
                     <div className="mt-3 space-y-2">
                       {(customerOrderDetailState.items.length
                         ? customerOrderDetailState.items
@@ -10099,7 +10137,7 @@ const UserDashboard = () => {
                     <div className="rounded-[24px] border border-[#4f46e5]/10 bg-white/80 p-4">
                       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                         <div>
-                          <h3 className="text-lg font-semibold text-[#221814]">Track Delivery</h3>
+                          <h3 className="text-lg font-semibold text-[#221814]">{tx("Track Delivery")}</h3>
                           <p className="mt-1 text-sm text-[#464555]">
                             {selectedCustomerOrder.deliveryPerson
                               ? `${selectedCustomerOrder.deliveryPerson} is currently moving from the store to your delivery point.`
@@ -10117,7 +10155,7 @@ const UserDashboard = () => {
                       </div>
                       {selectedOrderRouteCoords ? (
                         <div className="mt-4">
-                          <h4 className="text-sm font-semibold text-[#221814]">View Route</h4>
+                          <h4 className="text-sm font-semibold text-[#221814]">{tx("View Route")}</h4>
                           <div className="mobile-order-route-map mt-3 h-48 overflow-hidden rounded-xl border border-[#4f46e5]/10">
                             <MapContainer
                               center={selectedOrderRouteCoords.origin}
@@ -10138,10 +10176,10 @@ const UserDashboard = () => {
                               ) : (
                                 <>
                                   <Marker position={selectedOrderRouteCoords.origin}>
-                                    <Popup>Store</Popup>
+                                    <Popup>{tx("Store")}</Popup>
                                   </Marker>
                                   <Marker position={selectedOrderRouteCoords.destination}>
-                                    <Popup>Delivery point</Popup>
+                                    <Popup>{tx("Delivery point")}</Popup>
                                   </Marker>
                                   <Polyline
                                     positions={[
@@ -10164,7 +10202,7 @@ const UserDashboard = () => {
 
                   {customerOrderDetailState.proofs.length ? (
                     <div className="rounded-[24px] border border-[#4f46e5]/10 bg-white/80 p-4">
-                      <h3 className="text-lg font-semibold text-[#221814]">Proof photos</h3>
+                      <h3 className="text-lg font-semibold text-[#221814]">{tx("Proof photos")}</h3>
                       <div className="mt-3 flex gap-3 overflow-x-auto pb-1">
 	                        {customerOrderDetailState.proofs.map((proof) => {
                             const proofUrl = resolveAssetUrl(proof.file_url || proof.url);
@@ -10211,10 +10249,10 @@ const UserDashboard = () => {
               <ScrollArea className="max-h-[72vh] px-4 py-4 sm:px-6 sm:py-5">
                 <div className="space-y-5">
                   <div className="rounded-[24px] border border-[#4f46e5]/10 bg-white/85 p-4">
-                    <h3 className="text-base font-semibold text-[#221814]">Order conversation</h3>
+                    <h3 className="text-base font-semibold text-[#221814]">{tx("Order conversation")}</h3>
                     <div className="mt-3 space-y-2">
                       {isOrderDetailLoading ? (
-                        <p className="text-sm text-[#464555]">Loading comments…</p>
+                        <p className="text-sm text-[#464555]">{tx("Loading comments…")}</p>
                       ) : customerOrderDetailState.comments.length ? (
                         customerOrderDetailState.comments.map((comment) => (
                           <div key={comment.id || comment.created_at} className="flex items-start gap-2">
@@ -10230,7 +10268,7 @@ const UserDashboard = () => {
                           </div>
                         ))
                       ) : (
-                        <p className="text-sm text-[#464555]">No messages yet. Add an instruction for the store.</p>
+                        <p className="text-sm text-[#464555]">{tx("No messages yet. Add an instruction for the store.")}</p>
                       )}
                     </div>
                     <div className="mt-3 space-y-2">
@@ -10254,7 +10292,7 @@ const UserDashboard = () => {
 
                   {["Delivered", "delivered"].includes(getOrderStatus(selectedCustomerOrder, "")) && (
                     <div className="rounded-[24px] border border-[#f59e0b]/20 bg-[#fffbeb]/80 p-4">
-                      <h3 className="text-base font-semibold text-[#221814]">Return item</h3>
+                      <h3 className="text-base font-semibold text-[#221814]">{tx("Return item")}</h3>
                       {returnRequest ? (
                         <div className="mt-3 space-y-2">
                           <div className={`rounded-2xl px-4 py-3 text-sm font-medium ${returnRequest.status === "approved" ? "bg-[#edf9f1] text-[#1f8f4f]" : returnRequest.status === "rejected" ? "bg-[#fff5f5] text-[#dc2626]" : "bg-[#fff8e6] text-[#92600a]"}`}>
@@ -10278,13 +10316,13 @@ const UserDashboard = () => {
                             onChange={(e) => setReturnReason(e.target.value)}
                             className="mt-3 w-full rounded-xl border border-[#f59e0b]/30 bg-white px-4 py-2.5 text-sm focus:border-[#f59e0b] focus:outline-none"
                           >
-                            <option value="">Select reason</option>
-                            <option value="wrong_item">Wrong item delivered</option>
-                            <option value="damaged">Item damaged or defective</option>
-                            <option value="not_as_described">Not as described</option>
-                            <option value="missing_parts">Missing parts or accessories</option>
-                            <option value="quality_issue">Quality not satisfactory</option>
-                            <option value="other">Other</option>
+                            <option value="">{tx("Select reason")}</option>
+                            <option value="wrong_item">{tx("Wrong item delivered")}</option>
+                            <option value="damaged">{tx("Item damaged or defective")}</option>
+                            <option value="not_as_described">{tx("Not as described")}</option>
+                            <option value="missing_parts">{tx("Missing parts or accessories")}</option>
+                            <option value="quality_issue">{tx("Quality not satisfactory")}</option>
+                            <option value="other">{tx("Other")}</option>
                           </select>
                           <textarea
                             value={returnDetails}
@@ -10312,7 +10350,7 @@ const UserDashboard = () => {
                   )}
 
                   <div className="rounded-[24px] border border-[#4f46e5]/10 bg-white/85 p-4">
-                    <h3 className="text-base font-semibold text-[#221814]">Disputes</h3>
+                    <h3 className="text-base font-semibold text-[#221814]">{tx("Disputes")}</h3>
                     {customerOrderDetailState.dispute ? (
                       <div className="mt-3 rounded-2xl bg-[#f2f3ff] px-4 py-3">
                         <p className="text-sm font-medium text-[#221814]">
@@ -10476,11 +10514,11 @@ function StoreNavigationDrawer({ store, userLocation, route, loading, onClose })
               {totalDuration}&nbsp;·&nbsp;{totalDistance}
             </p>
           ) : loading ? (
-            <p className="mt-0.5 text-xs text-indigo-300">Calculating route…</p>
+            <p className="mt-0.5 text-xs text-indigo-300">{tx("Calculating route…")}</p>
           ) : !userLocation ? (
-            <p className="mt-0.5 text-xs text-indigo-300">Enable location for turn-by-turn directions</p>
+            <p className="mt-0.5 text-xs text-indigo-300">{tx("Enable location for turn-by-turn directions")}</p>
           ) : (
-            <p className="mt-0.5 text-xs text-indigo-300">Showing store location</p>
+            <p className="mt-0.5 text-xs text-indigo-300">{tx("Showing store location")}</p>
           )}
         </div>
         {totalDuration && (
@@ -10512,7 +10550,7 @@ function StoreNavigationDrawer({ store, userLocation, route, loading, onClose })
               </Marker>
               {userLocation && (
                 <Marker position={[userLocation.latitude, userLocation.longitude]}>
-                  <Popup>You are here</Popup>
+                  <Popup>{tx("You are here")}</Popup>
                 </Marker>
               )}
             </>
@@ -10523,7 +10561,7 @@ function StoreNavigationDrawer({ store, userLocation, route, loading, onClose })
           <div className="absolute inset-0 flex items-center justify-center bg-white/60 backdrop-blur-sm">
             <div className="flex flex-col items-center gap-2">
               <div className="h-8 w-8 animate-spin rounded-full border-4 border-[#4f46e5] border-t-transparent" />
-              <span className="text-xs font-semibold text-[#4f46e5]">Finding best route…</span>
+              <span className="text-xs font-semibold text-[#4f46e5]">{tx("Finding best route…")}</span>
             </div>
           </div>
         )}
@@ -10570,14 +10608,14 @@ function StoreNavigationDrawer({ store, userLocation, route, loading, onClose })
           ) : !loading && userLocation ? (
             <div className="flex flex-col items-center justify-center gap-2 py-10 text-center text-sm text-[#464555]">
               <Navigation size={28} className="text-[#4f46e5]/40" />
-              <p>Route could not be computed.</p>
-              <p className="text-xs">Check your connection and try again.</p>
+              <p>{tx("Route could not be computed.")}</p>
+              <p className="text-xs">{tx("Check your connection and try again.")}</p>
             </div>
           ) : !userLocation ? (
             <div className="flex flex-col items-center justify-center gap-2 py-10 text-center text-sm text-[#464555]">
               <MapPin size={28} className="text-[#4f46e5]/40" />
-              <p className="font-medium text-[#131b2e]">Location not shared</p>
-              <p className="text-xs">Allow location access to get turn-by-turn directions.</p>
+              <p className="font-medium text-[#131b2e]">{tx("Location not shared")}</p>
+              <p className="text-xs">{tx("Allow location access to get turn-by-turn directions.")}</p>
             </div>
           ) : null}
         </div>
@@ -10660,7 +10698,7 @@ export function AddressPickerModal({ onSave, onClose }) {
     <div className="fixed inset-0 z-[200] flex items-end justify-center bg-black/50 p-4 sm:items-center" onClick={onClose}>
       <div className="w-full max-w-lg rounded-2xl bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between border-b border-[#e8e6f0] px-5 py-4">
-          <h2 className="text-lg font-bold text-[#131b2e]">Add delivery location</h2>
+          <h2 className="text-lg font-bold text-[#131b2e]">{tx("Add delivery location")}</h2>
           <button onClick={onClose} className="rounded-full p-2 text-[#777587] hover:bg-[#f2f1fa]"><X size={18} /></button>
         </div>
         <div className="p-5 space-y-4">
@@ -10688,7 +10726,7 @@ export function AddressPickerModal({ onSave, onClose }) {
             {(results.length > 0 || searching) && (
               <div className="absolute left-0 right-0 top-full z-10 mt-1 rounded-xl border border-[#e8e6f0] bg-white shadow-lg overflow-hidden">
                 {searching ? (
-                  <div className="px-4 py-3 text-sm text-[#777587]">Searching…</div>
+                  <div className="px-4 py-3 text-sm text-[#777587]">{tx("Searching…")}</div>
                 ) : (
                   results.map((r, i) => (
                     <button
@@ -10722,7 +10760,7 @@ export function AddressPickerModal({ onSave, onClose }) {
           )}
 
           <div>
-            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#777587]">Location label</label>
+            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#777587]">{tx("Location label")}</label>
             <div className="flex gap-2 flex-wrap">
               {["Home", "Work", "Other"].map((l) => (
                 <button
@@ -10747,7 +10785,7 @@ export function AddressPickerModal({ onSave, onClose }) {
           </div>
 
           <div className="flex gap-3 pt-1">
-            <button type="button" onClick={onClose} className="flex-1 rounded-full border border-[#e8e6f0] py-3 text-sm font-semibold text-[#464555]">Cancel</button>
+            <button type="button" onClick={onClose} className="flex-1 rounded-full border border-[#e8e6f0] py-3 text-sm font-semibold text-[#464555]">{tx("Cancel")}</button>
             <button
               type="button"
               onClick={handleSave}

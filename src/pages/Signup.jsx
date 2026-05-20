@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useAutoTranslate } from "@/hooks/useAutoTranslate";
 import { Link, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { CheckCircle2, Eye, EyeOff, FileText, Gift, ShieldCheck, ShoppingBag, ShoppingCart, Store, Truck } from "lucide-react";
@@ -99,6 +100,8 @@ function readLegalAcceptance(baseKey, role) {
 }
 
 export default function Signup({ initialRole }) {
+  const { tx } = useAutoTranslate();
+
   const { isSignedIn } = useAuth();
   const { register } = useHostedAuthActions();
   const navigate = useNavigate();
@@ -383,7 +386,7 @@ export default function Signup({ initialRole }) {
                         <Truck size={20} />
                       </span>
                       <div>
-                        <h3 className="text-base font-black text-[#131b2e]">Operations-issued credentials</h3>
+                        <h3 className="text-base font-black text-[#131b2e]">{tx("Operations-issued credentials")}</h3>
                         <p className="mt-2 text-sm font-semibold leading-6 text-[#464555]">
                           Delivery partners are approved and created by BlipOut operations. This keeps pickup queues, customer details, and proof workflows protected.
                         </p>
@@ -491,7 +494,7 @@ export default function Signup({ initialRole }) {
                 )}
 
                 <div className="mt-5">
-                  <p className="mb-2 text-xs font-bold uppercase tracking-[0.14em] text-[#9896ad]">Account type</p>
+                  <p className="mb-2 text-xs font-bold uppercase tracking-[0.14em] text-[#9896ad]">{tx("Account type")}</p>
                   <div className="grid grid-cols-3 gap-2">
                     {[
                       { id: USER_ROLES.CUSTOMER, label: "Customer", desc: "Browse & shop", Icon: ShoppingBag },
@@ -542,7 +545,7 @@ export default function Signup({ initialRole }) {
                           <CheckCircle2 size={14} /> Accepted
                         </span>
                       ) : (
-                        <span className="shrink-0 text-xs font-bold text-[#4f46e5]">Read &amp; accept</span>
+                        <span className="shrink-0 text-xs font-bold text-[#4f46e5]">{tx("Read &amp; accept")}</span>
                       )}
                     </button>
                   ))}
@@ -599,7 +602,7 @@ export default function Signup({ initialRole }) {
                 </span>
                 <div>
                   <h3 className="text-lg font-bold text-[#131b2e]">{activeLegal.title}</h3>
-                  <p className="text-xs text-[#464555]">Scroll to the bottom to accept.</p>
+                  <p className="text-xs text-[#464555]">{tx("Scroll to the bottom to accept.")}</p>
                 </div>
               </div>
               <div

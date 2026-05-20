@@ -5,10 +5,16 @@ import { useAppShellHeaderVisibility } from "@/hooks/useAppShellHeaderVisibility
 import { useTranslation } from "react-i18next";
 
 // ─── Language Switcher ─────────────────────────────────────────────────────────
+function getStoredUILang() {
+  try { return localStorage.getItem("blipout_language") || "en"; } catch { return "en"; }
+}
+
 function LanguageSwitcher({ compact = false }) {
   const { i18n, t } = useTranslation();
   const [open, setOpen] = useState(false);
-  const current = i18n.language?.startsWith("te") ? "te" : "en";
+  const [switching, setSwitching] = useState(false);
+  // Read from blipout_language directly so indicator stays correct after page reload
+  const [current, setCurrent] = useState(getStoredUILang);
 
   const options = [
     { code: "en", label: t("english"), native: "English" },
@@ -16,8 +22,8 @@ function LanguageSwitcher({ compact = false }) {
   ];
 
   const handleSelect = (code) => {
+    if (code === current) { setOpen(false); return; }
     i18n.changeLanguage(code);
-    // Sync strings.js legacy system so UserDashboard also picks up the language
     localStorage.setItem("blipout_language", code);
     try {
       const raw = localStorage.getItem("blipout_user_preferences");
@@ -27,20 +33,25 @@ function LanguageSwitcher({ compact = false }) {
         localStorage.setItem("blipout_user_preferences", JSON.stringify(prefs));
       }
     } catch (e) { void e; }
+    setCurrent(code);
     setOpen(false);
+    setSwitching(true);
+    // Reload so the page renders fresh with the new language in localStorage cache
+    window.setTimeout(() => window.location.reload(), 80);
   };
 
   return (
     <div className="relative">
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-1.5 rounded-full border border-[#131b2e]/10 bg-white px-2.5 py-1.5 text-xs font-bold text-[#464555] transition hover:border-[#4f46e5]/30 hover:text-[#4f46e5]"
+        onClick={() => !switching && setOpen((v) => !v)}
+        disabled={switching}
+        className="flex items-center gap-1.5 rounded-full border border-[#131b2e]/10 bg-white px-2.5 py-1.5 text-xs font-bold text-[#464555] transition hover:border-[#4f46e5]/30 hover:text-[#4f46e5] disabled:opacity-60"
         aria-label={t("language")}
       >
-        <Globe size={13} />
-        {compact ? null : <span>{current === "te" ? "తె" : "EN"}</span>}
-        <ChevronDown size={11} className={`transition-transform ${open ? "rotate-180" : ""}`} />
+        <Globe size={13} className={switching ? "animate-spin" : ""} />
+        {compact ? null : <span>{switching ? "…" : current === "te" ? "తె" : "EN"}</span>}
+        {!switching && <ChevronDown size={11} className={`transition-transform ${open ? "rotate-180" : ""}`} />}
       </button>
       {open && (
         <>

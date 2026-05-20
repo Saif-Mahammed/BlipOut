@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useAutoTranslate } from "@/hooks/useAutoTranslate";
 import { Link, useNavigate } from "react-router-dom";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { forgotPassword, resetPassword } from "@/lib/api";
@@ -17,6 +18,8 @@ function isStrongPassword(password) {
 }
 
 export default function ForgotPassword() {
+  const { tx } = useAutoTranslate();
+
   const navigate = useNavigate();
   const { showToast } = useToast();
   const [phone, setPhone] = useState("");
@@ -120,7 +123,7 @@ export default function ForgotPassword() {
         {otpSent ? (
           <div className="mt-5 space-y-4">
             <div className="space-y-2">
-              <Label>WhatsApp OTP</Label>
+              <Label>{tx("WhatsApp OTP")}</Label>
               <OtpInput value={otp} onChange={setOtp} disabled={isLoading} />
             </div>
             <PasswordField
