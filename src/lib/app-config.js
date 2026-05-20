@@ -32,7 +32,7 @@ export const PRODUCT_SURFACES = {
   VENDOR: {
     product: "BlipOut Vendor",
     purpose: "Small vendors/street vendors",
-    domain: "vendor.blipout.com",
+    domain: "blipout.com",
     app: "Vendor Lite app",
     role: USER_ROLES.THELA_VENDOR,
     pathBase: "/vendor",

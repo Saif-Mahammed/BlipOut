@@ -59,7 +59,6 @@ const allowedOrigins = [
   "http://blipout.com",
   "http://www.blipout.com",
   "https://blipout.com",
-  "https://vendor.blipout.com",
   "https://driver.blipout.com",
   ...(env.nodeEnv === "production"
     ? []
