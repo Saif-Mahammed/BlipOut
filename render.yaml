@@ -5,6 +5,7 @@ services:
     region: singapore
     plan: free
     buildCommand: npm ci --omit=dev
+    preDeployCommand: node server/scripts/run-migrations.js
     startCommand: node server/src/index.js
     healthCheckPath: /api/health
     envVars:
