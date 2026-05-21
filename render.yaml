@@ -1,0 +1,67 @@
+services:
+  - type: web
+    name: blipout-api
+    runtime: node
+    region: singapore
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: node server/src/index.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: APP_URL
+        value: https://blipout.com
+      - key: CORS_ORIGINS
+        value: https://blipout.com,https://www.blipout.com
+      - key: AUTH_PROVIDER
+        value: local
+      - key: ENABLE_DEV_AUTH_BYPASS
+        value: false
+      - key: LOCAL_AUTH_JWT_SECRET
+        value: u7KI94i1y7UD-Lpxe5McpYK4_n26eous0795j7cQ1dfhLBHhpAxuWqPvR3bCKKaW
+      - key: LOCAL_AUTH_JWT_EXPIRES_IN
+        value: 14d
+      - key: GEMINI_API_KEY
+        value: AIzaSyBRqUQ9mRTfHnqVW0TnxI8JQLKnPhDuQPw
+      - key: GEMINI_MODEL
+        value: gemini-2.0-flash
+      - key: GROQ_API_KEY
+        value: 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
+      - key: GROQ_MODEL
+        value: llama-3.3-70b-versatile
+      - key: RAZORPAY_KEY_ID
+        value: rzp_live_SoXZEMNGxDlKm6
+      - key: RAZORPAY_KEY_SECRET
+        value: 0cn2Mg570bsRuVRbCFG1aap2
+      - key: VAPID_PUBLIC_KEY
+        value: BEXgql6Tordx7sqdO5O18t5Bh1VB6CKvBsgnfgvYKpwRdREKyNO6AvbcHrXiWCHgWc4hWzICMz0CK1H_oAItiTM
+      - key: VAPID_PRIVATE_KEY
+        value: 8mHBhBgqGG9aLBDG5v-WQ3x1b1rP0lIKvxw2Evn0_u4
+      - key: VAPID_EMAIL
+        value: mailto:contact@blipout.com
+      - key: GOOGLE_MAPS_API_KEY
+        value: AIzaSyCMcoUBCSCFGCLKN0QfXFgSxPvKKUY8fiE
+      - key: ADMIN_PANEL_USERNAME
+        value: blipout
+      - key: ADMIN_PANEL_PASSWORD_HASH
+        value: "$2b$12$9aPw4UH02ySOJRy1cQ566O/iOfVJOOWP1KCSWzLOaLSAoRQYVXRH."
+      - key: MAX_PROOF_FILE_SIZE_MB
+        value: 8
+      - key: MSG91_AUTH_KEY
+        value: placeholder
+      - key: MSG91_WHATSAPP_SENDER
+        value: placeholder
+      - key: DATABASE_URL
+        fromDatabase:
+          name: blipout-db
+          property: connectionString
+
+databases:
+  - name: blipout-db
+    region: singapore
+    plan: free
+    databaseName: blipout
+    user: blipout

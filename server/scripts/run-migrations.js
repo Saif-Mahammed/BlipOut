@@ -13,14 +13,8 @@ const __dirname = path.dirname(__filename);
 const migrationsDir = path.resolve(__dirname, "../../db/migrations");
 
 function migrationSortKey(file) {
-  if (/^\d{8}/.test(file)) {
-    return `0_${file}`;
-  }
-
-  if (/^\d{3}/.test(file)) {
-    return `1_${file}`;
-  }
-
+  if (/^\d{8}/.test(file)) return `0_${file}`;
+  if (/^\d{3}/.test(file)) return `1_${file}`;
   return `2_${file}`;
 }
 
@@ -31,7 +25,7 @@ async function main() {
   try {
     const files = (await fs.readdir(migrationsDir))
       .filter((file) => file.endsWith(".sql"))
-      .sort((left, right) => migrationSortKey(left).localeCompare(migrationSortKey(right)));
+      .sort((a, b) => migrationSortKey(a).localeCompare(migrationSortKey(b)));
 
     for (const file of files) {
       const sql = await fs.readFile(path.join(migrationsDir, file), "utf8");
