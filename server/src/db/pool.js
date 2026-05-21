@@ -1,11 +1,19 @@
-import { Pool } from "pg";
 import { env } from "../config/env.js";
 
-let pool;
+// PGLITE_DATA_DIR → embedded PostgreSQL (no external DB).
+// DATABASE_URL    → standard pg.Pool connection.
+const USE_PGLITE = Boolean(process.env.PGLITE_DATA_DIR);
 
-export function getPool() {
-  if (!pool) {
-    pool = new Pool({
+let _pool = null;
+let _pglite = null;
+let _pgModule = null;
+
+async function ensurePg() {
+  if (!_pgModule) {
+    _pgModule = await import("pg");
+  }
+  if (!_pool) {
+    _pool = new _pgModule.Pool({
       connectionString: env.databaseUrl,
       max: env.nodeEnv === "production" ? 5 : 20,
       idleTimeoutMillis: 30000,
@@ -15,17 +23,38 @@ export function getPool() {
       query_timeout: 30000,
       ssl: env.nodeEnv === "production" ? { rejectUnauthorized: false } : false,
     });
-
-    pool.on("error", (error) => {
-      console.error("Postgres pool error.", error);
-    });
+    _pool.on("error", (err) => console.error("Postgres pool error.", err));
   }
+  return _pool;
+}
 
-  return pool;
+async function ensurePglite() {
+  if (!_pglite) {
+    const { PGlite } = await import("@electric-sql/pglite");
+    _pglite = await PGlite.create(process.env.PGLITE_DATA_DIR);
+    console.log(`[db] PGlite embedded PostgreSQL at ${process.env.PGLITE_DATA_DIR}`);
+  }
+  return _pglite;
+}
+
+// getPool() kept for backward compatibility — callers that need the raw pool object
+export function getPool() {
+  if (USE_PGLITE) return null; // pglite is accessed async only
+  return _pool; // may be null until first query(); that's fine for callers that check
 }
 
 export async function query(text, params = []) {
-  return getPool().query(text, params);
+  if (USE_PGLITE) {
+    const db = await ensurePglite();
+    const result = await db.query(text, params ?? []);
+    // Normalize pglite result shape to match pg shape
+    return {
+      rows: result.rows ?? [],
+      rowCount: result.affectedRows ?? result.rows?.length ?? 0,
+    };
+  }
+  const pool = await ensurePg();
+  return pool.query(text, params);
 }
 
 export async function verifyDatabaseConnection() {
@@ -33,13 +62,14 @@ export async function verifyDatabaseConnection() {
 }
 
 export async function closeDatabasePool() {
-  if (!pool) {
+  if (USE_PGLITE) {
+    if (_pglite) { await _pglite.close(); _pglite = null; }
     return;
   }
-
-  const currentPool = pool;
-  pool = null;
-  await currentPool.end();
+  if (!_pool) return;
+  const p = _pool;
+  _pool = null;
+  await p.end();
 }
 
 process.on("uncaughtException", (err) => {
@@ -50,11 +80,7 @@ process.on("uncaughtException", (err) => {
     err.code === "ETIMEDOUT" ||
     (err.message && err.message.includes("Connection terminated"))
   ) {
-    console.error(
-      "[DB Pool] Transient connection error (server stays up):",
-      err.code,
-      err.message
-    );
+    console.error("[DB] Transient connection error (server stays up):", err.code, err.message);
   } else {
     console.error("[Uncaught Exception]", err);
     process.exit(1);

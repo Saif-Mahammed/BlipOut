@@ -142,9 +142,10 @@ if (env.enableDevAuthBypass && env.nodeEnv === "production") {
 }
 
 export function assertServerEnv() {
-  if (!env.databaseUrl) {
+  const hasPglite = Boolean(process.env.PGLITE_DATA_DIR);
+  if (!env.databaseUrl && !hasPglite) {
     throw new Error(
-      "DATABASE_URL is required in production. For local development, start Postgres on 127.0.0.1:5432 or set LOCAL_DATABASE_URL / DATABASE_URL in server/.env.",
+      "DATABASE_URL or PGLITE_DATA_DIR is required. Set DATABASE_URL for external Postgres, or PGLITE_DATA_DIR for embedded storage.",
     );
   }
 
@@ -184,7 +185,9 @@ if (env.nodeEnv === "production") {
     );
   }
 
-  const missing = REQUIRED_IN_PRODUCTION.filter((key) => !process.env[key]);
+  const hasPglite = Boolean(process.env.PGLITE_DATA_DIR);
+  const required = REQUIRED_IN_PRODUCTION.filter((k) => !(k === "DATABASE_URL" && hasPglite));
+  const missing = required.filter((key) => !process.env[key]);
   if (missing.length > 0) {
     console.error(`[STARTUP] Missing required environment variables: ${missing.join(", ")}`);
     process.exit(1);
