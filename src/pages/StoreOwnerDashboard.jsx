@@ -141,7 +141,6 @@ import {
 import { BlipOutWordmark } from "@/components/brand/BlipOutWordmark";
 import StoreApprovalPending from "@/pages/StoreApprovalPending";
 
-const SalesBarChart = lazy(() => import("@/components/SalesBarChart"));
 
 function mergeOrdersById(baseOrders = [], incomingOrders = []) {
   const merged = new Map();
@@ -730,7 +729,6 @@ const customerData = [];
 const orderStatusData = [];
 
 // Weekly sales data for charts
-const weeklySalesData = [];
 
 // Daily sales data by hour
 const dailySalesData = [];
@@ -3068,7 +3066,7 @@ const StoreOwnerDashboard = () => {
                 d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"
               />
             </svg>
-            {tx("Dashboard")}
+            {t("dashboard")}
           </Button>
 
           <Button
@@ -3093,7 +3091,7 @@ const StoreOwnerDashboard = () => {
                 d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2 M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"
               />
             </svg>
-            {tx("Orders")}
+            {t("orders")}
             {orders.filter((o) => o.status === "Pending" || o.status === "pending").length > 0 && (
               <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] text-white">
                 {orders.filter((o) => o.status === "Pending" || o.status === "pending").length}
@@ -3123,7 +3121,7 @@ const StoreOwnerDashboard = () => {
                 d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"
               />
             </svg>
-            {tx("Inventory")}
+            {t("inventory")}
           </Button>
 
           <Button
@@ -3154,7 +3152,7 @@ const StoreOwnerDashboard = () => {
                 d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
               />
             </svg>
-            {tx("Settings")}
+            {t("settings")}
           </Button>
 
           <Separator className="my-3 sm:my-4" />
@@ -3185,7 +3183,7 @@ const StoreOwnerDashboard = () => {
                 d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"
               />
             </svg>
-            Logout
+            {t("logout")}
           </Button>
         </div>
       </>
@@ -4614,73 +4612,6 @@ const StoreOwnerDashboard = () => {
               </CardContent>
             </Card>
 
-            {/* Analytics */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <Card>
-                <CardHeader className="pb-2">
-                  <CardTitle className="text-lg sm:text-xl">
-                    Sales Overview
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="mb-4">
-                    <h3 className="text-sm sm:text-base font-medium mb-3">
-                      Weekly Sales
-                    </h3>
-                    <div className="h-40">
-                      {isLoading ? (
-                        <Skeleton className="h-full w-full bg-gray-200 rounded" />
-                      ) : (
-                        <Suspense fallback={<Skeleton className="h-full w-full bg-gray-200 rounded" />}>
-                          <SalesBarChart data={weeklySalesData} />
-                        </Suspense>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-4">
-                    <Card className="p-3">
-                      <p className="text-xs sm:text-sm font-medium text-muted-foreground">
-                        {tx("Total Orders")}
-                      </p>
-                      <p className="text-xl sm:text-2xl font-bold mt-1">
-                        {isLoading ? (
-                          <Skeleton className="h-8 w-16 bg-gray-200" />
-                        ) : (
-                          completedOrders
-                        )}
-                      </p>
-                      <p className="text-xs sm:text-sm text-green-500 font-medium">
-                        {isLoading ? (
-                          <Skeleton className="h-4 w-24 bg-gray-200" />
-                        ) : (
-                          "↑ 12% from last week"
-                        )}
-                      </p>
-                    </Card>
-                    <Card className="p-3">
-                      <p className="text-xs sm:text-sm font-medium text-muted-foreground">
-                        Avg. Order Value
-                      </p>
-                      <p className="text-xl sm:text-2xl font-bold mt-1">
-                        {isLoading ? (
-                          <Skeleton className="h-8 w-16 bg-gray-200" />
-                        ) : (
-                          "₹478"
-                        )}
-                      </p>
-                      <p className="text-xs sm:text-sm text-green-500 font-medium">
-                        {isLoading ? (
-                          <Skeleton className="h-4 w-24 bg-gray-200" />
-                        ) : (
-                          "↑ 5% from last week"
-                        )}
-                      </p>
-                    </Card>
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
           </div>
         </div>
       </div>
@@ -9274,13 +9205,13 @@ const StoreOwnerDashboard = () => {
 
       {/* Loading Overlay */}
       {isLoading && (
-        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[linear-gradient(180deg,#fbf7f1_0%,#f1e8dc_100%)]">
-          <div className="max-w-sm rounded-[1.6rem] border border-[#171b1a]/8 bg-[linear-gradient(180deg,rgba(255,252,248,0.98),rgba(248,243,237,0.94))] p-6 text-center shadow-[0_24px_60px_rgba(24,25,24,0.12)]">
-            <Loader2 className="mx-auto mb-4 h-12 w-12 animate-spin text-[#1f2b27]" />
-            <h3 className="mb-2 text-xl font-bold text-[#1f2b27]">
+        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#faf8ff]">
+          <div className="max-w-sm rounded-[1.6rem] border border-[#4f46e5]/12 bg-white p-6 text-center shadow-[0_24px_60px_rgba(79,70,229,0.12)]">
+            <Loader2 className="mx-auto mb-4 h-12 w-12 animate-spin text-[#4f46e5]" />
+            <h3 className="mb-2 text-xl font-bold text-[#131b2e]">
               Loading {APP_NAME}
             </h3>
-            <p className="text-[#5f625f]">
+            <p className="text-[#464555]">
               Setting up your store dashboard, {ownerDisplayName}...
             </p>
           </div>

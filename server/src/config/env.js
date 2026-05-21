@@ -168,7 +168,6 @@ export function assertServerEnv() {
 
 const REQUIRED_IN_PRODUCTION = [
   "DATABASE_URL",
-  "REDIS_URL",
   "LOCAL_AUTH_JWT_SECRET",
   "MSG91_AUTH_KEY",
   "MSG91_WHATSAPP_SENDER",
