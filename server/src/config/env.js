@@ -94,6 +94,7 @@ export const env = {
   smtpPass: process.env.SMTP_PASS || "",
   smtpFrom: process.env.SMTP_FROM || "BlipOut <noreply@blipout.com>",
   otpExpiryMinutes: Number(process.env.OTP_EXPIRY_MINUTES || 10),
+  signupPhoneOtpRequired: process.env.SIGNUP_PHONE_OTP_REQUIRED === "true",
   adminPanelUsername: process.env.ADMIN_PANEL_USERNAME || "blipout",
   adminPanelPasswordHash: process.env.ADMIN_PANEL_PASSWORD_HASH || "",
   adminTotpSecret: process.env.ADMIN_TOTP_SECRET || "",

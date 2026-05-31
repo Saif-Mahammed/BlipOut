@@ -21,6 +21,8 @@ services:
         value: local
       - key: ENABLE_DEV_AUTH_BYPASS
         value: false
+      - key: SIGNUP_PHONE_OTP_REQUIRED
+        value: false
       - key: LOCAL_AUTH_JWT_SECRET
         sync: false
       - key: LOCAL_AUTH_JWT_EXPIRES_IN

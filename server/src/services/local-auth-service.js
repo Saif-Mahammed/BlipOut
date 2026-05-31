@@ -161,10 +161,10 @@ export async function registerWithLocalAuth(input) {
           email_verified,
           phone_verified
         )
-        values ($1, 'local', $2, $3, $4, $5, $6, false, true)
+        values ($1, 'local', $2, $3, $4, $5, $6, false, $7)
         returning *
       `,
-      [authSubject, email, input.fullName, input.phone, role, passwordHash],
+      [authSubject, email, input.fullName, input.phone, role, passwordHash, input.phoneVerified !== false],
     );
 
     const profile = inserted.rows[0];

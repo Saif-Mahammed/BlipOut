@@ -18,6 +18,7 @@ import {
 } from "../services/otp-service.js";
 import { ensureRedisConnection } from "../lib/redis.js";
 import { ROLES } from "../config/constants.js";
+import { env } from "../config/env.js";
 
 function getBearerToken(req) {
   const authHeader = req.headers.authorization || "";
@@ -80,24 +81,28 @@ export async function registerLocalAccount(req, res) {
       error: "Delivery partner accounts are issued by BlipOut operations. Please sign in with the credentials provided to you.",
     });
   }
-  const lockKey = `otp_fail:${phone}`;
-  if (await isLocked(lockKey)) {
-    return res.status(429).json({ success: false, error: LOGIN_LOCKOUT_MESSAGE });
-  }
-  const verified = await verifyPhoneOtp({ phone, otp: String(otp), purpose: "signup", consume: false });
-  if (!verified.valid) {
-    const fails = await recordFailedAttempt(lockKey);
-    if (fails > 10) {
+  let verified = { phone, otpId: null };
+  if (env.signupPhoneOtpRequired) {
+    const lockKey = `otp_fail:${phone}`;
+    if (await isLocked(lockKey)) {
       return res.status(429).json({ success: false, error: LOGIN_LOCKOUT_MESSAGE });
     }
-    return res.status(400).json({ success: false, error: verified.reason });
+    verified = await verifyPhoneOtp({ phone, otp: String(otp || ""), purpose: "signup", consume: false });
+    if (!verified.valid) {
+      const fails = await recordFailedAttempt(lockKey);
+      if (fails > 10) {
+        return res.status(429).json({ success: false, error: LOGIN_LOCKOUT_MESSAGE });
+      }
+      return res.status(400).json({ success: false, error: verified.reason });
+    }
+    await clearFailedAttempts(lockKey);
   }
   const data = await registerWithLocalAuth({
     ...req.body,
     phone: verified.phone,
+    phoneVerified: env.signupPhoneOtpRequired,
   });
   await consumePhoneOtp(verified.otpId);
-  await clearFailedAttempts(lockKey);
   sendAuthPayload(res, 201, data);
 }
 

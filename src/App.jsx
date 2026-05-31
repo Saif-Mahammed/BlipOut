@@ -375,12 +375,12 @@ function CheckMark() {
 function FooterLinks({ title, links }) {
   return (
     <nav className="grid gap-2.5">
-      <h3 className="text-[0.7rem] font-black uppercase tracking-[0.18em] text-white/40">{title}</h3>
+      <h3 className="text-[0.7rem] font-black uppercase tracking-[0.18em] text-[#777587]">{title}</h3>
       {links.map(([label, to]) => (
         to.startsWith("mailto:") || to.startsWith("tel:") ? (
-          <a key={label} className="text-sm text-white/60 transition hover:text-white" href={to}>{label}</a>
+          <a key={label} className="text-sm font-semibold text-[#464555] transition hover:text-[#4f46e5]" href={to}>{label}</a>
         ) : (
-          <Link key={label} className="text-sm text-white/60 transition hover:text-white" to={to}>{label}</Link>
+          <Link key={label} className="text-sm font-semibold text-[#464555] transition hover:text-[#4f46e5]" to={to}>{label}</Link>
         )
       ))}
     </nav>
@@ -922,36 +922,34 @@ export default function App() {
       </main>
 
       {/* ── Footer ───────────────────────────────────────── */}
-      <footer className="border-t border-[#131b2e]/8 bg-[#131b2e] px-4 py-12 sm:px-6 lg:px-8">
-        <div className="mx-auto max-w-7xl">
-          <div className="grid grid-cols-2 gap-8 lg:grid-cols-4">
-            <div className="col-span-2 lg:col-span-1">
+      <footer className="border-t border-[#4f46e5]/10 bg-[#faf8ff] px-4 py-10 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-6xl">
+          <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-[1.2fr_0.9fr_0.9fr]">
+            <div>
               <BlipOutWordmark
                 markClassName="rounded-xl"
-                variant="dark"
               />
-              <p className="mt-4 text-sm font-medium text-white/60">Hyperlocal commerce, delivered.</p>
-              <p className="mt-2 text-xs font-medium text-white/40">© 2026 BlipOut</p>
+              <p className="mt-4 text-sm font-semibold text-[#464555]">Hyperlocal commerce, delivered.</p>
+              <p className="mt-2 text-xs font-semibold text-[#777587]">© 2026 BlipOut</p>
               <div className="mt-4 flex gap-2">
                 <a
                   href="tel:7989228853"
-                  className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-bold text-white/70 transition hover:bg-white/10 hover:text-white"
+                  className="rounded-full border border-[#4f46e5]/15 bg-white px-4 py-2 text-xs font-bold text-[#131b2e] shadow-[0_2px_8px_rgba(30,22,51,0.06)] transition hover:border-[#4f46e5]/35 hover:text-[#4f46e5]"
                 >
                   Call us
                 </a>
                 <a
                   href="mailto:contact@blipout.com"
-                  className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-bold text-white/70 transition hover:bg-white/10 hover:text-white"
+                  className="rounded-full border border-[#4f46e5]/15 bg-white px-4 py-2 text-xs font-bold text-[#131b2e] shadow-[0_2px_8px_rgba(30,22,51,0.06)] transition hover:border-[#4f46e5]/35 hover:text-[#4f46e5]"
                 >
                   Email us
                 </a>
               </div>
             </div>
             <FooterLinks title="Platform" links={[
-              ["Customer app", ROUTES.CUSTOMER_HOME],
-              ["Store owner app", ROUTES.STORE_OWNER_HOME],
-              ["Delivery partner app", ROUTES.DELIVERY_PARTNER_HOME],
-              ["Street vendor app", ROUTES.THELA_VENDOR_HOME],
+              ["Unified dashboard", ROUTES.DASHBOARD],
+              ["Login", ROUTES.LOGIN],
+              ["Signup", ROUTES.SIGNUP],
               ["Community", ROUTES.COMMUNITY],
             ]} />
             <FooterLinks title="Company" links={[
@@ -960,22 +958,16 @@ export default function App() {
               ["Terms of Service", ROUTES.TERMS_CUSTOMER],
               ["Delete Account", ROUTES.DELETE_ACCOUNT],
             ]} />
-            <FooterLinks title="Role T&Cs" links={[
-              ["Customer T&C", ROUTES.TERMS_CUSTOMER],
-              ["Store Owner T&C", ROUTES.TERMS_STORE],
-              ["Delivery Partner T&C", ROUTES.TERMS_PARTNER],
-              ["Vendor T&C", ROUTES.TERMS_THELA],
-            ]} />
           </div>
 
           {/* Grievance officer — legal requirement */}
-          <div className="mt-8 rounded-2xl border border-white/8 bg-white/5 p-5">
-            <h3 className="text-[0.68rem] font-black uppercase tracking-[0.22em] text-white/50">Grievance Officer</h3>
-            <p className="mt-2 text-sm font-bold text-white/80">{grievanceOfficerName}</p>
-            <a className="mt-0.5 inline-block text-sm font-medium text-white/50 transition hover:text-[#a5b4fc]" href={`mailto:${grievanceOfficerEmail}`}>
+          <div className="mt-8 rounded-2xl border border-[#4f46e5]/12 bg-white p-5 shadow-[0_2px_8px_rgba(30,22,51,0.06)]">
+            <h3 className="text-[0.68rem] font-black uppercase tracking-[0.22em] text-[#777587]">Grievance Officer</h3>
+            <p className="mt-2 text-sm font-black text-[#131b2e]">{grievanceOfficerName}</p>
+            <a className="mt-0.5 inline-block text-sm font-semibold text-[#4f46e5] transition hover:text-[#3525cd]" href={`mailto:${grievanceOfficerEmail}`}>
               {grievanceOfficerEmail}
             </a>
-            <p className="mt-3 text-[0.68rem] font-medium leading-5 text-white/30">
+            <p className="mt-3 text-xs font-semibold leading-6 text-[#464555]">
               BlipOut is operated in compliance with applicable Indian laws including the IT Act, Consumer Protection Act, and DPDP Act 2023.
               Registered in India. All disputes subject to local jurisdiction.
             </p>

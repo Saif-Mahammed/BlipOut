@@ -369,6 +369,20 @@ const LegacyDashboardRedirect = () => {
   return <SafeNavigate to={getDashboardRoute(userRole)} replace />;
 };
 
+const UnifiedDashboard = () => {
+  const { user } = useUser();
+  const snapshotRole = user?.role || user?.publicMetadata?.role;
+  const userRole =
+    snapshotRole
+      ? normalizeRole(snapshotRole)
+      : normalizeRole(safeStorageGet(window.localStorage, STORAGE_KEYS.USER_ROLE));
+
+  if (userRole === USER_ROLES.STORE_OWNER) return <StoreOwnerDashboard />;
+  if (userRole === USER_ROLES.LOCAL_MOBILITY_PROVIDER) return <DeliveryPartnerDashboard />;
+  if (userRole === USER_ROLES.THELA_VENDOR) return <ThelaDashboard />;
+  return <UserDashboard />;
+};
+
 const HostAwareHome = () => {
   const roleForHost =
     typeof window !== "undefined" ? getRoleForProductHost(window.location.hostname) : null;
@@ -462,7 +476,7 @@ ReactDOM.createRoot(document.getElementById("root")).render(
           />
           <Route
             path={ROUTES.MERCHANT_APP}
-            element={<SafeNavigate to={ROUTES.STORE_DASHBOARD} replace />}
+            element={<SafeNavigate to={ROUTES.DASHBOARD} replace />}
           />
           <Route
             path={ROUTES.VENDOR_HOME}
@@ -478,7 +492,7 @@ ReactDOM.createRoot(document.getElementById("root")).render(
           />
           <Route
             path={ROUTES.VENDOR_APP}
-            element={<SafeNavigate to={ROUTES.THELA_DASHBOARD} replace />}
+            element={<SafeNavigate to={ROUTES.DASHBOARD} replace />}
           />
           <Route
             path={ROUTES.DRIVER_HOME}
@@ -494,7 +508,7 @@ ReactDOM.createRoot(document.getElementById("root")).render(
           />
           <Route
             path={ROUTES.DRIVER_APP}
-            element={<SafeNavigate to={ROUTES.DELIVERY_DASHBOARD} replace />}
+            element={<SafeNavigate to={ROUTES.DASHBOARD} replace />}
           />
           <Route
             path={ROUTES.CUSTOMER_HOME}
@@ -578,36 +592,20 @@ ReactDOM.createRoot(document.getElementById("root")).render(
 
           <Route
             path={ROUTES.USER_DASHBOARD}
-            element={
-              <ProductProtectedRoute role={USER_ROLES.CUSTOMER}>
-                <UserDashboard />
-              </ProductProtectedRoute>
-            }
+            element={<SafeNavigate to={ROUTES.DASHBOARD} replace />}
           />
 
           <Route
             path={ROUTES.STORE_DASHBOARD}
-            element={
-              <ProductProtectedRoute role={USER_ROLES.STORE_OWNER}>
-                <StoreOwnerDashboard />
-              </ProductProtectedRoute>
-            }
+            element={<SafeNavigate to={ROUTES.DASHBOARD} replace />}
           />
           <Route
             path={ROUTES.DELIVERY_DASHBOARD}
-            element={
-              <ProductProtectedRoute role={USER_ROLES.LOCAL_MOBILITY_PROVIDER}>
-                <DeliveryPartnerDashboard />
-              </ProductProtectedRoute>
-            }
+            element={<SafeNavigate to={ROUTES.DASHBOARD} replace />}
           />
           <Route
             path={ROUTES.THELA_DASHBOARD}
-            element={
-              <ProductProtectedRoute role={USER_ROLES.THELA_VENDOR}>
-                <ThelaDashboard />
-              </ProductProtectedRoute>
-            }
+            element={<SafeNavigate to={ROUTES.DASHBOARD} replace />}
           />
           <Route path={ROUTES.TERMS_CUSTOMER} element={<TermsAndConditions role={USER_ROLES.CUSTOMER} />} />
           <Route path={ROUTES.TERMS_STORE} element={<TermsAndConditions role={USER_ROLES.STORE_OWNER} />} />
@@ -634,7 +632,19 @@ ReactDOM.createRoot(document.getElementById("root")).render(
               </ProtectedRoute>
             }
           />
-          <Route path={ROUTES.DASHBOARD} element={<LegacyDashboardRedirect />} />
+          <Route
+            path={ROUTES.DASHBOARD}
+            element={
+              <ProtectedRoute allowedRoles={[
+                USER_ROLES.CUSTOMER,
+                USER_ROLES.STORE_OWNER,
+                USER_ROLES.LOCAL_MOBILITY_PROVIDER,
+                USER_ROLES.THELA_VENDOR,
+              ]}>
+                <UnifiedDashboard />
+              </ProtectedRoute>
+            }
+          />
           <Route
             path={ROUTES.LOGIN}
             element={<AuthRoute element={<HostAwareLogin />} />}

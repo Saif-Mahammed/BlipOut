@@ -284,16 +284,13 @@ export function normalizeRole(role) {
 
 export function getDashboardRoute(role) {
   switch (normalizeRole(role)) {
-    case USER_ROLES.STORE_OWNER:
-      return ROUTES.STORE_DASHBOARD;
-    case USER_ROLES.LOCAL_MOBILITY_PROVIDER:
-      return ROUTES.DELIVERY_DASHBOARD;
     case USER_ROLES.ADMIN:
       return ROUTES.ADMIN_DASHBOARD;
+    case USER_ROLES.STORE_OWNER:
+    case USER_ROLES.LOCAL_MOBILITY_PROVIDER:
     case USER_ROLES.THELA_VENDOR:
-      return ROUTES.THELA_DASHBOARD;
     case USER_ROLES.CUSTOMER:
     default:
-      return ROUTES.USER_DASHBOARD;
+      return ROUTES.DASHBOARD;
   }
 }

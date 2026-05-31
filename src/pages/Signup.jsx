@@ -21,6 +21,8 @@ import {
   normalizeRole,
 } from "@/lib/app-config";
 
+const signupPhoneOtpRequired = import.meta.env.VITE_SIGNUP_PHONE_OTP_REQUIRED === "true";
+
 const LAUNCH_OFFER = {
   starts: "15/05/2026",
   ends: "15/06/2026",
@@ -216,7 +218,11 @@ export default function Signup({ initialRole }) {
       return;
     }
     const normalizedPhone = toE164IndiaPhone(phone);
-    if (!normalizedPhone || phoneOtpValue.length !== 6) {
+    if (!normalizedPhone) {
+      setSignupError("Please enter your WhatsApp phone number.");
+      return;
+    }
+    if (signupPhoneOtpRequired && phoneOtpValue.length !== 6) {
       setSignupError("Verify your WhatsApp number with the 6-digit OTP before creating the account.");
       return;
     }
@@ -231,7 +237,7 @@ export default function Signup({ initialRole }) {
         email,
         password,
         phone: normalizedPhone,
-        otp: phoneOtpValue,
+        otp: signupPhoneOtpRequired ? phoneOtpValue : undefined,
         role: selectedRole,
       });
       const profileId = response?.data?.profile?.id;
@@ -310,7 +316,9 @@ export default function Signup({ initialRole }) {
         },
         {
           title: "Phone verified once",
-          body: "WhatsApp OTP protects the first account setup. After that, sign in with email and password.",
+          body: signupPhoneOtpRequired
+            ? "WhatsApp OTP protects the first account setup. After that, sign in with email and password."
+            : "For this Guntakal test launch, phone OTP is temporarily off. Sign in with email and password after signup.",
         },
       ]}
     >
@@ -448,8 +456,8 @@ export default function Signup({ initialRole }) {
                 </div>
                 <PasswordStrength password={password} />
 
-                {!phoneOtpSent ? <PhoneInput value={phone} onChange={setPhone} autoFocus={false} /> : null}
-                {phoneOtpSent ? (
+                {!phoneOtpSent || !signupPhoneOtpRequired ? <PhoneInput value={phone} onChange={setPhone} autoFocus={false} /> : null}
+                {phoneOtpSent && signupPhoneOtpRequired ? (
                   <div className="space-y-4">
                     <div>
                       <p className="text-sm font-semibold text-[#131b2e]">
@@ -462,19 +470,21 @@ export default function Signup({ initialRole }) {
                     <OtpInput value={phoneOtp} onChange={setPhoneOtp} disabled={signupLoading} />
                   </div>
                 ) : null}
-                <button
-                  type="button"
-                  onClick={handleSendSignupOtp}
-                  disabled={signupLoading || phone.length !== 10 || (phoneOtpSent && resendTimer > 0)}
-                  className="w-full rounded-2xl border border-[#131b2e]/10 bg-white py-3 text-sm font-semibold text-[#131b2e] disabled:opacity-55"
-                >
-                  {phoneOtpSent
-                    ? resendTimer > 0
-                      ? `Resend in ${resendTimer}s`
-                      : "Resend OTP"
-                    : "Verify phone on WhatsApp"}
-                </button>
-                {phoneOtpSent ? (
+                {signupPhoneOtpRequired ? (
+                  <button
+                    type="button"
+                    onClick={handleSendSignupOtp}
+                    disabled={signupLoading || phone.length !== 10 || (phoneOtpSent && resendTimer > 0)}
+                    className="w-full rounded-2xl border border-[#131b2e]/10 bg-white py-3 text-sm font-semibold text-[#131b2e] disabled:opacity-55"
+                  >
+                    {phoneOtpSent
+                      ? resendTimer > 0
+                        ? `Resend in ${resendTimer}s`
+                        : "Resend OTP"
+                      : "Verify phone on WhatsApp"}
+                  </button>
+                ) : null}
+                {phoneOtpSent && signupPhoneOtpRequired ? (
                   <button
                     type="button"
                     onClick={() => {
@@ -487,9 +497,13 @@ export default function Signup({ initialRole }) {
                   >
                     Change number
                   </button>
-                ) : (
+                ) : signupPhoneOtpRequired ? (
                   <p className="text-center text-xs font-medium text-[#464555]">
                     A 6-digit code will be sent to WhatsApp for first-time verification only.
+                  </p>
+                ) : (
+                  <p className="rounded-2xl border border-[#4f46e5]/15 bg-[#f2f3ff] px-4 py-3 text-center text-xs font-bold leading-5 text-[#4f46e5]">
+                    Phone OTP is temporarily disabled for this Guntakal test launch.
                   </p>
                 )}
 
@@ -556,8 +570,7 @@ export default function Signup({ initialRole }) {
                   disabled={
                     signupLoading ||
                     !acceptedLegal ||
-                    !phoneOtpSent ||
-                    phoneOtpValue.length !== 6
+                    (signupPhoneOtpRequired && (!phoneOtpSent || phoneOtpValue.length !== 6))
                   }
                   className="mt-2 w-full rounded-2xl bg-[#4f46e5] py-3.5 text-sm font-bold text-white shadow-[0_8px_24px_rgba(79,70,229,0.22)] transition-all hover:bg-[#3525cd] hover:shadow-[0_12px_28px_rgba(79,70,229,0.32)] disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
                 >
