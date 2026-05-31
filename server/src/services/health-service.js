@@ -59,7 +59,8 @@ export async function getReadinessStatus() {
         ? Boolean(auth.local?.configured)
         : Boolean(auth.jwt?.configured);
 
-  const ready = database.ready && redis.ready && authReady;
+  const redisReady = redis.enabled ? redis.ready : true;
+  const ready = database.ready && redisReady && authReady;
 
   return {
     ready,
