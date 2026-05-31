@@ -1,0 +1,70 @@
+services:
+  - type: web
+    name: blipout-api
+    runtime: node
+    region: singapore
+    plan: free
+    buildCommand: npm ci --omit=dev
+    preDeployCommand: node server/scripts/run-migrations.js
+    startCommand: node server/src/index.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: APP_URL
+        value: https://blipout.com
+      - key: CORS_ORIGINS
+        value: https://blipout.com,https://www.blipout.com
+      - key: AUTH_PROVIDER
+        value: local
+      - key: ENABLE_DEV_AUTH_BYPASS
+        value: false
+      - key: LOCAL_AUTH_JWT_SECRET
+        sync: false
+      - key: LOCAL_AUTH_JWT_EXPIRES_IN
+        value: 14d
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-2.0-flash
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        value: llama-3.3-70b-versatile
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_EMAIL
+        value: mailto:contact@blipout.com
+      - key: GOOGLE_MAPS_API_KEY
+        sync: false
+      - key: ADMIN_PANEL_USERNAME
+        value: blipout
+      - key: ADMIN_PANEL_PASSWORD_HASH
+        sync: false
+      - key: MAX_PROOF_FILE_SIZE_MB
+        value: 8
+      - key: MSG91_AUTH_KEY
+        sync: false
+      - key: MSG91_WHATSAPP_SENDER
+        sync: false
+      - key: DATABASE_URL
+        fromDatabase:
+          name: blipout-db
+          property: connectionString
+
+databases:
+  - name: blipout-db
+    region: singapore
+    plan: free
+    databaseName: blipout
+    user: blipout

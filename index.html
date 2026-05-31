@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#4f46e5" />
+
+    <!-- Primary SEO -->
+    <title>BlipOut — Hyperlocal Commerce, Delivered Fast</title>
+    <meta name="description" content="BlipOut connects you to nearby stores, street vendors, and delivery partners. Order local products, track deliveries in real time, and support your community." />
+    <meta name="keywords" content="hyperlocal delivery, local stores, street vendors, fast delivery, community commerce, BlipOut" />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://blipout.com/" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://blipout.com/" />
+    <meta property="og:title" content="BlipOut — Hyperlocal Commerce, Delivered Fast" />
+    <meta property="og:description" content="BlipOut connects you to nearby stores, street vendors, and delivery partners. Order local products, track deliveries in real time, and support your community." />
+    <meta property="og:image" content="https://blipout.com/blipout-logo-mark.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:site_name" content="BlipOut" />
+    <meta property="og:locale" content="en_IN" />
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="BlipOut — Hyperlocal Commerce, Delivered Fast" />
+    <meta name="twitter:description" content="BlipOut connects you to nearby stores, street vendors, and delivery partners." />
+    <meta name="twitter:image" content="https://blipout.com/blipout-logo-mark.jpg" />
+
+    <!-- Favicon -->
+    <link rel="icon" type="image/jpeg" href="/favicon.jpg" />
+    <link rel="apple-touch-icon" href="/blipout-logo-mark.jpg" />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=Space+Grotesk:wght@500;600;700;800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="BlipOut">
+    <script>
+      (function () {
+        var host = window.location.hostname.replace(/^www\./, "");
+        var surfaces = {
+          "blipout.com": {
+            title: "BlipOut",
+            description: "Order from nearby stores and track local deliveries.",
+            manifest: "/manifest-consumer.json",
+            icon: "/brand/blipout-consumer.png",
+            theme: "#4f46e5",
+            canonical: "https://blipout.com/",
+            pathBase: "/"
+          },
+          "merchant.blipout.com": {
+            title: "BlipOut Merchant",
+            description: "Manage BlipOut store inventory, orders, proofs, and payouts.",
+            manifest: "/manifest-merchant.json",
+            icon: "/brand/blipout-merchant.png",
+            theme: "#4f46e5",
+            canonical: "https://merchant.blipout.com/",
+            pathBase: "/merchant"
+          },
+          "vendor.blipout.com": {
+            title: "BlipOut Vendor",
+            description: "Go live as a BlipOut small vendor and manage simple selling.",
+            manifest: "/manifest-vendor.json",
+            icon: "/brand/blipout-vendor.png",
+            theme: "#4f46e5",
+            canonical: "https://blipout.com/vendor",
+            pathBase: "/vendor"
+          },
+          "driver.blipout.com": {
+            title: "BlipOut Driver",
+            description: "Manage BlipOut delivery pickups, routes, and handover proof.",
+            manifest: "/manifest-driver.json",
+            icon: "/brand/blipout-driver.png",
+            theme: "#4f46e5",
+            canonical: "https://driver.blipout.com/",
+            pathBase: "/driver"
+          }
+        };
+        var path = window.location.pathname.toLowerCase();
+        var pathSurface = [surfaces["merchant.blipout.com"], surfaces["vendor.blipout.com"], surfaces["driver.blipout.com"]]
+          .find(function (item) { return path === item.pathBase || path.indexOf(item.pathBase + "/") === 0; });
+        var surface = surfaces[host] || pathSurface || surfaces["blipout.com"];
+        if (pathSurface && host === "blipout.com") {
+          surface = Object.assign({}, pathSurface, {
+            canonical: "https://blipout.com" + pathSurface.pathBase
+          });
+        }
+        document.title = surface.title + " — BlipOut";
+        document.querySelector('meta[name="description"]')?.setAttribute("content", surface.description);
+        document.querySelector('meta[name="theme-color"]')?.setAttribute("content", surface.theme);
+        document.querySelector('meta[property="og:title"]')?.setAttribute("content", surface.title);
+        document.querySelector('meta[property="og:description"]')?.setAttribute("content", surface.description);
+        document.querySelector('meta[property="og:image"]')?.setAttribute("content", surface.canonical.replace(/\/$/, "") + surface.icon);
+        document.querySelector('meta[property="og:url"]')?.setAttribute("content", surface.canonical);
+        document.querySelector('meta[name="twitter:title"]')?.setAttribute("content", surface.title);
+        document.querySelector('meta[name="twitter:description"]')?.setAttribute("content", surface.description);
+        document.querySelector('meta[name="twitter:image"]')?.setAttribute("content", surface.canonical.replace(/\/$/, "") + surface.icon);
+        document.querySelector('link[rel="canonical"]')?.setAttribute("href", surface.canonical);
+        document.querySelector('link[rel="icon"]')?.setAttribute("href", surface.icon);
+        document.querySelector('link[rel="apple-touch-icon"]')?.setAttribute("href", surface.icon);
+        document.querySelector('link[rel="manifest"]')?.setAttribute("href", surface.manifest);
+        document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute("content", surface.title);
+      })();
+    </script>
+    <script>
+      (function () {
+        try {
+          localStorage.removeItem("blipout_theme");
+          localStorage.removeItem("theme");
+          document.documentElement.classList.remove("dark");
+          document.documentElement.style.colorScheme = "light";
+        } catch {
+          document.documentElement.classList.remove("dark");
+          document.documentElement.style.colorScheme = "light";
+        }
+      })();
+    </script>
+    <script>
+      window.reportError = window.reportError || function (error) {
+        window.dispatchEvent(new ErrorEvent("error", {
+          message: error && error.message ? error.message : String(error),
+          error: error
+        }));
+      };
+    </script>
+  </head>
+  <body>
+    <a href="#main-content"
+       style="position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden;"
+       onfocus="this.style.cssText='position:fixed;top:1rem;left:1rem;width:auto;height:auto;padding:0.5rem 1rem;background:#4f46e5;color:white;border-radius:9999px;z-index:9999;font-weight:700;'"
+       onblur="this.style.cssText='position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden;'">
+      Skip to main content
+    </a>
+    <div id="main-content"><div id="root"></div></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

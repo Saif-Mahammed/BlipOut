@@ -1,0 +1,192 @@
+import dotenv from "dotenv";
+import fs from "fs";
+import crypto from "crypto";
+import path from "path";
+import { fileURLToPath } from "url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const serverRoot = path.resolve(__dirname, "../..");
+
+const envCandidates = [
+  path.join(serverRoot, ".env"),
+  path.resolve(process.cwd(), "server/.env"),
+  path.resolve(process.cwd(), ".env"),
+];
+
+let envLoaded = false;
+
+const DEFAULT_LOCAL_DATABASE_URL =
+  "postgresql://postgres:postgres@127.0.0.1:5432/blipout_local";
+const runtimeLocalJwtSecret =
+  process.env.NODE_ENV === "production" ? "" : crypto.randomBytes(32).toString("hex");
+
+for (const candidate of envCandidates) {
+  if (fs.existsSync(candidate)) {
+    dotenv.config({ path: candidate });
+    envLoaded = true;
+    break;
+  }
+}
+
+if (!envLoaded) {
+  dotenv.config();
+}
+
+export const env = {
+  nodeEnv: process.env.NODE_ENV || "development",
+  appVersion: process.env.npm_package_version || "0.0.0",
+  host: process.env.HOST || "0.0.0.0",
+  port: Number(process.env.PORT || 4000),
+  appUrl: process.env.APP_URL || "http://localhost:5173",
+  corsOrigins: String(process.env.CORS_ORIGINS || "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean),
+  trustProxy: process.env.TRUST_PROXY || "loopback",
+  localDatabaseUrl: process.env.LOCAL_DATABASE_URL || DEFAULT_LOCAL_DATABASE_URL,
+  databaseUrl:
+    process.env.DATABASE_URL ||
+    (process.env.NODE_ENV === "production"
+      ? ""
+      : process.env.LOCAL_DATABASE_URL || DEFAULT_LOCAL_DATABASE_URL),
+  authProvider: process.env.AUTH_PROVIDER || "local",
+  localAuthJwtSecret:
+    process.env.LOCAL_AUTH_JWT_SECRET ||
+    runtimeLocalJwtSecret,
+  localAuthJwtSecretPrevious: process.env.LOCAL_AUTH_JWT_SECRET_PREVIOUS || "",
+  localAuthJwtExpiresIn: process.env.LOCAL_AUTH_JWT_EXPIRES_IN || "14d",
+  localDevSeedPassword:
+    process.env.LOCAL_DEV_SEED_PASSWORD ||
+    (process.env.NODE_ENV === "production" ? "" : "BlipOutLocal123"),
+  authCookieName: process.env.AUTH_COOKIE_NAME || "blipout_session",
+  enableDevAuthBypass: process.env.ENABLE_DEV_AUTH_BYPASS === "true",
+  captchaEnabled: process.env.CAPTCHA_ENABLED === "true",
+  turnstileSecretKey: process.env.TURNSTILE_SECRET_KEY || "",
+  redisUrl: process.env.REDIS_URL || "",
+  redisPrefix: process.env.REDIS_PREFIX || "blipout",
+  redisConnectTimeoutMs: Number(process.env.REDIS_CONNECT_TIMEOUT_MS || 5000),
+  cacheTtlSeconds: Number(process.env.CACHE_TTL_SECONDS || 30),
+  rateLimitWindowMs: Number(process.env.RATE_LIMIT_WINDOW_MS || 60000),
+  rateLimitMax: Number(process.env.RATE_LIMIT_MAX || 120),
+  rateLimitApiMax: Number(process.env.RATE_LIMIT_API_MAX || 600),
+  rateLimitAuthMax: Number(process.env.RATE_LIMIT_AUTH_MAX || 10),
+  rateLimitAiMax: Number(process.env.RATE_LIMIT_AI_MAX || 20),
+  rateLimitPaymentMax: Number(process.env.RATE_LIMIT_PAYMENT_MAX || 5),
+  rateLimitWalletMax: Number(process.env.RATE_LIMIT_WALLET_MAX || 20),
+  shutdownGraceMs: Number(process.env.SHUTDOWN_GRACE_MS || 10000),
+  geminiApiKey: process.env.GEMINI_API_KEY || "",
+  geminiModel: process.env.GEMINI_MODEL || "gemini-2.0-flash",
+  groqApiKey: process.env.GROQ_API_KEY || "",
+  groqModel: process.env.GROQ_MODEL || "llama-3.3-70b-versatile",
+  openaiApiKey: process.env.OPENAI_API_KEY || "",
+  googleTranslateApiKey: process.env.GOOGLE_TRANSLATE_API_KEY || "",
+  vapidPublicKey: process.env.VAPID_PUBLIC_KEY || "",
+  vapidPrivateKey: process.env.VAPID_PRIVATE_KEY || "",
+  vapidEmail: process.env.VAPID_EMAIL || "mailto:hello@blipout.com",
+  nominatimBaseUrl: process.env.NOMINATIM_BASE_URL || "https://nominatim.openstreetmap.org",
+  nominatimUserAgent:
+    process.env.NOMINATIM_USER_AGENT || "BlipOut/1.0 (https://blipout.com)",
+  maxProofFileSizeMb: Number(process.env.MAX_PROOF_FILE_SIZE_MB || 5),
+  googleMapsApiKey: process.env.GOOGLE_MAPS_API_KEY || "",
+  smtpHost: process.env.SMTP_HOST || "smtp.gmail.com",
+  smtpPort: Number(process.env.SMTP_PORT || 587),
+  smtpUser: process.env.SMTP_USER || "",
+  smtpPass: process.env.SMTP_PASS || "",
+  smtpFrom: process.env.SMTP_FROM || "BlipOut <noreply@blipout.com>",
+  otpExpiryMinutes: Number(process.env.OTP_EXPIRY_MINUTES || 10),
+  adminPanelUsername: process.env.ADMIN_PANEL_USERNAME || "blipout",
+  adminPanelPasswordHash: process.env.ADMIN_PANEL_PASSWORD_HASH || "",
+  adminTotpSecret: process.env.ADMIN_TOTP_SECRET || "",
+  customerCareUsername: process.env.CUSTOMER_CARE_USERNAME || "care",
+  customerCarePasswordHash: process.env.CUSTOMER_CARE_PASSWORD_HASH || "",
+  customerCarePhone: process.env.CUSTOMER_CARE_PHONE || "7989228853",
+  developerPortalUsername: process.env.DEVELOPER_PORTAL_USERNAME || "developer",
+  developerPortalPasswordHash: process.env.DEVELOPER_PORTAL_PASSWORD_HASH || "",
+  thelaSubscriptionAmountPaise: Number(
+    process.env.THELA_SUBSCRIPTION_AMOUNT_PAISE || 9900,
+  ),
+  storeOnboardingAmountPaise: Number(
+    process.env.STORE_ONBOARDING_AMOUNT_PAISE || 49900,
+  ),
+  msg91AuthKey: process.env.MSG91_AUTH_KEY || "",
+  msg91WhatsAppSender: process.env.MSG91_WHATSAPP_SENDER || "",
+  msg91OtpTemplateName: process.env.MSG91_OTP_TEMPLATE_NAME || "blipout_otp",
+  msg91WhatsAppOtpTemplateId: process.env.MSG91_WHATSAPP_OTP_TEMPLATE_ID || "",
+  msg91WhatsAppOrderConfirmedTemplateId:
+    process.env.MSG91_WHATSAPP_ORDER_CONFIRMED_TEMPLATE_ID || "",
+  msg91WhatsAppOrderStatusTemplateId:
+    process.env.MSG91_WHATSAPP_ORDER_STATUS_TEMPLATE_ID || "",
+  msg91WhatsAppInvoiceTemplateId:
+    process.env.MSG91_WHATSAPP_INVOICE_TEMPLATE_ID || "",
+  msg91WhatsAppWalletTopupTemplateId:
+    process.env.MSG91_WHATSAPP_WALLET_TOPUP_TEMPLATE_ID || "",
+  msg91WhatsAppNamespace: process.env.MSG91_WHATSAPP_NAMESPACE || "",
+  msg91WhatsAppBaseUrl:
+    process.env.MSG91_WHATSAPP_BASE_URL ||
+    "https://api.msg91.com/api/v5/whatsapp/whatsapp-outbound-message/bulk/",
+  msg91WhatsAppTimeoutMs: Number(process.env.MSG91_WHATSAPP_TIMEOUT_MS || 3500),
+  msg91WhatsAppRetries: Number(process.env.MSG91_WHATSAPP_RETRIES || 1),
+  razorpayWebhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || "",
+  razorpayKeyId: process.env.RAZORPAY_KEY_ID || "",
+  razorpayKeySecret: process.env.RAZORPAY_KEY_SECRET || "",
+};
+
+if (env.enableDevAuthBypass) {
+  console.warn(
+    `[startup-warning] ENABLE_DEV_AUTH_BYPASS=true in NODE_ENV=${env.nodeEnv}. Use this only for intentional local development.`,
+  );
+}
+
+if (env.enableDevAuthBypass && env.nodeEnv === "production") {
+  throw new Error("ENABLE_DEV_AUTH_BYPASS must be false in production.");
+}
+
+export function assertServerEnv() {
+  if (!env.databaseUrl) {
+    throw new Error(
+      "DATABASE_URL is required in production. For local development, start Postgres on 127.0.0.1:5432 or set LOCAL_DATABASE_URL / DATABASE_URL in server/.env.",
+    );
+  }
+
+  if (
+    env.nodeEnv === "production" &&
+    !env.enableDevAuthBypass &&
+    env.authProvider === "local" &&
+    !env.localAuthJwtSecret
+  ) {
+    throw new Error(
+      "LOCAL_AUTH_JWT_SECRET is required when AUTH_PROVIDER=local in production.",
+    );
+  }
+
+  if (env.nodeEnv === "production" && env.authProvider !== "local") {
+    throw new Error(
+      "AUTH_PROVIDER must be local in production. BlipOut production auth is issued by the VPS backend only.",
+    );
+  }
+}
+
+const REQUIRED_IN_PRODUCTION = [
+  "DATABASE_URL",
+  "LOCAL_AUTH_JWT_SECRET",
+  "MSG91_AUTH_KEY",
+  "MSG91_WHATSAPP_SENDER",
+  "RAZORPAY_KEY_ID",
+  "RAZORPAY_KEY_SECRET",
+  "VAPID_PUBLIC_KEY",
+  "VAPID_PRIVATE_KEY",
+];
+
+if (env.nodeEnv === "production") {
+  if (!env.razorpayWebhookSecret) {
+    console.warn(
+      "[startup] RAZORPAY_WEBHOOK_SECRET is not set — wallet webhook credits will fail.",
+    );
+  }
+
+  const missing = REQUIRED_IN_PRODUCTION.filter((key) => !process.env[key]);
+  if (missing.length > 0) {
+    console.error(`[STARTUP] Missing required environment variables: ${missing.join(", ")}`);
+    process.exit(1);
+  }
+}

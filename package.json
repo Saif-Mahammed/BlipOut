@@ -20,6 +20,17 @@
     "lint": "eslint . --max-warnings 0",
     "preview": "vite preview"
   },
+  "jest": {
+    "testMatch": [
+      "<rootDir>/server/**/*.test.js"
+    ],
+    "testPathIgnorePatterns": [
+      "/node_modules/",
+      "/ECC/",
+      "/.claude/",
+      "/.agents/"
+    ]
+  },
   "dependencies": {
     "@electric-sql/pglite": "^0.4.5",
     "@paperclipai/adapter-claude-local": "^2026.529.0",

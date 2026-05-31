@@ -1,0 +1,468 @@
+import { Router } from "express";
+import { asyncHandler } from "../utils/async-handler.js";
+import {
+  createOrder,
+  getOrderInvoice,
+  getOrderDetails,
+  getOrders,
+  patchOrderStatus,
+  postOrderComment,
+  previewOrderTotals,
+  reorderOrder,
+  uploadOrderProof,
+} from "../controllers/order-controller.js";
+import { proofUpload, provisionUpload } from "../middleware/upload.js";
+import { query } from "../db/pool.js";
+import { withTransaction } from "../db/transaction.js";
+import { ensureRedisConnection } from "../lib/redis.js";
+import { requireRole } from "../middleware/require-role.js";
+import { AppError } from "../utils/app-error.js";
+import { validate } from "../middleware/validate.js";
+import {
+  addOrderCommentSchema,
+  addOrderProofSchema,
+  placeOrderSchema,
+  updateOrderStatusSchema,
+} from "../validators/order.js";
+import { ROLES } from "../config/constants.js";
+import { validateCoupon } from "../services/coupon-service.js";
+import { assertNotBlocklisted } from "../services/blocklist-service.js";
+
+const router = Router();
+
+router.get("/", asyncHandler(getOrders));
+router.post("/apply-coupon", asyncHandler(async (req, res) => {
+  const data = await validateCoupon({
+    code: req.body?.code,
+    cartTotal: req.body?.cartTotal,
+    storeId: req.body?.storeId,
+    userId: req.auth.profile.id,
+  });
+  res.json({ success: true, data });
+}));
+router.post("/validate-coupon", asyncHandler(async (req, res) => {
+  const data = await validateCoupon({
+    code: req.body?.code,
+    cartTotal: req.body?.cartTotal,
+    storeId: req.body?.storeId,
+    userId: req.auth.profile.id,
+  });
+  res.json({ success: true, data });
+}));
+router.post(
+  "/preview",
+  requireRole(ROLES.CUSTOMER, ROLES.ADMIN),
+  validate({ body: placeOrderSchema }),
+  asyncHandler(previewOrderTotals),
+);
+router.get("/:orderId/invoice", asyncHandler(getOrderInvoice));
+router.post(
+  "/:orderId/reorder",
+  requireRole(ROLES.CUSTOMER, ROLES.ADMIN),
+  asyncHandler(reorderOrder),
+);
+router.get("/:orderId", asyncHandler(getOrderDetails));
+router.get("/:orderId/tracking", asyncHandler(async (req, res) => {
+  const { rows } = await query(
+    `
+      select
+        o.id,
+        o.order_number,
+        o.status,
+        o.created_at,
+        o.updated_at,
+        o.delivered_at,
+        dp.user_id as delivery_partner_user_id,
+        p.full_name as delivery_partner_name,
+        p.phone as delivery_partner_phone
+      from orders o
+      left join delivery_partners dp on dp.id=o.delivery_partner_id
+      left join profiles p on p.id=dp.user_id
+      where o.id=$1
+        and (o.user_id=$2 or $3::boolean)
+    `,
+    [req.params.orderId, req.auth.profile.id, req.auth.profile.default_role === ROLES.ADMIN],
+  );
+  const order = rows[0] || null;
+  if (order?.delivery_partner_phone) {
+    const phone = String(order.delivery_partner_phone);
+    order.delivery_partner_phone = phone.length > 4 ? `••••••${phone.slice(-4)}` : phone;
+  }
+  res.json({ success: true, data: order });
+}));
+router.get("/:orderId/partner-location", asyncHandler(async (req, res) => {
+  const { rows } = await query(
+    `
+      select o.delivery_partner_id
+      from orders o
+      where o.id=$1
+        and (o.user_id=$2 or $3::boolean)
+    `,
+    [req.params.orderId, req.auth.profile.id, req.auth.profile.default_role === ROLES.ADMIN],
+  );
+  if (!rows[0]?.delivery_partner_id) return res.json({ success: true, data: null });
+  const redis = await ensureRedisConnection();
+  if (!redis) return res.json({ success: true, data: null });
+  const raw = await redis.get(`partner_location:${rows[0].delivery_partner_id}`);
+  res.json({ success: true, data: raw ? JSON.parse(raw) : null });
+}));
+router.post(
+  "/",
+  requireRole(ROLES.CUSTOMER, ROLES.ADMIN),
+  validate({ body: placeOrderSchema }),
+  asyncHandler(createOrder)
+);
+router.post(
+  "/:orderId/comments",
+  validate({ body: addOrderCommentSchema }),
+  asyncHandler(postOrderComment)
+);
+router.patch(
+  "/:orderId/status",
+  requireRole(ROLES.CUSTOMER, ROLES.STORE_OWNER, ROLES.THELA_VENDOR, ROLES.LOCAL_MOBILITY_PROVIDER, ROLES.ADMIN),
+  validate({ body: updateOrderStatusSchema }),
+  asyncHandler(patchOrderStatus)
+);
+router.post(
+  "/:orderId/proofs",
+  requireRole(ROLES.STORE_OWNER, ROLES.THELA_VENDOR, ROLES.LOCAL_MOBILITY_PROVIDER, ROLES.ADMIN),
+  proofUpload.single("file"),
+  validate({ body: addOrderProofSchema }),
+  asyncHandler(uploadOrderProof)
+);
+
+router.post(
+  "/:orderId/pickup-photo",
+  requireRole(ROLES.LOCAL_MOBILITY_PROVIDER),
+  proofUpload.single("photo"),
+  asyncHandler(async (req, res) => {
+    if (!req.file) return res.status(400).json({ success: false, error: "Photo required" });
+    const url = `/uploads/order-proofs/${req.file.filename}`;
+    const data = await withTransaction(async (client) => {
+      const partnerResult = await client.query(
+        `select id from delivery_partners where user_id = $1 and status = 'approved'`,
+        [req.auth.profile.id],
+      );
+      if (!partnerResult.rowCount) {
+        throw new AppError(
+          "Your delivery partner account is not active. Contact admin.",
+          403,
+          "DELIVERY_PARTNER_NOT_APPROVED",
+        );
+      }
+      const partnerId = partnerResult.rows[0].id;
+      await assertNotBlocklisted("DELIVERY_PARTNER", partnerId);
+      const orderResult = await client.query(
+        `
+          select o.id, o.status, o.delivery_partner_id, $2::uuid as partner_id
+          from orders o
+          where o.id=$1
+            and (
+              o.delivery_partner_id=$2
+              or (o.delivery_partner_id is null and o.status='ready_for_pickup')
+            )
+          for update
+        `,
+        [req.params.orderId, partnerId],
+      );
+
+      if (!orderResult.rowCount) {
+        throw new AppError("Order not found for this delivery partner.", 404, "ORDER_NOT_ASSIGNED");
+      }
+
+      if (orderResult.rows[0].status === "delivered") {
+        throw new AppError("This delivery is already completed.", 409, "ORDER_ALREADY_DELIVERED");
+      }
+
+      await client.query(
+        `update orders
+         set delivery_partner_id=coalesce(delivery_partner_id,$3),
+             pickup_photo_url=$1,
+             pickup_photo_at=now(),
+             pickup_proof_url=coalesce(pickup_proof_url,$1),
+             pickup_proof_uploaded_at=coalesce(pickup_proof_uploaded_at,now()),
+             status='out_for_delivery',
+             updated_at=now()
+         where id=$2 and (delivery_partner_id=$3 or delivery_partner_id is null)`,
+        [url, req.params.orderId, partnerId],
+      );
+      await client.query(
+        `
+          insert into order_status_history (order_id, status, note, changed_by)
+          values ($1, 'out_for_delivery', $2, $3)
+        `,
+        [
+          req.params.orderId,
+          orderResult.rows[0].delivery_partner_id
+            ? "Delivery partner uploaded pickup proof."
+            : "Delivery partner claimed pickup and uploaded pickup proof.",
+          req.auth.profile.id,
+        ],
+      );
+      await client.query(
+        `
+          insert into order_proofs (
+            order_id,
+            proof_type,
+            uploaded_by_user_id,
+            delivery_partner_id,
+            file_url,
+            mime_type,
+            captured_at,
+            note,
+            metadata_json
+          )
+          select $1, 'pickup_photo', $2, $3, $4, $5, now(), $6, $7::jsonb
+          where not exists (
+            select 1 from order_proofs where order_id=$1 and proof_type='pickup_photo'
+          )
+        `,
+        [
+          req.params.orderId,
+          req.auth.profile.id,
+          partnerId,
+          url,
+          req.file.mimetype,
+          "Pickup Proof of Provision captured by delivery partner.",
+          JSON.stringify({ source: "pickup-photo-endpoint", size: req.file.size }),
+        ],
+      );
+      return { photoUrl: url };
+    });
+    return res.json({ success: true, data });
+  }),
+);
+
+router.post(
+  "/:orderId/dropoff-photo",
+  requireRole(ROLES.LOCAL_MOBILITY_PROVIDER),
+  proofUpload.single("photo"),
+  asyncHandler(async (req, res) => {
+    if (!req.file) return res.status(400).json({ success: false, error: "Photo required" });
+    const url = `/uploads/order-proofs/${req.file.filename}`;
+    const data = await withTransaction(async (client) => {
+      const orderResult = await client.query(
+        `
+          select
+            o.id,
+            o.status,
+            o.pickup_proof_url,
+            o.pickup_photo_url,
+            dp.id as partner_id
+          from orders o
+          join delivery_partners dp on dp.id=o.delivery_partner_id
+          where o.id=$1
+            and dp.user_id=$2
+          for update of o
+        `,
+        [req.params.orderId, req.auth.profile.id],
+      );
+
+      if (!orderResult.rowCount) {
+        throw new AppError("Order not found for this delivery partner.", 404, "ORDER_NOT_ASSIGNED");
+      }
+
+      if (orderResult.rows[0].status === "delivered") {
+        throw new AppError("This delivery is already completed.", 409, "ORDER_ALREADY_DELIVERED");
+      }
+
+      if (!orderResult.rows[0].pickup_proof_url && !orderResult.rows[0].pickup_photo_url) {
+        throw new AppError(
+          "Pickup proof is required before delivery completion.",
+          409,
+          "PICKUP_PROOF_REQUIRED",
+        );
+      }
+
+      await client.query(
+        `update orders
+         set dropoff_photo_url=$1,
+             dropoff_photo_at=now(),
+             delivery_proof_url=coalesce(delivery_proof_url,$1),
+             delivery_proof_uploaded_at=coalesce(delivery_proof_uploaded_at,now()),
+             status='delivered',
+             delivered_at=now(),
+             updated_at=now()
+         where id=$2 and delivery_partner_id in (select id from delivery_partners where user_id=$3)`,
+        [url, req.params.orderId, req.auth.profile.id],
+      );
+      await client.query(
+        `
+          insert into order_status_history (order_id, status, note, changed_by)
+          values ($1, 'delivered', 'Delivery partner uploaded dropoff proof.', $2)
+        `,
+        [req.params.orderId, req.auth.profile.id],
+      );
+      await client.query(
+        `
+          insert into order_proofs (
+            order_id,
+            proof_type,
+            uploaded_by_user_id,
+            delivery_partner_id,
+            file_url,
+            mime_type,
+            captured_at,
+            note,
+            metadata_json
+          )
+          select $1, 'handover_photo', $2, $3, $4, $5, now(), $6, $7::jsonb
+          where not exists (
+            select 1 from order_proofs where order_id=$1 and proof_type='handover_photo'
+          )
+        `,
+        [
+          req.params.orderId,
+          req.auth.profile.id,
+          orderResult.rows[0].partner_id,
+          url,
+          req.file.mimetype,
+          "Delivery Proof of Provision captured by delivery partner.",
+          JSON.stringify({ source: "dropoff-photo-endpoint", size: req.file.size }),
+        ],
+      );
+      return { photoUrl: url };
+    });
+    return res.json({ success: true, data });
+  }),
+);
+
+router.post(
+  "/:orderId/proof-of-provision/pickup",
+  requireRole(ROLES.LOCAL_MOBILITY_PROVIDER),
+  (req, res, next) => {
+    req.proofKind = "pickup";
+    next();
+  },
+  provisionUpload.single("photo"),
+  asyncHandler(async (req, res) => {
+    if (!req.file) return res.status(400).json({ success: false, error: "Photo required" });
+    const url = `/uploads/proofs-of-provision/${req.params.orderId}/${req.file.filename}`;
+    const result = await query(
+      `
+        update orders
+        set pickup_proof_url=$1,
+            pickup_proof_uploaded_at=now(),
+            pickup_photo_url=coalesce(pickup_photo_url,$1),
+            pickup_photo_at=coalesce(pickup_photo_at,now()),
+            updated_at=now()
+        where id=$2
+          and delivery_partner_id in (select id from delivery_partners where user_id=$3)
+      `,
+      [url, req.params.orderId, req.auth.profile.id],
+    );
+    if (!result.rowCount) {
+      throw new AppError("Order not found for this delivery partner.", 404, "ORDER_NOT_ASSIGNED");
+    }
+    return res.status(201).json({ success: true, data: { proofUrl: url } });
+  }),
+);
+
+router.post(
+  "/:orderId/proof-of-provision/delivery",
+  requireRole(ROLES.LOCAL_MOBILITY_PROVIDER),
+  (req, res, next) => {
+    req.proofKind = "delivery";
+    next();
+  },
+  provisionUpload.single("photo"),
+  asyncHandler(async (req, res) => {
+    if (!req.file) return res.status(400).json({ success: false, error: "Photo required" });
+    const url = `/uploads/proofs-of-provision/${req.params.orderId}/${req.file.filename}`;
+    const result = await query(
+      `
+        update orders
+        set delivery_proof_url=$1,
+            delivery_proof_uploaded_at=now(),
+            dropoff_photo_url=coalesce(dropoff_photo_url,$1),
+            dropoff_photo_at=coalesce(dropoff_photo_at,now()),
+            updated_at=now()
+        where id=$2
+          and delivery_partner_id in (select id from delivery_partners where user_id=$3)
+      `,
+      [url, req.params.orderId, req.auth.profile.id],
+    );
+    if (!result.rowCount) {
+      throw new AppError("Order not found for this delivery partner.", 404, "ORDER_NOT_ASSIGNED");
+    }
+    return res.status(201).json({ success: true, data: { proofUrl: url } });
+  }),
+);
+
+// Customer: raise a return request (within 7 working days of delivery, non-grocery)
+router.post(
+  "/:orderId/return-request",
+  requireRole(ROLES.CUSTOMER),
+  asyncHandler(async (req, res) => {
+    const { orderId } = req.params;
+    const reason = String(req.body?.reason || "").trim();
+    const details = String(req.body?.details || "").trim();
+
+    if (!reason) throw new AppError("Please select a reason for the return.", 400, "RETURN_REASON_REQUIRED");
+
+    const orderResult = await query(
+      `select o.id, o.status, o.delivered_at, o.store_id, o.grand_total,
+              o.user_id as customer_user_id
+       from orders o
+       where o.id = $1 and o.user_id = $2 and o.deleted_at is null`,
+      [orderId, req.auth.profile.id]
+    );
+
+    if (!orderResult.rowCount) throw new AppError("Order not found.", 404, "ORDER_NOT_FOUND");
+    const order = orderResult.rows[0];
+
+    if (order.status !== "delivered") {
+      throw new AppError("Return requests can only be raised on delivered orders.", 400, "ORDER_NOT_DELIVERED");
+    }
+
+    if (!order.delivered_at) {
+      throw new AppError("Delivery date not recorded for this order.", 400, "DELIVERY_DATE_MISSING");
+    }
+
+    // Check 7 working days window
+    const deliveredAt = new Date(order.delivered_at);
+    let workingDaysPassed = 0;
+    const now = new Date();
+    const check = new Date(deliveredAt);
+    while (check < now) {
+      check.setDate(check.getDate() + 1);
+      if (check.getDay() !== 0) workingDaysPassed++;
+    }
+    if (workingDaysPassed > 7) {
+      throw new AppError("The 7 working day return window for this order has closed.", 400, "RETURN_WINDOW_CLOSED");
+    }
+
+    const existing = await query(
+      "select id from return_requests where order_id = $1",
+      [orderId]
+    );
+    if (existing.rowCount) throw new AppError("A return request already exists for this order.", 409, "RETURN_REQUEST_EXISTS");
+
+    const result = await query(
+      `insert into return_requests (order_id, customer_user_id, store_id, reason, details, refund_amount)
+       values ($1, $2, $3, $4, $5, $6)
+       returning id, status, created_at`,
+      [orderId, req.auth.profile.id, order.store_id, reason, details || null, order.grand_total]
+    );
+
+    res.status(201).json({ success: true, data: result.rows[0] });
+  })
+);
+
+// Customer: check return request status for an order
+router.get(
+  "/:orderId/return-request",
+  requireRole(ROLES.CUSTOMER),
+  asyncHandler(async (req, res) => {
+    const result = await query(
+      `select rr.id, rr.reason, rr.details, rr.status, rr.admin_note, rr.refund_amount, rr.created_at, rr.processed_at
+       from return_requests rr
+       join orders o on o.id = rr.order_id
+       where rr.order_id = $1 and o.user_id = $2`,
+      [req.params.orderId, req.auth.profile.id]
+    );
+    res.json({ success: true, data: result.rows[0] || null });
+  })
+);
+
+export default router;

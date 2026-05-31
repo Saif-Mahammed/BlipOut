@@ -1,0 +1,23 @@
+node_modules
+dist
+.DS_Store
+.env
+.env.local
+.env.*.local
+.env.production
+server/.env
+infra/env/*.env
+!.env.example
+!server/.env.example
+!infra/env/*.env.example
+server/uploads/**
+!server/uploads/.gitkeep
+.agents/
+.claude/
+.claude-flow/
+.codex/
+.mcp.json
+ECC/
+
+# Android app source is published from the dedicated APP branch.
+blipout_app/

@@ -1,0 +1,3903 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>BlipOut Admin</title>
+    <style>
+      @import url("https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&family=Literata:opsz,wght@7..72,400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Mono:wght@400;700&display=swap");
+      :root {
+        --bg: #131313;
+        --bg-2: #1c1b1b;
+        --panel: #20201f;
+        --panel-2: #2a2a2a;
+        --panel-3: #353535;
+        --ink: #e5e2e1;
+        --muted: #cec5bc;
+        --soft: #eee3d9;
+        --line: #4c463f;
+        --line-strong: #978f87;
+        --accent: #d1c7bd;
+        --accent-2: #eee3d9;
+        --accent-info: #d8e6fe;
+        --accent-info-muted: #bccae2;
+        --danger: #ffb4ab;
+        --warn: #facc15;
+        --good: #bacbba;
+        --shadow: 0 0 24px rgba(0, 0, 0, 0.15);
+        --font-heading: "Literata", Georgia, serif;
+        --font-body:
+          "Plus Jakarta Sans", "Hanken Grotesk", ui-sans-serif, system-ui,
+          sans-serif;
+        --font-mono:
+          "Space Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
+        font-family: var(--font-body);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      html {
+        background: var(--bg);
+      }
+      body {
+        margin: 0;
+        background: linear-gradient(
+          180deg,
+          var(--bg),
+          var(--bg-2) 58%,
+          #0e0e0e
+        );
+        color: var(--ink);
+        letter-spacing: 0;
+      }
+      button,
+      input,
+      select,
+      textarea {
+        font: inherit;
+      }
+      button {
+        cursor: pointer;
+      }
+      button:disabled {
+        cursor: not-allowed;
+        opacity: 0.46;
+        filter: saturate(0.4);
+      }
+      .login-wrap {
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+      }
+      .login-card {
+        width: min(460px, 100%);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: linear-gradient(
+          180deg,
+          rgba(32, 32, 31, 0.98),
+          rgba(14, 14, 14, 0.98)
+        );
+        padding: 30px;
+        box-shadow: var(--shadow);
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        font-weight: 850;
+      }
+      .brand-mark {
+        width: 40px;
+        height: 40px;
+        border-radius: 8px;
+        display: grid;
+        place-items: center;
+        background: var(--accent);
+        color: #352f29;
+        font-weight: 900;
+        box-shadow: var(--shadow);
+      }
+      .eyebrow {
+        margin: 0 0 8px;
+        color: var(--accent);
+        font-family: var(--font-mono);
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+      h1 {
+        margin: 0;
+        font-family: var(--font-heading);
+        font-size: clamp(30px, 4vw, 48px);
+        font-weight: 600;
+        line-height: 1.1;
+        letter-spacing: 0;
+      }
+      h2 {
+        margin: 0;
+        font-family: var(--font-heading);
+        font-size: 24px;
+        font-weight: 500;
+        letter-spacing: 0;
+      }
+      p {
+        line-height: 1.55;
+      }
+      .muted {
+        color: var(--muted);
+      }
+      .field {
+        width: 100%;
+        min-height: 48px;
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        background: #1c1b1b;
+        padding: 0 14px;
+        color: var(--ink);
+        outline: none;
+      }
+      .field::placeholder {
+        color: #978f87;
+      }
+      .field:focus {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 16%, transparent);
+      }
+      textarea.field {
+        min-height: 220px;
+        padding: 14px 16px;
+        font-family: var(--font-mono);
+        font-size: 13px;
+        line-height: 1.5;
+      }
+      .stack {
+        display: grid;
+        gap: 14px;
+      }
+      .btn {
+        min-height: 42px;
+        border: 0;
+        border-radius: 4px;
+        padding: 0 16px;
+        font-weight: 800;
+        transition: 0.18s ease;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+      }
+      .btn-primary {
+        background: var(--accent);
+        color: #352f29;
+        box-shadow: none;
+      }
+      .btn-primary:hover {
+        background: var(--accent-2);
+        transform: translateY(-1px);
+      }
+      .btn-ghost {
+        background: #1c1b1b;
+        border: 1px solid var(--line);
+        color: var(--soft);
+      }
+      .btn-ghost:hover {
+        border-color: var(--accent);
+        color: var(--ink);
+      }
+      .btn-danger {
+        background: rgba(255, 93, 108, 0.1);
+        border: 1px solid rgba(255, 93, 108, 0.28);
+        color: var(--danger);
+      }
+      .btn-success {
+        background: color-mix(in srgb, var(--good) 14%, transparent);
+        border: 1px solid color-mix(in srgb, var(--good) 34%, transparent);
+        color: var(--good);
+      }
+      .layout {
+        min-height: 100vh;
+        display: grid;
+        grid-template-columns: 260px minmax(0, 1fr);
+        background: linear-gradient(135deg, #131313, #1c1b1b);
+      }
+      .sidebar {
+        position: sticky;
+        top: 0;
+        height: 100vh;
+        min-height: 0;
+        padding: 20px;
+        border-right: 1px solid var(--line);
+        background: rgba(14, 14, 14, 0.94);
+        backdrop-filter: blur(18px);
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+      }
+      .sidebar-footer {
+        margin-top: auto;
+        border-top: 1px solid var(--line);
+        padding-top: 14px;
+        color: var(--muted);
+        font-size: 11px;
+        font-weight: 800;
+        line-height: 1.45;
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+      }
+      .sidebar-footer strong {
+        display: block;
+        color: var(--soft);
+        font-size: 12px;
+        letter-spacing: 0;
+        text-transform: none;
+      }
+      .nav {
+        display: grid;
+        gap: 6px;
+        min-height: 0;
+        overflow-y: auto;
+        padding-right: 3px;
+        scrollbar-width: thin;
+      }
+      .nav button {
+        width: 100%;
+        border: 1px solid transparent;
+        border-left: 3px solid transparent;
+        border-radius: 4px;
+        background: transparent;
+        padding: 12px 12px;
+        text-align: left;
+        color: var(--muted);
+        font-weight: 800;
+      }
+      .nav button.active,
+      .nav button:hover {
+        background: color-mix(in srgb, var(--accent) 8%, transparent);
+        border-color: var(--line);
+        border-left-color: var(--accent);
+        color: var(--ink);
+      }
+      .content {
+        padding: 28px;
+        max-width: 1560px;
+        width: 100%;
+        min-width: 0;
+        margin: 0 auto;
+      }
+      .topbar {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 18px;
+        margin-bottom: 22px;
+        padding-bottom: 18px;
+        border-bottom: 1px solid var(--line);
+      }
+      .card {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: linear-gradient(
+          180deg,
+          rgba(32, 32, 31, 0.98),
+          rgba(28, 27, 27, 0.98)
+        );
+        box-shadow: none;
+      }
+      .card-pad {
+        padding: 20px;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 12px;
+      }
+      .stat {
+        padding: 16px;
+        min-height: 104px;
+      }
+      .stat p {
+        margin: 0 0 10px;
+        font-size: 11px;
+        font-weight: 850;
+        text-transform: uppercase;
+        letter-spacing: 0.12em;
+        color: var(--muted);
+        overflow-wrap: anywhere;
+      }
+      .stat strong {
+        font-size: 30px;
+        letter-spacing: -0.035em;
+      }
+      .toolbar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        margin: 18px 0;
+        flex-wrap: wrap;
+      }
+      .actions {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .action-cluster {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .micro {
+        font-family: var(--font-mono);
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--muted);
+      }
+      .quick-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+        gap: 12px;
+        margin-top: 16px;
+      }
+      .quick {
+        padding: 18px;
+        min-height: 136px;
+        text-align: left;
+        color: var(--ink);
+      }
+      .quick strong {
+        display: block;
+        margin-top: 8px;
+        font-size: 16px;
+        letter-spacing: -0.02em;
+      }
+      .quick span {
+        display: inline-flex;
+        min-height: 28px;
+        align-items: center;
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--accent-info) 12%, transparent);
+        color: var(--accent-info);
+        padding: 0 10px;
+        font-family: var(--font-mono);
+        font-size: 12px;
+        font-weight: 700;
+      }
+      .quick:hover {
+        border-color: #444444;
+        transform: translateY(-1px);
+      }
+      .command-grid {
+        display: grid;
+        grid-template-columns: 1.3fr 0.7fr;
+        gap: 12px;
+        margin: 0 0 14px;
+      }
+      .command-panel {
+        padding: 18px;
+        display: grid;
+        gap: 12px;
+      }
+      .command-row {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 10px;
+      }
+      .command-tile {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: #1c1b1b;
+        padding: 14px;
+        color: var(--soft);
+      }
+      .command-tile strong {
+        display: block;
+        color: var(--ink);
+        font-size: 15px;
+        margin-bottom: 5px;
+      }
+      .command-tile span {
+        color: var(--muted);
+        font-size: 13px;
+        line-height: 1.4;
+      }
+      .control-strip {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 12px;
+        margin-bottom: 14px;
+      }
+      .control-note {
+        padding: 16px;
+        display: grid;
+        gap: 8px;
+      }
+      .control-note strong {
+        font-size: 15px;
+      }
+      .control-note span {
+        color: var(--muted);
+        font-size: 13px;
+        line-height: 1.45;
+      }
+      .section-title {
+        margin: 22px 0 12px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .db-grid {
+        display: grid;
+        grid-template-columns: 260px minmax(0, 1fr);
+        gap: 14px;
+        align-items: start;
+      }
+      .db-main {
+        min-width: 0;
+      }
+      .db-list {
+        display: grid;
+        gap: 8px;
+        max-height: 72vh;
+        overflow: auto;
+        padding: 8px;
+      }
+      .db-list button {
+        border: 1px solid transparent;
+        border-left: 3px solid transparent;
+        border-radius: 4px;
+        background: transparent;
+        padding: 11px 12px;
+        text-align: left;
+        color: var(--muted);
+        font-weight: 800;
+      }
+      .db-list button.active,
+      .db-list button:hover {
+        background: color-mix(in srgb, var(--accent) 8%, transparent);
+        border-color: var(--line);
+        border-left-color: var(--accent);
+        color: var(--ink);
+      }
+      .db-cell {
+        max-width: 300px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .editor {
+        margin-top: 16px;
+      }
+      .table-card {
+        overflow: hidden;
+        max-width: 100%;
+      }
+      .table-wrap {
+        max-width: 100%;
+        overflow: auto;
+        overscroll-behavior-x: contain;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        min-width: 860px;
+      }
+      th,
+      td {
+        padding: 14px 15px;
+        text-align: left;
+        border-bottom: 1px solid rgba(229, 226, 225, 0.08);
+        vertical-align: middle;
+      }
+      th {
+        font-family: var(--font-mono);
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--muted);
+        background: #1c1b1b;
+      }
+      td {
+        font-size: 14px;
+        color: var(--soft);
+      }
+      tr:hover td {
+        background: color-mix(in srgb, var(--accent) 5%, transparent);
+      }
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        border-radius: 999px;
+        padding: 6px 10px;
+        font-family: var(--font-mono);
+        font-size: 12px;
+        font-weight: 700;
+        background: color-mix(in srgb, var(--accent-info) 12%, transparent);
+        color: var(--accent-info);
+      }
+      .pill.good {
+        background: color-mix(in srgb, var(--good) 14%, transparent);
+        color: var(--good);
+      }
+      .pill.warn {
+        background: color-mix(in srgb, var(--warn) 14%, transparent);
+        color: var(--warn);
+      }
+      .pill.danger {
+        background: color-mix(in srgb, var(--danger) 14%, transparent);
+        color: var(--danger);
+      }
+      .empty {
+        padding: 48px 24px;
+        text-align: center;
+        color: var(--muted);
+      }
+      .error {
+        margin-top: 12px;
+        color: var(--danger);
+        font-size: 13px;
+        font-weight: 700;
+      }
+      .form-panel {
+        max-width: 620px;
+      }
+      .admin-footer {
+        margin-top: 24px;
+        border-top: 1px solid var(--line);
+        padding: 18px 4px;
+        color: var(--muted);
+        font-family: var(--font-mono);
+        font-size: 12px;
+        font-weight: 700;
+        text-align: center;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+      }
+      .config-board {
+        display: grid;
+        gap: 14px;
+      }
+      .config-group {
+        display: grid;
+        gap: 12px;
+      }
+      .config-group-head {
+        display: flex;
+        align-items: end;
+        justify-content: space-between;
+        gap: 12px;
+        border-bottom: 1px solid var(--line);
+        padding-bottom: 10px;
+      }
+      .config-group-head h2 {
+        font-size: 24px;
+      }
+      .config-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+        gap: 12px;
+      }
+      .config-card {
+        padding: 16px;
+        display: grid;
+        gap: 14px;
+        min-height: 230px;
+      }
+      .config-card.critical {
+        border-color: color-mix(in srgb, var(--warn) 45%, transparent);
+        background: linear-gradient(
+          180deg,
+          color-mix(in srgb, var(--warn) 7%, rgba(32, 32, 31, 0.98)),
+          rgba(28, 27, 27, 0.98)
+        );
+      }
+      .config-card.changed {
+        border-color: color-mix(in srgb, var(--good) 48%, transparent);
+      }
+      .config-title {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .config-title strong {
+        font-size: 16px;
+        letter-spacing: -0.02em;
+      }
+      .config-title span {
+        font-family: var(--font-mono);
+        font-size: 12px;
+        color: var(--muted);
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+      }
+      .config-help {
+        margin: 0;
+        color: var(--muted);
+        font-size: 13px;
+        line-height: 1.45;
+      }
+      .config-guidance {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: rgba(28, 27, 27, 0.8);
+        padding: 10px 11px;
+        color: var(--soft);
+        font-size: 12px;
+        line-height: 1.45;
+      }
+      .config-guidance strong {
+        display: block;
+        margin-bottom: 3px;
+        color: var(--ink);
+        font-family: var(--font-mono);
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+      }
+      .config-meta {
+        font-size: 12px;
+        color: var(--muted);
+        display: grid;
+        gap: 3px;
+      }
+      .config-actions {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        margin-top: auto;
+      }
+      .toggle {
+        width: 100%;
+        min-height: 46px;
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        background: #1c1b1b;
+        color: var(--soft);
+        font-weight: 850;
+      }
+      .toggle.on {
+        background: color-mix(in srgb, var(--good) 18%, transparent);
+        border-color: var(--good);
+        color: var(--good);
+      }
+      .swatch-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .color-field {
+        width: 58px;
+        min-width: 58px;
+        height: 46px;
+        padding: 4px;
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        background: #1c1b1b;
+      }
+      .plain-value {
+        min-height: 46px;
+        display: flex;
+        align-items: center;
+        padding: 0 12px;
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        background: #1c1b1b;
+        color: var(--soft);
+        font-weight: 800;
+        overflow-wrap: anywhere;
+      }
+      .pricing-panel {
+        display: grid;
+        grid-template-columns: minmax(280px, 0.75fr) minmax(0, 1.25fr);
+        gap: 14px;
+        align-items: start;
+      }
+      .preview-result {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: #1c1b1b;
+        padding: 14px;
+        color: var(--soft);
+      }
+      .chart-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+        margin-top: 16px;
+      }
+      .chart-card {
+        padding: 18px;
+        min-height: 330px;
+      }
+      .chart-card.wide {
+        grid-column: 1/-1;
+      }
+      .chart-card h2 {
+        font-size: 16px;
+        margin-bottom: 14px;
+      }
+      .chart-card canvas {
+        width: 100% !important;
+        height: 260px !important;
+      }
+      .setup-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 12px;
+        margin: 0 0 14px;
+      }
+      .setup-card {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: #1c1b1b;
+        padding: 16px;
+        display: grid;
+        gap: 8px;
+      }
+      .setup-card strong {
+        font-size: 15px;
+      }
+      .setup-card span {
+        color: var(--muted);
+        font-size: 13px;
+        line-height: 1.45;
+      }
+      .setup-card.done {
+        border-color: color-mix(in srgb, var(--good) 42%, transparent);
+        background: color-mix(in srgb, var(--good) 9%, #1c1b1b);
+      }
+      .split-panel {
+        display: grid;
+        grid-template-columns: minmax(280px, 0.42fr) minmax(0, 0.58fr);
+        gap: 14px;
+        margin-bottom: 14px;
+        align-items: start;
+      }
+      .compact-form {
+        display: grid;
+        gap: 10px;
+      }
+      @media (max-width: 1100px) {
+        .layout {
+          grid-template-columns: 1fr;
+        }
+        .sidebar {
+          height: auto;
+          position: relative;
+        }
+        .sidebar-footer {
+          margin-top: 0;
+        }
+        .nav {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          overflow: visible;
+        }
+        .db-grid,
+        .command-grid,
+        .pricing-panel {
+          grid-template-columns: 1fr;
+        }
+        .db-list {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          max-height: none;
+        }
+      }
+      @media (max-width: 680px) {
+        .content {
+          padding: 16px;
+        }
+        .topbar {
+          align-items: flex-start;
+          flex-direction: column;
+        }
+        .topbar > div:last-child,
+        .toolbar > div,
+        .actions {
+          width: 100%;
+        }
+        .stats,
+        .quick-grid,
+        .command-row,
+        .chart-grid,
+        .split-panel {
+          grid-template-columns: 1fr;
+        }
+        .nav {
+          grid-template-columns: 1fr;
+        }
+        .sidebar {
+          padding: 16px;
+        }
+        .actions {
+          justify-content: flex-start;
+        }
+        .actions .btn {
+          flex: 1 1 130px;
+        }
+        .db-list {
+          grid-template-columns: 1fr;
+        }
+        h1 {
+          font-size: 34px;
+        }
+        table {
+          min-width: 760px;
+        }
+        th,
+        td {
+          padding: 12px 13px;
+        }
+        .db-cell {
+          max-width: 220px;
+        }
+      }
+      @media (max-width: 480px) {
+        .nav {
+          display: flex;
+          flex-direction: row;
+          overflow-x: auto;
+          -webkit-overflow-scrolling: touch;
+          scrollbar-width: none;
+          gap: 4px;
+          padding-bottom: 2px;
+          grid-template-columns: unset;
+        }
+        .nav::-webkit-scrollbar {
+          display: none;
+        }
+        .nav button {
+          white-space: nowrap;
+          flex-shrink: 0;
+          min-height: 44px;
+          padding: 10px 12px;
+          font-size: 12px;
+          border-left: 3px solid transparent;
+          border-radius: 4px;
+        }
+        .sidebar {
+          padding: 12px;
+          gap: 10px;
+        }
+        .content {
+          padding: 12px;
+        }
+        .stat {
+          min-height: 72px;
+        }
+        .stat strong {
+          font-size: 20px;
+        }
+        .toolbar {
+          gap: 8px;
+        }
+        .section-title {
+          flex-direction: column;
+          align-items: flex-start;
+          gap: 8px;
+        }
+        .table-wrap {
+          overscroll-behavior-x: contain;
+        }
+        .db-list {
+          grid-template-columns: 1fr;
+        }
+      }
+      /* Toast notification system */
+      #toast-rack {
+        position: fixed;
+        bottom: 24px;
+        right: 24px;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        pointer-events: none;
+      }
+      .toast {
+        pointer-events: auto;
+        max-width: 360px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: linear-gradient(
+          180deg,
+          rgba(40, 39, 38, 0.98),
+          rgba(28, 27, 27, 0.98)
+        );
+        backdrop-filter: blur(18px);
+        padding: 14px 16px;
+        box-shadow: 0 4px 24px rgba(0, 0, 0, 0.35);
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        animation: toast-in 0.22s ease;
+      }
+      .toast.good {
+        border-color: color-mix(in srgb, var(--good) 38%, transparent);
+      }
+      .toast.danger {
+        border-color: color-mix(in srgb, var(--danger) 38%, transparent);
+      }
+      .toast.warn {
+        border-color: color-mix(in srgb, var(--warn) 38%, transparent);
+      }
+      .toast-icon {
+        font-size: 16px;
+        line-height: 1;
+        flex-shrink: 0;
+        margin-top: 1px;
+      }
+      .toast-body {
+        flex: 1;
+        min-width: 0;
+      }
+      .toast-title {
+        font-weight: 800;
+        font-size: 13px;
+        color: var(--ink);
+        line-height: 1.3;
+      }
+      .toast-msg {
+        margin-top: 3px;
+        font-size: 12px;
+        color: var(--muted);
+        line-height: 1.4;
+        word-break: break-word;
+      }
+      .toast-close {
+        flex-shrink: 0;
+        background: none;
+        border: none;
+        color: var(--muted);
+        font-size: 16px;
+        padding: 0;
+        line-height: 1;
+        cursor: pointer;
+        margin-top: -1px;
+      }
+      .toast-close:hover {
+        color: var(--ink);
+      }
+      @keyframes toast-in {
+        from {
+          opacity: 0;
+          transform: translateY(8px);
+        }
+        to {
+          opacity: 1;
+          transform: none;
+        }
+      }
+      /* Confirm modal */
+      #confirm-modal {
+        position: fixed;
+        inset: 0;
+        z-index: 10000;
+        background: rgba(0, 0, 0, 0.6);
+        backdrop-filter: blur(4px);
+        display: grid;
+        place-items: center;
+        padding: 24px;
+      }
+      #confirm-modal[hidden] {
+        display: none !important;
+      }
+      .confirm-card {
+        width: min(440px, 100%);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: linear-gradient(
+          180deg,
+          rgba(32, 32, 31, 0.99),
+          rgba(20, 20, 19, 0.99)
+        );
+        padding: 28px;
+        box-shadow: 0 8px 48px rgba(0, 0, 0, 0.5);
+      }
+      .confirm-title {
+        font-family: var(--font-heading);
+        font-size: 20px;
+        font-weight: 600;
+        color: var(--ink);
+        margin: 0 0 10px;
+      }
+      .confirm-body {
+        font-size: 14px;
+        color: var(--muted);
+        line-height: 1.55;
+        margin: 0 0 20px;
+        word-break: break-word;
+      }
+      .confirm-actions {
+        display: flex;
+        gap: 10px;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+      }
+      /* Prompt modal */
+      #prompt-modal {
+        position: fixed;
+        inset: 0;
+        z-index: 10000;
+        background: rgba(0, 0, 0, 0.6);
+        backdrop-filter: blur(4px);
+        display: grid;
+        place-items: center;
+        padding: 24px;
+      }
+      #prompt-modal[hidden] {
+        display: none !important;
+      }
+      .prompt-card {
+        width: min(440px, 100%);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: linear-gradient(
+          180deg,
+          rgba(32, 32, 31, 0.99),
+          rgba(20, 20, 19, 0.99)
+        );
+        padding: 28px;
+        box-shadow: 0 8px 48px rgba(0, 0, 0, 0.5);
+      }
+      .prompt-title {
+        font-family: var(--font-heading);
+        font-size: 18px;
+        font-weight: 600;
+        color: var(--ink);
+        margin: 0 0 14px;
+      }
+      .prompt-actions {
+        display: flex;
+        gap: 10px;
+        justify-content: flex-end;
+        margin-top: 14px;
+        flex-wrap: wrap;
+      }
+      /* Withdrawal payout modal */
+      #withdrawal-modal {
+        position: fixed;
+        inset: 0;
+        z-index: 10000;
+        background: rgba(0, 0, 0, 0.65);
+        backdrop-filter: blur(4px);
+        display: grid;
+        place-items: center;
+        padding: 24px;
+      }
+      #withdrawal-modal[hidden] {
+        display: none !important;
+      }
+      /* Vendor detail drawer */
+      #vendor-drawer {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        background: rgba(0, 0, 0, 0.7);
+        backdrop-filter: blur(6px);
+        display: flex;
+        align-items: flex-start;
+        justify-content: flex-end;
+      }
+      #vendor-drawer[hidden] {
+        display: none !important;
+      }
+      .vd-panel {
+        width: min(680px, 100%);
+        height: 100vh;
+        overflow-y: auto;
+        background: linear-gradient(180deg, #1c1b1b, #131313);
+        border-left: 1px solid var(--line);
+        display: flex;
+        flex-direction: column;
+        box-shadow: -8px 0 48px rgba(0, 0, 0, 0.5);
+      }
+      .vd-header {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        background: #1c1b1b;
+        border-bottom: 1px solid var(--line);
+        padding: 18px 20px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+      .vd-logo {
+        width: 52px;
+        height: 52px;
+        border-radius: 10px;
+        object-fit: cover;
+        background: #2a2a2a;
+        border: 1px solid var(--line);
+        flex-shrink: 0;
+      }
+      .vd-logo-fallback {
+        width: 52px;
+        height: 52px;
+        border-radius: 10px;
+        background: #2a2a2a;
+        border: 1px solid var(--line);
+        flex-shrink: 0;
+        display: grid;
+        place-items: center;
+        font-size: 22px;
+      }
+      .vd-title {
+        flex: 1;
+        min-width: 0;
+      }
+      .vd-title h2 {
+        margin: 0;
+        font-family: var(--font-heading);
+        font-size: 18px;
+        font-weight: 600;
+        color: var(--ink);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .vd-title p {
+        margin: 4px 0 0;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .vd-close {
+        min-height: 36px;
+        padding: 0 14px;
+      }
+      .vd-body {
+        padding: 20px;
+        display: grid;
+        gap: 20px;
+      }
+      .vd-action-bar {
+        padding: 14px 20px;
+        border-top: 1px solid var(--line);
+        background: #1a1a1a;
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .vd-banner {
+        width: 100%;
+        height: 140px;
+        border-radius: 10px;
+        object-fit: cover;
+        border: 1px solid var(--line);
+        background: #2a2a2a;
+      }
+      .vd-section {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: rgba(32, 32, 31, 0.98);
+        overflow: hidden;
+      }
+      .vd-section-head {
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--line);
+        font-family: var(--font-mono);
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+        color: var(--muted);
+      }
+      .vd-info-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0;
+      }
+      .vd-info-cell {
+        padding: 12px 16px;
+        border-bottom: 1px solid rgba(229, 226, 225, 0.05);
+      }
+      .vd-info-cell:nth-child(odd) {
+        border-right: 1px solid rgba(229, 226, 225, 0.05);
+      }
+      .vd-info-label {
+        font-size: 10px;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+        color: var(--muted);
+        margin-bottom: 4px;
+      }
+      .vd-info-value {
+        font-size: 13px;
+        color: var(--ink);
+        word-break: break-word;
+      }
+      .vd-photos-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+        gap: 10px;
+        padding: 14px;
+      }
+      .vd-photo-item {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .vd-photo-img {
+        width: 100%;
+        aspect-ratio: 1;
+        border-radius: 8px;
+        object-fit: cover;
+        border: 1px solid var(--line);
+        cursor: pointer;
+      }
+      .vd-photo-img:hover {
+        opacity: 0.88;
+      }
+      .vd-photo-label {
+        font-size: 10px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--muted);
+        text-align: center;
+      }
+      .vd-product-row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 11px 16px;
+        border-bottom: 1px solid rgba(229, 226, 225, 0.05);
+      }
+      .vd-product-row:last-child {
+        border-bottom: none;
+      }
+      .vd-product-img {
+        width: 38px;
+        height: 38px;
+        border-radius: 6px;
+        object-fit: cover;
+        background: #2a2a2a;
+        border: 1px solid var(--line);
+        flex-shrink: 0;
+      }
+      .vd-product-name {
+        flex: 1;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--ink);
+      }
+      .vd-product-cat {
+        font-size: 11px;
+        color: var(--muted);
+        margin-top: 2px;
+      }
+      .vd-product-price {
+        font-size: 14px;
+        font-weight: 800;
+        color: var(--good);
+        flex-shrink: 0;
+      }
+      .vd-empty {
+        padding: 28px 16px;
+        text-align: center;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .vd-loading {
+        padding: 40px;
+        text-align: center;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .wd-card {
+        width: min(500px, 100%);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: linear-gradient(
+          180deg,
+          rgba(32, 32, 31, 0.99),
+          rgba(20, 20, 19, 0.99)
+        );
+        padding: 28px;
+        box-shadow: 0 8px 48px rgba(0, 0, 0, 0.5);
+      }
+      .wd-title {
+        font-family: var(--font-heading);
+        font-size: 20px;
+        font-weight: 600;
+        color: var(--ink);
+        margin: 0 0 6px;
+      }
+      .wd-subtitle {
+        font-size: 13px;
+        color: var(--muted);
+        margin: 0 0 18px;
+      }
+      .wd-amount {
+        font-size: 38px;
+        font-weight: 800;
+        color: var(--good);
+        letter-spacing: -0.03em;
+        margin: 0 0 4px;
+        font-family: var(--font-heading);
+      }
+      .wd-send-label {
+        font-size: 12px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+        color: var(--muted);
+        margin: 14px 0 6px;
+      }
+      .wd-account-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid var(--line-strong);
+        border-radius: 6px;
+        padding: 10px 14px;
+        margin-bottom: 18px;
+      }
+      .wd-account-value {
+        flex: 1;
+        font-family: var(--font-mono);
+        font-size: 14px;
+        color: var(--ink);
+        word-break: break-all;
+      }
+      .wd-copy-btn {
+        min-height: 30px;
+        padding: 0 12px;
+        font-size: 11px;
+        border-radius: 4px;
+      }
+      .wd-note {
+        font-size: 12px;
+        color: var(--muted);
+        margin: 0 0 14px;
+        line-height: 1.5;
+        padding: 10px 12px;
+        background: rgba(250, 204, 21, 0.06);
+        border: 1px solid rgba(250, 204, 21, 0.15);
+        border-radius: 6px;
+      }
+      .wd-actions {
+        display: flex;
+        gap: 10px;
+        justify-content: flex-end;
+        margin-top: 14px;
+        flex-wrap: wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Toast rack -->
+    <div id="toast-rack" role="status" aria-live="polite"></div>
+    <!-- Confirm modal -->
+    <div id="confirm-modal" hidden role="dialog" aria-modal="true">
+      <div class="confirm-card">
+        <p class="confirm-title" id="confirm-title">Are you sure?</p>
+        <p class="confirm-body" id="confirm-body"></p>
+        <div class="confirm-actions">
+          <button class="btn btn-ghost" id="confirm-cancel">Cancel</button>
+          <button class="btn btn-danger" id="confirm-ok">Confirm</button>
+        </div>
+      </div>
+    </div>
+    <!-- Prompt modal -->
+    <div id="prompt-modal" hidden role="dialog" aria-modal="true">
+      <div class="prompt-card">
+        <p class="prompt-title" id="prompt-title">Enter a value</p>
+        <input class="field" id="prompt-input" type="text" />
+        <div class="prompt-actions">
+          <button class="btn btn-ghost" id="prompt-cancel">Cancel</button>
+          <button class="btn btn-primary" id="prompt-ok">OK</button>
+        </div>
+      </div>
+    </div>
+    <!-- Withdrawal payout modal -->
+    <div id="withdrawal-modal" hidden role="dialog" aria-modal="true">
+      <div class="wd-card">
+        <p class="wd-title" id="wd-title">Send payout</p>
+        <p class="wd-subtitle" id="wd-subtitle"></p>
+        <p class="wd-amount" id="wd-amount"></p>
+        <p class="wd-send-label" id="wd-send-label">Send to UPI ID</p>
+        <div class="wd-account-row">
+          <span class="wd-account-value" id="wd-account-value"></span>
+          <button
+            class="btn btn-ghost wd-copy-btn"
+            id="wd-copy-btn"
+            type="button"
+          >
+            Copy
+          </button>
+        </div>
+        <p class="wd-note">
+          Open PhonePe / GPay / Paytm, send the exact amount to the ID above,
+          then paste the UTR or transaction ID here before clicking Mark as
+          Sent.
+        </p>
+        <input
+          class="field"
+          id="wd-ref-input"
+          type="text"
+          placeholder="UTR / transaction ID (optional)"
+        />
+        <div class="wd-actions">
+          <button class="btn btn-ghost" id="wd-cancel">Cancel</button>
+          <button class="btn btn-success" id="wd-ok">Mark as Sent</button>
+        </div>
+      </div>
+    </div>
+    <!-- Vendor detail drawer -->
+    <div id="vendor-drawer" hidden>
+      <div class="vd-panel">
+        <div class="vd-header">
+          <div id="vd-logo-wrap"></div>
+          <div class="vd-title">
+            <h2 id="vd-name">Loading…</h2>
+            <p id="vd-meta"></p>
+          </div>
+          <button class="btn btn-ghost vd-close" onclick="closeVendorDrawer()">
+            ✕ Close
+          </button>
+        </div>
+        <div class="vd-body" id="vd-body">
+          <div class="vd-loading">Loading store details…</div>
+        </div>
+        <div id="vd-actions" class="vd-action-bar" hidden></div>
+      </div>
+    </div>
+    <main id="login" class="login-wrap">
+      <form
+        id="loginForm"
+        class="login-card stack"
+        method="post"
+        action="/blipout-admin/api/login"
+      >
+        <div class="brand">
+          <span class="brand-mark">B</span><span>BlipOut Admin</span>
+        </div>
+        <div>
+          <p class="eyebrow">Control plane</p>
+          <h1>BlipOut Admin</h1>
+          <p class="muted">
+            Secure operations, finance, database, and vendor controls.
+          </p>
+        </div>
+        <input
+          class="field"
+          name="username"
+          placeholder="Username"
+          autocomplete="username"
+        />
+        <input
+          class="field"
+          name="password"
+          type="password"
+          placeholder="Password"
+          autocomplete="current-password"
+        />
+        <input
+          class="field"
+          name="totp"
+          inputmode="numeric"
+          placeholder="Authenticator code (if enabled)"
+          autocomplete="one-time-code"
+        />
+        <button class="btn btn-primary" type="submit">Sign in</button>
+        <p id="loginError" class="error"></p>
+        <p class="admin-footer">
+          Made by Nocturnix Technologies Private Limited
+        </p>
+      </form>
+    </main>
+
+    <main id="app" class="layout" hidden>
+      <aside class="sidebar">
+        <div class="brand">
+          <span class="brand-mark">B</span><span>BlipOut</span>
+        </div>
+        <nav id="nav" class="nav"></nav>
+        <button id="logout" class="btn btn-ghost" style="width: 100%">
+          Logout
+        </button>
+        <div class="sidebar-footer">
+          Made by<strong>Nocturnix Technologies Private Limited</strong>
+        </div>
+      </aside>
+      <section class="content">
+        <div id="content"></div>
+      </section>
+    </main>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.9/dist/chart.umd.min.js"></script>
+    <script>
+      const tabs = [
+        "Dashboard",
+        "Analytics",
+        "Security",
+        "Support Tickets",
+        "Coupons",
+        "Community Posts",
+        "Feature Flags",
+        "Pricing Controls",
+        "Vendor Controls",
+        "Thela Control Center",
+        "Store Control Center",
+        "Photo Verification",
+        "Blocklist Management",
+        "Orders",
+        "Return Requests",
+        "Finance / Ledger",
+        "Delivery Controls",
+        "Location Access Control",
+        "AI Scan Feature Control",
+        "Notifications Center",
+        "Audit Log",
+        "Users",
+        "Employee Access",
+        "Dev Dispatch",
+        "Database",
+        "Small Vendor Access",
+      ];
+      let active = "Dashboard";
+      let databaseTables = [];
+      let databaseState = {
+        table: "profiles",
+        page: 1,
+        limit: 50,
+        total: 0,
+        rows: [],
+        selected: null,
+      };
+      const content = document.getElementById("content");
+      const esc = (s) =>
+        s == null
+          ? ""
+          : String(s)
+              .replace(/&/g, "&amp;")
+              .replace(/</g, "&lt;")
+              .replace(/>/g, "&gt;")
+              .replace(/"/g, "&quot;")
+              .replace(/'/g, "&#039;");
+      const titleize = (s) =>
+        String(s || "")
+          .replaceAll("_", " ")
+          .replace(/\b\w/g, (m) => m.toUpperCase());
+      const money = (v) => "₹" + Number(v || 0).toLocaleString("en-IN");
+      const date = (v) =>
+        v
+          ? new Date(v).toLocaleString("en-IN", {
+              dateStyle: "medium",
+              timeStyle: "short",
+            })
+          : "";
+      // Toast / confirm / prompt helpers (replaces browser alert/confirm/prompt)
+      function toast(message, type, duration) {
+        duration = duration || 4200;
+        const rack = document.getElementById("toast-rack");
+        const el = document.createElement("div");
+        el.className =
+          "toast " +
+          (type === "success"
+            ? "good"
+            : type === "error"
+              ? "danger"
+              : type === "warning"
+                ? "warn"
+                : "");
+        const iconSpan = document.createElement("span");
+        iconSpan.className = "toast-icon";
+        iconSpan.textContent =
+          type === "success"
+            ? "✓"
+            : type === "error"
+              ? "✕"
+              : type === "warning"
+                ? "⚠"
+                : "ℹ";
+        const bodyEl = document.createElement("div");
+        bodyEl.className = "toast-body";
+        const titleEl = document.createElement("div");
+        titleEl.className = "toast-title";
+        titleEl.textContent =
+          { success: "Done", error: "Error", warning: "Warning" }[type] ||
+          "Notice";
+        const msgEl = document.createElement("div");
+        msgEl.className = "toast-msg";
+        msgEl.textContent = message;
+        bodyEl.appendChild(titleEl);
+        bodyEl.appendChild(msgEl);
+        const close = document.createElement("button");
+        close.className = "toast-close";
+        close.setAttribute("aria-label", "Dismiss");
+        close.textContent = "×";
+        close.onclick = function () {
+          el.remove();
+        };
+        el.appendChild(iconSpan);
+        el.appendChild(bodyEl);
+        el.appendChild(close);
+        rack.appendChild(el);
+        setTimeout(function () {
+          el.style.transition = "opacity .3s";
+          el.style.opacity = "0";
+          setTimeout(function () {
+            el.remove();
+          }, 320);
+        }, duration);
+      }
+      function adminConfirm(message, title, okLabel, okCls) {
+        title = title || "Confirm action";
+        okLabel = okLabel || "Confirm";
+        okCls = okCls || "btn-danger";
+        return new Promise(function (resolve) {
+          const modal = document.getElementById("confirm-modal");
+          document.getElementById("confirm-title").textContent = title;
+          document.getElementById("confirm-body").textContent = message;
+          const okBtn = document.getElementById("confirm-ok");
+          okBtn.textContent = okLabel;
+          okBtn.className = "btn " + okCls;
+          modal.hidden = false;
+          const done = function (v) {
+            modal.hidden = true;
+            resolve(v);
+          };
+          document.getElementById("confirm-cancel").onclick = function () {
+            done(false);
+          };
+          okBtn.onclick = function () {
+            done(true);
+          };
+        });
+      }
+      function adminPrompt(message, placeholder, inputType) {
+        placeholder = placeholder || "";
+        inputType = inputType || "text";
+        return new Promise(function (resolve) {
+          const modal = document.getElementById("prompt-modal");
+          document.getElementById("prompt-title").textContent = message;
+          const inp = document.getElementById("prompt-input");
+          inp.type = inputType;
+          inp.placeholder = placeholder;
+          inp.value = "";
+          modal.hidden = false;
+          setTimeout(function () {
+            inp.focus();
+          }, 60);
+          const done = function (v) {
+            modal.hidden = true;
+            resolve(v);
+          };
+          document.getElementById("prompt-cancel").onclick = function () {
+            done(null);
+          };
+          document.getElementById("prompt-ok").onclick = function () {
+            done(inp.value.trim() || null);
+          };
+          inp.onkeydown = function (e) {
+            if (e.key === "Enter") done(inp.value.trim() || null);
+            if (e.key === "Escape") done(null);
+          };
+        });
+      }
+      function errorMessage(data) {
+        const raw =
+          typeof data?.error === "string"
+            ? data.error
+            : data?.error?.message || data?.message || "Request failed";
+        const text = String(raw || "");
+        if (
+          text.includes("RATE_LIMITED") ||
+          text.toLowerCase().includes("too many requests")
+        )
+          return "Too many attempts. Please wait a moment and try again.";
+        if (
+          text.startsWith("{") ||
+          text.includes('"success"') ||
+          text.includes('"requestId"')
+        )
+          return "Something went wrong. Please try again.";
+        return text.length > 180
+          ? "Something went wrong. Please try again."
+          : text;
+      }
+      async function api(path, opts = {}) {
+        const res = await fetch("/blipout-admin/api" + path, {
+          headers: { "Content-Type": "application/json" },
+          ...opts,
+        });
+        const data = await res
+          .json()
+          .catch(() => ({ success: false, error: "Request failed" }));
+        if (!res.ok) throw new Error(errorMessage(data));
+        return data.data;
+      }
+      function setNav() {
+        document.getElementById("nav").innerHTML = tabs
+          .map(
+            (t) =>
+              `<button class="${t === active ? "active" : ""}" data-tab="${esc(t)}">${esc(t)}</button>`,
+          )
+          .join("");
+        document.querySelectorAll("[data-tab]").forEach(
+          (button) =>
+            (button.onclick = () => {
+              active = button.dataset.tab;
+              render();
+            }),
+        );
+      }
+      function go(tab) {
+        active = tab;
+        render();
+      }
+      function shell(title, subtitle, body, actions = "") {
+        const defaultActions = `<div class="actions"><span class="micro">Updated ${new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</span><button class="btn btn-ghost" onclick="render()">Refresh</button></div>`;
+        content.innerHTML = `<div class="topbar"><div><p class="eyebrow">${esc(active)}</p><h1>${esc(title)}</h1>${subtitle ? `<p class="muted">${esc(subtitle)}</p>` : ""}</div><div>${actions || defaultActions}</div></div>${body}`;
+      }
+      function empty(label) {
+        return `<div class="empty"><h2>${esc(label)}</h2><p>No live records returned for this section yet.</p></div>`;
+      }
+      function table(head, rows) {
+        return `<div class="card table-card"><div class="table-wrap"><table><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.length ? rows.join("") : `<tr><td colspan="${head.length}">${empty("Nothing here yet")}</td></tr>`}</tbody></table></div></div>`;
+      }
+      function renderAnalyticsCharts(data) {
+        if (!window.Chart) return;
+        const common = {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: "#cec5bc" } } },
+          scales: {
+            x: {
+              ticks: { color: "#978f87" },
+              grid: { color: "rgba(229,226,225,.08)" },
+            },
+            y: {
+              ticks: { color: "#978f87" },
+              grid: { color: "rgba(229,226,225,.08)" },
+            },
+          },
+        };
+        const make = (id, type, labels, datasets, options = {}) => {
+          const node = document.getElementById(id);
+          if (!node) return;
+          new Chart(node, {
+            type,
+            data: { labels, datasets },
+            options: { ...common, ...options },
+          });
+        };
+        const dailyOrders = data.dailyOrders || [];
+        const dailyRevenue = data.dailyRevenue || [];
+        const statuses = data.statusBreakdown || [];
+        const topStores = data.topStores || [];
+        const signups = data.dailySignups || [];
+        make(
+          "ordersChart",
+          "line",
+          dailyOrders.map((x) => x.day),
+          [
+            {
+              label: "Orders",
+              data: dailyOrders.map((x) => Number(x.orders || 0)),
+              borderColor: "#d1c7bd",
+              backgroundColor: "rgba(209,199,189,.14)",
+              fill: true,
+              tension: 0.35,
+            },
+          ],
+        );
+        make(
+          "revenueChart",
+          "bar",
+          dailyRevenue.map((x) => x.day),
+          [
+            {
+              label: "Revenue",
+              data: dailyRevenue.map((x) => Number(x.revenue || 0)),
+              backgroundColor: "#bacbba",
+            },
+          ],
+        );
+        make(
+          "statusChart",
+          "doughnut",
+          statuses.map((x) => titleize(x.status)),
+          [
+            {
+              label: "Orders",
+              data: statuses.map((x) => Number(x.orders || 0)),
+              backgroundColor: [
+                "#d1c7bd",
+                "#bacbba",
+                "#d8e6fe",
+                "#facc15",
+                "#ffb4ab",
+              ],
+            },
+          ],
+          { scales: {} },
+        );
+        make(
+          "storesChart",
+          "bar",
+          topStores.map((x) => x.business_name),
+          [
+            {
+              label: "Orders",
+              data: topStores.map((x) => Number(x.orders || 0)),
+              backgroundColor: "#d1c7bd",
+            },
+          ],
+          { indexAxis: "y" },
+        );
+        make(
+          "signupsChart",
+          "line",
+          signups.map((x) => x.day),
+          [
+            {
+              label: "Signups",
+              data: signups.map((x) => Number(x.signups || 0)),
+              borderColor: "#d8e6fe",
+              backgroundColor: "rgba(216,230,254,.16)",
+              fill: true,
+              tension: 0.35,
+            },
+          ],
+        );
+      }
+      function shortValue(value) {
+        if (value == null) return "";
+        if (typeof value === "object") return JSON.stringify(value);
+        return String(value);
+      }
+      const CONFIG_COPY = {
+        platform_enabled: [
+          "Platform master switch",
+          "Turn the whole customer/vendor platform on or off.",
+        ],
+        customer_app_enabled: [
+          "Customer app",
+          "Allow customers to browse, cart, and order.",
+        ],
+        vendor_app_enabled: [
+          "Vendor app",
+          "Allow stores and vendors to use their dashboards.",
+        ],
+        thela_module_enabled: [
+          "Small vendor module",
+          "Enable thela vendor access.",
+        ],
+        kirana_module_enabled: [
+          "Kirana stores",
+          "Enable kirana store workflows.",
+        ],
+        big_store_module_enabled: ["Big stores", "Enable big store workflows."],
+        admin_approval_required: [
+          "Admin approval required",
+          "New vendors must be approved before going live.",
+        ],
+        vendor_photo_required: [
+          "Vendor photos required",
+          "Require vendor proof photos before approval.",
+        ],
+        convenience_fee_enabled: [
+          "Convenience fee",
+          "Charge the platform convenience fee.",
+        ],
+        convenience_fee_amount: [
+          "Convenience fee amount",
+          "Flat fee charged when the convenience fee is enabled.",
+        ],
+        delivery_fee_enabled: [
+          "Delivery fee",
+          "Calculate delivery fees for orders.",
+        ],
+        delivery_unit_meters: [
+          "Delivery unit distance",
+          "Meters per delivery fee step.",
+        ],
+        delivery_unit_price: [
+          "Delivery unit price",
+          "Rupees charged for each distance unit.",
+        ],
+        delivery_fee_cap_enabled: [
+          "Delivery fee cap",
+          "Cap the final delivery fee.",
+        ],
+        delivery_fee_cap_amount: [
+          "Delivery fee cap amount",
+          "Maximum delivery fee charged per order.",
+        ],
+        coverage_radius_km: [
+          "Coverage radius",
+          "Maximum service radius shown to operators. Backend hard-stops above 10 km.",
+        ],
+        self_delivery_enabled: [
+          "Vendor self-delivery",
+          "Must stay off so BlipOut controls delivery assignment.",
+        ],
+        thela_commission_rate: [
+          "Small vendor commission",
+          "Commission percentage for thela vendors.",
+        ],
+        thela_subscription_price: [
+          "Small vendor monthly price",
+          "Monthly subscription price for thela vendors.",
+        ],
+        thela_subscription_enabled: [
+          "Small vendor subscription",
+          "Require thela subscription after free period.",
+        ],
+        thela_first_working_month_free_enabled: [
+          "Small vendor first month free",
+          "Give small vendors their first working month free.",
+        ],
+        kirana_commission_rate: [
+          "Kirana commission",
+          "Commission percentage for kirana stores.",
+        ],
+        kirana_subscription_enabled: [
+          "Kirana subscription",
+          "Enable kirana subscription billing.",
+        ],
+        kirana_launch_free_enabled: [
+          "Kirana launch-free mode",
+          "Let kirana stores activate without payment during launch.",
+        ],
+        big_store_commission_rate: [
+          "Big store commission",
+          "Commission percentage for big stores.",
+        ],
+        big_store_subscription_price: [
+          "Big store monthly price",
+          "Monthly subscription price after launch-free mode.",
+        ],
+        big_store_subscription_enabled: [
+          "Big store subscription",
+          "Enable subscription billing for big stores.",
+        ],
+        big_store_launch_free_enabled: [
+          "Big store launch-free mode",
+          "Let big stores activate without paying ₹499 during launch.",
+        ],
+        store_first_working_month_free_enabled: [
+          "Store first working month free",
+          "Let stores activate for ₹0 for their first working month.",
+        ],
+        free_month_is_back_enabled: [
+          "Launch free month",
+          "Show or hide the public first-working-month-free launch offer across homepage, community, and onboarding.",
+        ],
+        ai_scan_enabled: [
+          "AI product scan",
+          "Allow vendors to scan products with AI.",
+        ],
+        ai_scan_free_scans_per_vendor_per_month: [
+          "Free AI scans",
+          "Free scans every vendor gets each month.",
+        ],
+        ai_scan_paid_enabled: [
+          "Paid AI scans",
+          "Allow paid scans after free scans are used.",
+        ],
+        ai_scan_price_per_scan: [
+          "AI scan price",
+          "Rupees charged per paid AI scan.",
+        ],
+        ai_scan_provider: [
+          "Primary AI provider",
+          "Main AI provider for product scans.",
+        ],
+        ai_scan_fallback_provider: [
+          "Fallback AI provider",
+          "Provider used if the primary scan fails.",
+        ],
+        ai_scan_max_scans_per_vendor_per_month: [
+          "Monthly AI scan cap",
+          "Maximum scans a vendor can use each month.",
+        ],
+        location_access_control_enabled: [
+          "Location gate",
+          "Restrict transactions to approved launch locations.",
+        ],
+        default_approved_city: [
+          "Default city",
+          "Main approved launch city shown in the app.",
+        ],
+        require_location_approval: [
+          "Require approved location",
+          "Block transactions outside approved locations.",
+        ],
+        push_notifications_enabled: [
+          "Push notifications",
+          "Send web push notifications where supported.",
+        ],
+        in_app_notifications_enabled: [
+          "In-app notifications",
+          "Show notifications inside dashboards.",
+        ],
+        vendor_status_notifications_enabled: [
+          "Vendor status notifications",
+          "Notify vendors when approvals, rejections, visibility, or blocklist status changes.",
+        ],
+        order_status_notifications_enabled: [
+          "Order status notifications",
+          "Notify customers, vendors, and partners when order status changes.",
+        ],
+        blocklist_notification_enabled: [
+          "Blocklist notifications",
+          "Notify affected accounts when blocklist rules restrict them.",
+        ],
+        photo_review_notification_enabled: [
+          "Photo review notifications",
+          "Notify vendors when required photos are approved or rejected.",
+        ],
+        default_platform_language: [
+          "Default language",
+          "Language dashboards open with before a person chooses another language.",
+        ],
+        enabled_languages: [
+          "Enabled languages",
+          "Languages shown in dashboard language selectors.",
+        ],
+        admin_theme_accent_color: [
+          "Admin main color",
+          "Primary buttons, highlights, and active navigation.",
+        ],
+        admin_theme_success_color: [
+          "Admin success color",
+          "Good/approved state color.",
+        ],
+        admin_theme_warning_color: [
+          "Admin warning color",
+          "Pending or caution state color.",
+        ],
+        admin_theme_danger_color: [
+          "Admin danger color",
+          "Block, reject, and delete state color.",
+        ],
+      };
+      const CONFIG_GUIDANCE = {
+        platform_enabled:
+          "Keep ON for normal operations. Turn OFF only for emergency maintenance because it affects the whole marketplace.",
+        customer_app_enabled:
+          "Keep ON when customers are allowed to browse and order. Turn OFF to pause only customer activity.",
+        vendor_app_enabled:
+          "Keep ON when stores and small vendors can manage products, orders, photos, and earnings.",
+        thela_module_enabled:
+          "Keep ON for small street vendors. Turning this off hides their module and blocks thela workflows.",
+        kirana_module_enabled:
+          "Keep ON for kirana stores. Turning this off pauses kirana workflows without affecting other vendor types.",
+        big_store_module_enabled:
+          "Keep ON for large stores. Turning this off pauses big-store workflows without affecting small vendors.",
+        android_pwa_mode_enabled:
+          "Use only when the Android wrapper needs PWA-specific behavior. Leave OFF for normal web operations.",
+        admin_approval_required:
+          "Recommended ON. New vendors should not go live until Saif/admin approval is completed.",
+        vendor_photo_required:
+          "Recommended ON. Vendors must submit required verification photos before approval.",
+        convenience_fee_enabled:
+          "Recommended ON during normal launch. If OFF, customer convenience fee becomes ₹0.",
+        convenience_fee_amount:
+          "Recommended ₹8. This is the flat platform convenience fee charged when enabled.",
+        delivery_fee_enabled:
+          "Recommended ON. If OFF, delivery fee becomes ₹0 and delivery economics are affected.",
+        delivery_unit_meters:
+          "Locked business rule: 150 meters per delivery unit. Changing this affects live delivery quotes.",
+        delivery_unit_price:
+          "Locked business rule: ₹0.50 per delivery unit. Changing this affects live delivery quotes.",
+        delivery_fee_cap_enabled:
+          "Recommended ON. Keeps customer delivery charges capped and predictable.",
+        delivery_fee_cap_amount:
+          "Locked launch cap: ₹15. Orders inside 10 km should never charge above this cap.",
+        coverage_radius_km:
+          "Visible control value is 10 km. Backend still hard-rejects anything above 10 km.",
+        self_delivery_enabled:
+          "Must stay OFF. BlipOut assigns delivery partners; vendors should not self-deliver.",
+        thela_commission_rate:
+          "Locked launch rule: 0%. Small vendors keep the full item total.",
+        thela_subscription_price:
+          "Launch subscription: ₹99 per month after the free working month when enabled.",
+        thela_subscription_enabled:
+          "Keep ON when subscriptions are active. First working month free can still override the first charge.",
+        thela_first_working_month_free_enabled:
+          "Recommended ON for launch. This prevents first-month small vendor payment friction.",
+        thela_separate_dashboard_enabled:
+          "Keep ON so small vendors use the dedicated Thela dashboard instead of store-owner screens.",
+        kirana_commission_rate:
+          "Locked launch rule: 2%. Vendor net is item total minus this commission.",
+        kirana_subscription_enabled:
+          "Recommended OFF during launch-free mode unless you are ready to bill kirana stores.",
+        kirana_launch_free_enabled:
+          "Recommended ON during launch. Lets kirana stores operate without subscription billing.",
+        big_store_commission_rate:
+          "Locked launch rule: 3%. Vendor net is item total minus this commission.",
+        big_store_subscription_price:
+          "Launch subscription: ₹499 per month after launch-free/free working-month rules.",
+        big_store_subscription_enabled:
+          "Keep ON when big-store subscriptions are active. Launch-free mode can waive the current payment.",
+        big_store_launch_free_enabled:
+          "Recommended ON during launch. Prevents big stores from being asked for ₹499 too early.",
+        store_first_working_month_free_enabled:
+          "Recommended ON for launch. First working month is free for stores before subscription billing starts.",
+        free_month_is_back_enabled:
+          "Master marketing switch. Turn OFF to immediately hide the public first-working-month-free launch offer without changing subscription pricing rules.",
+        blocklisted_user_access_disabled:
+          "Recommended ON. Blocklisted customers cannot checkout or use protected account actions.",
+        blocklisted_vendor_visibility_disabled:
+          "Recommended ON. Blocklisted vendors disappear from customer discovery.",
+        blocklisted_vendor_ordering_disabled:
+          "Recommended ON. Blocklisted vendors cannot accept or receive orders.",
+        blocklisted_delivery_assignment_disabled:
+          "Recommended ON. Blocklisted delivery partners cannot receive assignments.",
+        vendor_photos_mandatory:
+          "Recommended ON. Vendor photos are required for trust and admin verification.",
+        photo_admin_approval_required:
+          "Recommended ON. Photos must be reviewed before vendor go-live.",
+        prevent_go_live_without_photos:
+          "Recommended ON. Vendors cannot go live until the required approved photos exist.",
+        commission_tracking_enabled:
+          "Recommended ON. Keeps platform/vendor earnings auditable.",
+        vendor_earnings_dashboard_enabled:
+          "Recommended ON. Vendors can see real earnings from backend snapshots.",
+        settlement_tracking_enabled:
+          "Recommended ON. Enables pending/paid settlement tracking in finance.",
+        delivery_subsidy_tracking_enabled:
+          "Keep ON if delivery subsidies or adjustments need separate finance visibility.",
+        ai_scan_enabled:
+          "Turn ON to show AI product scan. Turn OFF to immediately hide/block vendor AI scanning.",
+        ai_scan_free_scans_per_vendor_per_month:
+          "Default 10. Vendors get this many free scans each month before paid logic applies.",
+        ai_scan_paid_enabled:
+          "If OFF, vendors cannot scan after free credits are used.",
+        ai_scan_price_per_scan:
+          "Default ₹1.00. Charged or logged for each paid scan after free credits.",
+        ai_scan_provider:
+          "Use gemini as the primary product-scan provider unless operations changes it.",
+        ai_scan_fallback_provider:
+          "Use openai as fallback so scanning can recover if the primary provider fails.",
+        ai_scan_max_scans_per_vendor_per_month:
+          "Default 500. Caps abuse even when paid scanning is enabled.",
+        location_access_control_enabled:
+          "Recommended ON. Only approved launch locations can transact.",
+        default_approved_city:
+          "Launch default is Guntakal. This label is shown in location-gated experiences.",
+        require_location_approval:
+          "Recommended ON. Transactions outside approved areas are blocked unless overridden.",
+        push_notifications_enabled:
+          "Recommended ON. Enables device/browser push when the user allowed notifications.",
+        in_app_notifications_enabled:
+          "Recommended ON. Stores notifications in DB for dashboard bells and history.",
+        vendor_status_notifications_enabled:
+          "Recommended ON. Vendors are notified when approved, rejected, blocked, or changed.",
+        order_status_notifications_enabled:
+          "Recommended ON. Customers, vendors, and partners get order status updates.",
+        blocklist_notification_enabled:
+          "Recommended ON. Affected accounts receive clear blocklist notices.",
+        photo_review_notification_enabled:
+          "Recommended ON. Vendors know whether photos were approved or rejected.",
+        default_platform_language:
+          "Launch default is Telugu (te). Change only if the primary launch language changes.",
+        enabled_languages:
+          "Controls which languages appear in dashboard language selectors. Keep en and te enabled for launch.",
+        admin_theme_accent_color:
+          "Choose the main admin action color. This updates buttons, active nav, and highlights.",
+        admin_theme_success_color:
+          "Choose approved/success color. Use a clear green or teal for nontechnical readability.",
+        admin_theme_warning_color:
+          "Choose pending/caution color. Use amber/yellow so operators notice review states.",
+        admin_theme_danger_color:
+          "Choose destructive/block/reject color. Use red/pink so risky actions are obvious.",
+      };
+      const CONFIG_GROUPS = [
+        [
+          "Launch and subscriptions",
+          [
+            "free_month_is_back_enabled",
+            "store_first_working_month_free_enabled",
+            "big_store_launch_free_enabled",
+            "big_store_subscription_price",
+            "big_store_subscription_enabled",
+            "kirana_launch_free_enabled",
+            "kirana_subscription_enabled",
+            "thela_first_working_month_free_enabled",
+            "thela_subscription_price",
+            "thela_subscription_enabled",
+          ],
+        ],
+        [
+          "Pricing",
+          [
+            "convenience_fee_enabled",
+            "convenience_fee_amount",
+            "delivery_fee_enabled",
+            "delivery_unit_meters",
+            "delivery_unit_price",
+            "delivery_fee_cap_enabled",
+            "delivery_fee_cap_amount",
+            "coverage_radius_km",
+            "self_delivery_enabled",
+          ],
+        ],
+        [
+          "Appearance",
+          [
+            "admin_theme_accent_color",
+            "admin_theme_success_color",
+            "admin_theme_warning_color",
+            "admin_theme_danger_color",
+          ],
+        ],
+        [
+          "AI scan",
+          [
+            "ai_scan_enabled",
+            "ai_scan_provider",
+            "ai_scan_fallback_provider",
+            "ai_scan_free_scans_per_vendor_per_month",
+            "ai_scan_paid_enabled",
+            "ai_scan_price_per_scan",
+            "ai_scan_max_scans_per_vendor_per_month",
+          ],
+        ],
+        [
+          "Location",
+          [
+            "location_access_control_enabled",
+            "default_approved_city",
+            "require_location_approval",
+          ],
+        ],
+        [
+          "Notifications",
+          [
+            "push_notifications_enabled",
+            "in_app_notifications_enabled",
+            "vendor_status_notifications_enabled",
+            "order_status_notifications_enabled",
+            "blocklist_notification_enabled",
+            "photo_review_notification_enabled",
+          ],
+        ],
+        [
+          "Platform access",
+          [
+            "platform_enabled",
+            "customer_app_enabled",
+            "vendor_app_enabled",
+            "thela_module_enabled",
+            "kirana_module_enabled",
+            "big_store_module_enabled",
+            "admin_approval_required",
+            "vendor_photo_required",
+          ],
+        ],
+      ];
+      function configCopy(row) {
+        const custom = CONFIG_COPY[row.key] || [
+          titleize(row.key),
+          "Editable platform setting.",
+        ];
+        return {
+          label: custom[0],
+          help: row.description || custom[1],
+          guidance:
+            CONFIG_GUIDANCE[row.key] ||
+            "Change this only when you understand the operational effect. Every save is written to the database and audit log.",
+        };
+      }
+      function configCurrent(row) {
+        return row.value_type === "json" ? row.value_json : row.value;
+      }
+      function applyThemeConfig(rows) {
+        const byKey = Object.fromEntries(
+          (rows || []).map((row) => [row.key, configCurrent(row)]),
+        );
+        const root = document.documentElement.style;
+        if (byKey.admin_theme_accent_color)
+          root.setProperty("--accent", byKey.admin_theme_accent_color);
+        if (byKey.admin_theme_success_color)
+          root.setProperty("--good", byKey.admin_theme_success_color);
+        if (byKey.admin_theme_warning_color)
+          root.setProperty("--warn", byKey.admin_theme_warning_color);
+        if (byKey.admin_theme_danger_color)
+          root.setProperty("--danger", byKey.admin_theme_danger_color);
+      }
+      function configInput(row) {
+        const value = esc(shortValue(configCurrent(row)));
+        if (row.value_type === "boolean") {
+          return `<button class="toggle ${String(configCurrent(row)) === "true" ? "on" : ""}" onclick="saveQuickConfig('${esc(row.key)}','${esc(row.value_type)}','${String(configCurrent(row)) === "true" ? "false" : "true"}')">${String(configCurrent(row)) === "true" ? "On" : "Off"}</button>`;
+        }
+        if (String(row.key).includes("_color")) {
+          return `<div class="swatch-row"><input id="cfg-${esc(row.key)}" class="color-field" type="color" value="${value || "#bacbba"}"><button class="btn btn-primary" onclick="saveFieldConfig('${esc(row.key)}','${esc(row.value_type)}')">Save color</button></div>`;
+        }
+        if (row.value_type === "number") {
+          return `<div class="config-actions"><input id="cfg-${esc(row.key)}" class="field" type="number" step="0.01" value="${value}"><button class="btn btn-primary" onclick="saveFieldConfig('${esc(row.key)}','${esc(row.value_type)}')">Save</button></div>`;
+        }
+        if (row.value_type === "json") {
+          return `<div class="config-actions"><button class="btn btn-ghost" onclick="editConfig('${esc(row.key)}','${esc(row.value_type)}','${esc(JSON.stringify(configCurrent(row) || null))}')">Edit list</button></div>`;
+        }
+        return `<div class="config-actions"><input id="cfg-${esc(row.key)}" class="field" value="${value}"><button class="btn btn-primary" onclick="saveFieldConfig('${esc(row.key)}','${esc(row.value_type)}')">Save</button></div>`;
+      }
+      function renderConfigCard(row) {
+        const copy = configCopy(row);
+        const previous =
+          row.value_type === "json"
+            ? shortValue(row.previous_value_json)
+            : row.previous_value;
+        return `<article class="card config-card ${row.is_critical ? "critical" : ""}"><div class="config-title"><div><strong>${esc(copy.label)}</strong><p class="config-help">${esc(copy.help)}</p></div><span>${esc(row.category)}</span></div><div class="config-guidance"><strong>What this changes</strong>${esc(copy.guidance)}</div>${configInput(row)}<div class="config-meta"><span>Key: ${esc(row.key)}</span><span>Previous: ${esc(previous || "No previous value")}</span><span>Last changed: ${date(row.updated_at)}</span></div></article>`;
+      }
+      function renderConfigGroups(rows, allowedGroups = CONFIG_GROUPS) {
+        const byKey = Object.fromEntries(rows.map((row) => [row.key, row]));
+        const used = new Set();
+        const sections = allowedGroups
+          .map(([label, keys]) => {
+            const cards = keys
+              .map((key) => byKey[key])
+              .filter(Boolean)
+              .map((row) => {
+                used.add(row.key);
+                return renderConfigCard(row);
+              })
+              .join("");
+            if (!cards) return "";
+            return `<section class="config-group"><div class="config-group-head"><div><p class="eyebrow">${esc(label)}</p><h2>${esc(label)}</h2></div></div><div class="config-grid">${cards}</div></section>`;
+          })
+          .join("");
+        const other = rows.filter((row) => !used.has(row.key));
+        return `<div class="config-board">${sections}${other.length ? `<section class="config-group"><div class="config-group-head"><div><p class="eyebrow">Advanced</p><h2>Advanced settings</h2></div></div><div class="config-grid">${other.map(renderConfigCard).join("")}</div></section>` : ""}</div><div id="configEditor" class="editor"></div>`;
+      }
+      function editableFields(row) {
+        const blocked = new Set([
+          "id",
+          "created_at",
+          "password_hash",
+          "gateway_txn_id",
+          "razorpay_payment_id",
+        ]);
+        return Object.fromEntries(
+          Object.entries(row || {}).filter(([key]) => !blocked.has(key)),
+        );
+      }
+      function statLabel(key) {
+        return titleize(
+          String(key).replace(/([a-z])([A-Z])/g, "$1 $2"),
+        ).replace("Thelas", "Small Vendors");
+      }
+      function statusPill(status) {
+        const normalized = String(status || "").toLowerCase();
+        const cls =
+          normalized.includes("approved") ||
+          normalized.includes("active") ||
+          normalized.includes("verified")
+            ? "good"
+            : normalized.includes("pending") || normalized.includes("open")
+              ? "warn"
+              : "";
+        return `<span class="pill ${cls}">${esc(titleize(status || "Unknown"))}</span>`;
+      }
+      async function render() {
+        setNav();
+        shell(
+          active,
+          "Loading live data...",
+          "<div class='card card-pad'><p class='muted'>Loading...</p></div>",
+        );
+        try {
+          if (active === "Dashboard") {
+            const d = await api("/stats");
+            const stats = Object.entries(d)
+              .map(
+                ([k, v]) =>
+                  `<div class="card stat"><p>${esc(statLabel(k))}</p><strong>${k.toLowerCase().includes("revenue") ? money(v) : esc(v)}</strong></div>`,
+              )
+              .join("");
+            const command = `<div class="command-grid"><section class="card command-panel"><div><p class="eyebrow">Command stack</p><h2>Control what matters first</h2><p class="muted">Admin is the command center. Employees get only the console access you create here.</p></div><div class="command-row"><button class="command-tile" onclick="go('Employee Access')"><strong>Employee access</strong><span>Create care and developer logins from the admin center.</span></button><button class="command-tile" onclick="go('Dev Dispatch')"><strong>Developer dispatch</strong><span>Send priorities and work notes to the developer portal.</span></button><button class="command-tile" onclick="go('Database')"><strong>Live database</strong><span>Browse approved production tables and patch editable records.</span></button></div></section><section class="card command-panel"><div><p class="eyebrow">System posture</p><h2>${esc(d.activeStaff || 0)} employees active</h2><p class="muted">${esc(d.urgentSupport || 0)} urgent support items, ${esc(d.activeDeveloperIncidents || 0)} active developer incidents, ${esc(d.errors24h || 0)} errors today.</p></div><div class="actions"><button class="btn btn-ghost" onclick="window.location.href='/customer-care'">Care desk</button><button class="btn btn-ghost" onclick="window.location.href='/developer-portal'">Dev ops</button></div></section></div>`;
+            const quick = [
+              [
+                "Stores waiting",
+                d.pendingStores || 0,
+                "Review storefront approvals before they appear to customers.",
+                "Stores",
+              ],
+              [
+                "Orders moving",
+                d.activeOrders || 0,
+                "Watch live customer fulfilment and proof capture.",
+                "Orders",
+              ],
+              [
+                "Open disputes",
+                d.openDisputes || 0,
+                "Prioritize customer and store issues.",
+                "Disputes",
+              ],
+              [
+                "Support queue",
+                d.supportTickets || 0,
+                `${d.urgentSupport || 0} urgent tickets need customer-care action.`,
+                "__customer_care",
+              ],
+              [
+                "Developer ops",
+                d.activeDeveloperIncidents || 0,
+                `${d.errors24h || 0} backend errors captured in the last 24h.`,
+                "__developer_portal",
+              ],
+              [
+                "Employee access",
+                d.activeStaff || 0,
+                "Create, rotate, and disable employee panel credentials.",
+                "Employee Access",
+              ],
+              [
+                "Delivery partners",
+                d.deliveryPartners || 0,
+                "Create, reset, monitor, and remove partner access.",
+                "Delivery Controls",
+              ],
+            ]
+              .map(
+                ([label, value, copy, target]) =>
+                  `<button class="card quick" onclick="${target === "__customer_care" ? "window.location.href='/customer-care'" : target === "__developer_portal" ? "window.location.href='/developer-portal'" : `go('${esc(target)}')`}"><span>${esc(value)}</span><strong>${esc(label)}</strong><p class="muted">${esc(copy)}</p></button>`,
+              )
+              .join("");
+            shell(
+              "Operations overview",
+              "Real-time backend counts from the production database.",
+              `${command}<div class="stats">${stats}</div><div class="section-title"><h2>Priority lanes</h2><button class="btn btn-ghost" onclick="render()">Refresh live data</button></div><div class="quick-grid">${quick}</div>`,
+            );
+          } else if (active === "Analytics") {
+            const d = await api("/analytics/overview?days=30");
+            const stats = [
+              [
+                "Orders 30d",
+                (d.dailyOrders || []).reduce(
+                  (s, x) => s + Number(x.orders || 0),
+                  0,
+                ),
+              ],
+              [
+                "Revenue 30d",
+                money(
+                  (d.dailyRevenue || []).reduce(
+                    (s, x) => s + Number(x.revenue || 0),
+                    0,
+                  ),
+                ),
+              ],
+              ["Statuses", (d.statusBreakdown || []).length],
+              ["Top stores", (d.topStores || []).length],
+            ]
+              .map(
+                ([label, value]) =>
+                  `<div class="card stat"><p>${esc(label)}</p><strong>${esc(value)}</strong></div>`,
+              )
+              .join("");
+            const rows = (d.topStores || []).map(
+              (s) =>
+                `<tr><td>${esc(s.business_name)}</td><td>${esc(s.orders)}</td></tr>`,
+            );
+            const charts = `<div class="chart-grid"><section class="card chart-card"><h2>Daily orders</h2><canvas id="ordersChart"></canvas></section><section class="card chart-card"><h2>Daily revenue</h2><canvas id="revenueChart"></canvas></section><section class="card chart-card"><h2>Orders by status today</h2><canvas id="statusChart"></canvas></section><section class="card chart-card"><h2>Top stores by volume</h2><canvas id="storesChart"></canvas></section><section class="card chart-card wide"><h2>New signups</h2><canvas id="signupsChart"></canvas></section></div>`;
+            shell(
+              "Revenue analytics",
+              "Last 30 days from live VPS PostgreSQL.",
+              `<div class="stats">${stats}</div>${charts}<div class="section-title"><h2>Top stores</h2></div>${table(["Store", "Orders"], rows)}`,
+            );
+            renderAnalyticsCharts(d);
+          } else if (active === "Security") {
+            const setup = await api("/2fa/setup");
+            const body = `<div class="command-grid"><section class="card card-pad stack"><p class="eyebrow">Admin 2FA</p><h2>${setup.enrolled ? "Authenticator required" : "Authenticator setup"}</h2><p class="muted">${setup.enrolled ? "ADMIN_TOTP_SECRET is configured. Admin login now requires a valid authenticator code after password verification." : "Set ADMIN_TOTP_SECRET in server/.env to this secret, restart the backend, then verify with a fresh authenticator code."}</p>${setup.qrDataUrl ? `<img src="${esc(setup.qrDataUrl)}" alt="Admin 2FA QR code" style="width:220px;height:220px;border-radius:8px;background:white;padding:10px">` : ""}${setup.secret ? `<div class="plain-value" style="font-family:'DM Mono',monospace">${esc(setup.secret)}</div>` : ""}<form id="totpVerifyForm" class="stack"><input class="field" name="totp" inputmode="numeric" placeholder="Authenticator code"><button class="btn btn-primary" type="submit">Verify 2FA</button><p id="totpMsg" class="error"></p></form></section><section class="card card-pad"><h2>Session storage</h2><p class="muted">Admin sessions are stored in Redis with an 8 hour expiry. Logout deletes the Redis session key immediately.</p></section></div>`;
+            shell(
+              "Security",
+              "Admin 2FA, session storage, and production access controls.",
+              body,
+            );
+            document.getElementById("totpVerifyForm").onsubmit = async (
+              event,
+            ) => {
+              event.preventDefault();
+              const msg = document.getElementById("totpMsg");
+              try {
+                await api("/2fa/enroll", {
+                  method: "POST",
+                  body: JSON.stringify(
+                    Object.fromEntries(new FormData(event.target)),
+                  ),
+                });
+                msg.style.color = "var(--good)";
+                msg.textContent = "2FA verified.";
+              } catch (err) {
+                msg.style.color = "var(--danger)";
+                msg.textContent = err.message;
+              }
+            };
+          } else if (active === "Support Tickets") {
+            const rows = (await api("/support/tickets")).map(
+              (t) =>
+                `<tr><td>${esc(String(t.id).slice(0, 8))}</td><td>${esc(t.customer_name || "Customer")}</td><td>${esc(t.subject || "Support ticket")}</td><td>${statusPill(t.status)}</td><td>${date(t.created_at)}</td><td><button class="btn btn-ghost" onclick="replyTicket('${esc(t.id)}')">Reply</button> <button class="btn btn-success" onclick="api('/support/${esc(t.id)}/status',{method:'PATCH',body:JSON.stringify({status:'resolved'})}).then(render)">Resolve</button></td></tr>`,
+            );
+            shell(
+              "Support tickets",
+              "Reply to customers and send WhatsApp support updates.",
+              table(
+                [
+                  "Ticket",
+                  "Customer",
+                  "Subject",
+                  "Status",
+                  "Created",
+                  "Action",
+                ],
+                rows,
+              ),
+            );
+          } else if (active === "Coupons") {
+            const form = `<form id="couponForm" class="card card-pad form-panel stack"><input class="field" name="code" placeholder="Code"><select class="field" name="discountType"><option value="fixed">Fixed</option><option value="percentage">Percentage</option></select><input class="field" name="discountValue" type="number" min="1" step="0.01" placeholder="Discount value"><input class="field" name="minOrderAmount" type="number" min="0" step="0.01" placeholder="Minimum order amount"><button class="btn btn-primary">Create coupon</button><p id="couponMsg" class="error"></p></form>`;
+            const rows = (await api("/coupons")).map(
+              (c) =>
+                `<tr><td><strong>${esc(c.code)}</strong></td><td>${esc(c.discount_type)}</td><td>${esc(c.discount_value)}</td><td>${money(c.min_order_amount)}</td><td>${esc(c.uses_count || 0)} / ${esc(c.max_uses || "∞")}</td><td>${c.is_active ? statusPill("active") : statusPill("paused")}</td><td><button class="btn btn-danger" onclick="api('/coupons/${esc(c.id)}',{method:'DELETE'}).then(render)">Delete</button></td></tr>`,
+            );
+            shell(
+              "Coupons",
+              "Create and manage checkout promo codes.",
+              `${form}<div class="section-title"><h2>Live coupons</h2></div>${table(["Code", "Type", "Value", "Minimum", "Uses", "Status", "Action"], rows)}`,
+            );
+            document.getElementById("couponForm").onsubmit = createCoupon;
+          } else if (active === "Community Posts") {
+            const form = `<form id="communityForm" class="card card-pad form-panel stack"><input class="field" name="title" placeholder="Title"><input class="field" name="tags" placeholder="tags, comma, separated"><textarea class="field" name="body" placeholder="Post body"></textarea><select class="field" name="moderationStatus"><option value="approved">Approved</option><option value="pending">Pending review</option><option value="rejected">Rejected</option></select><label class="micro"><input name="isPublished" type="checkbox" checked> Published</label><button class="btn btn-primary">Save post</button><p id="communityMsg" class="error"></p></form>`;
+            const rows = (await api("/community/posts")).map(
+              (p) =>
+                `<tr><td><strong>${esc(p.title)}</strong></td><td>${esc((p.tags || []).join(", "))}</td><td>${p.is_published ? statusPill("published") : statusPill("draft")}</td><td>${statusPill(p.moderation_status || "approved")}</td><td>${date(p.created_at)}</td><td><button class="btn btn-success" onclick="api('/community/posts/${esc(p.id)}',{method:'PATCH',body:JSON.stringify({moderationStatus:'approved',isPublished:true})}).then(render)">Approve</button> <button class="btn btn-ghost" onclick="api('/community/posts/${esc(p.id)}',{method:'PATCH',body:JSON.stringify({isPublished:${p.is_published ? "false" : "true"}})}).then(render)">${p.is_published ? "Unpublish" : "Publish"}</button> <button class="btn btn-danger" onclick="api('/community/posts/${esc(p.id)}',{method:'PATCH',body:JSON.stringify({moderationStatus:'rejected',isPublished:false})}).then(render)">Reject</button></td></tr>`,
+            );
+            shell(
+              "Community posts",
+              "Moderate customer-visible community posts before they appear publicly.",
+              `${form}<div class="section-title"><h2>Moderation queue</h2></div>${table(["Title", "Tags", "State", "Moderation", "Created", "Action"], rows)}`,
+            );
+            document.getElementById("communityForm").onsubmit =
+              createCommunityPost;
+          } else if (active === "Feature Flags") {
+            const rows = await api("/config");
+            applyThemeConfig(rows);
+            shell(
+              "Feature flags",
+              "Plain-language controls for launch mode, subscriptions, colors, pricing, AI, location, and notifications.",
+              renderConfigGroups(rows),
+            );
+          } else if (active === "Pricing Controls") {
+            const configRows = await api("/config");
+            applyThemeConfig(configRows);
+            const pricingRows = configRows.filter(
+              (row) => row.category === "PRICING",
+            );
+            const preview = `<form id="pricingPreview" class="card card-pad form-panel stack"><h2>Delivery preview</h2><input class="field" name="distanceMeters" type="number" min="1" placeholder="Distance in meters"><button class="btn btn-primary">Preview</button><div id="pricingMsg" class="preview-result">Enter a distance to preview the customer fee calculation.</div></form>`;
+            shell(
+              "Pricing controls",
+              "Simple controls for fees. The backend still hard-rejects delivery beyond 10 km.",
+              `<div class="pricing-panel">${preview}<div>${renderConfigGroups(pricingRows, [["Delivery pricing", ["convenience_fee_enabled", "convenience_fee_amount", "delivery_fee_enabled", "delivery_unit_meters", "delivery_unit_price", "delivery_fee_cap_enabled", "delivery_fee_cap_amount", "coverage_radius_km", "self_delivery_enabled"]]])}</div></div>`,
+            );
+            document.getElementById("pricingPreview").onsubmit = previewPricing;
+          } else if (
+            active === "Vendor Controls" ||
+            active === "Store Control Center"
+          ) {
+            const rows = (await api("/vendors")).map(
+              (v) =>
+                `<tr><td><strong>${esc(v.business_name)}</strong><br><span class="muted">${esc(v.owner_email || "")}</span></td><td>${statusPill(v.vendor_type)}</td><td>${statusPill(v.status)}</td><td>${v.is_blocklisted ? statusPill("blocked") : statusPill(v.onboarding_status)}</td><td>${v.photos_approved ? statusPill("photos approved") : statusPill("photos pending")}</td><td><div class="action-cluster"><button class="btn btn-ghost" onclick="viewVendor('${esc(v.id)}')">View</button><button class="btn btn-success" onclick="approveVendor('${esc(v.id)}',true)">Approve</button><button class="btn btn-danger" onclick="blockVendor('${esc(v.id)}')">Blocklist</button>${v.owner_user_id ? `<button class="btn btn-danger" onclick="deleteUser('${esc(v.owner_user_id)}','${esc(v.owner_email || v.business_name)}')">Delete</button>` : ""}</div></td></tr>`,
+            );
+            shell(
+              active,
+              "Approve, control, and blocklist vendors without changing code.",
+              table(
+                ["Vendor", "Type", "State", "Approval", "Photos", "Action"],
+                rows,
+              ),
+            );
+          } else if (active === "Thela Control Center") {
+            const rows = (await api("/thela")).map(
+              (v) =>
+                `<tr><td>${esc(v.full_name || "Vendor")}</td><td>${esc(v.email || "")}</td><td>${statusPill(v.subscription_status || "unknown")}</td><td>${v.is_broadcasting ? statusPill("live") : statusPill("offline")}</td><td><div class="action-cluster"><button class="btn btn-success" onclick="api('/thela/${esc(v.id)}/first-working-month',{method:'PATCH'}).then(render)">Free month</button><button class="btn btn-danger" onclick="deleteThelaVendor('${esc(v.id)}','${esc(v.full_name || v.email || "this vendor")}')">Delete</button></div></td></tr>`,
+            );
+            shell(
+              "Thela control center",
+              "Thela-specific subscription and live status controls.",
+              table(
+                ["Vendor", "Email", "Subscription", "Live", "Action"],
+                rows,
+              ),
+            );
+          } else if (active === "Photo Verification") {
+            const rows = (await api("/vendor-photos/pending")).map(
+              (p) =>
+                `<tr><td>${esc(p.business_name)}</td><td>${esc(p.photo_type)}</td><td><a class="pill" href="${esc(p.url)}" target="_blank">Open photo</a></td><td>${date(p.uploaded_at)}</td><td><button class="btn btn-success" onclick="api('/vendor-photos/${esc(p.id)}/approve',{method:'PATCH'}).then(render)">Approve</button> <button class="btn btn-danger" onclick="rejectPhoto('${esc(p.id)}')">Reject</button></td></tr>`,
+            );
+            shell(
+              "Photo verification",
+              "Approve or reject required vendor photos.",
+              table(["Vendor", "Type", "Photo", "Uploaded", "Action"], rows),
+            );
+          } else if (active === "Blocklist Management") {
+            const rows = (await api("/blocklist")).map(
+              (b) =>
+                `<tr><td>${esc(b.entity_type)}</td><td>${esc(b.entity_id)}</td><td>${esc(b.reason)}</td><td>${b.is_active ? statusPill("active") : statusPill("unblocked")}</td><td>${date(b.blocklisted_at)}</td><td><button class="btn btn-ghost" onclick="api('/blocklist/${esc(b.id)}/unblock',{method:'PATCH'}).then(render)">Unblock</button></td></tr>`,
+            );
+            shell(
+              "Blocklist management",
+              "Server-enforced account and vendor restrictions.",
+              table(
+                ["Type", "Entity", "Reason", "Status", "Date", "Action"],
+                rows,
+              ),
+            );
+          } else if (active === "Return Requests") {
+            const returns = await api("/return-requests");
+            const pendingR = returns.filter((r) => r.status === "pending");
+            const rRows = returns.map((r) => {
+              const isPending = r.status === "pending";
+              const delivDays = r.delivered_at
+                ? Math.floor(
+                    (Date.now() - new Date(r.delivered_at)) /
+                      (1000 * 60 * 60 * 24),
+                  )
+                : "?";
+              return `<tr><td><strong>${esc(r.order_number || "")}</strong><br><span class="micro">${esc(r.customer_name || "")} · ${esc(r.customer_phone || r.customer_email || "")}</span></td><td>${esc(r.store_name || "")}<br><span class="micro">${esc(r.vendor_name || "")}</span></td><td><strong style="color:var(--good)">${money(r.refund_amount || r.grand_total)}</strong></td><td>${esc(r.reason)}<br><span class="micro">${esc(r.details || "")}</span></td><td>${statusPill(r.status)}</td><td>${date(r.created_at)}<br><span class="micro">${esc(String(delivDays))}d since delivery</span></td><td>${isPending ? `<div class="action-cluster"><button class="btn btn-success" onclick="approveReturn('${esc(r.id)}','${esc(r.customer_name || "")}',${Number(r.refund_amount || 0)})">Approve &amp; refund</button><button class="btn btn-danger" onclick="rejectReturn('${esc(r.id)}')">Reject</button></div>` : esc(r.admin_note || "—")}</td></tr>`;
+            });
+            shell(
+              "Return requests",
+              "Customer return and refund requests. Approving refunds the customer wallet and debits the vendor.",
+              `<div class="stats"><div class="card stat"><p>Pending</p><strong>${esc(pendingR.length)}</strong></div><div class="card stat"><p>Total</p><strong>${esc(returns.length)}</strong></div></div><div style="margin-top:18px">${table(["Order", "Store / Vendor", "Refund", "Reason", "Status", "Raised", "Action"], rRows || [])}</div>`,
+            );
+          } else if (active === "Finance / Ledger") {
+            const [d, withdrawals] = await Promise.all([
+              api("/finance/overview"),
+              api("/withdrawal-requests"),
+            ]);
+            const pendingW = withdrawals.filter(
+              (w) => (w.request_status || w.status) === "pending",
+            );
+            const wRows = withdrawals.map((w) => {
+              const status = String(
+                w.request_status || w.status || "",
+              ).toLowerCase();
+              const isPending = status === "pending";
+              const acct = String(w.account_detail || "").trim();
+              const acctLabel = acct || "Missing";
+              const nm = w.user_name || w.user_id || "Vendor";
+              const mth = w.method || "upi";
+              const note = w.admin_note || "";
+              const sentNote = note
+                ? `<span class="micro" style="color:var(--good)">${esc(note)}</span>`
+                : "<span class='micro'>Sent - no UTR recorded</span>";
+              const canReverseMissing =
+                !acct && ["paid", "processed", "completed"].includes(status);
+              const actionCell = isPending
+                ? acct
+                  ? `<div class="action-cluster"><button class="btn btn-success" onclick="sendWithdrawal('${esc(String(w.txn_id))}','${esc(acct)}',${Number(w.amount)},'${esc(nm)}','${esc(mth)}')">Send payout</button><button class="btn btn-danger" onclick="rejectWithdrawal('${esc(String(w.txn_id))}')">Reject</button></div>`
+                  : `<button class="btn btn-danger" onclick="rejectWithdrawal('${esc(String(w.txn_id))}')">Reject missing account</button>`
+                : canReverseMissing
+                  ? `<button class="btn btn-danger" onclick="reverseWithdrawal('${esc(String(w.txn_id))}')">Reverse missing payout</button>`
+                  : sentNote;
+              return `<tr><td><strong>${esc(nm)}</strong><br><span class="micro">${esc(w.email || "")}</span></td><td><strong style="font-size:18px;color:var(--good)">${money(w.amount)}</strong></td><td><span class="micro">${esc(mth.toUpperCase())}</span></td><td><code style="font-family:var(--font-mono);font-size:12px;background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:4px;padding:3px 8px;color:${acct ? "var(--ink)" : "var(--danger)"}">${esc(acctLabel)}</code></td><td>${statusPill(w.request_status || w.status)}</td><td>${date(w.requested_at || w.created_at)}</td><td>${actionCell}</td></tr>`;
+            });
+            shell(
+              "Finance / ledger",
+              "Commission, settlements, and withdrawal processing.",
+              `<div class="stats"><div class="card stat"><p>Credits</p><strong>${money(d.credits)}</strong></div><div class="card stat"><p>Debits</p><strong>${money(d.debits)}</strong></div><div class="card stat"><p>Pending settlements</p><strong>${money(d.pendingSettlements)}</strong></div><div class="card stat"><p>Pending withdrawals</p><strong>${esc(pendingW.length)}</strong></div></div><div style="margin-top:18px">${table(["Seller", "Amount", "Method", "Account", "Status", "Requested", "Action"], wRows || [])}</div>`,
+            );
+          } else if (active === "Delivery Controls") {
+            const partners = await api("/delivery-partners");
+            const available = partners.filter(
+              (p) =>
+                p.is_available &&
+                !p.is_blocklisted &&
+                String(p.status || "").toLowerCase() === "approved",
+            ).length;
+            const blocked = partners.filter((p) => p.is_blocklisted).length;
+            const activeTrips = partners.reduce(
+              (sum, p) => sum + Number(p.active_order_count || 0),
+              0,
+            );
+            const completed30d = partners.reduce(
+              (sum, p) => sum + Number(p.completed_order_count || 0),
+              0,
+            );
+            const checklist = [
+              [
+                "Delivery credentials",
+                partners.length > 0,
+                partners.length
+                  ? `${partners.length} partner login${partners.length === 1 ? "" : "s"} created.`
+                  : "Create a delivery partner login before assigning pickups.",
+              ],
+              [
+                "Ready riders",
+                available > 0,
+                available
+                  ? `${available} rider${available === 1 ? " is" : "s are"} approved and available.`
+                  : "Keep at least one approved rider available.",
+              ],
+              [
+                "Active trip safety",
+                activeTrips === 0,
+                activeTrips
+                  ? `${activeTrips} active assignment${activeTrips === 1 ? "" : "s"} must finish before deleting assigned riders.`
+                  : "No rider has active work blocking credential cleanup.",
+              ],
+              [
+                "Assignment workflow",
+                true,
+                "Orders marked ready for pickup auto-assign the nearest available rider.",
+              ],
+              [
+                "Proof workflow",
+                true,
+                "Pickup and dropoff proof stay tracked from Orders and delivery dashboards.",
+              ],
+            ]
+              .map(
+                ([label, done, body]) =>
+                  `<div class="setup-card ${done ? "done" : ""}"><strong>${done ? "Done" : "Todo"} - ${esc(label)}</strong><span>${esc(body)}</span></div>`,
+              )
+              .join("");
+            const createForm = `<form id="partnerForm" class="card card-pad compact-form"><h2>Create delivery boy credentials</h2><input class="field" name="fullName" placeholder="Full name"><input class="field" name="email" type="email" placeholder="Login email"><input class="field" name="phone" placeholder="Phone"><input class="field" name="password" type="password" placeholder="Temporary password"><button class="btn btn-primary" type="submit">Create delivery login</button><p id="partnerMsg" class="error"></p></form>`;
+            const guide = `<section class="card card-pad"><h2>Assignment control</h2><p class="muted">When a store moves an order to ready for pickup, the backend chooses the nearest approved, available rider and locks the assignment in the same order update. Delete is blocked while that rider still has active work.</p><div class="stats"><div class="card stat"><p>Total riders</p><strong>${esc(partners.length)}</strong></div><div class="card stat"><p>Available</p><strong>${esc(available)}</strong></div><div class="card stat"><p>Active trips</p><strong>${esc(activeTrips)}</strong></div><div class="card stat"><p>Completed 30d</p><strong>${esc(completed30d)}</strong></div><div class="card stat"><p>Blocked</p><strong>${esc(blocked)}</strong></div></div></section>`;
+            const rows = partners.map((p) => {
+              const activeCount = Number(p.active_order_count || 0);
+              const name = p.full_name || p.email || "partner";
+              return `<tr><td><strong>${esc(p.full_name)}</strong><br><span class="muted">${esc(p.email || "")}</span></td><td>${esc(p.phone || "")}</td><td>${esc(p.vehicle_type || "Scooter")}</td><td>${statusPill(p.status)}</td><td>${p.is_available ? statusPill("available") : statusPill("offline")}</td><td>${esc(activeCount)}</td><td>${esc(p.completed_order_count || 0)}</td><td>${p.is_blocklisted ? statusPill("blocked") : statusPill("clear")}</td><td><div class="action-cluster"><button class="btn btn-ghost" onclick="resetDeliveryPassword('${esc(p.id)}','${esc(name)}')">Reset password</button><button class="btn btn-danger" ${activeCount ? "disabled title='Finish or reassign active trips before deleting this rider'" : ""} onclick="deleteDeliveryPartner('${esc(p.id)}','${esc(name)}')">Delete</button></div></td></tr>`;
+            });
+            shell(
+              "Delivery controls",
+              "Create, rotate, and remove delivery boy credentials from one clean control center.",
+              `<div class="setup-grid">${checklist}</div><div class="split-panel">${createForm}${guide}</div>${table(["Partner", "Phone", "Vehicle", "Status", "Availability", "Active trips", "Completed 30d", "Blocklist", "Controls"], rows)}`,
+            );
+            document.getElementById("partnerForm").onsubmit = createPartner;
+          } else if (active === "Location Access Control") {
+            const rows = (await api("/locations")).map(
+              (l) =>
+                `<tr><td><strong>${esc(l.city)}</strong>, ${esc(l.state)}</td><td class="muted">${esc(Number(l.center_lat).toFixed(4))}, ${esc(Number(l.center_lng).toFixed(4))}</td><td>${esc(l.radius_km)} km</td><td>${l.active ? statusPill("active") : statusPill("inactive")}</td><td><div class="action-cluster"><button class="btn btn-ghost" onclick="api('/locations/${esc(l.id)}',{method:'PATCH',body:JSON.stringify({active:${!l.active}})}).then(render)">${l.active ? "Deactivate" : "Activate"}</button><button class="btn btn-danger" onclick="deleteLocation('${esc(l.id)}','${esc(l.city)}')">Delete</button></div></td></tr>`,
+            );
+            const addForm = `<form id="addLocationForm" class="card card-pad stack" style="max-width:520px"><h2>Add service area</h2><input class="field" name="city" placeholder="City (e.g. Guntakal)" required><input class="field" name="state" placeholder="State (e.g. Andhra Pradesh)" required><input class="field" name="centerLat" type="number" step="any" placeholder="Centre latitude" required><input class="field" name="centerLng" type="number" step="any" placeholder="Centre longitude" required><input class="field" name="radiusKm" type="number" step="0.1" placeholder="Radius km (default 15)" value="15"><button class="btn btn-primary" type="submit">Add location</button><p id="addLocMsg" class="error"></p></form>`;
+            shell(
+              "Location access control",
+              "Approved service areas — the app enforces these boundaries for customers.",
+              `${addForm}${table(["Location", "Centre", "Radius", "Status", "Action"], rows)}`,
+            );
+            document.getElementById("addLocationForm").onsubmit = async (e) => {
+              e.preventDefault();
+              const f = new FormData(e.target);
+              const msg = document.getElementById("addLocMsg");
+              try {
+                await api("/locations", {
+                  method: "POST",
+                  body: JSON.stringify({
+                    city: f.get("city"),
+                    state: f.get("state"),
+                    centerLat: Number(f.get("centerLat")),
+                    centerLng: Number(f.get("centerLng")),
+                    radiusKm: Number(f.get("radiusKm") || 15),
+                    active: true,
+                  }),
+                });
+                e.target.reset();
+                render();
+              } catch (err) {
+                msg.textContent = err.message;
+              }
+            };
+          } else if (active === "AI Scan Feature Control") {
+            const rows = (await api("/ai-scan/usage")).map(
+              (s) =>
+                `<tr><td>${esc(s.vendor_id)}</td><td>${esc(s.provider_used)}</td><td>${s.was_free ? statusPill("free") : money(s.amount_charged)}</td><td>${esc(s.product_name_detected || "")}</td><td>${statusPill(s.success ? "success" : "failed")}</td><td>${date(s.scanned_at)}</td></tr>`,
+            );
+            shell(
+              "AI scan feature control",
+              "Scan usage, provider controls, and vendor overrides.",
+              table(
+                ["Vendor", "Provider", "Charge", "Product", "Status", "Date"],
+                rows,
+              ),
+            );
+          } else if (active === "Notifications Center") {
+            shell(
+              "Notifications center",
+              "Broadcast push and in-app notifications.",
+              `<form id="broadcastForm" class="card card-pad form-panel stack"><select class="field" name="entityType"><option>USER</option><option>VENDOR</option><option>DELIVERY_PARTNER</option></select><input class="field" name="title" placeholder="Title"><textarea class="field" name="body" placeholder="Message"></textarea><button class="btn btn-primary">Send broadcast</button><p id="broadcastMsg" class="error"></p></form>`,
+            );
+            document.getElementById("broadcastForm").onsubmit = broadcast;
+          } else if (active === "Audit Log") {
+            const rows = (await api("/audit-log")).map(
+              (a) =>
+                `<tr><td>${esc(a.action)}</td><td>${esc(a.entity_type || "")}</td><td>${esc(a.entity_id || "")}</td><td>${esc(a.actor_name || "Saif")}</td><td>${date(a.created_at)}</td></tr>`,
+            );
+            shell(
+              "Audit log",
+              "Every admin and backend audit action.",
+              table(["Action", "Entity", "ID", "Actor", "Date"], rows),
+            );
+          } else if (active === "Users") {
+            const rows = (await api("/users")).map((u) => {
+              const deleted = Boolean(u.deleted_at);
+              const suspended = u.is_active === false && !deleted;
+              const name = deleted
+                ? "Deleted user"
+                : u.full_name || "Unnamed user";
+              const email = deleted
+                ? `deleted+${u.id}@deleted.blipout.local`
+                : u.email;
+              const suspendLabel = suspended ? "Suspended" : "Suspend";
+              const deleteLabel = deleted ? "Deleted" : "Delete";
+              return `<tr><td>${esc(String(u.id).slice(0, 8))}</td><td><strong>${esc(name)}</strong><br><span class="muted">${esc(email)}</span></td><td>${statusPill(u.default_role)}</td><td>${deleted ? statusPill("deleted") : suspended ? statusPill("suspended") : statusPill("active")}</td><td>${u.email_verified ? statusPill("verified") : statusPill("unverified")}</td><td>${date(u.created_at)}</td><td><div class="action-cluster"><button class="btn btn-danger" ${deleted || suspended ? "disabled" : ""} onclick="suspendUser('${esc(u.id)}')">${suspendLabel}</button><button class="btn btn-danger" ${deleted ? "disabled" : ""} onclick="deleteUser('${esc(u.id)}','${esc(email)}')">${deleteLabel}</button><button class="btn btn-ghost" onclick="databaseState.table='profiles';active='Database';render()">Database</button></div></td></tr>`;
+            });
+            shell(
+              "Users",
+              "Search, inspect, suspend, or delete accounts without leaking deleted-user identity.",
+              table(
+                ["ID", "User", "Role", "Status", "Email", "Joined", "Action"],
+                rows,
+              ),
+            );
+          } else if (active === "Stores") {
+            const rows = (await api("/stores")).map(
+              (s) =>
+                `<tr><td><strong>${esc(s.business_name || "Unnamed store")}</strong><br><span class="muted">${esc(s.owner_email || "")}</span></td><td>${esc(s.owner_name || "Owner")}</td><td>${statusPill(s.onboarding_status)}</td><td>${esc(s.total_orders || 0)}</td><td>${money(s.total_revenue)}</td><td><button class="btn btn-success" onclick="storeStatus('${esc(s.id)}','approved')">Approve</button> <button class="btn btn-danger" onclick="storeStatus('${esc(s.id)}','rejected')">Reject</button></td></tr>`,
+            );
+            shell(
+              "Stores",
+              "Approve storefronts and review order/revenue activity.",
+              table(
+                ["Store", "Owner", "Status", "Orders", "Revenue", "Action"],
+                rows,
+              ),
+            );
+          } else if (active === "Orders") {
+            const rows = (await api("/orders")).map((o) => {
+              const pickupCell = o.pickup_photo_url
+                ? `<a href="${esc(o.pickup_photo_url)}" target="_blank" rel="noopener"><img src="${esc(o.pickup_photo_url)}" alt="pickup" style="height:40px;width:40px;object-fit:cover;border-radius:6px;border:1px solid #e2e8f0" onerror="this.outerHTML='<span class=\\'pill\\'>broken</span>'"></a>`
+                : statusPill("missing");
+              const dropCell = o.dropoff_photo_url
+                ? `<a href="${esc(o.dropoff_photo_url)}" target="_blank" rel="noopener"><img src="${esc(o.dropoff_photo_url)}" alt="dropoff" style="height:40px;width:40px;object-fit:cover;border-radius:6px;border:1px solid #e2e8f0" onerror="this.outerHTML='<span class=\\'pill\\'>broken</span>'"></a>`
+                : statusPill("missing");
+              return `<tr><td><strong>${esc(o.order_number || String(o.id).slice(0, 8))}</strong></td><td>${esc(o.customer_name || "Customer")}</td><td>${esc(o.store_name || "Store")}</td><td>${statusPill(o.status)}</td><td>${money(o.grand_total)}</td><td>${pickupCell}</td><td>${dropCell}</td><td>${date(o.created_at)}</td></tr>`;
+            });
+            shell(
+              "Orders",
+              "Track fulfilment, proof capture, and payment totals.",
+              table(
+                [
+                  "Order",
+                  "Customer",
+                  "Store",
+                  "Status",
+                  "Total",
+                  "Pickup",
+                  "Dropoff",
+                  "Date",
+                ],
+                rows,
+              ),
+            );
+          } else if (active === "Transactions") {
+            const rows = (await api("/transactions")).map(
+              (t) =>
+                `<tr><td><strong>${esc(t.full_name || "User")}</strong><br><span class="muted">${esc(t.email || "")}</span></td><td>${statusPill(t.transaction_type)}</td><td>${money(t.amount)}</td><td>${esc(t.note || t.description || "")}</td><td>${date(t.created_at)}</td></tr>`,
+            );
+            shell(
+              "Transactions",
+              "Wallet and payment movement across the platform.",
+              table(["User", "Type", "Amount", "Description", "Date"], rows),
+            );
+          } else if (active === "Disputes") {
+            const rows = (await api("/disputes")).map(
+              (d) =>
+                `<tr><td>${esc(d.order_number || "")}</td><td>${esc(d.reporter_name || "Reporter")}</td><td>${esc(d.reason || d.title || "Dispute")}</td><td>${statusPill(d.status)}</td><td>${date(d.created_at)}</td></tr>`,
+            );
+            shell(
+              "Disputes",
+              "Open customer/store issues requiring review.",
+              table(["Order", "Reporter", "Reason", "Status", "Date"], rows),
+            );
+          } else if (active === "Employee Access") {
+            await renderStaff();
+          } else if (active === "Dev Dispatch") {
+            renderDevDispatch();
+          } else if (active === "Database") {
+            await renderDatabase();
+          } else if (active === "Small Vendor Access") {
+            const rows = (await api("/subscriptions")).map(
+              (s) =>
+                `<tr><td><strong>${esc(s.full_name || "Small Vendor")}</strong><br><span class="muted">${esc(s.email || "")}</span></td><td>${money(Number(s.amount_paise || 0) / 100)}</td><td>${statusPill(s.status)}</td><td>${s.period_end ? new Date(s.period_end).toLocaleDateString("en-IN") : ""}</td><td>${date(s.created_at)}</td></tr>`,
+            );
+            shell(
+              "Small Vendor access",
+              "Payment-backed access records for mobile Small Vendors.",
+              table(["Vendor", "Amount", "Status", "Expires", "Date"], rows),
+            );
+          } else {
+            shell(
+              "Section unavailable",
+              "Choose a live admin section from the sidebar.",
+              `<div class="card card-pad"><p class="muted">This admin section is not registered anymore. Delivery partner creation now lives inside Delivery Controls so credentials, assignment counts, reset, and delete stay together.</p><button class="btn btn-primary" onclick="go('Delivery Controls')">Open delivery controls</button></div>`,
+            );
+          }
+        } catch (e) {
+          shell(
+            active,
+            "Could not load this section.",
+            `<div class="card card-pad"><p class="error">${esc(e.message)}</p></div>`,
+          );
+        }
+      }
+      async function storeStatus(id, status) {
+        await api(`/stores/${encodeURIComponent(id)}/status`, {
+          method: "PATCH",
+          body: JSON.stringify({ status }),
+        });
+        render();
+      }
+      function editConfig(key, type, value) {
+        const copy = CONFIG_COPY[key] || [titleize(key), "Advanced setting."];
+        document.getElementById("configEditor").innerHTML =
+          `<div class="card card-pad stack form-panel"><p class="eyebrow">Advanced edit</p><h2>${esc(copy[0])}</h2><p class="muted">${esc(copy[1])}</p><textarea id="configValue" class="field" spellcheck="false">${esc(value || "")}</textarea><input id="configComment" class="field" placeholder="Change note, for example: Launch-free offer enabled"><button class="btn btn-primary" onclick="saveConfig('${esc(key)}','${esc(type)}')">Save setting</button><p class="muted">Critical changes ask for confirmation and are logged as Saif.</p></div>`;
+      }
+      async function saveConfig(key, type) {
+        if (
+          !(await adminConfirm(
+            "You are about to change a critical business setting. This may affect live orders and vendors.",
+            "Confirm setting change",
+            "Confirm",
+            "btn-danger",
+          ))
+        )
+          return;
+        const raw = document.getElementById("configValue").value;
+        let payload;
+        try {
+          payload =
+            type === "json"
+              ? {
+                  valueJson: JSON.parse(raw),
+                  comment:
+                    document.getElementById("configComment")?.value ||
+                    "Admin panel advanced edit",
+                }
+              : {
+                  value: raw,
+                  comment:
+                    document.getElementById("configComment")?.value ||
+                    "Admin panel edit",
+                };
+        } catch (_) {
+          const editor = document.getElementById("configEditor");
+          editor.insertAdjacentHTML(
+            "beforeend",
+            `<p class="error">That list is not valid JSON yet. Please fix the brackets, quotes, or commas and try again.</p>`,
+          );
+          return;
+        }
+        try {
+          await api(`/config/${encodeURIComponent(key)}`, {
+            method: "PATCH",
+            body: JSON.stringify(payload),
+          });
+          render();
+        } catch (err) {
+          const editor = document.getElementById("configEditor");
+          editor.insertAdjacentHTML(
+            "beforeend",
+            `<p class="error">${esc(err.message)}</p>`,
+          );
+        }
+      }
+      async function saveFieldConfig(key, type) {
+        const field = document.getElementById(`cfg-${key}`);
+        if (!field) return;
+        await saveQuickConfig(key, type, field.value);
+      }
+      async function saveQuickConfig(key, type, value) {
+        if (
+          !(await adminConfirm(
+            "Confirm this admin setting change? It can affect live vendors, orders, or customers.",
+            "Save config",
+            "Confirm",
+            "btn-primary",
+          ))
+        )
+          return;
+        try {
+          await api(`/config/${encodeURIComponent(key)}`, {
+            method: "PATCH",
+            body: JSON.stringify({ value, comment: "Admin panel guided edit" }),
+          });
+          toast("Setting saved.", "success");
+          render();
+        } catch (err) {
+          toast(err.message, "error");
+        }
+      }
+      async function previewPricing(e) {
+        e.preventDefault();
+        const data = await api("/pricing/preview", {
+          method: "POST",
+          body: JSON.stringify(Object.fromEntries(new FormData(e.target))),
+        });
+        document.getElementById("pricingMsg").innerHTML =
+          `<strong>Delivery ${money(data.finalDeliveryFee)}</strong><br><span class="muted">Convenience ${money(data.convenienceFee)} · Total fees ${money(data.totalFees)}</span>`;
+      }
+      async function approveVendor(id, approved) {
+        try {
+          await api(`/vendors/${encodeURIComponent(id)}/approval`, {
+            method: "PATCH",
+            body: JSON.stringify({ approved }),
+          });
+          toast(approved ? "Vendor approved." : "Vendor suspended.", "success");
+          render();
+        } catch (err) {
+          toast(err.message, "error");
+          throw err;
+        }
+      }
+      async function blockVendor(id) {
+        const reason = await adminPrompt(
+          "Reason for blocklist?",
+          "e.g. Repeated fraud or T&C violation",
+        );
+        if (!reason) return Promise.resolve();
+        try {
+          await api(`/vendors/${encodeURIComponent(id)}/blocklist`, {
+            method: "PATCH",
+            body: JSON.stringify({ reason, blocklisted: true }),
+          });
+          toast("Vendor blocklisted.", "success");
+          render();
+        } catch (err) {
+          toast(err.message, "error");
+          throw err;
+        }
+      }
+      const API_BASE = window.location.origin;
+      function vdImgSrc(path) {
+        return path ? (path.startsWith("http") ? path : API_BASE + path) : "";
+      }
+      function closeVendorDrawer() {
+        document.getElementById("vendor-drawer").hidden = true;
+      }
+      document
+        .getElementById("vendor-drawer")
+        .addEventListener("click", function (e) {
+          if (e.target === this) closeVendorDrawer();
+        });
+      async function viewVendor(id) {
+        const drawer = document.getElementById("vendor-drawer");
+        const body = document.getElementById("vd-body");
+        const nameEl = document.getElementById("vd-name");
+        const metaEl = document.getElementById("vd-meta");
+        const logoWrap = document.getElementById("vd-logo-wrap");
+        drawer.hidden = false;
+        nameEl.textContent = "Loading…";
+        metaEl.textContent = "";
+        logoWrap.textContent = "";
+        body.textContent = "";
+        body.insertAdjacentHTML(
+          "beforeend",
+          '<div class="vd-loading">Fetching store details…</div>',
+        );
+        try {
+          const [store, products, photos] = await Promise.all([
+            api("/vendors/" + encodeURIComponent(id)),
+            api("/vendors/" + encodeURIComponent(id) + "/products"),
+            api("/vendors/" + encodeURIComponent(id) + "/photos"),
+          ]);
+          nameEl.textContent = store.business_name || "Store";
+          metaEl.textContent =
+            (store.vendor_type || "store") +
+            " · " +
+            (store.city || "") +
+            (store.state ? ", " + store.state : "") +
+            (store.owner_name ? " · " + store.owner_name : "");
+          if (store.logo_url) {
+            const logoImg = document.createElement("img");
+            logoImg.src = vdImgSrc(store.logo_url);
+            logoImg.className = "vd-logo";
+            logoImg.alt = "Logo";
+            logoImg.onerror = function () {
+              this.hidden = true;
+            };
+            logoWrap.appendChild(logoImg);
+          }
+          body.textContent = "";
+          const bannerSrc = vdImgSrc(store.banner_url || "");
+          if (bannerSrc) {
+            const bannerDiv = document.createElement("div");
+            bannerDiv.className = "vd-banner";
+            const bannerImg = document.createElement("img");
+            bannerImg.src = bannerSrc;
+            bannerImg.alt = "Banner";
+            bannerImg.style.cssText =
+              "width:100%;height:100%;object-fit:cover;display:block;";
+            bannerImg.onerror = function () {
+              bannerDiv.hidden = true;
+            };
+            bannerDiv.appendChild(bannerImg);
+            body.appendChild(bannerDiv);
+          }
+          const infoGrid = document.createElement("div");
+          infoGrid.className = "vd-section";
+          const cells = [
+            ["Phone", store.phone || "—"],
+            ["Email", store.email || "—"],
+            ["Address", store.address_line_1 || "—"],
+            ["Locality", store.locality_name || "—"],
+            ["City", store.city || "—"],
+            ["State", store.state || "—"],
+            ["Onboarding", store.onboarding_status || "—"],
+            ["Status", store.status || "—"],
+            ["Owner", store.owner_name || "—"],
+            ["Owner email", store.owner_email || "—"],
+            ["Photos approved", store.photos_approved ? "Yes" : "No"],
+            ["Active", store.is_active ? "Yes" : "No"],
+          ];
+          let infoHtml =
+            '<div class="vd-section-head">Store Info</div><div class="vd-info-grid">';
+          cells.forEach(([label, val]) => {
+            infoHtml +=
+              '<div class="vd-info-cell"><div class="vd-info-label">' +
+              esc(label) +
+              '</div><div class="vd-info-value">' +
+              esc(val) +
+              "</div></div>";
+          });
+          infoHtml += "</div>";
+          infoGrid.insertAdjacentHTML("beforeend", infoHtml);
+          body.appendChild(infoGrid);
+          const photosSection = document.createElement("div");
+          photosSection.className = "vd-section";
+          if (photos.length === 0) {
+            photosSection.insertAdjacentHTML(
+              "beforeend",
+              '<div class="vd-section-head">Uploaded Photos</div><div class="vd-empty">No photos uploaded yet.</div>',
+            );
+          } else {
+            let photosHtml =
+              '<div class="vd-section-head">Uploaded Photos (' +
+              esc(String(photos.length)) +
+              ')</div><div class="vd-photos-grid">';
+            photos.forEach((p) => {
+              const src = vdImgSrc(p.url || "");
+              photosHtml +=
+                '<div class="vd-photo-item"><a href="' +
+                esc(src) +
+                '" target="_blank"><img class="vd-photo-img" src="' +
+                esc(src) +
+                '" alt="' +
+                esc(p.photo_type || "photo") +
+                '" onerror="this.parentElement.parentElement.hidden=true"></a><span class="vd-photo-label">' +
+                esc(p.photo_type || "photo") +
+                " · " +
+                esc(p.status || "") +
+                "</span></div>";
+            });
+            photosHtml += "</div>";
+            photosSection.insertAdjacentHTML("beforeend", photosHtml);
+          }
+          body.appendChild(photosSection);
+          const productsSection = document.createElement("div");
+          productsSection.className = "vd-section";
+          if (products.length === 0) {
+            productsSection.insertAdjacentHTML(
+              "beforeend",
+              '<div class="vd-section-head">Products</div><div class="vd-empty">No products added yet.</div>',
+            );
+          } else {
+            let prodHtml =
+              '<div class="vd-section-head">Products (' +
+              esc(String(products.length)) +
+              ")</div>";
+            products.forEach((p) => {
+              const imgSrc = vdImgSrc(p.image_url || "");
+              prodHtml += '<div class="vd-product-row">';
+              if (imgSrc)
+                prodHtml +=
+                  '<img class="vd-product-img" src="' +
+                  esc(imgSrc) +
+                  '" alt="" onerror="this.hidden=true">';
+              prodHtml +=
+                '<div><div class="vd-product-name">' +
+                esc(p.name || "") +
+                '</div><div class="vd-product-cat">' +
+                esc(p.category || "") +
+                (p.unit ? " · " + esc(p.unit) : "") +
+                '</div></div><div class="vd-product-price">₹' +
+                esc(String(Number(p.price || 0).toLocaleString("en-IN"))) +
+                "</div></div>";
+            });
+            productsSection.insertAdjacentHTML("beforeend", prodHtml);
+          }
+          body.appendChild(productsSection);
+          // Action bar
+          const actBar = document.getElementById("vd-actions");
+          actBar.hidden = false;
+          actBar.textContent = "";
+          const storeId = store.id;
+          const storeName = store.business_name || "this store";
+          const isApproved =
+            store.onboarding_status === "approved" && store.is_active;
+          const isBlocked = store.is_blocklisted;
+          if (!isApproved) {
+            const btn = document.createElement("button");
+            btn.className = "btn btn-success";
+            btn.textContent = "Approve";
+            btn.onclick = () =>
+              approveVendor(storeId, true)
+                .then(() => viewVendor(storeId))
+                .catch((err) => toast(err.message, "error"));
+            actBar.appendChild(btn);
+          } else {
+            const btn = document.createElement("button");
+            btn.className = "btn btn-danger";
+            btn.textContent = "Reject / suspend";
+            btn.onclick = () =>
+              approveVendor(storeId, false)
+                .then(() => viewVendor(storeId))
+                .catch((err) => toast(err.message, "error"));
+            actBar.appendChild(btn);
+          }
+          if (!isBlocked) {
+            const btn = document.createElement("button");
+            btn.className = "btn btn-danger";
+            btn.textContent = "Blocklist";
+            btn.onclick = () =>
+              blockVendor(storeId)
+                .then(() => viewVendor(storeId))
+                .catch(() => {});
+            actBar.appendChild(btn);
+          }
+          if (store.owner_user_id) {
+            const btn = document.createElement("button");
+            btn.className = "btn btn-danger";
+            btn.textContent = "Delete store & owner";
+            btn.onclick = async () => {
+              const ok = await adminConfirm(
+                "Permanently delete " +
+                  storeName +
+                  " and the owner account?\n\nAll orders, products, and payment records will be removed. Active orders must be closed first.",
+                "Delete vendor",
+                "Delete",
+                "btn-danger",
+              );
+              if (!ok) return;
+              try {
+                await api("/users/" + encodeURIComponent(store.owner_user_id), {
+                  method: "DELETE",
+                });
+                toast(storeName + " deleted.", "success");
+                closeVendorDrawer();
+                render();
+              } catch (err) {
+                toast(err.message, "error");
+              }
+            };
+            actBar.appendChild(btn);
+          }
+        } catch (err) {
+          body.textContent = "";
+          const errDiv = document.createElement("div");
+          errDiv.className = "vd-empty";
+          errDiv.style.color = "var(--danger)";
+          errDiv.textContent = "Error loading details: " + err.message;
+          body.appendChild(errDiv);
+          document.getElementById("vd-actions").hidden = true;
+        }
+      }
+      async function rejectPhoto(id) {
+        const reason = await adminPrompt(
+          "Reject reason?",
+          "e.g. Blurry image or unrelated content",
+        );
+        if (!reason) return;
+        try {
+          await api(`/vendor-photos/${encodeURIComponent(id)}/reject`, {
+            method: "PATCH",
+            body: JSON.stringify({ reason }),
+          });
+          toast("Photo rejected.", "success");
+          render();
+        } catch (err) {
+          toast(err.message, "error");
+        }
+      }
+      async function replyTicket(id) {
+        const message = await adminPrompt(
+          "Reply to customer on WhatsApp and ticket thread",
+          "Your message",
+        );
+        if (!message) return;
+        try {
+          await api(`/support/${encodeURIComponent(id)}/reply`, {
+            method: "POST",
+            body: JSON.stringify({ message }),
+          });
+          toast("Reply sent.", "success");
+          render();
+        } catch (err) {
+          toast(err.message, "error");
+        }
+      }
+      async function createCoupon(e) {
+        e.preventDefault();
+        const msg = document.getElementById("couponMsg");
+        try {
+          await api("/coupons", {
+            method: "POST",
+            body: JSON.stringify(Object.fromEntries(new FormData(e.target))),
+          });
+          msg.style.color = "var(--good)";
+          msg.textContent = "Coupon created.";
+          e.target.reset();
+          render();
+        } catch (err) {
+          msg.style.color = "var(--danger)";
+          msg.textContent = err.message;
+        }
+      }
+      async function createCommunityPost(e) {
+        e.preventDefault();
+        const data = Object.fromEntries(new FormData(e.target));
+        data.isPublished = e.target.elements.isPublished.checked;
+        data.moderationStatus = e.target.elements.moderationStatus.value;
+        const msg = document.getElementById("communityMsg");
+        try {
+          await api("/community/posts", {
+            method: "POST",
+            body: JSON.stringify(data),
+          });
+          msg.style.color = "var(--good)";
+          msg.textContent = "Post saved.";
+          e.target.reset();
+          render();
+        } catch (err) {
+          msg.style.color = "var(--danger)";
+          msg.textContent = err.message;
+        }
+      }
+      async function broadcast(e) {
+        e.preventDefault();
+        const msg = document.getElementById("broadcastMsg");
+        try {
+          const data = await api("/notifications/broadcast", {
+            method: "POST",
+            body: JSON.stringify(Object.fromEntries(new FormData(e.target))),
+          });
+          msg.style.color = "var(--accent-info)";
+          msg.textContent = `Sent to ${data.sent} recipients.`;
+          e.target.reset();
+        } catch (err) {
+          msg.textContent = err.message;
+        }
+      }
+      async function suspendUser(id) {
+        try {
+          await api(`/users/${encodeURIComponent(id)}/suspend`, {
+            method: "PATCH",
+          });
+          toast("User suspended.", "success");
+          render();
+        } catch (err) {
+          toast(err.message, "error");
+        }
+      }
+      async function deleteUser(id, email) {
+        const ok = await adminConfirm(
+          "Obliterate this user account?\n\n" +
+            email +
+            "\n\nThis permanently removes the profile and owned backend records. Active orders must be closed or cancelled first.",
+          "Delete user account",
+          "Delete",
+          "btn-danger",
+        );
+        if (!ok) return;
+        try {
+          const data = await api(`/users/${encodeURIComponent(id)}`, {
+            method: "DELETE",
+          });
+          toast(
+            "User removed. Orders removed: " +
+              (data.deletedOrders || 0) +
+              ". Stores removed: " +
+              (data.deletedStores || 0) +
+              ".",
+            "success",
+          );
+          render();
+        } catch (err) {
+          toast(err.message, "error");
+        }
+      }
+      async function createPartner(e) {
+        e.preventDefault();
+        const body = Object.fromEntries(new FormData(e.target));
+        try {
+          await api("/delivery-partners", {
+            method: "POST",
+            body: JSON.stringify(body),
+          });
+          document.getElementById("partnerMsg").style.color =
+            "var(--accent-info)";
+          document.getElementById("partnerMsg").textContent =
+            "Partner created.";
+          e.target.reset();
+          if (active === "Delivery Controls") render();
+        } catch (err) {
+          document.getElementById("partnerMsg").style.color = "var(--danger)";
+          document.getElementById("partnerMsg").textContent = err.message;
+        }
+      }
+      async function resetDeliveryPassword(id, name) {
+        const password = await adminPrompt(
+          "New temporary password for " + name,
+          "Min 8 characters",
+          "password",
+        );
+        if (!password) return;
+        try {
+          await api(
+            `/delivery-partners/${encodeURIComponent(id)}/reset-credentials`,
+            { method: "PATCH", body: JSON.stringify({ password }) },
+          );
+          toast("Delivery partner password reset.", "success");
+          render();
+        } catch (err) {
+          toast(err.message, "error");
+        }
+      }
+      async function approveReturn(id, customerName, refundAmount) {
+        const ok = await adminConfirm(
+          `Approve return for ${customerName}?\n\n₹${Number(refundAmount).toLocaleString("en-IN")} will be refunded to their wallet and debited from the vendor. This cannot be undone.`,
+          "Approve return",
+          "Approve & refund",
+          "btn-success",
+        );
+        if (!ok) return;
+        const note = await adminPrompt(
+          "Admin note (optional — shown to vendor)",
+          "e.g. Item verified defective",
+        );
+        try {
+          await api(`/return-requests/${encodeURIComponent(id)}/approve`, {
+            method: "PATCH",
+            body: JSON.stringify({ note: note || "Return approved by admin." }),
+          });
+          toast("Return approved. Customer refunded.", "success");
+          render();
+        } catch (err) {
+          toast(err.message, "error");
+        }
+      }
+      async function rejectReturn(id) {
+        const note = await adminPrompt(
+          "Reason for rejection (shown to customer)",
+          "e.g. Item not eligible for return",
+        );
+        if (!note) return;
+        try {
+          await api(`/return-requests/${encodeURIComponent(id)}/reject`, {
+            method: "PATCH",
+            body: JSON.stringify({ note }),
+          });
+          toast("Return request rejected.", "success");
+          render();
+        } catch (err) {
+          toast(err.message, "error");
+        }
+      }
+      function showWithdrawalModal(txnId, acct, amount, name, method) {
+        return new Promise((resolve) => {
+          const modal = document.getElementById("withdrawal-modal");
+          const titleEl = document.getElementById("wd-title");
+          titleEl.textContent = "Send payout";
+          const subtitleEl = document.getElementById("wd-subtitle");
+          subtitleEl.textContent =
+            name + (method === "upi" ? " · UPI transfer" : " · Bank transfer");
+          const amtEl = document.getElementById("wd-amount");
+          amtEl.textContent = "₹" + Number(amount).toLocaleString("en-IN");
+          const labelEl = document.getElementById("wd-send-label");
+          labelEl.textContent =
+            method === "upi" ? "Send to UPI ID" : "Send to bank account";
+          const acctEl = document.getElementById("wd-account-value");
+          acctEl.textContent = acct;
+          const refInput = document.getElementById("wd-ref-input");
+          refInput.value = "";
+          refInput.placeholder =
+            method === "upi"
+              ? "UTR / transaction ID (optional)"
+              : "NEFT/IMPS reference (optional)";
+          const copyBtn = document.getElementById("wd-copy-btn");
+          copyBtn.textContent = "Copy";
+          copyBtn.onclick = () => {
+            navigator.clipboard
+              .writeText(acct)
+              .then(() => {
+                copyBtn.textContent = "Copied!";
+                setTimeout(() => {
+                  copyBtn.textContent = "Copy";
+                }, 1600);
+              })
+              .catch(() => {});
+          };
+          modal.hidden = false;
+          refInput.focus();
+          document.getElementById("wd-cancel").onclick = () => {
+            modal.hidden = true;
+            resolve(null);
+          };
+          document.getElementById("wd-ok").onclick = () => {
+            const ref = refInput.value.trim();
+            modal.hidden = true;
+            resolve(ref || "");
+          };
+        });
+      }
+      async function sendWithdrawal(txnId, acct, amount, name, method) {
+        const txnRef = await showWithdrawalModal(
+          txnId,
+          acct,
+          amount,
+          name,
+          method,
+        );
+        if (txnRef === null) return;
+        try {
+          await api(
+            `/withdrawal-requests/${encodeURIComponent(txnId)}/mark-processed`,
+            {
+              method: "PATCH",
+              body: JSON.stringify({
+                note: txnRef ? "UTR: " + txnRef : "Sent by admin",
+              }),
+            },
+          );
+          toast(
+            txnRef ? "Marked as sent. UTR: " + txnRef : "Marked as sent.",
+            "success",
+          );
+          render();
+        } catch (err) {
+          toast(err.message, "error");
+        }
+      }
+      async function rejectWithdrawal(txnId) {
+        const note = await adminPrompt(
+          "Reject this withdrawal and return the amount to the user wallet?",
+          "Reason for rejection",
+        );
+        if (!note) return;
+        try {
+          await api(
+            `/withdrawal-requests/${encodeURIComponent(txnId)}/reject`,
+            { method: "PATCH", body: JSON.stringify({ note }) },
+          );
+          toast("Withdrawal rejected and wallet reversed.", "success");
+          render();
+        } catch (err) {
+          toast(err.message, "error");
+        }
+      }
+      async function reverseWithdrawal(txnId) {
+        const note = await adminPrompt(
+          "Reverse this missing-account payout and return the amount to the wallet?",
+          "Missing payout account / not actually sent",
+        );
+        if (!note) return;
+        try {
+          await api(
+            `/withdrawal-requests/${encodeURIComponent(txnId)}/reverse-processed`,
+            { method: "PATCH", body: JSON.stringify({ note }) },
+          );
+          toast("Processed withdrawal reversed to wallet.", "success");
+          render();
+        } catch (err) {
+          toast(err.message, "error");
+        }
+      }
+      async function deleteDeliveryPartner(id, name) {
+        const ok = await adminConfirm(
+          "Delete delivery credentials for " +
+            name +
+            "?\n\nThis removes the rider login. Active assigned orders must be completed, cancelled, or reassigned first.",
+          "Delete rider",
+          "Delete",
+          "btn-danger",
+        );
+        if (!ok) return;
+        try {
+          await api(`/delivery-partners/${encodeURIComponent(id)}`, {
+            method: "DELETE",
+          });
+          toast("Delivery partner credentials deleted.", "success");
+          render();
+        } catch (err) {
+          toast(err.message, "error");
+        }
+      }
+      async function deleteThelaVendor(id, name) {
+        const ok = await adminConfirm(
+          "Permanently delete thela vendor " +
+            name +
+            "?\n\nThis removes their profile, subscriptions, and order history. Active orders must be closed first.",
+          "Delete thela vendor",
+          "Delete",
+          "btn-danger",
+        );
+        if (!ok) return;
+        try {
+          await api(`/thela/${encodeURIComponent(id)}`, { method: "DELETE" });
+          toast(name + " deleted.", "success");
+          render();
+        } catch (err) {
+          toast(err.message, "error");
+        }
+      }
+      async function deleteLocation(id, city) {
+        const ok = await adminConfirm(
+          "Remove " +
+            city +
+            " from approved service areas?\n\nCustomers in this area will no longer be able to use BlipOut until it is re-added.",
+          "Remove service area",
+          "Remove",
+          "btn-danger",
+        );
+        if (!ok) return;
+        try {
+          await api(`/locations/${encodeURIComponent(id)}`, {
+            method: "DELETE",
+          });
+          toast(city + " removed.", "success");
+          render();
+        } catch (err) {
+          toast(err.message, "error");
+        }
+      }
+      async function renderStaff() {
+        const staff = await api("/staff");
+        const careCount = staff.filter(
+          (s) => s.panel === "customer_care" && s.is_active,
+        ).length;
+        const devCount = staff.filter(
+          (s) => s.panel === "developer" && s.is_active,
+        ).length;
+        const rows = staff.map(
+          (s) =>
+            `<tr><td><strong>${esc(s.display_name)}</strong><br><span class="muted">${esc(s.username)}</span></td><td>${statusPill(s.panel === "customer_care" ? "customer care" : "developer")}</td><td>${statusPill(s.is_active ? "active" : "disabled")}</td><td>${s.last_login_at ? date(s.last_login_at) : "Never"}</td><td><div class="action-cluster"><button class="btn btn-ghost" onclick="toggleStaff('${esc(s.id)}',${s.is_active ? "false" : "true"})">${s.is_active ? "Disable" : "Enable"}</button><button class="btn btn-ghost" onclick="resetStaffPassword('${esc(s.id)}','${esc(s.username)}')">Reset password</button><button class="btn btn-danger" onclick="removeStaff('${esc(s.id)}','${esc(s.username)}')" ${s.is_active ? "" : "disabled"}>Remove</button></div></td></tr>`,
+        );
+        shell(
+          "Employee access",
+          "Create, rotate, disable, and remove customer-care and developer employee logins from one admin-owned console.",
+          `<div class="control-strip"><div class="card control-note"><strong>${esc(careCount)} active care agents</strong><span>Customer-care employees can manage tickets, customers, and disputes.</span></div><div class="card control-note"><strong>${esc(devCount)} active developers</strong><span>Developer employees receive admin dispatches and handle incidents.</span></div><div class="card control-note"><strong>Admin-owned access</strong><span>There is still only one Super Admin. Employee panels are limited work consoles, not admin tiers.</span></div></div><div class="command-grid"><form id="staffForm" class="card card-pad stack"><h2>Create employee login</h2><select class="field" name="panel"><option value="customer_care">Customer care</option><option value="developer">Developer</option></select><input class="field" name="displayName" placeholder="Employee display name"><input class="field" name="username" placeholder="Username"><input class="field" name="password" type="password" placeholder="Temporary password"><button class="btn btn-primary" type="submit">Create employee</button><p id="staffMsg" class="error"></p></form><section class="card card-pad"><h2>Access model</h2><p class="muted">Care desk and developer portal are employee consoles. They sign in with accounts created here. Disable removes access instantly; reset password rotates credentials without changing history.</p><div class="actions"><button class="btn btn-ghost" onclick="window.location.href='/customer-care'">Open care desk</button><button class="btn btn-ghost" onclick="window.location.href='/developer-portal'">Open developer portal</button></div></section></div>${table(["Employee", "Panel", "Status", "Last Login", "Controls"], rows)}`,
+        );
+        document.getElementById("staffForm").onsubmit = createStaff;
+      }
+      async function createStaff(e) {
+        e.preventDefault();
+        const msg = document.getElementById("staffMsg");
+        try {
+          await api("/staff", {
+            method: "POST",
+            body: JSON.stringify(Object.fromEntries(new FormData(e.target))),
+          });
+          msg.style.color = "var(--accent-info)";
+          msg.textContent = "Employee created.";
+          e.target.reset();
+          await renderStaff();
+        } catch (err) {
+          msg.style.color = "var(--danger)";
+          msg.textContent = err.message;
+        }
+      }
+      async function toggleStaff(id, isActive) {
+        await api(`/staff/${encodeURIComponent(id)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ isActive }),
+        });
+        renderStaff();
+      }
+      async function resetStaffPassword(id, username) {
+        const password = await adminPrompt(
+          "New temporary password for " + username,
+          "Min 8 characters",
+          "password",
+        );
+        if (!password) return;
+        try {
+          await api(`/staff/${encodeURIComponent(id)}`, {
+            method: "PATCH",
+            body: JSON.stringify({ password }),
+          });
+          toast("Password reset for " + username + ".", "success");
+          renderStaff();
+        } catch (err) {
+          toast(err.message, "error");
+        }
+      }
+      async function removeStaff(id, username) {
+        if (
+          !(await adminConfirm(
+            "Remove access for " +
+              username +
+              "?\n\nThis disables the employee login immediately.",
+            "Remove employee",
+            "Remove",
+            "btn-danger",
+          ))
+        )
+          return;
+        try {
+          await api(`/staff/${encodeURIComponent(id)}`, { method: "DELETE" });
+          toast(username + " access removed.", "success");
+          renderStaff();
+        } catch (err) {
+          toast(err.message, "error");
+        }
+      }
+      async function renderDevDispatch() {
+        const [staff, updates] = await Promise.all([
+          api("/staff"),
+          api("/developer-updates"),
+        ]);
+        const developers = staff.filter(
+          (s) => s.panel === "developer" && s.is_active,
+        );
+        const devOptions = `<option value="">All developers</option>${developers.map((s) => `<option value="${esc(s.id)}">${esc(s.display_name)} · ${esc(s.username)}</option>`).join("")}`;
+        const rows = updates.map(
+          (u) =>
+            `<tr><td><strong>${esc(u.title)}</strong><br><span class="muted">${esc(u.body).slice(0, 140)}</span></td><td>${statusPill(u.priority)}</td><td>${u.assigned_display_name ? esc(u.assigned_display_name) : "All developers"}</td><td>${u.due_date ? esc(new Date(u.due_date).toLocaleDateString("en-IN")) : "No due date"}</td><td>${statusPill(u.status || "open")}</td><td>${date(u.created_at)}</td></tr>`,
+        );
+        shell(
+          "Developer dispatch",
+          "Issue daily work, fixes, and operational priorities to every developer or to one individual developer.",
+          `<div class="command-grid"><form id="dispatchForm" class="card card-pad stack"><h2>Send developer work item</h2><input class="field" name="title" placeholder="Dispatch title"><select class="field" name="assignedStaffId">${devOptions}</select><select class="field" name="priority"><option>normal</option><option>high</option><option>critical</option><option>low</option></select><input class="field" name="dueDate" type="date"><textarea class="field" name="body" placeholder="What this developer needs to do, watch, or understand"></textarea><button class="btn btn-primary" type="submit">Send to developer portal</button><p id="dispatchMsg" class="error"></p></form><section class="card card-pad"><h2>Dispatch rules</h2><p class="muted">Individual assignments show only to that developer. Global dispatches show to all active developer accounts. Developers can mark work open, in progress, or done from their portal.</p><div class="control-strip"><div class="control-note card"><strong>${esc(developers.length)} developers</strong><span>Active recipients available right now.</span></div><div class="control-note card"><strong>${esc(updates.filter((u) => u.status !== "done").length)} open items</strong><span>Visible work still not marked done.</span></div></div></section></div>${table(["Dispatch", "Priority", "Assigned", "Due", "Status", "Sent"], rows)}`,
+        );
+        document.getElementById("dispatchForm").onsubmit = createDispatch;
+      }
+      async function createDispatch(e) {
+        e.preventDefault();
+        const msg = document.getElementById("dispatchMsg");
+        try {
+          await api("/developer-updates", {
+            method: "POST",
+            body: JSON.stringify(Object.fromEntries(new FormData(e.target))),
+          });
+          msg.style.color = "var(--accent-info)";
+          msg.textContent = "Dispatch sent to developer portal.";
+          e.target.reset();
+        } catch (err) {
+          msg.style.color = "var(--danger)";
+          msg.textContent = err.message;
+        }
+      }
+      async function ensureDatabaseTables() {
+        if (databaseTables.length) return databaseTables;
+        databaseTables = await api("/database/tables");
+        if (
+          !databaseTables.find((entry) => entry.name === databaseState.table)
+        ) {
+          databaseState.table = databaseTables[0]?.name || "profiles";
+        }
+        return databaseTables;
+      }
+      async function loadDatabaseRows() {
+        await ensureDatabaseTables();
+        const data = await api(
+          `/database/${encodeURIComponent(databaseState.table)}?page=${databaseState.page}&limit=${databaseState.limit}`,
+        );
+        databaseState = { ...databaseState, ...data, selected: null };
+        return data;
+      }
+      async function renderDatabase() {
+        const data = await loadDatabaseRows();
+        const columns = Array.from(
+          new Set(data.rows.flatMap((row) => Object.keys(row))),
+        ).slice(0, 10);
+        const tableButtons = databaseTables
+          .map(
+            (entry) =>
+              `<button class="${entry.name === databaseState.table ? "active" : ""}" onclick="databaseState.table='${esc(entry.name)}';databaseState.page=1;render()">${esc(entry.label)}<br><span class="micro">${esc(entry.name)}</span></button>`,
+          )
+          .join("");
+        const rows = data.rows.map(
+          (row, index) =>
+            `<tr><td><button class="btn btn-ghost" onclick="selectDatabaseRow(${index})">Edit</button></td>${columns.map((column) => `<td class="db-cell" title="${esc(shortValue(row[column]))}">${esc(shortValue(row[column]))}</td>`).join("")}</tr>`,
+        );
+        const pageCount = Math.max(
+          1,
+          Math.ceil((data.total || 0) / databaseState.limit),
+        );
+        shell(
+          "Database control",
+          "Browse and carefully edit live records from approved production tables.",
+          `<div class="db-grid"><aside class="card db-list">${tableButtons}</aside><section class="db-main"><div class="toolbar"><div><h2>${esc(data.label)}</h2><p class="muted">${esc(data.total)} rows · page ${esc(databaseState.page)} of ${esc(pageCount)}</p></div><div class="actions"><button class="btn btn-ghost" onclick="databaseState.page=Math.max(1,databaseState.page-1);render()">Previous</button><button class="btn btn-ghost" onclick="databaseState.page=Math.min(${pageCount},databaseState.page+1);render()">Next</button><button class="btn btn-primary" onclick="render()">Refresh</button></div></div>${table(["Action", ...columns], rows)}<div id="dbEditor" class="editor"></div></section></div>`,
+        );
+        window.databaseRows = data.rows;
+      }
+      function selectDatabaseRow(index) {
+        const row = window.databaseRows[index];
+        if (!row) return;
+        databaseState.selected = row;
+        const fields = editableFields(row);
+        document.getElementById("dbEditor").innerHTML =
+          `<div class="card card-pad stack"><div><p class="eyebrow">Edit row</p><h2>${esc(databaseState.table)} · ${esc(row.id)}</h2><p class="muted">Edit JSON fields, then save. ID, created_at, password hashes, and gateway IDs are protected.</p></div><textarea id="dbPatch" class="field" spellcheck="false">${esc(JSON.stringify(fields, null, 2))}</textarea><div class="actions"><button class="btn btn-primary" onclick="saveDatabaseRow()">Save row</button><button class="btn btn-ghost" onclick="document.getElementById('dbEditor').innerHTML=''">Cancel</button></div><p id="dbMsg" class="error"></p></div>`;
+      }
+      async function saveDatabaseRow() {
+        const msg = document.getElementById("dbMsg");
+        try {
+          const row = databaseState.selected;
+          if (!row?.id) throw new Error("No row selected.");
+          const fields = JSON.parse(document.getElementById("dbPatch").value);
+          await api(
+            `/database/${encodeURIComponent(databaseState.table)}/${encodeURIComponent(row.id)}`,
+            { method: "PATCH", body: JSON.stringify({ fields }) },
+          );
+          msg.style.color = "var(--accent-info)";
+          msg.textContent = "Row saved.";
+          await renderDatabase();
+        } catch (err) {
+          msg.style.color = "var(--danger)";
+          msg.textContent = err.message;
+        }
+      }
+      async function showAppIfSession() {
+        try {
+          await api("/stats");
+          api("/config")
+            .then(applyThemeConfig)
+            .catch(() => {});
+          document.getElementById("login").hidden = true;
+          document.getElementById("app").hidden = false;
+          render();
+        } catch {}
+      }
+      document
+        .getElementById("loginForm")
+        .addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const button = e.target.querySelector("button[type='submit']");
+          button.disabled = true;
+          button.textContent = "Signing in...";
+          try {
+            await api("/login", {
+              method: "POST",
+              body: JSON.stringify(Object.fromEntries(new FormData(e.target))),
+            });
+            window.location.replace(
+              "/blipout-admin/panel?signedIn=1&t=" + Date.now(),
+            );
+          } catch (err) {
+            document.getElementById("loginError").textContent = err.message;
+          } finally {
+            button.disabled = false;
+            button.textContent = "Sign in";
+          }
+        });
+      document.getElementById("logout").onclick = async () => {
+        await api("/logout", { method: "POST" });
+        location.reload();
+      };
+      if (new URLSearchParams(window.location.search).get("signedIn") === "1") {
+        history.replaceState(null, "", window.location.pathname);
+        showAppIfSession();
+      }
+    </script>
+  </body>
+</html>

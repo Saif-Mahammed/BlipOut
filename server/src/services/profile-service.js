@@ -1,0 +1,379 @@
+import { query } from "../db/pool.js";
+import { withTransaction } from "../db/transaction.js";
+import { ROLES } from "../config/constants.js";
+import { AppError } from "../utils/app-error.js";
+import { getWalletSummary } from "./wallet-service.js";
+
+const DEFAULT_ADDRESS_PARTS = {
+  locality: "Tirupati",
+  city: "Tirupati",
+  state: "Andhra Pradesh",
+  pincode: "517501",
+};
+
+function parseAddressString(address) {
+  const raw = String(address || "").trim();
+  const parts = raw
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const pincodeMatch = raw.match(/\b\d{6}\b/);
+
+  return {
+    addressLine1: parts[0] || raw || "Primary saved address",
+    locality: parts[1] || DEFAULT_ADDRESS_PARTS.locality,
+    city: parts[2] || parts[1] || DEFAULT_ADDRESS_PARTS.city,
+    state: parts[3] || DEFAULT_ADDRESS_PARTS.state,
+    pincode: pincodeMatch?.[0] || DEFAULT_ADDRESS_PARTS.pincode,
+  };
+}
+
+function normalizeSavedLocations(savedLocations, address) {
+  if (Array.isArray(savedLocations) && savedLocations.length) {
+    return savedLocations
+      .map((location, index) => {
+        const parsed = parseAddressString(location?.address);
+        return {
+          name: String(location?.name || `Saved Place ${index + 1}`).trim(),
+          address: String(location?.address || "").trim() || parsed.addressLine1,
+          coords:
+            location?.coords &&
+            Number.isFinite(Number(location.coords.lat)) &&
+            Number.isFinite(Number(location.coords.lng))
+              ? {
+                  lat: Number(location.coords.lat),
+                  lng: Number(location.coords.lng),
+                }
+              : null,
+          parsed,
+        };
+      })
+      .filter((location) => location.name && location.address);
+  }
+
+  if (typeof address !== "undefined") {
+    const parsed = parseAddressString(address);
+    return [
+      {
+        name: "Home",
+        address: String(address || "").trim() || parsed.addressLine1,
+        coords: null,
+        parsed,
+      },
+    ];
+  }
+
+  return null;
+}
+
+async function getProfileWithRoles(client, profileId) {
+  const existing = await client.query(
+    `
+      select p.*, coalesce(array_agg(r.key) filter (where r.key is not null), '{}') as roles
+      from profiles p
+      left join user_roles ur on ur.user_id = p.id
+      left join roles r on r.id = ur.role_id
+      where p.id = $1
+      group by p.id
+    `,
+    [profileId]
+  );
+
+  return existing.rows[0];
+}
+
+async function replaceUserAddresses(client, userId, savedLocations, address) {
+  const nextLocations = normalizeSavedLocations(savedLocations, address);
+  if (!nextLocations) {
+    return;
+  }
+
+  await client.query(
+    `
+      update user_addresses
+      set deleted_at = now(),
+          updated_at = now(),
+          is_default = false
+      where user_id = $1
+        and deleted_at is null
+    `,
+    [userId]
+  );
+
+  for (const [index, location] of nextLocations.entries()) {
+    await client.query(
+      `
+        insert into user_addresses (
+          user_id,
+          label,
+          address_line_1,
+          address_line_2,
+          locality,
+          city,
+          state,
+          pincode,
+          latitude,
+          longitude,
+          is_default
+        )
+        values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+      `,
+      [
+        userId,
+        location.name,
+        location.parsed.addressLine1,
+        null,
+        location.parsed.locality,
+        location.parsed.city,
+        location.parsed.state,
+        location.parsed.pincode,
+        location.coords?.lat ?? null,
+        location.coords?.lng ?? null,
+        index === 0,
+      ]
+    );
+  }
+}
+
+export async function ensureDeliveryPartnerProfile(userId, input = {}) {
+  const existing = await query(
+    `
+      select *
+      from delivery_partners
+      where user_id = $1
+      limit 1
+    `,
+    [userId]
+  );
+
+  if (existing.rowCount) {
+    return existing.rows[0];
+  }
+
+  const created = await query(
+    `
+      insert into delivery_partners (
+        user_id,
+        phone,
+        vehicle_type,
+        status,
+        payout_mode,
+        payout_rate,
+        is_available
+      )
+      values ($1, $2, $3, 'approved', 'fixed', 35, true)
+      returning *
+    `,
+    [userId, input.phone || "+91 9876500003", input.vehicleType || "Scooter"]
+  );
+
+  return created.rows[0];
+}
+
+export async function ensureProfileFromClaims(claims) {
+  const resolvedRole = claims.role || ROLES.CUSTOMER;
+  const fullName =
+    claims.name ||
+    [claims.given_name, claims.family_name].filter(Boolean).join(" ").trim() ||
+    claims.email ||
+    "BlipOut User";
+
+  const result = await query(
+    `
+      insert into profiles (
+        auth_subject,
+        email,
+        full_name,
+        default_role
+      )
+      values ($1, $2, $3, $4)
+      on conflict (auth_subject)
+      do update set
+        email = excluded.email,
+        full_name = excluded.full_name,
+        updated_at = now()
+      returning *
+    `,
+    [claims.sub, claims.email, fullName, resolvedRole]
+  );
+
+  const profile = result.rows[0];
+
+  await query(
+    `
+      insert into user_roles (user_id, role_id)
+      select $1, r.id
+      from roles r
+      where r.key = $2
+      on conflict (user_id, role_id) do nothing
+    `,
+    [profile.id, resolvedRole]
+  );
+
+  const rolesResult = await query(
+    `
+      select r.key
+      from user_roles ur
+      join roles r on r.id = ur.role_id
+      where ur.user_id = $1
+      order by r.key asc
+    `,
+    [profile.id]
+  );
+
+  if (resolvedRole === ROLES.LOCAL_MOBILITY_PROVIDER) {
+    await ensureDeliveryPartnerProfile(profile.id);
+  }
+
+  return {
+    ...profile,
+    roles: rolesResult.rows.map((row) => row.key),
+  };
+}
+
+export async function getSessionBootstrapData(profile) {
+  const [addressesResult, wallet, storesResult] = await Promise.all([
+    query(
+      `
+        select *
+        from user_addresses
+        where user_id = $1
+          and deleted_at is null
+        order by is_default desc, created_at asc
+      `,
+      [profile.id]
+    ),
+    getWalletSummary({ query }, profile.id),
+    query(
+      `
+        select s.*
+        from stores s
+        join store_memberships sm on sm.store_id = s.id
+        where sm.user_id = $1
+          and s.deleted_at is null
+        order by s.created_at asc
+      `,
+      [profile.id]
+    ),
+  ]);
+
+  let deliveryPartner = null;
+  if (profile.default_role === ROLES.LOCAL_MOBILITY_PROVIDER) {
+    deliveryPartner = await ensureDeliveryPartnerProfile(profile.id, {
+      phone: profile.phone,
+    });
+  }
+
+  return {
+    profile,
+    addresses: addressesResult.rows,
+    wallet,
+    stores: storesResult.rows,
+    deliveryPartner,
+  };
+}
+
+export async function updateProfile(profileId, input) {
+  try {
+    return await withTransaction(async (client) => {
+      const fields = [];
+      const values = [];
+
+      if (typeof input.fullName !== "undefined") {
+        values.push(input.fullName);
+        fields.push(`full_name = $${values.length}`);
+      }
+
+      if (typeof input.email !== "undefined") {
+        values.push(input.email);
+        fields.push(`email = $${values.length}`);
+      }
+
+      if (typeof input.phone !== "undefined") {
+        values.push(input.phone);
+        fields.push(`phone = $${values.length}`);
+      }
+
+      if (typeof input.preferredPayment !== "undefined") {
+        values.push(input.preferredPayment);
+        fields.push(`preferred_payment = $${values.length}`);
+      }
+
+      if (typeof input.preferredLanguage !== "undefined") {
+        values.push(input.preferredLanguage);
+        fields.push(`preferred_language = $${values.length}`);
+      }
+
+      if (typeof input.whatsappNotificationsEnabled !== "undefined") {
+        values.push(input.whatsappNotificationsEnabled);
+        fields.push(`whatsapp_notifications_enabled = $${values.length}`);
+      }
+
+      if (
+        typeof input.lastLatitude !== "undefined" &&
+        typeof input.lastLongitude !== "undefined"
+      ) {
+        values.push(input.lastLatitude);
+        fields.push(`last_latitude = $${values.length}`);
+        values.push(input.lastLongitude);
+        fields.push(`last_longitude = $${values.length}`);
+        fields.push("last_location_at = now()");
+      }
+
+      if (fields.length) {
+        values.push(profileId);
+        await client.query(
+          `
+            update profiles
+            set ${fields.join(", ")}, updated_at = now()
+            where id = $${values.length}
+          `,
+          values
+        );
+      }
+
+      if (
+        typeof input.address !== "undefined" ||
+        typeof input.savedLocations !== "undefined"
+      ) {
+        await replaceUserAddresses(
+          client,
+          profileId,
+          input.savedLocations,
+          input.address
+        );
+      }
+
+      return getProfileWithRoles(client, profileId);
+    });
+  } catch (error) {
+    if (error?.code === "23505") {
+      throw new AppError(
+        "That email address is already in use.",
+        409,
+        "PROFILE_EMAIL_TAKEN"
+      );
+    }
+
+    throw error;
+  }
+}
+
+export async function acceptDpdpNotice(profileId) {
+  const result = await query(
+    `
+      update profiles
+      set dpdp_notice_accepted_at = coalesce(dpdp_notice_accepted_at, now()),
+          updated_at = now()
+      where id = $1
+      returning *
+    `,
+    [profileId],
+  );
+
+  if (!result.rowCount) {
+    throw new AppError("Profile not found.", 404, "PROFILE_NOT_FOUND");
+  }
+
+  return result.rows[0];
+}

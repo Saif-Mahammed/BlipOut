@@ -1,0 +1,425 @@
+import {
+  APP_SETTINGS,
+  FEE_CODES,
+  FEATURE_FLAGS,
+  PAYMENT_PURPOSE,
+  PAYMENT_STATUS,
+  ROLES,
+} from "../config/constants.js";
+import { loadBusinessConfig } from "./config-service.js";
+import { calculateOperationalFee, canStoreBePublic } from "./fee-service.js";
+import { createPaymentRecord } from "./payment-service.js";
+import { writeAuditLog } from "../utils/audit-log.js";
+import { AppError } from "../utils/app-error.js";
+import { paginationEnvelope, parsePagination, sanitizeSearchTerm } from "../utils/pagination.js";
+
+export async function createStore(client, { actor, input }) {
+  const businessConfig = await loadBusinessConfig(client);
+  const autoApproval = Boolean(
+    businessConfig.appSettings[APP_SETTINGS.STORE_AUTO_APPROVAL]
+  );
+  const vendorType = input.vendorType === "BIG_STORE" ? "BIG_STORE" : "KIRANA";
+  const gstRegistered = vendorType === "BIG_STORE" ? Boolean(input.gstRegistered) : false;
+  const gstin = gstRegistered ? input.gstin ?? null : null;
+
+  const storeResult = await client.query(
+    `
+      insert into stores (
+        owner_user_id,
+        business_name,
+        legal_name,
+        description,
+        phone,
+        email,
+        locality_id,
+        address_line_1,
+        address_line_2,
+        locality_name,
+        city,
+        state,
+        pincode,
+        latitude,
+        longitude,
+        gst_registered,
+        gstin,
+        billing_address,
+        vendor_type,
+        is_active,
+        visibility_active,
+        onboarding_status
+      )
+      values (
+        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
+        $11, $12, $13, $14, $15, $16, $17, $18,
+        $19, true, false, $20
+      )
+      returning *
+    `,
+    [
+      actor.profile.id,
+      input.businessName,
+      input.legalName,
+      input.description ?? null,
+      input.phone,
+      input.email,
+      input.localityId ?? null,
+      input.addressLine1,
+      input.addressLine2 ?? null,
+      input.locality,
+      input.city,
+      input.state,
+      input.pincode,
+      input.latitude ?? null,
+      input.longitude ?? null,
+      gstRegistered,
+      gstin,
+      input.billingAddress,
+      vendorType,
+      autoApproval ? "approved" : "pending",
+    ]
+  );
+
+  const store = storeResult.rows[0];
+
+  await client.query(
+    `
+      insert into store_memberships (store_id, user_id, membership_role)
+      values ($1, $2, 'owner')
+    `,
+    [store.id, actor.profile.id]
+  );
+
+  await client.query(
+    `
+      insert into user_roles (user_id, role_id)
+      select $1, roles.id
+      from roles
+      where roles.key = $2
+      on conflict (user_id, role_id) do nothing
+    `,
+    [actor.profile.id, ROLES.STORE_OWNER]
+  );
+
+  const onboardingFee = calculateOperationalFee({
+    businessConfig,
+    code: FEE_CODES.STORE_ONBOARDING,
+  });
+
+  let payment = null;
+
+  if (onboardingFee > 0) {
+    payment = await createPaymentRecord(client, {
+      userId: actor.profile.id,
+      storeId: store.id,
+      paymentPurpose: PAYMENT_PURPOSE.STORE_ONBOARDING_FEE,
+      gatewayProvider: "manual",
+      amount: onboardingFee,
+      taxAmount: 0,
+      totalAmount: onboardingFee,
+      status: PAYMENT_STATUS.PENDING,
+      referenceType: "store",
+      referenceId: store.id,
+      metadataJson: { autoApproval },
+    });
+  }
+
+  await writeAuditLog(client, {
+    actorUserId: actor.profile.id,
+    entityType: "store",
+    entityId: store.id,
+    action: "store.created",
+    before: null,
+    after: store,
+  });
+
+  return { store, onboardingPayment: payment };
+}
+
+export async function listPublicStores(client, filters = {}) {
+  const businessConfig = await loadBusinessConfig(client);
+  const lat = filters.lat == null ? null : Number(filters.lat);
+  const lon = filters.lon == null ? null : Number(filters.lon);
+  const radiusKm = Math.min(Number(filters.radiusKm || 10), 10);
+  const radiusMeters = radiusKm * 1000;
+  const { page, limit, offset } = parsePagination(filters, { defaultLimit: 20, maxLimit: 50 });
+  const search = sanitizeSearchTerm(filters.search);
+  const params = [
+    filters.localityId ?? null,
+    Number.isFinite(lat) ? lat : null,
+    Number.isFinite(lon) ? lon : null,
+    radiusMeters,
+    search ? `%${search}%` : null,
+    limit,
+    offset,
+  ];
+  const whereClause = `
+      where s.deleted_at is null
+      and ($1::uuid is null or s.locality_id = $1)
+      and ($5::text is null or s.business_name ilike $5 or s.description ilike $5)
+      and (
+        $2::numeric is null
+        or $3::numeric is null
+        or (
+          6371000 * 2 * asin(
+            sqrt(
+              power(sin(radians((s.latitude::numeric - $2::numeric) / 2)), 2) +
+              cos(radians($2::numeric)) *
+              cos(radians(s.latitude::numeric)) *
+              power(sin(radians((s.longitude::numeric - $3::numeric) / 2)), 2)
+            )
+          )
+        ) <= $4::numeric
+      )
+  `;
+  const [result, totalResult] = await Promise.all([
+    client.query(
+    `
+      select
+        s.*,
+        case
+          when $2::numeric is null or $3::numeric is null or s.latitude is null or s.longitude is null
+          then null
+          else (
+            6371000 * 2 * asin(
+              sqrt(
+                power(sin(radians((s.latitude::numeric - $2::numeric) / 2)), 2) +
+                cos(radians($2::numeric)) *
+                cos(radians(s.latitude::numeric)) *
+                power(sin(radians((s.longitude::numeric - $3::numeric) / 2)), 2)
+              )
+            )
+          )
+        end as distance_meters
+      from stores s
+      ${whereClause}
+      order by s.created_at desc
+      limit $6 offset $7
+    `,
+      params,
+    ),
+    client.query(`select count(*)::int as total from stores s ${whereClause}`, params.slice(0, 5)),
+  ]);
+
+  const data = result.rows.filter((store) =>
+    canStoreBePublic({ businessConfig, store })
+  ).map((store) => ({
+    ...store,
+    approximate_area: store.locality_name || store.city,
+  }));
+
+  return paginationEnvelope({
+    data,
+    page,
+    limit,
+    total: Number(totalResult.rows[0]?.total || 0),
+  });
+}
+
+export async function updateStoreVisibility(client, { actor, storeId, visibilityActive, startsAt, endsAt }) {
+  const existing = await client.query("select * from stores where id = $1", [storeId]);
+
+  if (!existing.rowCount) {
+    throw new AppError("Store not found.", 404, "STORE_NOT_FOUND");
+  }
+
+  const result = await client.query(
+    `
+      update stores
+      set
+        visibility_active = $2,
+        visibility_start_at = $3,
+        visibility_end_at = $4,
+        updated_at = now()
+      where id = $1
+      returning *
+    `,
+    [storeId, visibilityActive, startsAt ?? null, endsAt ?? null]
+  );
+
+  await writeAuditLog(client, {
+    actorUserId: actor.profile.id,
+    entityType: "store",
+    entityId: storeId,
+    action: "store.visibility_updated",
+    before: existing.rows[0],
+    after: result.rows[0],
+  });
+
+  return result.rows[0];
+}
+
+export async function activateStoreVisibility(client, { actor, storeId }) {
+  const businessConfig = await loadBusinessConfig(client);
+  const durationDays = Number(
+    businessConfig.appSettings[APP_SETTINGS.STORE_VISIBILITY_DURATION_DAYS] || 30
+  );
+  const amount = calculateOperationalFee({
+    businessConfig,
+    code: FEE_CODES.STORE_VISIBILITY,
+  });
+
+  const payment = await createPaymentRecord(client, {
+    userId: actor.profile.id,
+    storeId,
+    paymentPurpose: PAYMENT_PURPOSE.STORE_VISIBILITY_FEE,
+    gatewayProvider: "manual",
+    amount,
+    taxAmount: 0,
+    totalAmount: amount,
+    status: PAYMENT_STATUS.PAID,
+    paidAt: new Date(),
+    referenceType: "store",
+    referenceId: storeId,
+  });
+
+  const startsAt = new Date();
+  const endsAt = new Date(startsAt.getTime() + durationDays * 86400000);
+
+  const store = await updateStoreVisibility(client, {
+    actor,
+    storeId,
+    visibilityActive: true,
+    startsAt,
+    endsAt,
+  });
+
+  return { payment, store };
+}
+
+export async function updateStoreDetails(client, { actor, storeId, input }) {
+  const existing = await client.query("select * from stores where id = $1", [storeId]);
+
+  if (!existing.rowCount) {
+    throw new AppError("Store not found.", 404, "STORE_NOT_FOUND");
+  }
+
+  const currentStore = existing.rows[0];
+  const canUseGst = currentStore.vendor_type === "BIG_STORE";
+  const gstRegistered = canUseGst
+    ? (typeof input.gstRegistered === "boolean" ? input.gstRegistered : null)
+    : false;
+  const gstin = canUseGst && gstRegistered !== false ? input.gstin ?? null : null;
+
+  if (
+    actor.profile.default_role !== ROLES.ADMIN &&
+    String(currentStore.owner_user_id) !== String(actor.profile.id)
+  ) {
+    throw new AppError("You do not have access to update this store.", 403, "STORE_FORBIDDEN");
+  }
+
+  const result = await client.query(
+    `
+      update stores
+      set
+        business_name = coalesce($2, business_name),
+        phone = coalesce($3, phone),
+        email = coalesce($4, email),
+        address_line_1 = coalesce($5, address_line_1),
+        description = coalesce($6, description),
+        visibility_active = coalesce($7, visibility_active),
+        gst_registered = coalesce($8, gst_registered),
+        gstin = case when $8 = false then null else coalesce($9, gstin) end,
+        billing_address = coalesce($10, billing_address),
+        updated_at = now()
+      where id = $1
+      returning *
+    `,
+    [
+      storeId,
+      input.businessName ?? null,
+      input.phone ?? null,
+      input.email ?? null,
+      input.addressLine1 ?? null,
+      input.description ?? null,
+      typeof input.visibilityActive === "boolean" ? input.visibilityActive : null,
+      gstRegistered,
+      gstin,
+      input.billingAddress ?? null,
+    ]
+  );
+
+  await writeAuditLog(client, {
+    actorUserId: actor.profile.id,
+    entityType: "store",
+    entityId: storeId,
+    action: "store.details_updated",
+    before: currentStore,
+    after: result.rows[0],
+  });
+
+  return result.rows[0];
+}
+
+export async function updateStoreBrandAsset(client, { actor, storeId, assetType, assetUrl }) {
+  const existing = await client.query("select * from stores where id = $1", [storeId]);
+
+  if (!existing.rowCount) {
+    throw new AppError("Store not found.", 404, "STORE_NOT_FOUND");
+  }
+
+  const currentStore = existing.rows[0];
+  if (
+    actor.profile.default_role !== ROLES.ADMIN &&
+    String(currentStore.owner_user_id) !== String(actor.profile.id)
+  ) {
+    throw new AppError("You do not have access to update this store.", 403, "STORE_FORBIDDEN");
+  }
+
+  const column = assetType === "banner" ? "banner_url" : "logo_url";
+  const result = await client.query(
+    `
+      update stores
+      set ${column} = $2,
+          updated_at = now()
+      where id = $1
+      returning *
+    `,
+    [storeId, assetUrl],
+  );
+
+  await writeAuditLog(client, {
+    actorUserId: actor.profile.id,
+    entityType: "store",
+    entityId: storeId,
+    action: `store.${assetType}_updated`,
+    before: currentStore,
+    after: result.rows[0],
+  });
+
+  return result.rows[0];
+}
+
+export async function getStoreMenuShareTarget(client, { actor, storeId, appUrl }) {
+  const businessConfig = await loadBusinessConfig(client);
+  if (!businessConfig.featureFlags[FEATURE_FLAGS.STORE_MENU_QR_ENABLED]) {
+    throw new AppError("Store menu QR codes are not enabled.", 409, "STORE_MENU_QR_DISABLED");
+  }
+
+  const result = await client.query(
+    `
+      select id, business_name, owner_user_id
+      from stores
+      where id = $1
+        and deleted_at is null
+      limit 1
+    `,
+    [storeId],
+  );
+
+  if (!result.rowCount) {
+    throw new AppError("Store not found.", 404, "STORE_NOT_FOUND");
+  }
+
+  const store = result.rows[0];
+  if (
+    actor.profile.default_role !== ROLES.ADMIN &&
+    String(store.owner_user_id) !== String(actor.profile.id)
+  ) {
+    throw new AppError("You do not have access to this store.", 403, "STORE_FORBIDDEN");
+  }
+
+  return {
+    store,
+    url: `${String(appUrl || "").replace(/\/$/, "")}/?store=${encodeURIComponent(store.id)}`,
+  };
+}

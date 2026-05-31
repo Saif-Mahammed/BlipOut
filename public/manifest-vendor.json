@@ -1,0 +1,16 @@
+{
+  "name": "BlipOut Vendor",
+  "short_name": "Vendor",
+  "description": "Go live as a BlipOut small vendor and manage simple selling.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#faf8ff",
+  "theme_color": "#4f46e5",
+  "orientation": "portrait-primary",
+  "lang": "en-IN",
+  "categories": ["business", "shopping", "food"],
+  "icons": [
+    { "src": "/brand/blipout-vendor.png", "sizes": "1254x1254", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

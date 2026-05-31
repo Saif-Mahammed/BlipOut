@@ -1,0 +1,30 @@
+Initial VPS run
+===============
+
+1. Clone or pull the repo on the VPS.
+2. From the repo root, create the backend env file:
+   `cp server/.env.example server/.env`
+3. Edit `server/.env` and fill the production values from `infra/vps/requirements.txt`.
+4. Optional but recommended if this VPS will serve the API domain directly:
+   `export API_DOMAIN=api.blipout.com`
+5. Run the one-shot setup:
+   `bash infra/vps/setup.sh`
+
+What setup.sh does
+- installs Node.js 22, Redis, and Caddy
+- installs npm dependencies
+- runs backend migrations
+- installs a systemd service named `blipout-backend`
+- enables and starts Redis + backend
+- optionally installs the Caddy reverse proxy config when `API_DOMAIN` is set
+
+Useful commands after setup
+- restart backend: `sudo systemctl restart blipout-backend`
+- view backend logs: `sudo journalctl -u blipout-backend -f`
+- status check: `sudo systemctl status blipout-backend --no-pager`
+- health check: `curl http://127.0.0.1:4000/api/readiness`
+- reload Caddy: `sudo systemctl reload caddy`
+
+Deploy update after pushing new code
+- `git pull`
+- `bash infra/vps/update.sh`

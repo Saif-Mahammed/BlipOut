@@ -1,0 +1,208 @@
+import {
+  DISPUTE_STATUS,
+  FEATURE_FLAGS,
+  ORDER_STATUS,
+} from "../config/constants.js";
+import { loadBusinessConfig } from "./config-service.js";
+import { refundToWallet } from "./wallet-service.js";
+import { writeAuditLog } from "../utils/audit-log.js";
+import { AppError, assertCondition } from "../utils/app-error.js";
+
+const ELIGIBLE_DISPUTE_STATUSES = new Set([
+  ORDER_STATUS.DELIVERED,
+  ORDER_STATUS.DISPUTED,
+]);
+
+export async function createDispute(client, { actor, input }) {
+  const businessConfig = await loadBusinessConfig(client);
+  assertCondition(
+    businessConfig.featureFlags[FEATURE_FLAGS.DISPUTES_ENABLED],
+    "Disputes are currently disabled.",
+    409,
+    "DISPUTES_DISABLED"
+  );
+
+  const orderResult = await client.query("select * from orders where id = $1", [input.orderId]);
+  if (!orderResult.rowCount) {
+    throw new AppError("Order not found.", 404, "ORDER_NOT_FOUND");
+  }
+
+  const order = orderResult.rows[0];
+  assertCondition(
+    ELIGIBLE_DISPUTE_STATUSES.has(order.status),
+    "This order is not currently eligible for a dispute.",
+    409,
+    "DISPUTE_NOT_ALLOWED"
+  );
+
+  const disputeResult = await client.query(
+    `
+      insert into disputes (
+        order_id,
+        raised_by_user_id,
+        dispute_type,
+        description,
+        status
+      )
+      values ($1, $2, $3, $4, $5)
+      returning *
+    `,
+    [
+      input.orderId,
+      actor.profile.id,
+      input.disputeType,
+      input.description,
+      DISPUTE_STATUS.OPENED,
+    ]
+  );
+
+  const dispute = disputeResult.rows[0];
+
+  await client.query(
+    `
+      insert into dispute_messages (
+        dispute_id,
+        sender_user_id,
+        message,
+        attachment_url
+      )
+      values ($1, $2, $3, $4)
+    `,
+    [dispute.id, actor.profile.id, input.description, input.attachmentUrl ?? null]
+  );
+
+  await client.query(
+    `
+      insert into support_tickets (
+        requester_user_id,
+        requester_name,
+        requester_email,
+        requester_phone,
+        dispute_id,
+        order_id,
+        store_id,
+        category,
+        priority,
+        status,
+        subject,
+        description,
+        assigned_to
+      )
+      values ($1,$2,$3,$4,$5,$6,$7,'dispute','high','open',$8,$9,'customer-care')
+    `,
+    [
+      actor.profile.id,
+      actor.profile.full_name ?? null,
+      actor.profile.email ?? null,
+      actor.profile.phone ?? null,
+      dispute.id,
+      input.orderId,
+      order.store_id,
+      `Dispute for order ${order.order_number || String(order.id).slice(0, 8)}`,
+      input.description,
+    ]
+  );
+
+  await client.query(
+    "update orders set status = $2, updated_at = now() where id = $1",
+    [input.orderId, ORDER_STATUS.DISPUTED]
+  );
+
+  await writeAuditLog(client, {
+    actorUserId: actor.profile.id,
+    entityType: "dispute",
+    entityId: dispute.id,
+    action: "dispute.created",
+    before: null,
+    after: dispute,
+  });
+
+  return dispute;
+}
+
+export async function addDisputeMessage(client, { actor, disputeId, message, attachmentUrl }) {
+  const dispute = await client.query("select * from disputes where id = $1", [disputeId]);
+  if (!dispute.rowCount) {
+    throw new AppError("Dispute not found.", 404, "DISPUTE_NOT_FOUND");
+  }
+
+  const result = await client.query(
+    `
+      insert into dispute_messages (
+        dispute_id,
+        sender_user_id,
+        message,
+        attachment_url
+      )
+      values ($1, $2, $3, $4)
+      returning *
+    `,
+    [disputeId, actor.profile.id, message, attachmentUrl ?? null]
+  );
+
+  await client.query(
+    "update disputes set status = $2, updated_at = now() where id = $1",
+    [disputeId, DISPUTE_STATUS.UNDER_REVIEW]
+  );
+
+  return result.rows[0];
+}
+
+export async function resolveDispute(client, { actor, disputeId, input }) {
+  const disputeResult = await client.query("select * from disputes where id = $1", [disputeId]);
+  if (!disputeResult.rowCount) {
+    throw new AppError("Dispute not found.", 404, "DISPUTE_NOT_FOUND");
+  }
+
+  const dispute = disputeResult.rows[0];
+
+  const result = await client.query(
+    `
+      update disputes
+      set
+        status = $2,
+        refund_amount = $3,
+        resolution_summary = $4,
+        admin_notes = $5,
+        resolved_by = $6,
+        resolved_at = now(),
+        updated_at = now()
+      where id = $1
+      returning *
+    `,
+    [
+      disputeId,
+      input.status,
+      input.refundAmount ?? 0,
+      input.resolutionSummary,
+      input.adminNotes ?? null,
+      actor.profile.id,
+    ]
+  );
+
+  if (Number(input.refundAmount || 0) > 0 && dispute.order_id) {
+    const orderResult = await client.query("select * from orders where id = $1", [dispute.order_id]);
+    const order = orderResult.rows[0];
+
+    await refundToWallet(client, {
+      orderId: order.id,
+      userId: order.user_id,
+      storeId: order.store_id,
+      amount: input.refundAmount,
+      referenceType: "dispute",
+      referenceId: disputeId,
+      note: `Refund issued for dispute ${disputeId}`,
+    });
+  }
+
+  await writeAuditLog(client, {
+    actorUserId: actor.profile.id,
+    entityType: "dispute",
+    entityId: disputeId,
+    action: "dispute.resolved",
+    before: dispute,
+    after: result.rows[0],
+  });
+
+  return result.rows[0];
+}
