@@ -10,11 +10,11 @@ export function BlipOutWordmark({ className, markClassName, textClassName, varia
   return (
     <div className={cn("flex items-center gap-3", className)}>
       <div className={cn(
-        "relative flex size-12 items-center justify-center overflow-hidden rounded-2xl border border-white/12 bg-[linear-gradient(180deg,#283044_0%,#131b2e_100%)] shadow-[0_18px_40px_rgba(18,12,36,0.38)]",
+        "relative flex size-12 items-center justify-center overflow-hidden rounded-2xl",
         markClassName
       )}>
         <img
-          src="/blipout-logo-mark.jpg"
+          src="/blipout-logo.png"
           alt="BlipOut logo"
           className="size-full object-cover"
         />

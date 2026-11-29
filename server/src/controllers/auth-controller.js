@@ -1,6 +1,7 @@
 import { createHash } from "crypto";
 import jwt from "jsonwebtoken";
 import {
+  authenticateVerifiedWidgetIdentifier,
   loginWithLocalAuth,
   registerWithLocalAuth,
 } from "../services/local-auth-service.js";
@@ -44,6 +45,42 @@ function getTokenDenylistId(decoded, token) {
 
 const LOGIN_LOCKOUT_MESSAGE =
   "Account temporarily locked due to too many failed attempts. Try again in 15 minutes or reset your password.";
+
+export async function verifyWidgetOtp(req, res) {
+  const accessToken = typeof req.body?.accessToken === "string" ? req.body.accessToken.trim() : "";
+  if (!accessToken || accessToken.length > 4096) {
+    return res.status(400).json({ success: false, error: { code: "MSG91_ACCESS_TOKEN_REQUIRED", message: "A valid MSG91 access token is required." } });
+  }
+  if (!process.env.MSG91_AUTH_KEY) {
+    return res.status(503).json({ success: false, error: { code: "MSG91_NOT_CONFIGURED", message: "Secure sign-in is temporarily unavailable." } });
+  }
+
+  const response = await fetch("https://control.msg91.com/api/v5/widget/verifyAccessToken", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ authkey: process.env.MSG91_AUTH_KEY, "access-token": accessToken }),
+    signal: AbortSignal.timeout(10000),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok || data?.type !== "success") {
+    return res.status(401).json({ success: false, error: { code: "MSG91_TOKEN_INVALID", message: "The verification token could not be confirmed." } });
+  }
+
+  const identity = data.data || data;
+  const rawIdentifier = identity.phone || identity.mobile || identity.email || identity.identifier || identity.user_id || data.phone || data.mobile || data.email;
+  if (typeof rawIdentifier !== "string" || !rawIdentifier.trim()) {
+    return res.status(401).json({ success: false, error: { code: "MSG91_IDENTIFIER_MISSING", message: "MSG91 did not return a verified phone or email." } });
+  }
+  const identifier = rawIdentifier.trim().includes("@")
+    ? rawIdentifier.trim().toLowerCase()
+    : rawIdentifier.trim().replace(/[^+\d]/g, "");
+  if (identifier.length < (identifier.includes("@") ? 5 : 8) || identifier.length > 254) {
+    return res.status(401).json({ success: false, error: { code: "MSG91_IDENTIFIER_INVALID", message: "MSG91 returned an invalid identifier." } });
+  }
+
+  const session = await authenticateVerifiedWidgetIdentifier(identifier);
+  return sendAuthPayload(res, 200, session);
+}
 
 async function getRedisForLockout() {
   try {

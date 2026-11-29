@@ -32,10 +32,31 @@ Minimum backend env values
 - `AUTH_PROVIDER=local`
 - `LOCAL_AUTH_JWT_SECRET=...`
 - `LOCAL_AUTH_JWT_EXPIRES_IN=14d`
-- `GEMINI_API_KEY=...`
-- `GROQ_API_KEY=...`
+- `SIGNUP_PHONE_OTP_REQUIRED=false` until the live MSG91 template is verified; set to `true` to require signup OTP
+- `OPENAI_API_KEY=...` (primary chatbot provider)
+- Optional: `OPENAI_MODEL=gpt-6.2-sol`
+- `GEMINI_API_KEY=...` (watchdog summaries and fallback)
+- Optional: `GROQ_API_KEY=...` (fallback model provider)
 - `RAZORPAY_KEY_ID=...`
 - `RAZORPAY_KEY_SECRET=...`
+- `RAZORPAY_WEBHOOK_SECRET=...`
+- Set `SIGNUP_PHONE_OTP_REQUIRED=false` until the approved MSG91 WhatsApp OTP template is ready; turn it on only after setting all three MSG91 values below.
+- `MSG91_AUTH_KEY=...` (required for server-side MSG91 widget token verification)
+- Conditional on `SIGNUP_PHONE_OTP_REQUIRED=true`: `MSG91_WHATSAPP_SENDER=...`
+- Conditional on `SIGNUP_PHONE_OTP_REQUIRED=true`: `MSG91_WHATSAPP_OTP_TEMPLATE_ID=...` (MSG91 template name accepted by its send-template endpoint; letters, numbers, `_`, `-` only)
+- `TELEGRAM_BOT_TOKEN=...`
+- `TELEGRAM_ADMIN_CHAT_ID=...`
+- `TELEGRAM_WEBHOOK_SECRET=...` (1–256 letters, numbers, `_`, or `-`; configure as Telegram webhook secret token)
+- At least one founder whitelist value: `ADMIN_PHONE=...` or `ADMIN_EMAIL=...`
+- `VAPID_PUBLIC_KEY=...`
+- `VAPID_PRIVATE_KEY=...`
+- Optional: `VAPID_EMAIL=mailto:hello@blipout.com`
+- Optional: `ADMIN_PANEL_USERNAME=blipout`
+- Optional but recommended: `ADMIN_PANEL_PASSWORD_HASH=...` (bcrypt hash)
+- Optional: `ADMIN_TOTP_SECRET=...`
+- Optional: `DATABASE_SSL_CA_FILE=/etc/ssl/certs/postgresql-provider-ca.pem`
+
+The deploy script creates and runs the backend as the non-login `blipout` system user. Put the checkout at `/var/www/BlipOut` (not below `/root`) so the service can traverse the path. PostgreSQL remains external and must accept TLS connections from this VPS.
 
 Firewall / ports
 - 22/tcp for SSH

@@ -3,10 +3,13 @@ set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 SERVICE_NAME="${SERVICE_NAME:-blipout-backend}"
-SERVICE_USER="${SUDO_USER:-$USER}"
+SERVICE_USER="blipout"
+SERVICE_GROUP="blipout"
 SERVICE_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
 CADDY_TARGET="/etc/caddy/Caddyfile"
 API_DOMAIN="${API_DOMAIN:-}"
+EXPECTED_REPO_DIR="/var/www/BlipOut"
+UPLOAD_DIRS=(order-proofs vendor-photos proofs-of-provision review-photos products stores tmp)
 
 log() {
   printf '[blipout-setup] %s\n' "$1"
@@ -18,6 +21,23 @@ require_file() {
     printf 'Missing required file: %s\n' "$path" >&2
     exit 1
   fi
+}
+
+prepare_service_user() {
+  if [[ "$REPO_DIR" != "$EXPECTED_REPO_DIR" ]]; then
+    printf 'Checkout must be at %s (found %s)\n' "$EXPECTED_REPO_DIR" "$REPO_DIR" >&2
+    exit 1
+  fi
+  if ! id "$SERVICE_USER" >/dev/null 2>&1; then
+    sudo useradd --system --user-group --home-dir "$REPO_DIR" --shell /usr/sbin/nologin "$SERVICE_USER"
+  fi
+  sudo install -d -o "$SERVICE_USER" -g "$SERVICE_GROUP" -m 0750 "$REPO_DIR/server/uploads"
+  for dir in "${UPLOAD_DIRS[@]}"; do
+    sudo install -d -o "$SERVICE_USER" -g "$SERVICE_GROUP" -m 0750 "$REPO_DIR/server/uploads/$dir"
+  done
+  sudo chown -R "$SERVICE_USER:$SERVICE_GROUP" "$REPO_DIR"
+  sudo chown root:"$SERVICE_GROUP" "$REPO_DIR/server/.env"
+  sudo chmod 0640 "$REPO_DIR/server/.env"
 }
 
 install_nodesource() {
@@ -40,13 +60,13 @@ install_packages() {
 install_backend_deps() {
   log "Installing npm dependencies"
   cd "$REPO_DIR"
-  npm ci --omit=dev
+  sudo -u "$SERVICE_USER" npm ci --omit=dev
 }
 
 run_migrations() {
   log "Running backend migrations"
   cd "$REPO_DIR"
-  npm run server:migrate
+  sudo -u "$SERVICE_USER" npm run server:migrate
 }
 
 install_service() {
@@ -100,6 +120,7 @@ main() {
   require_file "$REPO_DIR/infra/vps/blipout-backend.service.tpl"
 
   install_packages
+  prepare_service_user
   install_backend_deps
   run_migrations
   install_service

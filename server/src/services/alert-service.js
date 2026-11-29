@@ -1,6 +1,11 @@
 import { FEATURE_FLAGS } from "../config/constants.js";
 import { loadBusinessConfig } from "./config-service.js";
 import { AppError } from "../utils/app-error.js";
+import { sendTelegramMessage } from "./telegram-service.js";
+
+export async function sendOperationsAlert(message, options) {
+  return sendTelegramMessage(message, options);
+}
 
 export async function createBackInStockAlert(client, { actor, input }) {
   const config = await loadBusinessConfig(client);

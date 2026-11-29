@@ -8,7 +8,12 @@ function urlBase64ToUint8Array(base64String) {
 }
 
 export async function requestPushPermission(api, role = "customer") {
-  if (!("serviceWorker" in navigator) || !("PushManager" in window) || !env.vapidPublicKey) {
+  if (
+    !("serviceWorker" in navigator) ||
+    !("PushManager" in window) ||
+    !("Notification" in window) ||
+    !env.vapidPublicKey
+  ) {
     return false;
   }
 
@@ -17,11 +22,27 @@ export async function requestPushPermission(api, role = "customer") {
     return false;
   }
 
-  const registration = await navigator.serviceWorker.ready;
-  const subscription = await registration.pushManager.subscribe({
-    userVisibleOnly: true,
-    applicationServerKey: urlBase64ToUint8Array(env.vapidPublicKey),
+  const registration = await navigator.serviceWorker.register("/push-sw.js", {
+    scope: "/push/",
   });
+  if (!registration.active) {
+    const worker = registration.installing || registration.waiting;
+    if (!worker) {
+      throw new Error("Push service worker did not start.");
+    }
+    await new Promise((resolve, reject) => {
+      worker.addEventListener("statechange", () => {
+        if (worker.state === "activated") resolve();
+        if (worker.state === "redundant") reject(new Error("Push service worker failed to activate."));
+      });
+    });
+  }
+  const subscription =
+    (await registration.pushManager.getSubscription()) ||
+    (await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(env.vapidPublicKey),
+    }));
 
   await api("/api/v1/push/subscribe", {
     method: "POST",

@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { asyncHandler } from "../utils/async-handler.js";
-import { requireRole } from "../middleware/require-role.js";
+import { requireAdmin } from "../middleware/require-role.js";
 import { validate } from "../middleware/validate.js";
 import { auditLog } from "../middleware/audit-log.js";
 import {
@@ -29,11 +29,9 @@ import {
   updateStoreVisibilitySchema,
   updateTaxConfigurationsSchema,
 } from "../validators/admin.js";
-import { ROLES } from "../config/constants.js";
-
 const router = Router();
 
-router.use(requireRole(ROLES.ADMIN));
+router.use(requireAdmin);
 
 router.get("/config", asyncHandler(getBusinessConfiguration));
 router.get("/stats", asyncHandler(getStats));

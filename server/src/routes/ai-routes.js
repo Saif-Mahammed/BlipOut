@@ -3,8 +3,11 @@ import { asyncHandler } from "../utils/async-handler.js";
 import { env } from "../config/env.js";
 import { createRateLimiter } from "../middleware/rate-limit.js";
 import { validate } from "../middleware/validate.js";
-import { postAssistantChat } from "../controllers/ai-controller.js";
-import { chatRequestSchema } from "../validators/ai.js";
+import { postAssistantCancelOrder, postAssistantChat } from "../controllers/ai-controller.js";
+import { assistantCancelOrderSchema, chatRequestSchema } from "../validators/ai.js";
+import { requireAuth } from "../middleware/auth.js";
+import { requireRole } from "../middleware/require-role.js";
+import { ROLES } from "../config/constants.js";
 
 const router = Router();
 
@@ -14,8 +17,19 @@ router.post(
     prefix: "ai-chat",
     max: env.rateLimitAiMax,
   }),
+  requireAuth,
+  requireRole(ROLES.CUSTOMER, ROLES.STORE_OWNER),
   validate({ body: chatRequestSchema }),
   asyncHandler(postAssistantChat),
+);
+
+router.post(
+  "/orders/:orderId/cancel",
+  createRateLimiter({ prefix: "ai-order-cancel", max: 5 }),
+  requireAuth,
+  requireRole(ROLES.CUSTOMER),
+  validate({ body: assistantCancelOrderSchema }),
+  asyncHandler(postAssistantCancelOrder),
 );
 
 export default router;

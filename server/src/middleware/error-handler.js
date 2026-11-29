@@ -1,5 +1,6 @@
 import { AppError } from "../utils/app-error.js";
 import { query } from "../db/pool.js";
+import { recordOperationsIncident } from "../services/operations-incident-service.js";
 
 export function errorHandler(error, req, res, next) {
   if (res.headersSent) {
@@ -36,6 +37,14 @@ export function errorHandler(error, req, res, next) {
        values ($1,$2,$3,$4,$5,$6,$7)`,
       [requestId, req.method, req.originalUrl, statusCode, code, error.message, error.stack],
     ).catch(() => {});
+    recordOperationsIncident({
+      source: "http_api",
+      severity: "critical",
+      code,
+      title: `${req.method} ${req.path} failed`,
+      summary: error.message,
+      details: { method: req.method, path: req.path, requestId },
+    }).catch(() => {});
   }
 
   const message =

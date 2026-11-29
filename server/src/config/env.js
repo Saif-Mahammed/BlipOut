@@ -49,6 +49,7 @@ export const env = {
     (process.env.NODE_ENV === "production"
       ? ""
       : process.env.LOCAL_DATABASE_URL || DEFAULT_LOCAL_DATABASE_URL),
+  databaseSslCaFile: process.env.DATABASE_SSL_CA_FILE || "",
   authProvider: process.env.AUTH_PROVIDER || "local",
   localAuthJwtSecret:
     process.env.LOCAL_AUTH_JWT_SECRET ||
@@ -75,10 +76,11 @@ export const env = {
   rateLimitWalletMax: Number(process.env.RATE_LIMIT_WALLET_MAX || 20),
   shutdownGraceMs: Number(process.env.SHUTDOWN_GRACE_MS || 10000),
   geminiApiKey: process.env.GEMINI_API_KEY || "",
-  geminiModel: process.env.GEMINI_MODEL || "gemini-2.0-flash",
+  geminiModel: process.env.GEMINI_MODEL || "gemini-3.8-flash",
   groqApiKey: process.env.GROQ_API_KEY || "",
   groqModel: process.env.GROQ_MODEL || "llama-3.3-70b-versatile",
   openaiApiKey: process.env.OPENAI_API_KEY || "",
+  openaiModel: process.env.OPENAI_MODEL || "gpt-6.2-sol",
   googleTranslateApiKey: process.env.GOOGLE_TRANSLATE_API_KEY || "",
   vapidPublicKey: process.env.VAPID_PUBLIC_KEY || "",
   vapidPrivateKey: process.env.VAPID_PRIVATE_KEY || "",
@@ -111,7 +113,6 @@ export const env = {
   ),
   msg91AuthKey: process.env.MSG91_AUTH_KEY || "",
   msg91WhatsAppSender: process.env.MSG91_WHATSAPP_SENDER || "",
-  msg91OtpTemplateName: process.env.MSG91_OTP_TEMPLATE_NAME || "blipout_otp",
   msg91WhatsAppOtpTemplateId: process.env.MSG91_WHATSAPP_OTP_TEMPLATE_ID || "",
   msg91WhatsAppOrderConfirmedTemplateId:
     process.env.MSG91_WHATSAPP_ORDER_CONFIRMED_TEMPLATE_ID || "",
@@ -130,6 +131,9 @@ export const env = {
   razorpayWebhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || "",
   razorpayKeyId: process.env.RAZORPAY_KEY_ID || "",
   razorpayKeySecret: process.env.RAZORPAY_KEY_SECRET || "",
+  telegramBotToken: process.env.TELEGRAM_BOT_TOKEN || "",
+  telegramAdminChatId: process.env.TELEGRAM_ADMIN_CHAT_ID || "",
+  telegramWebhookSecret: process.env.TELEGRAM_WEBHOOK_SECRET || "",
 };
 
 if (env.enableDevAuthBypass) {
@@ -170,10 +174,16 @@ export function assertServerEnv() {
 const REQUIRED_IN_PRODUCTION = [
   "DATABASE_URL",
   "LOCAL_AUTH_JWT_SECRET",
-  "MSG91_AUTH_KEY",
-  "MSG91_WHATSAPP_SENDER",
+  "REDIS_URL",
   "RAZORPAY_KEY_ID",
   "RAZORPAY_KEY_SECRET",
+  "RAZORPAY_WEBHOOK_SECRET",
+  "MSG91_AUTH_KEY",
+  "GEMINI_API_KEY",
+  "OPENAI_API_KEY",
+  "TELEGRAM_BOT_TOKEN",
+  "TELEGRAM_ADMIN_CHAT_ID",
+  "TELEGRAM_WEBHOOK_SECRET",
   "VAPID_PUBLIC_KEY",
   "VAPID_PRIVATE_KEY",
 ];
@@ -186,8 +196,30 @@ if (env.nodeEnv === "production") {
   }
 
   const missing = REQUIRED_IN_PRODUCTION.filter((key) => !process.env[key]);
+  if (!process.env.ADMIN_PHONE && !process.env.ADMIN_EMAIL) {
+    missing.push("ADMIN_PHONE or ADMIN_EMAIL");
+  }
+  if (env.signupPhoneOtpRequired) {
+    missing.push(
+      ...["MSG91_WHATSAPP_SENDER", "MSG91_WHATSAPP_OTP_TEMPLATE_ID"]
+        .filter((key) => !process.env[key]),
+    );
+  }
   if (missing.length > 0) {
     console.error(`[STARTUP] Missing required environment variables: ${missing.join(", ")}`);
+    process.exit(1);
+  }
+
+  if (!/^[A-Za-z0-9_-]{1,256}$/.test(env.telegramWebhookSecret)) {
+    console.error("[STARTUP] TELEGRAM_WEBHOOK_SECRET must be 1–256 letters, numbers, underscores, or hyphens.");
+    process.exit(1);
+  }
+
+  if (
+    process.env.MSG91_WHATSAPP_OTP_TEMPLATE_ID &&
+    !/^[A-Za-z0-9_-]{1,128}$/.test(process.env.MSG91_WHATSAPP_OTP_TEMPLATE_ID)
+  ) {
+    console.error("[STARTUP] MSG91_WHATSAPP_OTP_TEMPLATE_ID must be 1–128 letters, numbers, underscores, or hyphens.");
     process.exit(1);
   }
 }

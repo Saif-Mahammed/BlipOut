@@ -38,7 +38,6 @@ function getLoginRouteForStoredRole() {
   const role = normalizeRole(localStorage.getItem(STORAGE_KEYS.USER_ROLE));
   if (role === USER_ROLES.STORE_OWNER) return ROUTES.LOGIN_STORE;
   if (role === USER_ROLES.LOCAL_MOBILITY_PROVIDER) return ROUTES.LOGIN_PARTNER;
-  if (role === USER_ROLES.THELA_VENDOR) return ROUTES.LOGIN_THELA;
   return ROUTES.LOGIN_CUSTOMER;
 }
 
@@ -98,11 +97,6 @@ function buildDevAuthHeaders(roleOverride) {
       userId: "local-delivery_partner",
       email: "partner@blipout.local",
       name: snapshot?.fullName || snapshot?.name || "BlipOut Rider",
-    },
-    [USER_ROLES.THELA_VENDOR]: {
-      userId: "local-thela_vendor",
-      email: "thela@blipout.local",
-      name: snapshot?.fullName || snapshot?.name || "BlipOut Small Vendor",
     },
   };
   const devIdentity = devIdentityByRole[role] || devIdentityByRole[USER_ROLES.CUSTOMER];
@@ -802,22 +796,6 @@ export function deleteStoreProduct(productId, role) {
   });
 }
 
-export function getThelaProducts(role) {
-  return apiRequest("/api/v1/products", { role });
-}
-
-export function createThelaProduct(payload, role) {
-  return apiRequest("/api/v1/products", { method: "POST", body: payload, role });
-}
-
-export function updateThelaProduct(productId, payload, role) {
-  return apiRequest(`/api/v1/products/${productId}`, { method: "PATCH", body: payload, role });
-}
-
-export function deleteThelaProduct(productId, role) {
-  return apiRequest(`/api/v1/products/${productId}`, { method: "DELETE", role });
-}
-
 export function sendAssistantChat(payload, role) {
   const cleanedContext = payload?.context
     ? Object.fromEntries(
@@ -1003,53 +981,6 @@ export function createAdminCoupon(payload, role = USER_ROLES.ADMIN) {
   });
 }
 
-export function startThelaBroadcast(payload, role = USER_ROLES.THELA_VENDOR) {
-  return apiRequest("/api/v1/thela/broadcast/start", {
-    method: "POST",
-    body: payload,
-    role,
-  });
-}
-
-export function updateThelaBroadcast(payload, role = USER_ROLES.THELA_VENDOR) {
-  return apiRequest("/api/v1/thela/broadcast/update", {
-    method: "POST",
-    body: payload,
-    role,
-  });
-}
-
-export function stopThelaBroadcast(role = USER_ROLES.THELA_VENDOR) {
-  return apiRequest("/api/v1/thela/broadcast/stop", {
-    method: "POST",
-    role,
-  });
-}
-
-export function getThelaFollowers(role = USER_ROLES.THELA_VENDOR) {
-  return apiRequest("/api/v1/thela/followers", { role });
-}
-
-export function getThelaStopRequests(role = USER_ROLES.THELA_VENDOR) {
-  return apiRequest("/api/v1/thela/stop-requests", { role });
-}
-
-export function updateThelaStopRequest(id, payload, role = USER_ROLES.THELA_VENDOR) {
-  return apiRequest(`/api/v1/thela/stop-requests/${id}`, {
-    method: "PATCH",
-    body: payload,
-    role,
-  });
-}
-
-export function renewThelaSubscription(payload, role = USER_ROLES.THELA_VENDOR) {
-  return apiRequest("/api/v1/thela/subscription/renew", {
-    method: "POST",
-    body: payload,
-    role,
-  });
-}
-
 export function createRazorpayOrder(payload, role) {
   return apiRequest("/api/v1/payments/razorpay/create-order", {
     method: "POST",
@@ -1080,18 +1011,6 @@ export function getStorePayoutSetup(storeId, role = USER_ROLES.STORE_OWNER) {
 
 export function updateStorePayoutSetup(storeId, payload, role = USER_ROLES.STORE_OWNER) {
   return apiRequest(`/api/v1/stores/${storeId}/payout-setup`, {
-    method: "PATCH",
-    body: payload,
-    role,
-  });
-}
-
-export function getThelaPayoutSetup(role = USER_ROLES.THELA_VENDOR) {
-  return apiRequest("/api/v1/thela/payout-setup", { role });
-}
-
-export function updateThelaPayoutSetup(payload, role = USER_ROLES.THELA_VENDOR) {
-  return apiRequest("/api/v1/thela/payout-setup", {
     method: "PATCH",
     body: payload,
     role,

@@ -32,25 +32,17 @@ async function getWallet(client, userId) {
 }
 
 async function getWalletForUpdate(client, userId) {
-  const existing = await client.query(
+  await client.query(
+    `insert into wallets (user_id, current_balance, status)
+     values ($1, 0, 'active')
+     on conflict (user_id) do nothing`,
+    [userId],
+  );
+  const result = await client.query(
     "select * from wallets where user_id = $1 for update",
-    [userId]
+    [userId],
   );
-
-  if (existing.rowCount) {
-    return existing.rows[0];
-  }
-
-  const created = await client.query(
-    `
-      insert into wallets (user_id, current_balance, status)
-      values ($1, 0, 'active')
-      returning *
-    `,
-    [userId]
-  );
-
-  return created.rows[0];
+  return result.rows[0];
 }
 
 async function insertWalletTransaction(client, payload) {
@@ -272,6 +264,35 @@ export async function createWalletTopup(client, payload) {
 }
 
 export async function refundToWallet(client, payload) {
+  const wallet = await getWalletForUpdate(client, payload.userId);
+  const referenceType = payload.referenceType ?? null;
+  const referenceId = payload.referenceId ?? null;
+  if (referenceType && referenceId) {
+    const existing = await client.query(
+      `select * from payments
+       where user_id = $1 and payment_purpose = $2 and gateway_provider = 'wallet'
+         and reference_type = $3 and reference_id = $4 and status = $5
+       order by created_at asc limit 1`,
+      [payload.userId, PAYMENT_PURPOSE.WALLET_REFUND, referenceType, referenceId, PAYMENT_STATUS.PAID],
+    );
+    if (existing.rowCount) {
+      assertCondition(
+        roundMoney(existing.rows[0].total_amount) === roundMoney(payload.amount),
+        "A refund with this reference was already recorded for a different amount.",
+        409,
+        "REFUND_REFERENCE_CONFLICT",
+      );
+      return {
+        payment: existing.rows[0],
+        walletCredit: {
+          walletId: wallet.id,
+          balance: roundMoney(wallet.current_balance),
+          duplicate: true,
+        },
+      };
+    }
+  }
+
   const payment = await createPaymentRecord(client, {
     orderId: payload.orderId ?? null,
     userId: payload.userId,
@@ -283,8 +304,8 @@ export async function refundToWallet(client, payload) {
     totalAmount: payload.amount,
     status: PAYMENT_STATUS.PAID,
     paidAt: new Date(),
-    referenceType: payload.referenceType,
-    referenceId: payload.referenceId,
+    referenceType,
+    referenceId,
     metadataJson: { note: payload.note ?? null },
   });
 

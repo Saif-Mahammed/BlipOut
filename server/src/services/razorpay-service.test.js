@@ -3,6 +3,7 @@ import { expect, test } from "@jest/globals";
 import {
   assertRazorpayOrderContext,
   calculateInclusiveGstPaise,
+  createRazorpayRefund,
   verifyRazorpaySignature,
 } from "./razorpay-service.js";
 
@@ -56,4 +57,38 @@ test("Inclusive GST paise calculation follows the configured gross payment amoun
   expect(calculateInclusiveGstPaise(49900)).toBe(7612);
   expect(calculateInclusiveGstPaise(9900)).toBe(1510);
   expect(calculateInclusiveGstPaise(0)).toBe(0);
+});
+
+test("Razorpay refunds send the stable idempotency key", async () => {
+  const originalFetch = global.fetch;
+  process.env.RAZORPAY_KEY_ID = "rzp_test_unit";
+  process.env.RAZORPAY_KEY_SECRET = "test_secret";
+  global.fetch = async (_url, options) => {
+    expect(options.headers["X-Refund-Idempotency"]).toBe("refund_key_123456");
+    expect(JSON.parse(options.body)).toEqual({ amount: 500 });
+    return { ok: true, json: async () => ({ id: "rfnd_unit" }) };
+  };
+
+  try {
+    await expect(createRazorpayRefund("pay_unit", { amount: 500 }, {
+      idempotencyKey: "refund_key_123456",
+    })).resolves.toMatchObject({ id: "rfnd_unit" });
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
+test("uncertain Razorpay refund responses are surfaced for safe retry", async () => {
+  const originalFetch = global.fetch;
+  process.env.RAZORPAY_KEY_ID = "rzp_test_unit";
+  process.env.RAZORPAY_KEY_SECRET = "test_secret";
+  global.fetch = async () => ({ ok: false, status: 500, json: async () => ({}) });
+
+  try {
+    await expect(createRazorpayRefund("pay_unit", { amount: 500 }, {
+      idempotencyKey: "refund_key_123456",
+    })).rejects.toMatchObject({ code: "RAZORPAY_REFUND_UNCERTAIN", statusCode: 503 });
+  } finally {
+    global.fetch = originalFetch;
+  }
 });

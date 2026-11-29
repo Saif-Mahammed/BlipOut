@@ -90,6 +90,14 @@ export async function createStore(client, { actor, input }) {
   );
 
   await client.query(
+    `update profiles
+     set default_role = case when default_role = $2 then default_role else $3 end,
+         updated_at = now()
+     where id = $1`,
+    [actor.profile.id, ROLES.ADMIN, ROLES.STORE_OWNER],
+  );
+
+  await client.query(
     `
       insert into user_roles (user_id, role_id)
       select $1, roles.id
@@ -320,6 +328,15 @@ export async function updateStoreDetails(client, { actor, storeId, input }) {
         gst_registered = coalesce($8, gst_registered),
         gstin = case when $8 = false then null else coalesce($9, gstin) end,
         billing_address = coalesce($10, billing_address),
+        self_delivery_enabled = coalesce($11, self_delivery_enabled),
+        latitude = coalesce($12, latitude),
+        longitude = coalesce($13, longitude),
+        location_updated_at = coalesce($14, location_updated_at),
+        specials_json = coalesce($15::jsonb, specials_json),
+        specials_updated_at = case
+          when $15::jsonb is null then specials_updated_at
+          else coalesce($16::timestamptz, now())
+        end,
         updated_at = now()
       where id = $1
       returning *
@@ -335,6 +352,12 @@ export async function updateStoreDetails(client, { actor, storeId, input }) {
       gstRegistered,
       gstin,
       input.billingAddress ?? null,
+      typeof input.selfDeliveryEnabled === "boolean" ? input.selfDeliveryEnabled : null,
+      input.latitude ?? null,
+      input.longitude ?? null,
+      input.locationUpdatedAt ?? null,
+      input.specials === undefined ? null : JSON.stringify(input.specials),
+      input.specialsUpdatedAt ?? null,
     ]
   );
 

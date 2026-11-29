@@ -192,7 +192,8 @@ function resolveProductImage(product) {
 export async function createProduct(client, { actor, input }) {
   const businessConfig = await loadBusinessConfig(client);
   const listingFeePaid = !businessConfig.featureFlags.product_listing_fee_enabled;
-  const visibilityStatus = listingFeePaid ? "active" : "hidden";
+  const isAiScanDraft = input.aiScanStatus === "draft";
+  const visibilityStatus = listingFeePaid && !isAiScanDraft ? "active" : "hidden";
 
   const store = await resolveProductStore(client, { actor, storeId: input.storeId });
   await assertNotBlocklisted("VENDOR", store.id);
@@ -234,11 +235,13 @@ export async function createProduct(client, { actor, input }) {
           gst_mode,
           age_restricted,
           listing_fee_paid,
-          visibility_status
+          visibility_status,
+          ai_scan_status,
+          ai_scan_metadata
         )
         values (
           $1, $2, $3, $4, $5, $6, $7, $8,
-          $9, $10, $11, $12, $13, $14, $15, false, $16, $17, $18, $19, $20
+          $9, $10, $11, $12, $13, $14, $15, false, $16, $17, $18, $19, $20, $21, $22::jsonb
         )
         returning *
       `,
@@ -263,6 +266,8 @@ export async function createProduct(client, { actor, input }) {
         input.ageRestricted ?? false,
         listingFeePaid,
         visibilityStatus,
+        input.aiScanStatus || "confirmed",
+        JSON.stringify(input.aiScanMetadata || {}),
       ]
     );
   } catch (error) {
@@ -481,6 +486,7 @@ export async function updateProductDetails(client, { actor, productId, input }) 
         gst_mode = coalesce($16, gst_mode),
         age_restricted = coalesce($17, age_restricted),
         visibility_status = $18,
+        ai_scan_status = case when ai_scan_status = 'draft' then 'confirmed' else ai_scan_status end,
         updated_at = now()
       where id = $1
       returning *

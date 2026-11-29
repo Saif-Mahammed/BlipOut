@@ -1175,6 +1175,11 @@ router.patch("/disputes/:id/resolve", auditLog("update_disputes_id_resolve"), as
   res.json({ success: true, data: rows[0] || null });
 });
 
+router.use("/delivery-partners", (_req, res) => res.status(410).json({
+  success: false,
+  error: { code: "DELIVERY_OPERATIONS_RETIRED", message: "BlipOut does not manage delivery partners." },
+}));
+
 router.get("/delivery-partners", async (req, res) => {
   const { rows } = await query(
     `
@@ -1964,35 +1969,35 @@ router.get("/return-requests", async (req, res) => {
 
 router.patch("/return-requests/:id/approve", auditLog("update_return_requests_id_approve"), async (req, res) => {
   const adminNote = String(req.body?.note || "Return approved by admin.").trim();
-  const rr = await query(
-    `select rr.*,
-            o.user_id, o.store_id, o.order_number, o.grand_total, o.convenience_fee, o.platform_fee,
-            o.paid_via_wallet_amount, o.paid_via_gateway_amount, o.store_payout_amount,
-            o.gateway_metadata_json
-     from return_requests rr
-     join orders o on o.id = rr.order_id
-     where rr.id = $1 and rr.status = 'pending'`,
-    [req.params.id]
-  );
-  if (!rr.rowCount) return res.status(404).json({ success: false, error: "Return request not found or already processed." });
-  const r = rr.rows[0];
+  const approved = await withTransaction(async (client) => {
+    const rr = await client.query(
+      `select rr.*,
+              o.user_id, o.store_id, o.order_number, o.grand_total, o.convenience_fee, o.platform_fee,
+              o.paid_via_wallet_amount, o.paid_via_gateway_amount, o.store_payout_amount,
+              o.gateway_metadata_json
+       from return_requests rr
+       join orders o on o.id = rr.order_id
+       where rr.id = $1 and rr.status = 'pending'
+       for update of rr`,
+      [req.params.id],
+    );
+    if (!rr.rowCount) return false;
+    const r = rr.rows[0];
 
-  // Build a minimal order object that refundCustomerAndReversePayout expects
-  const order = {
-    id: r.order_id,
-    user_id: r.user_id,
-    store_id: r.store_id,
-    order_number: r.order_number,
-    grand_total: r.grand_total,
-    convenience_fee: r.convenience_fee,
-    platform_fee: r.platform_fee,
-    paid_via_wallet_amount: r.paid_via_wallet_amount,
-    paid_via_gateway_amount: r.paid_via_gateway_amount,
-    store_payout_amount: r.store_payout_amount,
-    gateway_metadata_json: r.gateway_metadata_json,
-  };
+    const order = {
+      id: r.order_id,
+      user_id: r.user_id,
+      store_id: r.store_id,
+      order_number: r.order_number,
+      grand_total: r.grand_total,
+      convenience_fee: r.convenience_fee,
+      platform_fee: r.platform_fee,
+      paid_via_wallet_amount: r.paid_via_wallet_amount,
+      paid_via_gateway_amount: r.paid_via_gateway_amount,
+      store_payout_amount: r.store_payout_amount,
+      gateway_metadata_json: r.gateway_metadata_json,
+    };
 
-  await withTransaction(async (client) => {
     // Refund via original payment method: Razorpay for card-paid orders,
     // wallet for wallet-paid orders. Falls back to wallet if Razorpay API fails.
     if (Number(r.refund_amount) > 0) {
@@ -2001,21 +2006,26 @@ router.patch("/return-requests/:id/approve", auditLog("update_return_requests_id
         client,
         order,
         `Return approved by admin — return request ${r.id}`,
+        `return_${r.id}`,
       );
     }
 
-    await client.query(
+    const updated = await client.query(
       `update return_requests
        set status='approved', admin_note=$2, processed_by=$3, processed_at=now(), updated_at=now()
-       where id=$1`,
+       where id=$1 and status='pending'
+       returning id`,
       [r.id, adminNote, req.adminSession?.userId]
     );
+    if (!updated.rowCount) return false;
     await client.query(
       `update orders set status='returned', updated_at=now() where id=$1`,
       [r.order_id]
     );
+    return true;
   });
 
+  if (!approved) return res.status(404).json({ success: false, error: "Return request not found or already processed." });
   res.json({ success: true });
 });
 

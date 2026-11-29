@@ -105,37 +105,6 @@ Blocklisted delivery partners may lose access to assignments, delivery operation
 
 9. GOVERNING LAW
 These Terms are governed by the laws of India.`,
-  [USER_ROLES.THELA_VENDOR]: `TERMS AND CONDITIONS / TERMS OF SERVICE - SMALL VENDOR
-
-1. SUBSCRIPTION
-Small Vendor access may require a monthly subscription, currently Rs 99/month where enabled. Launch access or the first working month may be free when enabled by BlipOut. Subscriptions and free offers are platform-controlled and may change.
-
-2. SEPARATE SMALL VENDOR FLOW
-Thela vendors, push-cart sellers, mobile sellers, and small local vendors use a separate dashboard and operational flow from regular stores. Commission is currently 0% for Thela vendors unless changed by platform configuration.
-
-3. APPROVAL AND PHOTOS
-Small Vendors require admin approval and mandatory verification photos such as cart/vendor photo, product display photo, and selling setup photo. Vendors cannot go live, appear publicly, or receive customer actions unless required approval and photo conditions are satisfied.
-
-4. LOCATION BROADCASTING AND STOP REQUESTS
-The Go Live feature may broadcast your GPS location to nearby customers. You may end your broadcast at any time. Stop requests are customer requests and do not create a legal obligation to sell, wait, or deliver.
-
-5. DELIVERY AND SELF-DELIVERY
-Vendor self-delivery is not allowed through the standard BlipOut flow. BlipOut-managed delivery systems or customer pickup/stop-request flows apply where enabled.
-
-6. COMPLIANCE
-You are solely responsible for municipal, health, food-safety, tax, and vending compliance. BlipOut may request proof, restrict access, or remove non-compliant sellers.
-
-7. CONTENT
-Product listings must be accurate and not misleading. False advertising can result in termination without refund.
-
-8. PAYMENTS AND PAYOUTS
-You must complete required payout or wallet setup before receiving eligible direct payments or withdrawals. Settlements may be adjusted for refunds, disputes, fraud checks, or missing setup.
-
-9. BLOCKLISTS
-BlipOut may restrict, suspend, or blocklist Small Vendors for fraud, unsafe products, fake photos, repeated disputes, harassment, or breach of platform rules.
-
-10. GOVERNING LAW
-These Terms are governed by the laws of India.`,
 };
 
 const COOKIE_CONSENT_KEY = "blipout_cookie_consent";
@@ -145,7 +114,6 @@ function titleForRole(role) {
     [USER_ROLES.CUSTOMER]: "Customer Terms",
     [USER_ROLES.STORE_OWNER]: "Store Owner Terms",
     [USER_ROLES.LOCAL_MOBILITY_PROVIDER]: "Delivery Partner Terms",
-    [USER_ROLES.THELA_VENDOR]: "Small Vendor Terms",
   }[role] || "Terms";
 }
 
@@ -154,7 +122,6 @@ function termsRouteForRole(role) {
     [USER_ROLES.CUSTOMER]: ROUTES.TERMS_CUSTOMER,
     [USER_ROLES.STORE_OWNER]: ROUTES.TERMS_STORE,
     [USER_ROLES.LOCAL_MOBILITY_PROVIDER]: ROUTES.TERMS_PARTNER,
-    [USER_ROLES.THELA_VENDOR]: ROUTES.TERMS_THELA,
   }[normalizeRole(role)] || ROUTES.TERMS_CUSTOMER;
 }
 

@@ -68,7 +68,7 @@ export default function ResetPassword() {
         className="mx-auto w-full max-w-md rounded-[2rem] border border-[#131b2e]/8 bg-white p-6 shadow-[0_24px_60px_rgba(30,22,51,0.08)]"
       >
         <img
-          src="/blipout-logo-mark.jpg"
+          src="/blipout-logo.png"
           alt="BlipOut logo"
           className="mx-auto h-14 w-14 rounded-2xl object-cover"
         />

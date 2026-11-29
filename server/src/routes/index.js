@@ -7,7 +7,6 @@ import cartRoutes from "./cart-routes.js";
 import disputeRoutes from "./dispute-routes.js";
 import engagementRoutes from "./engagement-routes.js";
 import orderRoutes from "./order-routes.js";
-import partnerRoutes from "./partner-routes.js";
 import pricingRoutes from "./pricing-routes.js";
 import productRoutes from "./product-routes.js";
 import profileRoutes from "./profile-routes.js";
@@ -16,7 +15,6 @@ import pushRoutes from "./push-routes.js";
 import razorpayRoutes from "./razorpay-routes.js";
 import storeRoutes from "./store-routes.js";
 import supportRoutes from "./support-routes.js";
-import thelaRoutes from "./thela-routes.js";
 import notificationRoutes from "./notification-routes.js";
 import loyaltyRoutes from "./loyalty-routes.js";
 import wishlistRoutes from "./wishlist-routes.js";
@@ -54,9 +52,11 @@ router.use("/notifications", notificationRoutes);
 router.use("/loyalty", loyaltyRoutes);
 router.use("/wishlist", wishlistRoutes);
 router.use("/support", supportRoutes);
-router.use("/thela", thelaRoutes);
 router.use("/vendor", vendorRoutes);
-router.use("/partner", partnerRoutes);
+router.use("/partner", (_req, res) => res.status(410).json({
+  success: false,
+  error: { code: "DELIVERY_OPERATIONS_RETIRED", message: "BlipOut no longer manages delivery-partner workflows." },
+}));
 router.use("/waitlist", waitlistRoutes);
 
 if (process.env.ENABLE_DEV_AUTH_BYPASS === "true") {

@@ -5,49 +5,38 @@ export const USER_ROLES = {
   STORE_OWNER: "store_owner",
   ADMIN: "admin",
   LOCAL_MOBILITY_PROVIDER: "local_mobility_provider",
-  THELA_VENDOR: "thela_vendor",
 };
 
 export const PRODUCT_SURFACES = {
   CONSUMER: {
-    product: "BlipOut Consumer",
-    purpose: "Customers ordering",
+    product: "BlipOut",
+    purpose: "One app for local shopping and delivery",
     domain: "blipout.com",
-    app: "Main Play Store app",
+    app: "Unified BlipOut app",
     role: USER_ROLES.CUSTOMER,
     pathBase: "/",
-    logoPath: "/brand/blipout-consumer.png",
-    manifestPath: "/manifest-consumer.json",
+    logoPath: "/blipout-logo.png",
+    manifestPath: "/manifest.json",
   },
   MERCHANT: {
-    product: "BlipOut Merchant",
-    purpose: "Store owners",
-    domain: "blipout.com",
-    app: "Merchant app",
+    product: "BlipOut",
+    purpose: "Store operations in the unified app",
+    domain: "merchant.blipout.com",
+    app: "Unified BlipOut app",
     role: USER_ROLES.STORE_OWNER,
     pathBase: "/merchant",
-    logoPath: "/brand/blipout-merchant.png",
-    manifestPath: "/manifest-merchant.json",
-  },
-  VENDOR: {
-    product: "BlipOut Vendor",
-    purpose: "Small vendors/street vendors",
-    domain: "blipout.com",
-    app: "Vendor Lite app",
-    role: USER_ROLES.THELA_VENDOR,
-    pathBase: "/vendor",
-    logoPath: "/brand/blipout-vendor.png",
-    manifestPath: "/manifest-vendor.json",
+    logoPath: "/blipout-logo.png",
+    manifestPath: "/manifest.json",
   },
   DELIVERY: {
-    product: "BlipOut Delivery",
-    purpose: "Riders/Chela",
+    product: "BlipOut",
+    purpose: "Delivery operations in the unified app",
     domain: "driver.blipout.com",
-    app: "Delivery partner app",
+    app: "Unified BlipOut app",
     role: USER_ROLES.LOCAL_MOBILITY_PROVIDER,
     pathBase: "/driver",
-    logoPath: "/brand/blipout-driver.png",
-    manifestPath: "/manifest-driver.json",
+    logoPath: "/blipout-logo.png",
+    manifestPath: "/manifest.json",
   },
 };
 
@@ -80,10 +69,6 @@ export const ROUTES = {
   MERCHANT_LOGIN: "/merchant/login",
   MERCHANT_SIGNUP: "/merchant/signup",
   MERCHANT_APP: "/merchant/app",
-  VENDOR_HOME: "/vendor",
-  VENDOR_LOGIN: "/vendor/login",
-  VENDOR_SIGNUP: "/vendor/signup",
-  VENDOR_APP: "/vendor/app",
   DRIVER_HOME: "/driver",
   DRIVER_LOGIN: "/driver/login",
   DRIVER_SIGNUP: "/driver/signup",
@@ -91,26 +76,21 @@ export const ROUTES = {
   CUSTOMER_HOME: "/customers",
   STORE_OWNER_HOME: "/store-owners",
   DELIVERY_PARTNER_HOME: "/delivery-partners",
-  THELA_VENDOR_HOME: "/small-vendors",
   CALLBACK: "/callback",
   LOGIN_CUSTOMER: "/login-customer",
   LOGIN_STORE: "/login-store",
   LOGIN_PARTNER: "/login-partner",
-  LOGIN_THELA: "/login-thela",
   SIGNUP: "/signup",
   SIGNUP_CUSTOMER: "/signup-customer",
   SIGNUP_STORE: "/signup-store",
   SIGNUP_PARTNER: "/signup-delivery-partner",
-  SIGNUP_THELA: "/signup-small-vendor",
   FORGOT_PASSWORD: "/forgot-password",
   RESET_PASSWORD: "/reset-password",
   CUSTOMER_ONBOARDING: "/onboarding",
   STORE_OWNER_ONBOARDING: "/store-onboarding",
-  THELA_ONBOARDING: "/thela-onboarding",
   USER_DASHBOARD: "/user-dashboard",
   STORE_DASHBOARD: "/store-dashboard",
   DELIVERY_DASHBOARD: "/delivery-dashboard",
-  THELA_DASHBOARD: "/thela-dashboard",
   ADMIN_DASHBOARD: "/admin-dashboard",
   ADMIN: "/admin",
   DASHBOARD: "/dashboard",
@@ -121,7 +101,6 @@ export const ROUTES = {
   TERMS_CUSTOMER: "/terms/customer",
   TERMS_STORE: "/terms/store-owner",
   TERMS_PARTNER: "/terms/delivery-partner",
-  TERMS_THELA: "/terms/thela-vendor",
   PRIVACY: "/privacy",
   PRIVACY_POLICY: "/privacy-policy",
   REFUND_POLICY: "/refund-policy",
@@ -137,8 +116,6 @@ export function getHomeRoute(role) {
       return ROUTES.STORE_OWNER_HOME;
     case USER_ROLES.LOCAL_MOBILITY_PROVIDER:
       return ROUTES.DELIVERY_PARTNER_HOME;
-    case USER_ROLES.THELA_VENDOR:
-      return ROUTES.THELA_VENDOR_HOME;
     case USER_ROLES.CUSTOMER:
     default:
       return ROUTES.CUSTOMER_HOME;
@@ -151,8 +128,6 @@ export function getLoginRoute(role) {
       return ROUTES.LOGIN_STORE;
     case USER_ROLES.LOCAL_MOBILITY_PROVIDER:
       return ROUTES.LOGIN_PARTNER;
-    case USER_ROLES.THELA_VENDOR:
-      return ROUTES.LOGIN_THELA;
     case USER_ROLES.CUSTOMER:
     default:
       return ROUTES.LOGIN_CUSTOMER;
@@ -165,8 +140,6 @@ export function getSignupRoute(role) {
       return ROUTES.SIGNUP_STORE;
     case USER_ROLES.LOCAL_MOBILITY_PROVIDER:
       return ROUTES.SIGNUP_PARTNER;
-    case USER_ROLES.THELA_VENDOR:
-      return ROUTES.SIGNUP_THELA;
     case USER_ROLES.CUSTOMER:
     default:
       return ROUTES.SIGNUP_CUSTOMER;
@@ -275,10 +248,6 @@ export function normalizeRole(role) {
     return USER_ROLES.LOCAL_MOBILITY_PROVIDER;
   }
 
-  if (value === "thela_vendor" || value === "thela" || value === "thelavendor") {
-    return USER_ROLES.THELA_VENDOR;
-  }
-
   return value;
 }
 
@@ -288,7 +257,6 @@ export function getDashboardRoute(role) {
       return ROUTES.ADMIN_DASHBOARD;
     case USER_ROLES.STORE_OWNER:
     case USER_ROLES.LOCAL_MOBILITY_PROVIDER:
-    case USER_ROLES.THELA_VENDOR:
     case USER_ROLES.CUSTOMER:
     default:
       return ROUTES.DASHBOARD;

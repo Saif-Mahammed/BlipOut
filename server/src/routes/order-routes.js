@@ -14,7 +14,6 @@ import {
 import { proofUpload, provisionUpload } from "../middleware/upload.js";
 import { query } from "../db/pool.js";
 import { withTransaction } from "../db/transaction.js";
-import { ensureRedisConnection } from "../lib/redis.js";
 import { requireRole } from "../middleware/require-role.js";
 import { AppError } from "../utils/app-error.js";
 import { validate } from "../middleware/validate.js";
@@ -30,7 +29,26 @@ import { assertNotBlocklisted } from "../services/blocklist-service.js";
 
 const router = Router();
 
-router.get("/", asyncHandler(getOrders));
+const retiredDeliveryEndpoint = (_req, res) => res.status(410).json({
+  success: false,
+  error: {
+    code: "DELIVERY_OPERATIONS_RETIRED",
+    message: "BlipOut does not assign, track, or verify deliveries. Contact the store directly.",
+  },
+});
+
+router.use((req, res, next) => {
+  if (req.auth?.profile?.default_role === ROLES.LOCAL_MOBILITY_PROVIDER) {
+    return retiredDeliveryEndpoint(req, res);
+  }
+  if (/\/(partner-location|pickup-photo|dropoff-photo|proofs)$/.test(req.path)
+    || /\/proof-of-provision\/(pickup|delivery)$/.test(req.path)) {
+    return retiredDeliveryEndpoint(req, res);
+  }
+  return next();
+});
+
+router.get("/", requireRole(ROLES.CUSTOMER, ROLES.STORE_OWNER, ROLES.THELA_VENDOR, ROLES.ADMIN), asyncHandler(getOrders));
 router.post("/apply-coupon", asyncHandler(async (req, res) => {
   const data = await validateCoupon({
     code: req.body?.code,
@@ -61,8 +79,8 @@ router.post(
   requireRole(ROLES.CUSTOMER, ROLES.ADMIN),
   asyncHandler(reorderOrder),
 );
-router.get("/:orderId", asyncHandler(getOrderDetails));
-router.get("/:orderId/tracking", asyncHandler(async (req, res) => {
+router.get("/:orderId", requireRole(ROLES.CUSTOMER, ROLES.STORE_OWNER, ROLES.THELA_VENDOR, ROLES.ADMIN), asyncHandler(getOrderDetails));
+router.get("/:orderId/tracking", requireRole(ROLES.CUSTOMER, ROLES.STORE_OWNER, ROLES.THELA_VENDOR, ROLES.ADMIN), asyncHandler(async (req, res) => {
   const { rows } = await query(
     `
       select
@@ -71,40 +89,26 @@ router.get("/:orderId/tracking", asyncHandler(async (req, res) => {
         o.status,
         o.created_at,
         o.updated_at,
-        o.delivered_at,
-        dp.user_id as delivery_partner_user_id,
-        p.full_name as delivery_partner_name,
-        p.phone as delivery_partner_phone
+        o.fulfillment_type,
+        s.self_delivery_enabled
       from orders o
-      left join delivery_partners dp on dp.id=o.delivery_partner_id
-      left join profiles p on p.id=dp.user_id
+      join stores s on s.id=o.store_id
       where o.id=$1
         and (o.user_id=$2 or $3::boolean)
     `,
     [req.params.orderId, req.auth.profile.id, req.auth.profile.default_role === ROLES.ADMIN],
   );
   const order = rows[0] || null;
-  if (order?.delivery_partner_phone) {
-    const phone = String(order.delivery_partner_phone);
-    order.delivery_partner_phone = phone.length > 4 ? `••••••${phone.slice(-4)}` : phone;
-  }
-  res.json({ success: true, data: order });
-}));
-router.get("/:orderId/partner-location", asyncHandler(async (req, res) => {
-  const { rows } = await query(
-    `
-      select o.delivery_partner_id
-      from orders o
-      where o.id=$1
-        and (o.user_id=$2 or $3::boolean)
-    `,
-    [req.params.orderId, req.auth.profile.id, req.auth.profile.default_role === ROLES.ADMIN],
-  );
-  if (!rows[0]?.delivery_partner_id) return res.json({ success: true, data: null });
-  const redis = await ensureRedisConnection();
-  if (!redis) return res.json({ success: true, data: null });
-  const raw = await redis.get(`partner_location:${rows[0].delivery_partner_id}`);
-  res.json({ success: true, data: raw ? JSON.parse(raw) : null });
+  res.json({ success: true, data: order ? {
+    id: order.id,
+    order_number: order.order_number,
+    status: order.status,
+    fulfillment_type: order.fulfillment_type,
+    tracking_available: false,
+    delivery_contact: order.fulfillment_type === "store_delivery" && order.self_delivery_enabled
+      ? "Contact the store directly for delivery arrangements."
+      : null,
+  } : null });
 }));
 router.post(
   "/",

@@ -131,12 +131,17 @@ export async function notifyOrderStatus({ order, customerId, status }) {
       title: "Order Confirmed",
       body: `Your order #${order.order_number} was confirmed by the store.`,
     },
-    in_transit: { title: "On the Way", body: "Your order is out for delivery." },
-    out_for_delivery: { title: "On the Way", body: "Your order is out for delivery." },
-    delivered: {
-      title: "Delivered",
-      body: `Order #${order.order_number} delivered. Tap to rate.`,
-      actions: [{ action: "rate", title: "Rate Experience" }],
+    preparing: {
+      title: "Your store is preparing the order",
+      body: `Order #${order.order_number} is being prepared by the store.`,
+    },
+    ready_for_pickup: {
+      title: "Your order is ready",
+      body: `Order #${order.order_number} is ready. Contact the store directly if you selected its own delivery.`,
+    },
+    store_handoff: {
+      title: "The store has taken over fulfillment",
+      body: `The store has arranged its own delivery for order #${order.order_number}. BlipOut does not track delivery progress; contact the store for updates.`,
     },
     cancelled: {
       title: "Order Cancelled",
@@ -150,18 +155,6 @@ export async function notifyOrderStatus({ order, customerId, status }) {
       data: { event: `order_${status}`, orderId: order.id },
     });
   }
-}
-
-export async function notifyRiderAvailable({ riderId, order }) {
-  await sendPushToUser(riderId, {
-    title: "Delivery Available",
-    body: `Pickup from ${order.store_name || "store"}`,
-    data: { event: "pickup_available", orderId: order.id },
-    actions: [
-      { action: "accept", title: "Accept" },
-      { action: "decline", title: "Decline" },
-    ],
-  });
 }
 
 export async function notifyNearbyThela({ thelaUserId, thelaName, customerIds }) {

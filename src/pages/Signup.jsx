@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useAutoTranslate } from "@/hooks/useAutoTranslate";
 import { Link, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { CheckCircle2, Eye, EyeOff, FileText, Gift, ShieldCheck, ShoppingBag, ShoppingCart, Store, Truck } from "lucide-react";
+import { CheckCircle2, Eye, EyeOff, FileText, Gift, ShieldCheck, ShoppingBag, Store, Truck } from "lucide-react";
 import { useAuth, useHostedAuthActions } from "@/lib/auth-hooks";
 import { acceptTnc, sendPhoneOtp } from "@/lib/api";
 import { getFriendlyErrorMessage } from "@/lib/error-utils";
@@ -27,7 +27,6 @@ const LAUNCH_OFFER = {
   starts: "15/05/2026",
   ends: "15/06/2026",
   storePrice: "₹499/month",
-  vendorPrice: "₹99/month",
 };
 
 const SIGNUP_TERMS_BY_ROLE = {
@@ -42,12 +41,6 @@ const SIGNUP_TERMS_BY_ROLE = {
     "You are responsible for product accuracy, stock levels, pricing, GST settings, safe packaging, timely fulfilment, and honest communication with customers.",
     "Delivery is BlipOut-managed unless explicitly agreed otherwise. Commission, payout settlement timelines, and refund rules apply to all orders fulfilled through the platform.",
     "Stores may be hidden or removed for fake content, unsafe goods, repeated disputes, non-fulfilment, or serious policy violations.",
-  ],
-  [USER_ROLES.THELA_VENDOR]: [
-    "Small vendor accounts are for thela, push-cart, and mobile vendors. Activation may require subscription access, admin approval, and verification before you appear to nearby customers.",
-    "Go Live broadcasts your GPS location to customers nearby. You can stop at any time and are not obligated to wait, sell, or deliver once a stop request is placed.",
-    "You are responsible for local vending compliance, food safety where applicable, product accuracy, and lawful conduct. False listings, unsafe goods, or harassment may lead to account restriction.",
-    "Subscription fees, payout timing, and platform visibility rules apply. Final charges are always shown before activation or renewal.",
   ],
   [USER_ROLES.LOCAL_MOBILITY_PROVIDER]: [
     "Delivery partner accounts are created by BlipOut operations after approval, training, and credential assignment.",
@@ -73,14 +66,6 @@ const SIGNUP_META_BY_ROLE = {
     panelLabel: "Store access",
     panelTitle: "Set up your store account.",
     panelBody: "Your account opens the store onboarding and owner dashboard.",
-  },
-  [USER_ROLES.THELA_VENDOR]: {
-    eyebrow: "Small vendor signup",
-    title: "Create your small vendor account.",
-    description: "A lightweight setup path for mobile vendors, live location, simple inventory, and access status.",
-    panelLabel: "Vendor access",
-    panelTitle: "Set up your vendor account.",
-    panelBody: "Your account opens the small vendor dashboard after activation.",
   },
   [USER_ROLES.LOCAL_MOBILITY_PROVIDER]: {
     eyebrow: "Delivery partner access",
@@ -175,7 +160,6 @@ export default function Signup({ initialRole }) {
       const termsRoute = {
         [USER_ROLES.CUSTOMER]: ROUTES.TERMS_CUSTOMER,
         [USER_ROLES.STORE_OWNER]: ROUTES.TERMS_STORE,
-        [USER_ROLES.THELA_VENDOR]: ROUTES.TERMS_THELA,
       }[userRole] || getDashboardRoute(userRole);
       navigate(termsRoute);
     }, 900);
@@ -311,8 +295,8 @@ export default function Signup({ initialRole }) {
           variant: "launch",
           kicker: "Launch offer live",
           title: "First working month free",
-          body: `Stores and small vendors activate free from ${LAUNCH_OFFER.starts} to ${LAUNCH_OFFER.ends}. Customers stay free.`,
-          footer: `${LAUNCH_OFFER.storePrice} store / ${LAUNCH_OFFER.vendorPrice} vendor after the free month`,
+          body: `Stores activate free from ${LAUNCH_OFFER.starts} to ${LAUNCH_OFFER.ends}. Customers stay free.`,
+          footer: `${LAUNCH_OFFER.storePrice} per store after the free month`,
         },
         {
           title: "Phone verified once",
@@ -363,13 +347,13 @@ export default function Signup({ initialRole }) {
                       First working month free
                     </p>
                     <p className="mt-1 text-xs font-semibold leading-5 text-white/78">
-                      Stores and small vendors activate free until {LAUNCH_OFFER.ends}. Customers stay free.
+                      Stores activate free until {LAUNCH_OFFER.ends}. Customers stay free.
                     </p>
                   </div>
                 </div>
               </div>
               <img
-                src={productSurface?.logoPath || "/blipout-logo-mark.jpg"}
+                src={productSurface?.logoPath || "/blipout-logo.png"}
                 alt="BlipOut logo"
                 className="mx-auto h-14 w-14 rounded-2xl object-cover"
               />
@@ -513,7 +497,6 @@ export default function Signup({ initialRole }) {
                     {[
                       { id: USER_ROLES.CUSTOMER, label: "Customer", desc: "Browse & shop", Icon: ShoppingBag },
                       { id: USER_ROLES.STORE_OWNER, label: "Store", desc: "Sell & manage", Icon: Store },
-                      { id: USER_ROLES.THELA_VENDOR, label: "Vendor", desc: "Go live & sell", Icon: ShoppingCart },
                     ].map(({ id, label, desc, Icon }) => (
                       <button
                         key={id}

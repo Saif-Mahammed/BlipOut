@@ -85,33 +85,6 @@ const roleHomes = {
       ["Payout view", "Wallet visibility and settlement context for owners.", BadgeIndianRupee],
     ],
   },
-  [USER_ROLES.THELA_VENDOR]: {
-    eyebrow: "Small vendor app",
-    title: "Go live, broadcast your stop, and sell nearby.",
-    description:
-      "A lighter app surface for thela and mobile vendors: live location, simple inventory, access status, and subscription-led activation.",
-    primary: "Vendor login",
-    secondary: "Create vendor account",
-    loginLabel: "Small vendor login",
-    accent: "#f97316",
-    accentDark: "#251006",
-    soft: "#ffedd5",
-    glow: "rgba(249,115,22,0.20)",
-    Icon: RadioTower,
-    previewTitle: "Vendor flow",
-    previewItems: ["Go live", "Show location", "Manage inventory"],
-    stats: ["Live map", "Simple stock", "Subscription access"],
-    steps: [
-      ["Activate", "Create the vendor account and complete verification."],
-      ["Broadcast", "Go live so nearby customers can find your stop."],
-      ["Pause", "Stop broadcasting whenever you move or close."],
-    ],
-    features: [
-      ["Live presence", "GPS broadcast is explicit and can be stopped anytime.", MapPin],
-      ["Simple selling", "Keep the mobile catalog focused and lightweight.", ShoppingBag],
-      ["Access clarity", "Subscription and activation state are separated from store workflows.", CheckCircle2],
-    ],
-  },
   [USER_ROLES.LOCAL_MOBILITY_PROVIDER]: {
     eyebrow: "Delivery partner app",
     title: "A dedicated route desk for pickups and handovers.",
@@ -217,7 +190,6 @@ export default function RoleHome({ role }) {
               <>
                 <Link className="rounded-full px-3 py-2 hover:bg-[#f1f1f5]" to={ROUTES.CUSTOMER_HOME}>{tx("Customers")}</Link>
                 <Link className="rounded-full px-3 py-2 hover:bg-[#f1f1f5]" to={ROUTES.STORE_OWNER_HOME}>{tx("Stores")}</Link>
-                <Link className="rounded-full px-3 py-2 hover:bg-[#f1f1f5]" to={ROUTES.THELA_VENDOR_HOME}>{tx("Vendors")}</Link>
                 <Link className="rounded-full px-3 py-2 hover:bg-[#f1f1f5]" to={ROUTES.DELIVERY_PARTNER_HOME}>{tx("Delivery")}</Link>
               </>
             )}

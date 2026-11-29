@@ -12,17 +12,18 @@ function parseJsonPayload(text) {
   return JSON.parse(cleaned);
 }
 
-async function getVendorForActor(actor) {
+async function getVendorForActor(actor, storeId) {
   const { rows } = await query(
     `
       select *
       from stores
       where owner_user_id = $1
+        and ($2::uuid is null or id = $2)
         and deleted_at is null
       order by created_at asc
       limit 1
     `,
-    [actor.profile.id],
+    [actor.profile.id, storeId || null],
   );
   return rows[0] || null;
 }
@@ -44,7 +45,7 @@ async function callGeminiVision(imageBase64, mimeType) {
   if (!env.geminiApiKey) {
     throw new Error("Gemini is not configured.");
   }
-  const model = process.env.GEMINI_VISION_MODEL || "gemini-2.5-pro";
+  const model = process.env.GEMINI_VISION_MODEL || env.geminiModel;
   const response = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${env.geminiApiKey}`,
     {
@@ -54,7 +55,7 @@ async function callGeminiVision(imageBase64, mimeType) {
         contents: [{
           parts: [
             {
-              text: "You are a product cataloguing AI for BlipOut, an Indian hyperlocal commerce app. Analyze this product image and return ONLY valid JSON with these fields: { \"name\": string, \"description\": string (max 100 chars), \"price_suggestion\": number (INR), \"category\": string, \"tags\": string[], \"detected_text\": string, \"confidence\": \"high\"|\"medium\"|\"low\" }. Do not include markdown. Output raw JSON only.",
+              text: "Read the visible product label for a store inventory draft. Return only JSON with fields name, brand, description, barcode, pack_size, unit, mrp_inr, price_suggestion_inr, category, tags, detected_text, confidence. Never invent a barcode, brand, MRP, or pack size; use null when unreadable. A retail price suggestion may be estimated only when MRP is not visible, and must remain a suggestion. Use confidence high, medium, or low. Do not infer stock quantity, tax, ingredients, expiry date, safety claims, or certifications from an image. Output raw JSON without markdown.",
             },
             { inline_data: { mime_type: mimeType, data: imageBase64 } },
           ],
@@ -84,7 +85,7 @@ async function callOpenAIVision(imageBase64, mimeType) {
         content: [
           {
             type: "text",
-            text: "Analyze this product for BlipOut and return raw JSON only with name, description, price_suggestion, category, tags, detected_text, confidence.",
+            text: "Read a retail product label. Return JSON fields name, brand, description, barcode, pack_size, unit, mrp_inr, price_suggestion_inr, category, tags, detected_text, confidence. Never invent a barcode, brand, MRP, or pack size; use null if unreadable. Mark any estimated price only as a suggestion. Never infer stock, tax, ingredients, expiry, safety, or certifications from an image.",
           },
           {
             type: "image_url",
@@ -112,13 +113,43 @@ export async function getRemainingScans(vendorId) {
   };
 }
 
-export async function scanProduct({ actor, imageBase64, mimeType }) {
+function normalizeScanResult(value) {
+  const name = String(value?.name || "").trim().slice(0, 120);
+  if (name.length < 2) throw new AppError("The product label could not be read clearly. Try a sharper photo.", 422, "AI_SCAN_PRODUCT_UNCLEAR");
+  const numericOrNull = (candidate) => {
+    const amount = Number(candidate);
+    return candidate != null && Number.isFinite(amount) && amount >= 0 ? amount : null;
+  };
+  return {
+    name,
+    brand: String(value?.brand || "").trim().slice(0, 100) || null,
+    description: String(value?.description || "").trim().slice(0, 500),
+    barcode: String(value?.barcode || "").replace(/[^0-9A-Za-z-]/g, "").slice(0, 80) || null,
+    pack_size: String(value?.pack_size || "").trim().slice(0, 80) || null,
+    unit: String(value?.unit || "unit").trim().slice(0, 32) || "unit",
+    mrp_inr: numericOrNull(value?.mrp_inr),
+    price_suggestion_inr: numericOrNull(value?.price_suggestion_inr),
+    category: String(value?.category || "Other").trim().slice(0, 80),
+    tags: Array.isArray(value?.tags) ? value.tags.map((tag) => String(tag).trim().slice(0, 40)).filter(Boolean).slice(0, 10) : [],
+    detected_text: String(value?.detected_text || "").trim().slice(0, 1200),
+    confidence: ["high", "medium", "low"].includes(value?.confidence) ? value.confidence : "low",
+  };
+}
+
+export async function scanProduct({ actor, imageBase64, mimeType, storeId }) {
+  if (storeId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(storeId))) {
+    throw new AppError("Store ID must be a valid UUID.", 400, "STORE_ID_INVALID");
+  }
   if (!(await getConfigBoolean("ai_scan_enabled", true))) {
     throw new AppError("AI product scan is disabled.", 403, "AI_SCAN_DISABLED");
   }
-  const vendor = await getVendorForActor(actor);
+  const vendor = await getVendorForActor(actor, storeId);
   if (!vendor) throw new AppError("Vendor profile not found.", 404, "VENDOR_NOT_FOUND");
 
+  const normalizedImage = String(imageBase64 || "").replace(/^data:image\/[a-zA-Z+.-]+;base64,/i, "");
+  if (!normalizedImage || normalizedImage.length > 12_000_000) {
+    throw new AppError("The product image is empty or too large.", 413, "AI_SCAN_IMAGE_INVALID");
+  }
   const usage = await getRemainingScans(vendor.id);
   const paidEnabled = await getConfigBoolean("ai_scan_paid_enabled", true);
   if (usage.remaining <= 0 || (usage.freeRemaining <= 0 && !paidEnabled)) {
@@ -127,21 +158,22 @@ export async function scanProduct({ actor, imageBase64, mimeType }) {
 
   const wasFree = usage.freeRemaining > 0;
   const amountCharged = wasFree ? 0 : await getConfigNumber("ai_scan_price_per_scan", 1);
-  const provider = await getConfigValue("ai_scan_provider", "gemini");
-  const fallback = await getConfigValue("ai_scan_fallback_provider", "openai");
+  const provider = await getConfigValue("ai_scan_provider", "openai");
+  const fallback = await getConfigValue("ai_scan_fallback_provider", "gemini");
+  const scanWithProvider = (selectedProvider) => selectedProvider === "openai"
+    ? callOpenAIVision(normalizedImage, mimeType)
+    : callGeminiVision(normalizedImage, mimeType);
   let providerUsed = provider;
   let result;
   let success = false;
 
   try {
-    result = provider === "gemini"
-      ? await callGeminiVision(imageBase64, mimeType)
-      : await callOpenAIVision(imageBase64, mimeType);
+    result = await scanWithProvider(provider);
     success = true;
   } catch (error) {
-    if (fallback === "openai" && provider !== "openai") {
-      providerUsed = "openai";
-      result = await callOpenAIVision(imageBase64, mimeType);
+    if (["openai", "gemini"].includes(fallback) && fallback !== provider) {
+      providerUsed = fallback;
+      result = await scanWithProvider(fallback);
       success = true;
     } else {
       throw error;
@@ -168,5 +200,5 @@ export async function scanProduct({ actor, imageBase64, mimeType }) {
     );
   }
 
-  return result;
+  return normalizeScanResult(result);
 }

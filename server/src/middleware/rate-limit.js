@@ -30,10 +30,17 @@ async function incrementWithMemoryStore(key, windowMs) {
   return current;
 }
 
-async function incrementWithRedis(key, windowMs) {
+async function incrementWithRedis(key, windowMs, requireRedis) {
   const redis = await ensureRedisConnection();
 
   if (!redis) {
+    if (requireRedis) {
+      throw new AppError(
+        "Redis is required for this rate limit.",
+        503,
+        "RATE_LIMIT_STORE_UNAVAILABLE",
+      );
+    }
     return incrementWithMemoryStore(key, windowMs);
   }
 
@@ -60,6 +67,7 @@ export function createRateLimiter({
   keyGenerator = null,
   message = "Too many requests. Please slow down and try again shortly.",
   skip = null,
+  requireRedis = false,
 }) {
   return async function rateLimitMiddleware(req, res, next) {
     try {
@@ -69,7 +77,7 @@ export function createRateLimiter({
       }
 
       const key = buildRateLimitKey({ prefix, req, keyBy: keyGenerator || keyBy });
-      const { totalHits, expiresAt } = await incrementWithRedis(key, windowMs);
+      const { totalHits, expiresAt } = await incrementWithRedis(key, windowMs, requireRedis);
       const remaining = Math.max(0, max - totalHits);
 
       const resetAt = new Date(expiresAt).toISOString();

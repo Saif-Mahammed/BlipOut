@@ -47,10 +47,10 @@ export async function getReadinessStatus() {
     configured: Boolean(
       env.msg91AuthKey &&
         env.msg91WhatsAppSender &&
-        (env.msg91WhatsAppOtpTemplateId || env.msg91OtpTemplateName),
+        env.msg91WhatsAppOtpTemplateId,
     ),
     senderConfigured: Boolean(env.msg91WhatsAppSender),
-    otpTemplateConfigured: Boolean(env.msg91WhatsAppOtpTemplateId || env.msg91OtpTemplateName),
+    otpTemplateConfigured: Boolean(env.msg91WhatsAppOtpTemplateId),
   };
   const authReady =
     env.enableDevAuthBypass || auth.provider === "placeholder"
@@ -72,6 +72,10 @@ export async function getReadinessStatus() {
         ...auth,
       },
       whatsapp,
+      operationsAlerts: {
+        telegramConfigured: Boolean(env.telegramBotToken && env.telegramAdminChatId),
+        geminiConfigured: Boolean(env.geminiApiKey),
+      },
     },
     timestamp: new Date().toISOString(),
   };

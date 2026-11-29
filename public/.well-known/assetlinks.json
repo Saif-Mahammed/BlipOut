@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.blipout.com",
+      "sha256_cert_fingerprints": [
+        "8A:5D:55:B7:C8:3E:A3:2B:C9:47:69:B3:71:0E:BF:1A:C6:2B:84:64:1F:5F:45:E0:68:BD:C5:88:47:C3:ED:8F"
+      ]
+    }
+  }
+]

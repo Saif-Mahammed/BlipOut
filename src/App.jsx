@@ -188,17 +188,6 @@ const roleCards = [
     ],
   },
   {
-    role: "Street Vendor / Thela",
-    Icon: MapPin,
-    cta: "Get started",
-    to: ROUTES.THELA_VENDOR_HOME,
-    color: "bg-[#059669]",
-    lightColor: "bg-[#d1fae5]",
-    benefits: [
-      "Broadcast live location where the vendor workflow is enabled",
-      "Manage simple inventory and stop requests from one dashboard",
-      "Renew access through the existing Razorpay-backed subscription flow",
-    ],
   },
 ];
 
@@ -212,7 +201,7 @@ const trustPoints = [
   },
   {
     title: "Real local workflows",
-    body: "Customers, store owners, delivery partners, and street vendors each get a workflow matched to how they use the platform.",
+    body: "Customers, store owners, and delivery partners each get a workflow in one BlipOut app.",
     Icon: Store,
     accent: "#7c43ab",
     bg: "#f3e8ff",
@@ -246,7 +235,6 @@ const launchOffer = {
   ends: "15/06/2026",
   endsAt: Date.UTC(2026, 5, 15, 18, 29, 59, 999),
   storePrice: "₹499/month",
-  vendorPrice: "₹99/month",
 };
 
 const platformStats = [
@@ -261,8 +249,7 @@ function isFreeMonthOfferActive(platformConfig = null) {
   if (platformConfig === null) return true;
   return (
     platformConfig.free_month_is_back_enabled === true ||
-    platformConfig.store_first_working_month_free_enabled === true ||
-    platformConfig.thela_first_working_month_free_enabled === true
+    platformConfig.store_first_working_month_free_enabled === true
   );
 }
 
@@ -318,7 +305,7 @@ function PwaInstallPrompt() {
       className="fixed inset-x-0 bottom-0 z-50 border-t border-[#131b2e]/8 bg-white/95 px-4 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-3 shadow-[0_-18px_44px_rgba(30,22,51,0.14)] backdrop-blur-xl md:hidden"
     >
       <div className="mx-auto flex max-w-md items-center gap-3">
-        <img src="/blipout-logo-mark.jpg" alt="BlipOut" className="size-10 rounded-xl object-cover" />
+        <img src="/blipout-logo.png" alt="BlipOut" className="size-10 rounded-xl object-cover" />
         <p className="flex-1 text-sm font-bold leading-5 text-[#131b2e]">Add to home screen for the best experience</p>
         <button type="button" onClick={install} className="rounded-full bg-[#4f46e5] px-4 py-2 text-xs font-black text-white">Install</button>
         <button type="button" onClick={dismiss} aria-label="Dismiss" className="flex size-9 items-center justify-center rounded-full text-[#464555] hover:bg-[#e2e7ff]">
@@ -348,7 +335,7 @@ function LaunchOfferBanner() {
             First working month free
           </span>
           <span className="mt-1 block text-xs font-semibold leading-5 text-[#464555] sm:text-sm">
-            Stores and street vendors activate free. Customers stay free.
+            Stores activate free. Customers stay free.
           </span>
         </span>
         <span className="col-span-2 flex flex-wrap gap-2 sm:col-span-1 sm:justify-end">
@@ -645,7 +632,6 @@ export default function App() {
                   { label: "Customer", desc: "Order nearby", to: getHomeRoute(USER_ROLES.CUSTOMER) },
                   { label: "Store Owner", desc: "List for free", to: getHomeRoute(USER_ROLES.STORE_OWNER) },
                   { label: "Delivery Partner", desc: "Ops-issued login", to: getHomeRoute(USER_ROLES.LOCAL_MOBILITY_PROVIDER) },
-                  { label: "Street Vendor", desc: "Broadcast live", to: getHomeRoute(USER_ROLES.THELA_VENDOR) },
                 ].map(({ label, desc, to }) => (
                   <Link
                     key={label}

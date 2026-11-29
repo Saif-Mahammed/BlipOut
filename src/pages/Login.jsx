@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useAutoTranslate } from "@/hooks/useAutoTranslate";
 import { Link, useNavigate } from "react-router-dom";
-import { Building2, Compass, Eye, EyeOff, Loader2, ShoppingCart, Truck } from "lucide-react";
+import { Building2, Compass, Eye, EyeOff, Loader2, Truck } from "lucide-react";
 import { useAuth, useHostedAuthActions } from "@/lib/auth-hooks";
 import { getFriendlyErrorMessage } from "@/lib/error-utils";
 import { AuthShell } from "@/components/brand/AuthShell";
@@ -58,26 +58,12 @@ const roleMeta = {
     alternateCta: "Need customer access?",
     primaryCta: "Continue as delivery partner",
   },
-  [USER_ROLES.THELA_VENDOR]: {
-    eyebrow: "Vendor sign in",
-    title: "Back to your mobile store.",
-    description: "Go live on the map. Your customers are waiting nearby.",
-    panelLabel: "Vendor access",
-    panelTitle: "Your neighbourhood knows you.",
-    panelBody: "Start broadcasting your location and let nearby subscribers know you are here.",
-    icon: ShoppingCart,
-    bullets: ["Go live on map", "Manage inventory", "Access status"],
-    alternateRoute: ROUTES.LOGIN_CUSTOMER,
-    alternateCta: "Customer access?",
-    primaryCta: "Continue as vendor",
-  },
 };
 
 const loginTabs = [
   { role: USER_ROLES.CUSTOMER, label: "Customer", shortLabel: "Customer", route: ROUTES.LOGIN_CUSTOMER },
   { role: USER_ROLES.STORE_OWNER, label: "Store", shortLabel: "Store", route: ROUTES.LOGIN_STORE },
   { role: USER_ROLES.LOCAL_MOBILITY_PROVIDER, label: "Rider", shortLabel: "Rider", route: ROUTES.LOGIN_PARTNER },
-  { role: USER_ROLES.THELA_VENDOR, label: "Vendor", shortLabel: "Vendor", route: ROUTES.LOGIN_THELA },
 ];
 
 function safeLocalStorageGet(key) {
@@ -177,7 +163,7 @@ export default function Login({ role: initialRole }) {
           <div className="mx-auto w-full max-w-md rounded-[1.45rem] border border-[#131b2e]/8 bg-[linear-gradient(180deg,rgba(255,255,255,0.99),rgba(247,245,255,0.96))] p-4 shadow-[0_18px_46px_rgba(30,22,51,0.08)] sm:rounded-[2rem] sm:p-6">
             <div className="flex items-center gap-3">
               <img
-                src={productSurface?.logoPath || "/blipout-logo-mark.jpg"}
+                src={productSurface?.logoPath || "/blipout-logo.png"}
                 alt="BlipOut logo"
                 className="h-12 w-12 rounded-2xl object-cover shadow-[0_10px_24px_rgba(30,22,51,0.1)]"
               />

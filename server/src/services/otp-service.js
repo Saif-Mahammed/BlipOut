@@ -3,6 +3,7 @@ import crypto from "crypto";
 import { query } from "../db/pool.js";
 import { env } from "../config/env.js";
 import { sendWhatsAppOtp } from "./whatsapp-service.js";
+import { AppError } from "../utils/app-error.js";
 
 function generateOtp() {
   return String(crypto.randomInt(100000, 999999));
@@ -57,7 +58,10 @@ export async function createAndSendPhoneOtp({ phone, purpose = "login", language
   );
 
   try {
-    await sendWhatsAppOtp({ phone: normalizedPhone, otp, purpose, language });
+    const delivery = await sendWhatsAppOtp({ phone: normalizedPhone, otp, purpose, language });
+    if (delivery?.sent !== true) {
+      throw new AppError("MSG91 did not confirm OTP delivery.", 503, "OTP_DELIVERY_UNCONFIRMED");
+    }
   } catch (error) {
     await query(
       "delete from phone_otps where phone = $1 and otp_hash = $2 and purpose = $3 and used_at is null",

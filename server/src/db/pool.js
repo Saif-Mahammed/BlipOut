@@ -1,10 +1,17 @@
 import { Pool } from "pg";
+import fs from "node:fs";
 import { env } from "../config/env.js";
 
 let pool;
 
 export function getPool() {
   if (!pool) {
+    const ssl = env.nodeEnv === "production"
+      ? {
+          rejectUnauthorized: true,
+          ...(env.databaseSslCaFile ? { ca: fs.readFileSync(env.databaseSslCaFile, "utf8") } : {}),
+        }
+      : false;
     pool = new Pool({
       connectionString: env.databaseUrl,
       max: env.nodeEnv === "production" ? 5 : 20,
@@ -13,7 +20,7 @@ export function getPool() {
       statement_timeout: 30000,
       idle_in_transaction_session_timeout: 60000,
       query_timeout: 30000,
-      ssl: env.nodeEnv === "production" ? { rejectUnauthorized: false } : false,
+      ssl,
     });
 
     pool.on("error", (error) => {

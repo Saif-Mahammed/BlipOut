@@ -4,9 +4,26 @@ import { query } from "../db/pool.js";
 import { FEATURE_FLAGS } from "../config/constants.js";
 import { sendNotification } from "./notification-service.js";
 import { sendSupportReply } from "./whatsapp-service.js";
+import { runOperationsWatchdogOnce } from "./operations-watchdog-service.js";
+import { withTransaction } from "../db/transaction.js";
+import { refundCustomerAndReversePayout } from "./order-service.js";
+import { getConfigBoolean, getConfigNumber } from "./platform-config-service.js";
+import { ORDER_STATUS, PAYMENT_STATUS } from "../config/constants.js";
+import { notifyOrderStatus } from "./notification-service.js";
+import { recordOperationsIncident } from "./operations-incident-service.js";
 
 const JOB_INTERVAL_MS = 30 * 60 * 1000;
+const WATCHDOG_INTERVAL_MS = 2 * 60 * 1000;
+const AUTO_CANCEL_INTERVAL_MS = 2 * 60 * 1000;
 let jobTimer = null;
+let watchdogTimer = null;
+let autoCancelTimer = null;
+
+function runWatchdogSafely() {
+  runOperationsWatchdogOnce().catch((error) => {
+    console.error("[operations-watchdog:error]", error?.code || "WATCHDOG_FAILED", error?.message || "Watchdog failed.");
+  });
+}
 
 async function isFeatureEnabled(key) {
   const { rows } = await query("select is_enabled from feature_flags where key = $1", [key]);
@@ -186,37 +203,154 @@ async function cleanupOrphanedUploads() {
   return { processed };
 }
 
-export async function runBackgroundJobsOnce() {
-  const results = await Promise.allSettled([
-    processExpiredAccountDeletionRequests(),
-    processAbandonedCartReminders(),
-    processThelaExpiryReminders(),
-    processNotifyMeFulfillment(),
-    cleanupOrphanedUploads(),
-  ]);
+export async function runAutoCancelUnacceptedOrdersOnce() {
+  if (!(await getConfigBoolean("auto_cancel_unaccepted_orders_enabled", true))) {
+    return { processed: 0, skipped: "disabled" };
+  }
+  const minutes = Math.max(5, Math.min(360, await getConfigNumber("auto_cancel_unaccepted_order_minutes", 15)));
+  const { rows } = await query(
+    `select id from orders
+     where status = $1
+       and created_at <= now() - ($2 * interval '1 minute')
+     order by created_at asc
+     limit 50`,
+    [ORDER_STATUS.PENDING, minutes],
+  );
 
-  results.forEach((result) => {
+  let processed = 0;
+  for (const candidate of rows) {
+    const cancelled = await withTransaction(async (client) => {
+      const locked = await client.query(
+        `select o.*, s.owner_user_id
+         from orders o join stores s on s.id=o.store_id
+         where o.id=$1 and o.status=$2
+           and o.created_at <= now() - ($3 * interval '1 minute')
+         for update of o skip locked`,
+        [candidate.id, ORDER_STATUS.PENDING, minutes],
+      );
+      if (!locked.rowCount) return null;
+      const order = locked.rows[0];
+
+      if (order.payment_status === PAYMENT_STATUS.PAID) {
+        await refundCustomerAndReversePayout(
+          client,
+          order,
+          "Automatic refund because the store did not accept the order in time",
+          `auto_cancel_${order.id}`,
+        );
+      }
+
+      const result = await client.query(
+        `update orders
+         set status=$2,
+             payment_status=case when payment_status=$3 then $4 else payment_status end,
+             cancellation_source='system',
+             cancellation_reason='store_acceptance_timeout',
+             auto_cancelled_at=now(),
+             updated_at=now()
+         where id=$1 and status=$5
+         returning *`,
+        [order.id, ORDER_STATUS.CANCELLED, PAYMENT_STATUS.PAID, PAYMENT_STATUS.REFUNDED, ORDER_STATUS.PENDING],
+      );
+      await client.query(
+        `insert into order_status_history (order_id, status, note, changed_by)
+         values ($1, $2, $3, null)`,
+        [order.id, ORDER_STATUS.CANCELLED, `Automatically cancelled after ${minutes} minutes without store acceptance.`],
+      );
+      return { ...result.rows[0], owner_user_id: order.owner_user_id };
+    });
+
+    if (!cancelled) continue;
+    processed += 1;
+    const notifications = [
+      notifyOrderStatus({ order: cancelled, customerId: cancelled.user_id, status: ORDER_STATUS.CANCELLED }),
+      cancelled.owner_user_id ? sendNotification("VENDOR", cancelled.owner_user_id, {
+        title: "Order automatically cancelled",
+        body: `Order #${cancelled.order_number} was cancelled because it was not accepted within ${minutes} minutes.`,
+        type: "order_auto_cancelled",
+        data: { event: "order_auto_cancelled", orderId: cancelled.id },
+      }) : Promise.resolve(),
+    ];
+    const results = await Promise.allSettled(notifications);
+    for (const result of results) {
+      if (result.status === "rejected") console.error("[auto-cancel:notification-error]", result.reason?.message || result.reason);
+    }
+  }
+
+  return { processed, timeoutMinutes: minutes };
+}
+
+export async function runBackgroundJobsOnce() {
+  const jobs = [
+    ["expired_account_deletions", processExpiredAccountDeletionRequests],
+    ["abandoned_cart_reminders", processAbandonedCartReminders],
+    ["thela_expiry_reminders", processThelaExpiryReminders],
+    ["notify_me_fulfillment", processNotifyMeFulfillment],
+    ["orphaned_upload_cleanup", cleanupOrphanedUploads],
+  ];
+  const results = await Promise.allSettled(jobs.map(([, run]) => run()));
+
+  results.forEach((result, index) => {
     if (result.status === "rejected") {
-      console.error("[background-job:error]", result.reason?.message || result.reason);
+      const [name] = jobs[index];
+      console.error("[background-job:error]", name, result.reason?.message || result.reason);
+      recordOperationsIncident({
+        source: "background_job",
+        severity: "critical",
+        code: result.reason?.code || "BACKGROUND_JOB_FAILED",
+        title: `Background job failed: ${name}`,
+        summary: result.reason?.message || "The background job failed.",
+        details: { job: name },
+      }).catch(() => {});
     }
   });
 }
 
 export function startBackgroundJobRunner() {
-  if (jobTimer) return;
-  jobTimer = setInterval(() => {
+  if (!jobTimer) {
+    jobTimer = setInterval(() => {
+      runBackgroundJobsOnce().catch((error) => {
+        console.error("[background-job:error]", error?.message || error);
+      });
+    }, JOB_INTERVAL_MS);
+    jobTimer.unref?.();
     runBackgroundJobsOnce().catch((error) => {
       console.error("[background-job:error]", error?.message || error);
     });
-  }, JOB_INTERVAL_MS);
-  jobTimer.unref?.();
-  runBackgroundJobsOnce().catch((error) => {
-    console.error("[background-job:error]", error?.message || error);
-  });
+  }
+
+  if (!autoCancelTimer) {
+    autoCancelTimer = setInterval(() => {
+      runAutoCancelUnacceptedOrdersOnce().catch((error) => {
+        console.error("[auto-cancel:error]", error?.code || "AUTO_CANCEL_FAILED", error?.message || error);
+        recordOperationsIncident({ source: "auto_cancel", severity: "critical", code: error?.code || "AUTO_CANCEL_FAILED", title: "Automatic cancellation failed", summary: error?.message, details: {} }).catch(() => {});
+      });
+    }, AUTO_CANCEL_INTERVAL_MS);
+    autoCancelTimer.unref?.();
+    runAutoCancelUnacceptedOrdersOnce().catch((error) => {
+      console.error("[auto-cancel:error]", error?.code || "AUTO_CANCEL_FAILED", error?.message || error);
+      recordOperationsIncident({ source: "auto_cancel", severity: "critical", code: error?.code || "AUTO_CANCEL_FAILED", title: "Automatic cancellation failed", summary: error?.message, details: {} }).catch(() => {});
+    });
+  }
+
+  if (!watchdogTimer) {
+    watchdogTimer = setInterval(runWatchdogSafely, WATCHDOG_INTERVAL_MS);
+    watchdogTimer.unref?.();
+    runWatchdogSafely();
+  }
 }
 
 export function stopBackgroundJobRunner() {
-  if (!jobTimer) return;
-  clearInterval(jobTimer);
-  jobTimer = null;
+  if (jobTimer) {
+    clearInterval(jobTimer);
+    jobTimer = null;
+  }
+  if (watchdogTimer) {
+    clearInterval(watchdogTimer);
+    watchdogTimer = null;
+  }
+  if (autoCancelTimer) {
+    clearInterval(autoCancelTimer);
+    autoCancelTimer = null;
+  }
 }

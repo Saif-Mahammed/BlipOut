@@ -244,6 +244,46 @@ export async function loginWithPhoneOtp({ phone }) {
   );
 }
 
+export async function authenticateVerifiedWidgetIdentifier(identifier) {
+  const email = identifier.includes("@") ? identifier.toLowerCase() : null;
+  const phone = email ? null : identifier;
+
+  return withTransaction(async (client) => {
+    const existing = await client.query(
+      `select * from profiles
+       where deleted_at is null and coalesce(is_active, true)=true
+         and (($1::text is not null and lower(email)=lower($1)) or ($2::text is not null and phone=$2))
+       limit 1 for update`,
+      [email, phone],
+    );
+    if (existing.rowCount) return { ...buildAuthPayload(existing.rows[0]), isNewUser: false };
+
+    const subject = `msg91:${crypto.randomUUID()}`;
+    const created = await client.query(
+      `insert into profiles (
+         auth_subject, auth_provider, email, full_name, phone, default_role,
+         email_verified, phone_verified
+       ) values ($1, 'local', $2, $3, $4, $5, $6, $7)
+       on conflict do nothing returning *`,
+      [subject, email, email ? email.split("@")[0] : "BlipOut Customer", phone, ROLES.CUSTOMER, Boolean(email), Boolean(phone)],
+    );
+    const profile = created.rows[0] || (await client.query(
+      `select * from profiles
+       where deleted_at is null and coalesce(is_active, true)=true
+         and (($1::text is not null and lower(email)=lower($1)) or ($2::text is not null and phone=$2))
+       limit 1 for update`,
+      [email, phone],
+    )).rows[0];
+    if (!profile) throw new AppError("Could not create your account. Please try again.", 409, "AUTH_PROFILE_CREATE_FAILED");
+    await client.query(
+      `insert into user_roles (user_id, role_id)
+       select $1, id from roles where key=$2 on conflict (user_id, role_id) do nothing`,
+      [profile.id, profile.default_role],
+    );
+    return { ...buildAuthPayload(profile), isNewUser: Boolean(created.rowCount) };
+  });
+}
+
 export async function registerWithPhoneOtp(input) {
   const role = normalizeRole(input.role);
   assertPublicRegistrationRole(role);

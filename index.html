@@ -17,9 +17,9 @@
     <meta property="og:url" content="https://blipout.com/" />
     <meta property="og:title" content="BlipOut — Hyperlocal Commerce, Delivered Fast" />
     <meta property="og:description" content="BlipOut connects you to nearby stores, street vendors, and delivery partners. Order local products, track deliveries in real time, and support your community." />
-    <meta property="og:image" content="https://blipout.com/blipout-logo-mark.jpg" />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
+    <meta property="og:image" content="https://blipout.com/blipout-logo.png" />
+    <meta property="og:image:width" content="1254" />
+    <meta property="og:image:height" content="1254" />
     <meta property="og:site_name" content="BlipOut" />
     <meta property="og:locale" content="en_IN" />
 
@@ -27,11 +27,11 @@
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="BlipOut — Hyperlocal Commerce, Delivered Fast" />
     <meta name="twitter:description" content="BlipOut connects you to nearby stores, street vendors, and delivery partners." />
-    <meta name="twitter:image" content="https://blipout.com/blipout-logo-mark.jpg" />
+    <meta name="twitter:image" content="https://blipout.com/blipout-logo.png" />
 
     <!-- Favicon -->
-    <link rel="icon" type="image/jpeg" href="/favicon.jpg" />
-    <link rel="apple-touch-icon" href="/blipout-logo-mark.jpg" />
+    <link rel="icon" type="image/png" href="/blipout-logo.png" />
+    <link rel="apple-touch-icon" href="/blipout-logo.png" />
     <link rel="manifest" href="/manifest.json" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -46,43 +46,34 @@
         var surfaces = {
           "blipout.com": {
             title: "BlipOut",
-            description: "Order from nearby stores and track local deliveries.",
-            manifest: "/manifest-consumer.json",
-            icon: "/brand/blipout-consumer.png",
+            description: "Shop nearby stores, manage your store, and coordinate local deliveries in one BlipOut app.",
+            manifest: "/manifest.json",
+            icon: "/blipout-logo.png",
             theme: "#4f46e5",
             canonical: "https://blipout.com/",
             pathBase: "/"
           },
           "merchant.blipout.com": {
-            title: "BlipOut Merchant",
+            title: "BlipOut",
             description: "Manage BlipOut store inventory, orders, proofs, and payouts.",
-            manifest: "/manifest-merchant.json",
-            icon: "/brand/blipout-merchant.png",
+            manifest: "/manifest.json",
+            icon: "/blipout-logo.png",
             theme: "#4f46e5",
-            canonical: "https://merchant.blipout.com/",
+            canonical: "https://blipout.com/merchant",
             pathBase: "/merchant"
           },
-          "vendor.blipout.com": {
-            title: "BlipOut Vendor",
-            description: "Go live as a BlipOut small vendor and manage simple selling.",
-            manifest: "/manifest-vendor.json",
-            icon: "/brand/blipout-vendor.png",
-            theme: "#4f46e5",
-            canonical: "https://blipout.com/vendor",
-            pathBase: "/vendor"
-          },
           "driver.blipout.com": {
-            title: "BlipOut Driver",
+            title: "BlipOut",
             description: "Manage BlipOut delivery pickups, routes, and handover proof.",
-            manifest: "/manifest-driver.json",
-            icon: "/brand/blipout-driver.png",
+            manifest: "/manifest.json",
+            icon: "/blipout-logo.png",
             theme: "#4f46e5",
-            canonical: "https://driver.blipout.com/",
+            canonical: "https://blipout.com/driver",
             pathBase: "/driver"
           }
         };
         var path = window.location.pathname.toLowerCase();
-        var pathSurface = [surfaces["merchant.blipout.com"], surfaces["vendor.blipout.com"], surfaces["driver.blipout.com"]]
+        var pathSurface = [surfaces["merchant.blipout.com"], surfaces["driver.blipout.com"]]
           .find(function (item) { return path === item.pathBase || path.indexOf(item.pathBase + "/") === 0; });
         var surface = surfaces[host] || pathSurface || surfaces["blipout.com"];
         if (pathSurface && host === "blipout.com") {

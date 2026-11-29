@@ -20,34 +20,30 @@ import {
 } from "../config/constants.js";
 import { loadBusinessConfig } from "./config-service.js";
 import {
-  calculateDeliveryPartnerPayout,
   canProductBePublic,
   canStoreBePublic,
 } from "./fee-service.js";
 import { createPaymentRecord } from "./payment-service.js";
-import { validateDeliveryCompletion } from "./proof-service.js";
 import { calculateProductTax, calculateServiceTax } from "./tax-service.js";
 import { creditWallet, debitWallet, refundToWallet } from "./wallet-service.js";
 import { recordCouponUse, validateCouponById } from "./coupon-service.js";
 import {
   calculateConvenienceFee,
-  calculateDeliveryFee,
 } from "./pricing-service.js";
 import { assertNotBlocklisted } from "./blocklist-service.js";
+import { getConfigBoolean } from "./platform-config-service.js";
 import {
   calculateVendorEarnings,
   getCommissionRateForVendor,
   normalizeVendorTypeForSnapshot,
 } from "./vendor-service.js";
 import { ROLES } from "../config/constants.js";
-import { ensureRedisConnection } from "../lib/redis.js";
 import { writeAuditLog } from "../utils/audit-log.js";
 import { AppError, assertCondition } from "../utils/app-error.js";
 import { paginationEnvelope, parsePagination } from "../utils/pagination.js";
 import {
   notifyOrderPlaced,
   notifyOrderStatus,
-  notifyRiderAvailable,
 } from "./notification-service.js";
 import {
   assertRazorpayOrderContext,
@@ -60,17 +56,14 @@ import {
   sendOrderConfirmation,
   sendOrderStatusUpdate,
   notifyOrderConfirmed as notifyWhatsAppOrderConfirmed,
-  notifyOutForDelivery as notifyWhatsAppOutForDelivery,
-  notifyOrderDelivered as notifyWhatsAppOrderDelivered,
   notifyOrderCancelled as notifyWhatsAppOrderCancelled,
-  sendReviewRequest,
 } from "./whatsapp-service.js";
 
 function roundMoney(amount) {
   return Math.round((Number(amount) + Number.EPSILON) * 100) / 100;
 }
 
-function calculateRefundableOrderAmount(order) {
+export function calculateRefundableOrderAmount(order) {
   const grandTotal = Number(order.grand_total || 0);
   const nonRefundableFees = Number(order.convenience_fee || 0) + Number(order.platform_fee || 0);
   return roundMoney(Math.max(0, grandTotal - nonRefundableFees));
@@ -83,30 +76,94 @@ function wasStorePayoutCreditedToWallet(order) {
   return metadata.source === "razorpay_platform_hold";
 }
 
-export async function refundCustomerAndReversePayout(client, order, reason) {
-  const refundableAmount = calculateRefundableOrderAmount(order);
-  const gatewayPaidAmount = Number(order.paid_via_gateway_amount || 0);
-  const gatewayRefundAmount = roundMoney(Math.min(refundableAmount, gatewayPaidAmount));
+export async function refundCustomerAndReversePayout(
+  client,
+  order,
+  reason,
+  operationKey = `order_${order.id}`,
+) {
+  const lockedOrderResult = await client.query(
+    "select * from orders where id = $1 for update",
+    [order.id],
+  );
+  const currentOrder = lockedOrderResult.rows[0];
+  if (!currentOrder) {
+    throw new AppError("Order not found while processing refund.", 404, "ORDER_NOT_FOUND");
+  }
+
+  const priorRefunds = await client.query(
+    `select
+       coalesce(sum(case when gateway_provider = 'razorpay' then total_amount else 0 end), 0) as gateway_refunded,
+       coalesce(sum(case when gateway_provider = 'wallet' then total_amount else 0 end), 0) as wallet_refunded
+     from payments
+     where order_id = $1
+       and payment_purpose in ($2, $3)
+       and status in ($4, $5)`,
+    [
+      order.id,
+      PAYMENT_PURPOSE.ORDER_REFUND,
+      PAYMENT_PURPOSE.WALLET_REFUND,
+      PAYMENT_STATUS.PAID,
+      PAYMENT_STATUS.REFUNDED,
+    ],
+  );
+  const gatewayRefunded = Number(priorRefunds.rows[0]?.gateway_refunded || 0);
+  const walletRefunded = Number(priorRefunds.rows[0]?.wallet_refunded || 0);
+  const refundableAmount = roundMoney(
+    Math.max(0, calculateRefundableOrderAmount(currentOrder) - gatewayRefunded - walletRefunded),
+  );
+  if (refundableAmount <= 0) {
+    return { duplicate: true, refundedAmount: 0 };
+  }
+
+  await client.query(
+    `insert into refund_operations (operation_key, order_id, source_type, source_id, amount)
+     values ($1, $2, $3, $4, $5)
+     on conflict (operation_key) do nothing`,
+    [operationKey, order.id, operationKey.split("_")[0], operationKey.slice(operationKey.indexOf("_") + 1), refundableAmount],
+  );
+  const operationResult = await client.query(
+    "select * from refund_operations where operation_key = $1 for update",
+    [operationKey],
+  );
+  const operation = operationResult.rows[0];
+  if (operation.status === "completed") {
+    assertCondition(
+      roundMoney(operation.amount) === refundableAmount,
+      "The refund retry amount does not match the original refund.",
+      409,
+      "REFUND_IDEMPOTENCY_CONFLICT",
+    );
+    return { duplicate: true, refundedAmount: roundMoney(operation.amount) };
+  }
+
+  const gatewayRemaining = roundMoney(
+    Math.max(0, Number(currentOrder.paid_via_gateway_amount || 0) - gatewayRefunded),
+  );
+  const gatewayRefundAmount = roundMoney(Math.min(refundableAmount, gatewayRemaining));
   let walletRefundAmount = roundMoney(refundableAmount - gatewayRefundAmount);
+  let gatewayRefundId = null;
 
   if (gatewayRefundAmount > 0) {
-    const gatewayPayment = await findRefundableRazorpayPayment(client, order.id);
+    const gatewayPayment = await findRefundableRazorpayPayment(client, currentOrder.id);
     if (gatewayPayment?.gateway_txn_id?.startsWith("pay_")) {
       try {
+        const providerIdempotencyKey = `blipout_refund_${crypto.createHash("sha256").update(operationKey).digest("hex").slice(0, 32)}`;
         const refund = await createRazorpayRefund(gatewayPayment.gateway_txn_id, {
           amount: Math.round(gatewayRefundAmount * 100),
           notes: {
-            order_id: order.id,
-            order_number: order.order_number,
+            order_id: currentOrder.id,
+            order_number: currentOrder.order_number,
             reason,
             policy: "Refund excludes only platform convenience fee.",
           },
-        });
+        }, { idempotencyKey: providerIdempotencyKey });
+        gatewayRefundId = refund.id;
 
         await createPaymentRecord(client, {
-          orderId: order.id,
-          userId: order.user_id,
-          storeId: order.store_id,
+          orderId: currentOrder.id,
+          userId: currentOrder.user_id,
+          storeId: currentOrder.store_id,
           paymentPurpose: PAYMENT_PURPOSE.ORDER_REFUND,
           gatewayProvider: "razorpay",
           gatewayTxnId: refund.id,
@@ -116,7 +173,7 @@ export async function refundCustomerAndReversePayout(client, order, reason) {
           status: PAYMENT_STATUS.REFUNDED,
           paidAt: new Date(),
           referenceType: "order",
-          referenceId: order.id,
+          referenceId: currentOrder.id,
           metadataJson: {
             source: "razorpay_refund",
             originalPaymentId: gatewayPayment.gateway_txn_id,
@@ -125,11 +182,14 @@ export async function refundCustomerAndReversePayout(client, order, reason) {
           },
         });
       } catch (error) {
+        if (error?.code === "RAZORPAY_REFUND_UNCERTAIN") {
+          throw error;
+        }
         walletRefundAmount = roundMoney(walletRefundAmount + gatewayRefundAmount);
         console.warn("[orders] Razorpay refund failed; falling back to wallet refund", {
-          orderId: order.id,
+          orderId: currentOrder.id,
           paymentId: gatewayPayment.gateway_txn_id,
-          message: error?.message,
+          code: error?.code,
         });
       }
     } else {
@@ -139,21 +199,21 @@ export async function refundCustomerAndReversePayout(client, order, reason) {
 
   if (walletRefundAmount > 0) {
     await refundToWallet(client, {
-      orderId: order.id,
-      userId: order.user_id,
-      storeId: order.store_id,
+      orderId: currentOrder.id,
+      userId: currentOrder.user_id,
+      storeId: currentOrder.store_id,
       amount: walletRefundAmount,
       referenceType: "order",
-      referenceId: order.id,
-      note: `${reason} — refundable amount excludes only the platform convenience fee for order ${order.order_number}`,
+      referenceId: currentOrder.id,
+      note: `${reason} — refundable amount excludes only the platform convenience fee for order ${currentOrder.order_number}`,
     });
   }
 
-  const storePayout = Number(order.store_payout_amount || 0);
-  if (storePayout > 0 && wasStorePayoutCreditedToWallet(order)) {
+  const storePayout = Number(currentOrder.store_payout_amount || 0);
+  if (storePayout > 0 && wasStorePayoutCreditedToWallet(currentOrder)) {
     const storeResult = await client.query(
       "select owner_user_id from stores where id = $1",
-      [order.store_id],
+      [currentOrder.store_id],
     );
     if (storeResult.rows[0]?.owner_user_id) {
       await debitWallet(client, {
@@ -161,11 +221,19 @@ export async function refundCustomerAndReversePayout(client, order, reason) {
         amount: storePayout,
         transactionType: WALLET_TRANSACTION_TYPE.REFUND,
         referenceType: "order",
-        referenceId: order.id,
-        note: `Payout reversed — ${reason.toLowerCase()} on order ${order.order_number}`,
+        referenceId: currentOrder.id,
+        note: `Payout reversed — ${reason.toLowerCase()} on order ${currentOrder.order_number}`,
       });
     }
   }
+
+  await client.query(
+    `update refund_operations
+     set status = 'completed', gateway_refund_id = $2, completed_at = now()
+     where operation_key = $1`,
+    [operationKey, gatewayRefundId],
+  );
+  return { duplicate: false, refundedAmount: refundableAmount, gatewayRefundId };
 }
 
 async function findRefundableRazorpayPayment(client, orderId) {
@@ -212,7 +280,7 @@ function assertOptionalCheckoutFeatures({ businessConfig, input }) {
     );
   }
 
-  if (input.fulfillmentType === "pickup") {
+  if (!input.fulfillmentType || input.fulfillmentType === "pickup") {
     assertCondition(
       businessConfig.featureFlags[FEATURE_FLAGS.STORE_PICKUP_ENABLED],
       "Store pickup is not enabled yet.",
@@ -220,138 +288,6 @@ function assertOptionalCheckoutFeatures({ businessConfig, input }) {
       "STORE_PICKUP_DISABLED",
     );
   }
-}
-
-async function enqueueReviewRequest({ phone, customerName, orderId, orderNumber }) {
-  if (!phone) return;
-  const payload = {
-    type: "review_request",
-    phone,
-    customerName: customerName || "there",
-    orderId,
-    orderNumber,
-    deliveryDate: new Date().toLocaleDateString("en-IN"),
-    runAt: Date.now() + 30 * 60 * 1000,
-  };
-
-  const redis = await ensureRedisConnection().catch(() => null);
-  if (redis) {
-    await redis.zadd("blipout:jobs:whatsapp_review_requests", payload.runAt, JSON.stringify(payload));
-    return;
-  }
-
-  setTimeout(() => {
-    void sendReviewRequest(payload).catch((error) => {
-      console.warn("[whatsapp] delayed review request failed", error?.message || error);
-    });
-  }, 30 * 60 * 1000).unref?.();
-}
-
-function hashToUnit(value = "") {
-  const hash = crypto.createHash("sha1").update(String(value)).digest("hex");
-  return Number.parseInt(hash.slice(0, 8), 16) / 0xffffffff;
-}
-
-function buildPartnerCoordinates(partner, store) {
-  if (
-    Number.isFinite(Number(partner?.last_latitude)) &&
-    Number.isFinite(Number(partner?.last_longitude))
-  ) {
-    return {
-      latitude: Number(partner.last_latitude),
-      longitude: Number(partner.last_longitude),
-    };
-  }
-
-  const baseLat = Number(store?.latitude || 0);
-  const baseLng = Number(store?.longitude || 0);
-  const latJitter = (hashToUnit(`${partner.id}:lat`) - 0.5) * 0.04;
-  const lngJitter = (hashToUnit(`${partner.id}:lng`) - 0.5) * 0.04;
-  return {
-    latitude: baseLat + latJitter,
-    longitude: baseLng + lngJitter,
-  };
-}
-
-function distanceKm(a, b) {
-  const toRad = (value) => (value * Math.PI) / 180;
-  const earthRadiusKm = 6371;
-  const deltaLat = toRad(Number(b.latitude) - Number(a.latitude));
-  const deltaLng = toRad(Number(b.longitude) - Number(a.longitude));
-  const lat1 = toRad(Number(a.latitude));
-  const lat2 = toRad(Number(b.latitude));
-
-  const haversine =
-    Math.sin(deltaLat / 2) ** 2 +
-    Math.cos(lat1) * Math.cos(lat2) * Math.sin(deltaLng / 2) ** 2;
-
-  return 2 * earthRadiusKm * Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine));
-}
-
-async function assignNearestAvailablePartner(client, order) {
-  const store = await loadStore(client, order.store_id);
-  const availablePartnersResult = await client.query(
-    `
-      select
-        dp.*,
-        p.full_name,
-        p.phone as profile_phone,
-        p.auth_subject,
-        case when p.auth_subject = 'local-delivery_partner' then true else false end as is_local_dev_partner
-      from delivery_partners dp
-      join profiles p on p.id = dp.user_id
-      where dp.is_available = true
-        and dp.status = 'approved'
-        and coalesce(dp.is_blocklisted, false) = false
-        and not exists (
-          select 1
-          from orders active_orders
-          where active_orders.delivery_partner_id = dp.id
-            and active_orders.deleted_at is null
-            and active_orders.status in ('ready_for_pickup', 'out_for_delivery', 'picked_up', 'in_transit')
-        )
-      order by dp.rating_avg desc, dp.updated_at asc
-      for update of dp skip locked
-    `
-  );
-
-  if (!availablePartnersResult.rowCount) {
-    return null;
-  }
-
-  const rankedPartner = availablePartnersResult.rows
-    .map((partner) => {
-      const coords = buildPartnerCoordinates(partner, store);
-      return {
-        ...partner,
-        estimated_distance_km: distanceKm(
-          {
-            latitude: Number(store.latitude || 0),
-            longitude: Number(store.longitude || 0),
-          },
-          coords
-        ),
-      };
-    })
-    .sort((left, right) => {
-      if (process.env.ENABLE_DEV_AUTH_BYPASS === "true") {
-        if (left.is_local_dev_partner && !right.is_local_dev_partner) {
-          return -1;
-        }
-
-        if (!left.is_local_dev_partner && right.is_local_dev_partner) {
-          return 1;
-        }
-      }
-
-      if (left.estimated_distance_km !== right.estimated_distance_km) {
-        return left.estimated_distance_km - right.estimated_distance_km;
-      }
-
-      return Number(right.rating_avg || 0) - Number(left.rating_avg || 0);
-    })[0];
-
-  return rankedPartner || null;
 }
 
 async function loadStore(client, storeId) {
@@ -365,6 +301,79 @@ async function loadStore(client, storeId) {
   }
 
   return result.rows[0];
+}
+
+function resolveFulfillmentType(store, requestedType, platformDeliveryEnabled) {
+  const fulfillmentType = requestedType === "delivery"
+    ? "store_delivery"
+    : requestedType || "pickup";
+  if (fulfillmentType === "store_delivery" && (!platformDeliveryEnabled || store.self_delivery_enabled !== true)) {
+    throw new AppError(
+      "This store has not opted in to arranging its own delivery. Choose pickup instead.",
+      409,
+      "STORE_DELIVERY_NOT_ENABLED",
+    );
+  }
+  return fulfillmentType;
+}
+
+async function resolveOrderAddress(client, { actor, input, store, fulfillmentType }) {
+  if (input.addressId) {
+    const selected = await client.query(
+      "select id from user_addresses where id=$1 and user_id=$2 and deleted_at is null limit 1",
+      [input.addressId, actor.profile.id],
+    );
+    if (!selected.rowCount) {
+      throw new AppError("Choose a saved address that belongs to your account.", 400, "ORDER_ADDRESS_INVALID");
+    }
+    return selected.rows[0].id;
+  }
+
+  const existing = await client.query(
+    `select id from user_addresses
+     where user_id=$1 and deleted_at is null
+     order by is_default desc, created_at asc limit 1`,
+    [actor.profile.id],
+  );
+  if (existing.rowCount && !input.deliveryAddress) return existing.rows[0].id;
+
+  const deliveryAddress = input.deliveryAddress || {};
+  if (fulfillmentType === "store_delivery" && !deliveryAddress.label) {
+    throw new AppError("Choose a store delivery location before placing this order.", 400, "ORDER_ADDRESS_REQUIRED");
+  }
+  const label = String(deliveryAddress.label || store.address_line_1 || store.business_name).trim().slice(0, 500);
+  const latitude = Number.isFinite(Number(deliveryAddress.lat)) ? Number(deliveryAddress.lat) : null;
+  const longitude = Number.isFinite(Number(deliveryAddress.lng)) ? Number(deliveryAddress.lng) : null;
+  const created = await client.query(
+    `insert into user_addresses (
+       user_id, label, address_line_1, locality, city, state, pincode,
+       latitude, longitude, is_default
+     ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,false)
+     returning id`,
+    [
+      actor.profile.id,
+      fulfillmentType === "store_delivery" ? "Store-managed delivery location" : "Order location",
+      label,
+      deliveryAddress.locality || store.locality_name || store.city || "Locality",
+      deliveryAddress.city || store.city || "City",
+      deliveryAddress.state || store.state || "State",
+      deliveryAddress.pincode || store.pincode || "000000",
+      latitude,
+      longitude,
+    ],
+  );
+  return created.rows[0].id;
+}
+
+function noPlatformDeliveryQuote() {
+  return {
+    distanceMeters: 0,
+    deliveryUnitMeters: 0,
+    deliveryUnitPrice: 0,
+    rawDeliveryFee: 0,
+    finalDeliveryFee: 0,
+    deliveryFeeCapAmount: 0,
+  };
 }
 
 async function loadProductsForCheckout(client, items) {
@@ -474,16 +483,16 @@ export async function previewOrder(client, { actor, input }) {
     productTaxTotal = roundMoney(productTaxTotal + taxBreakdown.taxAmount);
   }
 
-  const effectiveDistanceMeters = Number(input.distanceMeters ?? Number(input.distanceKm ?? 0) * 1000);
-  const deliveryQuote = await calculateDeliveryFee(effectiveDistanceMeters);
-  const fulfillmentType = input.fulfillmentType || "delivery";
-  const deliveryFee = fulfillmentType === "pickup" ? 0 : deliveryQuote.finalDeliveryFee;
-  const tipAmount = roundMoney(Number(input.tipAmountPaise || 0) / 100);
+  const deliveryQuote = noPlatformDeliveryQuote();
+  const fulfillmentType = resolveFulfillmentType(
+    store,
+    input.fulfillmentType,
+    await getConfigBoolean("store_delivery_enabled", true),
+  );
+  const deliveryFee = 0;
+  const tipAmount = fulfillmentType === "pickup" ? roundMoney(Number(input.tipAmountPaise || 0) / 100) : 0;
   const convenienceFee = await calculateConvenienceFee();
-  const deliveryPartnerPayout = calculateDeliveryPartnerPayout({
-    businessConfig,
-    deliveryFee,
-  });
+  const deliveryPartnerPayout = 0;
   const platformFee = 0;
   const platformFeeTax = calculateServiceTax({
     amount: platformFee,
@@ -656,17 +665,18 @@ export async function placeOrder(client, { actor, input }) {
     });
   }
 
-  const effectiveDistanceMeters = Number(input.distanceMeters ?? Number(input.distanceKm ?? 0) * 1000);
-  const deliveryQuote = await calculateDeliveryFee(effectiveDistanceMeters);
-  const fulfillmentType = input.fulfillmentType || "delivery";
-  const deliveryFee = fulfillmentType === "pickup" ? 0 : deliveryQuote.finalDeliveryFee;
-  const tipAmountPaise = Number(input.tipAmountPaise || 0);
+  const deliveryQuote = noPlatformDeliveryQuote();
+  const fulfillmentType = resolveFulfillmentType(
+    store,
+    input.fulfillmentType,
+    await getConfigBoolean("store_delivery_enabled", true),
+  );
+  const orderAddressId = await resolveOrderAddress(client, { actor, input, store, fulfillmentType });
+  const deliveryFee = 0;
+  const tipAmountPaise = fulfillmentType === "pickup" ? Number(input.tipAmountPaise || 0) : 0;
   const tipAmount = roundMoney(tipAmountPaise / 100);
   const convenienceFee = await calculateConvenienceFee();
-  const deliveryPartnerPayout = calculateDeliveryPartnerPayout({
-    businessConfig,
-    deliveryFee,
-  });
+  const deliveryPartnerPayout = 0;
   const platformFee = 0;
   const platformFeeTax = calculateServiceTax({
     amount: platformFee,
@@ -892,7 +902,7 @@ export async function placeOrder(client, { actor, input }) {
       buildOrderNumber(),
       actor.profile.id,
       input.storeId,
-      input.addressId,
+      orderAddressId,
       ORDER_STATUS.PENDING,
       subtotal,
       productTaxTotal,
@@ -1425,21 +1435,31 @@ export async function updateOrderStatus(
         o.*,
         customer_profile.phone as customer_phone,
         customer_profile.full_name as customer_name,
-        s.business_name as store_name
+        s.business_name as store_name,
+        s.owner_user_id as store_owner_user_id,
+        s.self_delivery_enabled
       from orders o
-	      left join profiles customer_profile on customer_profile.id = o.user_id
-	      left join stores s on s.id = o.store_id
-	      where o.id = $1
-	      for update of o
-	    `,
+      left join profiles customer_profile on customer_profile.id = o.user_id
+      left join stores s on s.id = o.store_id
+      where o.id = $1
+      for update of o
+    `,
     [orderId],
   );
-	  if (!existing.rowCount) {
-	    throw new AppError("Order not found.", 404, "ORDER_NOT_FOUND");
-	  }
-	  const currentOrder = existing.rows[0];
 
-  if (actor.profile.default_role === ROLES.CUSTOMER) {
+  if (!existing.rowCount) {
+    throw new AppError("Order not found.", 404, "ORDER_NOT_FOUND");
+  }
+  const currentOrder = existing.rows[0];
+  const role = actor.profile.default_role;
+  const isAdmin = role === ROLES.ADMIN;
+  const isStoreOwner = role === ROLES.STORE_OWNER || role === ROLES.THELA_VENDOR;
+
+  if (role === ROLES.LOCAL_MOBILITY_PROVIDER) {
+    throw new AppError("BlipOut no longer manages delivery partner workflows.", 410, "DELIVERY_OPERATIONS_RETIRED");
+  }
+
+  if (role === ROLES.CUSTOMER) {
     if (currentOrder.user_id !== actor.profile.id) {
       throw new AppError("You can only update your own orders.", 403, "ORDER_FORBIDDEN");
     }
@@ -1447,121 +1467,65 @@ export async function updateOrderStatus(
       throw new AppError("Customers can only request cancellation from this endpoint.", 403, "ORDER_STATUS_FORBIDDEN");
     }
     if (currentOrder.status !== ORDER_STATUS.PENDING) {
-      throw new AppError("Only pending orders can be cancelled from the customer app. Please raise a dispute or contact support.", 409, "ORDER_CANCEL_WINDOW_CLOSED");
-    }
-    if (currentOrder.payment_status === PAYMENT_STATUS.PAID) {
-      await refundCustomerAndReversePayout(client, currentOrder, "Refund for customer cancellation");
+      throw new AppError("This order can no longer be cancelled automatically. Contact the store for help.", 409, "ORDER_CANCEL_WINDOW_CLOSED");
     }
   }
 
-  if (
-    [ORDER_STATUS.OUT_FOR_DELIVERY, "picked_up", "in_transit"].includes(status) &&
-    !currentOrder.pickup_proof_url &&
-    !currentOrder.pickup_photo_url
-  ) {
-    throw new AppError(
-      "You must upload the Proof of Provision before confirming pickup.",
-      400,
-      "PICKUP_PROOF_REQUIRED",
+  if (isStoreOwner && !isAdmin && String(currentOrder.store_owner_user_id) !== String(actor.profile.id)) {
+    throw new AppError("You do not have access to update this store order.", 403, "ORDER_FORBIDDEN");
+  }
+
+  if (role !== ROLES.CUSTOMER && !isStoreOwner && !isAdmin) {
+    throw new AppError("This account cannot update orders.", 403, "ORDER_STATUS_FORBIDDEN");
+  }
+
+  const transitions = {
+    [ORDER_STATUS.PENDING]: [ORDER_STATUS.CONFIRMED, ORDER_STATUS.CANCELLED],
+    [ORDER_STATUS.CONFIRMED]: [ORDER_STATUS.PREPARING, ORDER_STATUS.CANCELLED],
+    [ORDER_STATUS.PREPARING]: [ORDER_STATUS.READY_FOR_PICKUP, ORDER_STATUS.CANCELLED],
+    [ORDER_STATUS.READY_FOR_PICKUP]: [ORDER_STATUS.STORE_HANDOFF, ORDER_STATUS.CANCELLED],
+  };
+  if (!transitions[currentOrder.status]?.includes(status)) {
+    throw new AppError("That order status change is not allowed.", 409, "INVALID_STATUS_TRANSITION");
+  }
+  if (status === ORDER_STATUS.STORE_HANDOFF && (
+    currentOrder.fulfillment_type !== "store_delivery" || currentOrder.self_delivery_enabled !== true
+  )) {
+    throw new AppError("Only a store that opted in can take its own delivery handoff.", 409, "STORE_DELIVERY_NOT_ENABLED");
+  }
+  if (role === ROLES.CUSTOMER && status !== ORDER_STATUS.CANCELLED) {
+    throw new AppError("Customers can only cancel eligible orders.", 403, "ORDER_STATUS_FORBIDDEN");
+  }
+  if (isAdmin && status === ORDER_STATUS.STORE_HANDOFF) {
+    throw new AppError("Only the store can confirm that it has taken its own delivery handoff.", 403, "ORDER_STATUS_FORBIDDEN");
+  }
+
+  const shouldSetRefundedPaymentStatus = status === ORDER_STATUS.CANCELLED && currentOrder.payment_status === PAYMENT_STATUS.PAID;
+  if (shouldSetRefundedPaymentStatus) {
+    await refundCustomerAndReversePayout(
+      client,
+      currentOrder,
+      role === ROLES.CUSTOMER ? "Refund for customer cancellation" : "Refund for store cancellation",
+      `cancel_${orderId}`,
     );
   }
 
-  if (status === ORDER_STATUS.DELIVERED) {
-    if (!currentOrder.delivery_proof_url && !currentOrder.dropoff_photo_url) {
-      throw new AppError(
-        "You must upload the Proof of Provision before confirming delivery.",
-        400,
-        "DELIVERY_PROOF_REQUIRED",
-      );
-    }
-    await validateDeliveryCompletion(client, orderId);
-  }
-
-	  if (status === ORDER_STATUS.DELIVERY_FAILED) {
-    if (currentOrder.status !== ORDER_STATUS.OUT_FOR_DELIVERY) {
-      throw new AppError(
-        "Delivery can only be marked as failed when it is out for delivery.",
-        400,
-        "INVALID_STATUS_TRANSITION",
-      );
-    }
-	    await refundCustomerAndReversePayout(client, currentOrder, "Refund for failed delivery");
-	  }
-
-  let deliveryPartnerId = existing.rows[0].delivery_partner_id;
-  let effectiveNote = note ?? null;
-  if (actor.profile.default_role === ROLES.LOCAL_MOBILITY_PROVIDER) {
-    const partnerResult = await client.query(
-      `select id from delivery_partners where user_id = $1 and status = 'approved'`,
-      [actor.profile.id]
-    );
-    if (!partnerResult.rowCount) {
-      throw new AppError(
-        "Your delivery partner account is not active. Contact admin.",
-        403,
-        "DELIVERY_PARTNER_NOT_APPROVED",
-      );
-    }
-    deliveryPartnerId = partnerResult.rows[0].id || deliveryPartnerId;
-    await assertNotBlocklisted("DELIVERY_PARTNER", deliveryPartnerId);
-    if (currentOrder.delivery_partner_id && currentOrder.delivery_partner_id !== deliveryPartnerId) {
-      throw new AppError(
-        "This order is assigned to another delivery partner.",
-        403,
-        "ORDER_ASSIGNED_TO_ANOTHER_PARTNER",
-      );
-    }
-    if (!currentOrder.delivery_partner_id) {
-      const canClaimReadyPickup =
-        currentOrder.status === ORDER_STATUS.READY_FOR_PICKUP &&
-        status === ORDER_STATUS.OUT_FOR_DELIVERY;
-      if (!canClaimReadyPickup) {
-        throw new AppError(
-          "This order is not assigned to this delivery partner.",
-          403,
-          "ORDER_NOT_ASSIGNED",
-        );
-      }
-    }
-  }
-
-  if (
-    !deliveryPartnerId &&
-    (actor.profile.default_role === ROLES.STORE_OWNER ||
-      actor.profile.default_role === ROLES.ADMIN) &&
-    status === ORDER_STATUS.READY_FOR_PICKUP
-  ) {
-    const nearestPartner = await assignNearestAvailablePartner(client, existing.rows[0]);
-    if (nearestPartner?.id) {
-      deliveryPartnerId = nearestPartner.id;
-      await client.query(
-        `
-          update delivery_partners
-          set is_available = false,
-              updated_at = now()
-          where id = $1
-        `,
-        [nearestPartner.id],
-      );
-      effectiveNote =
-        effectiveNote ||
-        `Nearest available rider assigned: ${nearestPartner.full_name || "BlipOut Rider"} (${Number(nearestPartner.estimated_distance_km || 0).toFixed(1)} km estimated distance).`;
-    }
-  }
-
+  const cancellationSource = status === ORDER_STATUS.CANCELLED
+    ? (role === ROLES.CUSTOMER ? "customer" : role === ROLES.ADMIN ? "admin" : "store")
+    : null;
   const result = await client.query(
     `
       update orders
       set
         status = $2,
-        delivery_partner_id = coalesce($3, delivery_partner_id),
-        delivered_at = case when $2 = 'delivered' then now() else delivered_at end,
-        delivery_failed_at = case when $2 = 'delivery_failed' then now() else delivery_failed_at end,
+        payment_status = case when $5 then $6 else payment_status end,
+        cancellation_source = coalesce($3, cancellation_source),
+        cancellation_reason = case when $2 = 'cancelled' then $4 else cancellation_reason end,
         updated_at = now()
       where id = $1
       returning *
     `,
-    [orderId, status, deliveryPartnerId],
+    [orderId, status, cancellationSource, note || null, shouldSetRefundedPaymentStatus, PAYMENT_STATUS.REFUNDED],
   );
 
   await client.query(
@@ -1569,7 +1533,7 @@ export async function updateOrderStatus(
       insert into order_status_history (order_id, status, note, changed_by)
       values ($1, $2, $3, $4)
     `,
-    [orderId, status, effectiveNote, actor.profile.id],
+    [orderId, status, note ?? null, actor.profile.id],
   );
 
   await notifyOrderStatus({
@@ -1578,7 +1542,7 @@ export async function updateOrderStatus(
     status,
   });
 
-  if (currentOrder.customer_phone) {
+  if (currentOrder.customer_phone && status !== ORDER_STATUS.STORE_HANDOFF) {
     const customerName = currentOrder.customer_name?.split(" ")[0] || "there";
     const orderNumber = result.rows[0].order_number;
     const statusNotification =
@@ -1588,58 +1552,23 @@ export async function updateOrderStatus(
             customerName,
             orderNumber,
           })
-        : status === ORDER_STATUS.OUT_FOR_DELIVERY
-          ? notifyWhatsAppOutForDelivery({
+        : status === ORDER_STATUS.CANCELLED
+          ? notifyWhatsAppOrderCancelled({
+              phone: currentOrder.customer_phone,
+              customerName,
+              orderNumber,
+            })
+          : sendOrderStatusUpdate({
               phone: currentOrder.customer_phone,
               orderNumber,
-              eta: "soon",
-            })
-          : status === ORDER_STATUS.DELIVERED
-            ? notifyWhatsAppOrderDelivered({
-                phone: currentOrder.customer_phone,
-                customerName,
-                orderNumber,
-              })
-            : status === ORDER_STATUS.CANCELLED
-              ? notifyWhatsAppOrderCancelled({
-                  phone: currentOrder.customer_phone,
-                  customerName,
-                  orderNumber,
-                })
-              : sendOrderStatusUpdate({
-                  phone: currentOrder.customer_phone,
-                  orderNumber,
-                  status,
-                  storeName: currentOrder.store_name || "BlipOut Store",
-                });
+              status,
+              storeName: currentOrder.store_name || "BlipOut Store",
+            });
 
     void statusNotification.catch((error) => {
       console.warn("[whatsapp] order status update failed", error?.message || error);
     });
 
-    if (status === ORDER_STATUS.DELIVERED) {
-      void enqueueReviewRequest({
-        phone: currentOrder.customer_phone,
-        customerName,
-        orderId,
-        orderNumber,
-      }).catch((error) => {
-        console.warn("[whatsapp] review request enqueue failed", error?.message || error);
-      });
-    }
-  }
-
-  if (status === ORDER_STATUS.READY_FOR_PICKUP && deliveryPartnerId) {
-    const riderResult = await client.query(
-      "select user_id from delivery_partners where id=$1",
-      [deliveryPartnerId],
-    );
-    if (riderResult.rows[0]?.user_id) {
-      await notifyRiderAvailable({
-        riderId: riderResult.rows[0].user_id,
-        order: result.rows[0],
-      });
-    }
   }
 
   return result.rows[0];

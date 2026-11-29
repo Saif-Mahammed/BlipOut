@@ -32,15 +32,47 @@ export async function createRazorpayOrder(payload) {
   return razorpay.orders.create(payload);
 }
 
-export async function createRazorpayRefund(paymentId, payload) {
-  const razorpay = getRazorpayInstance();
+export async function createRazorpayRefund(paymentId, payload, { idempotencyKey } = {}) {
+  assertRazorpayConfigured();
+  if (!paymentId) {
+    throw new AppError("Razorpay payment id is required for a refund.", 400, "PAYMENT_ID_REQUIRED");
+  }
+  if (!/^[A-Za-z0-9_-]{10,255}$/.test(String(idempotencyKey || ""))) {
+    throw new AppError("A valid refund idempotency key is required.", 400, "REFUND_IDEMPOTENCY_KEY_REQUIRED");
+  }
+
   try {
-    return await razorpay.payments.refund(paymentId, payload);
+    const response = await fetch(
+      `https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}/refund`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Basic ${Buffer.from(`${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`).toString("base64")}`,
+          "Content-Type": "application/json",
+          "X-Refund-Idempotency": idempotencyKey,
+        },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(10000),
+      },
+    );
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const description = result?.error?.description || result?.error?.reason || "Razorpay rejected the refund request.";
+      const uncertain = response.status === 409 || response.status === 429 || response.status >= 500;
+      throw new AppError(
+        uncertain ? "Razorpay refund result is uncertain; retry with the same idempotency key." : description,
+        uncertain ? 503 : 502,
+        uncertain ? "RAZORPAY_REFUND_UNCERTAIN" : "RAZORPAY_REFUND_REJECTED",
+        { providerStatus: response.status, providerCode: result?.error?.code || null },
+      );
+    }
+    return result;
   } catch (error) {
+    if (error instanceof AppError) throw error;
     throw new AppError(
-      error?.error?.description || error?.message || "Could not create Razorpay refund.",
-      502,
-      "RAZORPAY_REFUND_FAILED",
+      "Razorpay refund result is uncertain; retry with the same idempotency key.",
+      503,
+      "RAZORPAY_REFUND_UNCERTAIN",
     );
   }
 }

@@ -183,6 +183,9 @@ async function sendTemplateMessage({
   button,
   respectOptOut = true,
 }) {
+  if (templateId && !/^[A-Za-z0-9_-]{1,128}$/.test(templateId)) {
+    throw new AppError("MSG91 WhatsApp template name is invalid.", 500, "MSG91_TEMPLATE_INVALID");
+  }
   if (!assertWhatsAppConfig(templateId)) {
     return { sent: false, messageId: null, skipped: true };
   }
@@ -235,7 +238,7 @@ async function sendTemplateMessage({
 export async function sendWhatsAppOtp({ phone, otp, language = "en" }) {
   return sendTemplateMessage({
     phone,
-    templateId: env.msg91WhatsAppOtpTemplateId || env.msg91OtpTemplateName,
+    templateId: env.msg91WhatsAppOtpTemplateId,
     language,
     variables: [otp],
     button: { subtype: "url", type: "text", value: otp },

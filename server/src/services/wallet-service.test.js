@@ -23,6 +23,10 @@ function createWalletClient({ balance = 0 } = {}) {
         };
       }
 
+      if (sql.includes("insert into wallets")) {
+        return { rowCount: 1, rows: [] };
+      }
+
       if (sql.includes("update wallets set current_balance")) {
         return { rowCount: 1, rows: [] };
       }

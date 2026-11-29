@@ -99,6 +99,7 @@ export const ORDER_STATUS = {
   CONFIRMED: "confirmed",
   PREPARING: "preparing",
   READY_FOR_PICKUP: "ready_for_pickup",
+  STORE_HANDOFF: "store_handoff",
   OUT_FOR_DELIVERY: "out_for_delivery",
   DELIVERED: "delivered",
   CANCELLED: "cancelled",

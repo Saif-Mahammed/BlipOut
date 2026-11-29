@@ -13,6 +13,7 @@ import { requireAdminPortalIpAllowlist } from "./admin/ip-allowlist.js";
 import customerCarePanel from "./customer-care/index.js";
 import developerPanel from "./developer/index.js";
 import razorpayWebhook from "./routes/razorpay-webhook.js";
+import { receiveTelegramUpdate } from "./controllers/telegram-webhook-controller.js";
 import { getLivenessStatus, getReadinessStatus } from "./services/health-service.js";
 import apiRoutes from "./routes/index.js";
 import authRoutes from "./routes/auth-routes.js";
@@ -26,6 +27,7 @@ import { createRateLimiter } from "./middleware/rate-limit.js";
 import { attachLanguage } from "./middleware/language.js";
 import { enforcePlatformEnabled } from "./middleware/platform-lockdown.js";
 import { env } from "./config/env.js";
+import { asyncHandler } from "./utils/async-handler.js";
 
 const app = express();
 const adminPanelHtml = readFileSync(
@@ -71,12 +73,7 @@ function isAllowedOrigin(origin) {
     return true;
   }
 
-  try {
-    const { hostname, protocol } = new URL(origin);
-    return protocol === "https:" && hostname.endsWith(".vercel.app");
-  } catch {
-    return false;
-  }
+  return false;
 }
 
 const corsOptions = {
@@ -199,10 +196,11 @@ app.use((req, res, next) => {
   );
   next();
 });
+app.post("/webhooks/telegram", express.json({ limit: "20kb" }), asyncHandler(receiveTelegramUpdate));
 app.use("/webhooks", express.raw({ type: "application/json", limit: "512kb" }), razorpayWebhook);
 // Vision routes handle their own body parsing (15mb for images); skip global parser for them
 app.use((req, _res, next) => {
-  if (req.path.startsWith("/api/v1/vision")) return next();
+  if (req.path.startsWith("/api/v1/vision") || req.path.startsWith("/api/v1/vendor/ai-scan")) return next();
   express.json({ limit: "100kb" })(req, _res, next);
 });
 app.use(cookieParser());

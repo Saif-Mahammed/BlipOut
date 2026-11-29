@@ -5,11 +5,13 @@ import {
 } from "../config/constants.js";
 import { loadBusinessConfig } from "./config-service.js";
 import { refundToWallet } from "./wallet-service.js";
+import { calculateRefundableOrderAmount } from "./order-service.js";
 import { writeAuditLog } from "../utils/audit-log.js";
 import { AppError, assertCondition } from "../utils/app-error.js";
 
 const ELIGIBLE_DISPUTE_STATUSES = new Set([
   ORDER_STATUS.DELIVERED,
+  ORDER_STATUS.STORE_HANDOFF,
   ORDER_STATUS.DISPUTED,
 ]);
 
@@ -149,12 +151,46 @@ export async function addDisputeMessage(client, { actor, disputeId, message, att
 }
 
 export async function resolveDispute(client, { actor, disputeId, input }) {
-  const disputeResult = await client.query("select * from disputes where id = $1", [disputeId]);
+  const disputeResult = await client.query("select * from disputes where id = $1 for update", [disputeId]);
   if (!disputeResult.rowCount) {
     throw new AppError("Dispute not found.", 404, "DISPUTE_NOT_FOUND");
   }
 
   const dispute = disputeResult.rows[0];
+  if ([DISPUTE_STATUS.RESOLVED_FOR_USER, DISPUTE_STATUS.RESOLVED_FOR_STORE, DISPUTE_STATUS.REJECTED].includes(dispute.status)) {
+    throw new AppError("This dispute has already been resolved.", 409, "DISPUTE_ALREADY_RESOLVED");
+  }
+
+  const refundAmount = Math.round(Number(input.refundAmount || 0) * 100) / 100;
+  let order = null;
+  if (refundAmount > 0) {
+    if (input.status !== DISPUTE_STATUS.RESOLVED_FOR_USER || !dispute.order_id) {
+      throw new AppError("A refund requires a dispute resolution for the customer.", 400, "DISPUTE_REFUND_STATUS_INVALID");
+    }
+    const orderResult = await client.query("select * from orders where id = $1 for update", [dispute.order_id]);
+    order = orderResult.rows[0];
+    if (!order) throw new AppError("The dispute order was not found.", 404, "ORDER_NOT_FOUND");
+
+    const priorRefunds = await client.query(
+      `select coalesce(sum(total_amount), 0) as refunded
+       from payments
+       where order_id = $1
+         and payment_purpose in ($2, $3)
+         and status in ($4, $5)`,
+      [dispute.order_id, "order_refund", "wallet_refund", "paid", "refunded"],
+    );
+    const remainingRefundable = Math.round(
+      Math.max(0, calculateRefundableOrderAmount(order) - Number(priorRefunds.rows[0]?.refunded || 0)) * 100,
+    ) / 100;
+    if (refundAmount > remainingRefundable) {
+      throw new AppError(
+        "The requested refund exceeds the remaining refundable order amount.",
+        400,
+        "DISPUTE_REFUND_AMOUNT_EXCEEDED",
+        { remainingRefundable },
+      );
+    }
+  }
 
   const result = await client.query(
     `
@@ -173,22 +209,19 @@ export async function resolveDispute(client, { actor, disputeId, input }) {
     [
       disputeId,
       input.status,
-      input.refundAmount ?? 0,
+      refundAmount,
       input.resolutionSummary,
       input.adminNotes ?? null,
       actor.profile.id,
     ]
   );
 
-  if (Number(input.refundAmount || 0) > 0 && dispute.order_id) {
-    const orderResult = await client.query("select * from orders where id = $1", [dispute.order_id]);
-    const order = orderResult.rows[0];
-
+  if (refundAmount > 0 && order) {
     await refundToWallet(client, {
       orderId: order.id,
       userId: order.user_id,
       storeId: order.store_id,
-      amount: input.refundAmount,
+      amount: refundAmount,
       referenceType: "dispute",
       referenceId: disputeId,
       note: `Refund issued for dispute ${disputeId}`,

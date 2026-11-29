@@ -1,20 +1,23 @@
 Initial VPS run
 ===============
 
-1. Clone or pull the repo on the VPS.
+1. Create a dedicated system account and clone the repo at `/var/www/BlipOut`.
+   The setup script intentionally rejects checkouts below `/root`.
 2. From the repo root, create the backend env file:
    `cp server/.env.example server/.env`
 3. Edit `server/.env` and fill the production values from `infra/vps/requirements.txt`.
-4. Optional but recommended if this VPS will serve the API domain directly:
+4. If this VPS will serve the API domain directly, set:
    `export API_DOMAIN=api.blipout.com`
 5. Run the one-shot setup:
    `bash infra/vps/setup.sh`
 
 What setup.sh does
 - installs Node.js 22, Redis, and Caddy
+- creates the non-login `blipout` service account and upload directories
+- restricts `server/.env` to root and the service group (`0640`)
 - installs npm dependencies
 - runs backend migrations
-- installs a systemd service named `blipout-backend`
+- installs a hardened systemd service named `blipout-backend` running as `blipout`
 - enables and starts Redis + backend
 - optionally installs the Caddy reverse proxy config when `API_DOMAIN` is set
 
@@ -26,5 +29,9 @@ Useful commands after setup
 - reload Caddy: `sudo systemctl reload caddy`
 
 Deploy update after pushing new code
-- `git pull`
+- `cd /var/www/BlipOut && sudo -u blipout git pull --ff-only origin main`
 - `bash infra/vps/update.sh`
+
+The database is external PostgreSQL. Before the first setup, confirm its firewall allows
+the VPS source address and its TLS certificate is trusted. Open only SSH (22), HTTP (80),
+and HTTPS (443) in the VPS firewall; keep Redis and PostgreSQL private.
