@@ -229,7 +229,7 @@ export async function listUsers(req, res) {
 
 export async function updateStoreOnboarding(req, res) {
   const status = String(req.body?.onboardingStatus || "").trim();
-  if (!["pending", "approved", "rejected"].includes(status)) {
+  if (!["pending", "approved", "rejected", "suspended"].includes(status)) {
     res.status(400).json({ success: false, error: "Invalid onboarding status" });
     return;
   }
@@ -238,7 +238,7 @@ export async function updateStoreOnboarding(req, res) {
     `
       update stores
       set onboarding_status = $2,
-          is_active = case when $2 = 'approved' then true else is_active end,
+          is_active = case when $2 = 'approved' then true when $2 = 'suspended' then false else is_active end,
           required_photos_uploaded = case when $2 = 'approved' then true else required_photos_uploaded end,
           photos_approved = case when $2 = 'approved' then true else photos_approved end,
           status = case

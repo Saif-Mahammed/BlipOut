@@ -313,6 +313,7 @@ export async function verifyWidgetOtp(req, res) {
       headers: {
         "Content-Type": "application/json",
         Accept: "application/json",
+        authkey: process.env.MSG91_AUTH_KEY,
       },
       body: JSON.stringify({
         authkey: process.env.MSG91_AUTH_KEY,
@@ -329,6 +330,13 @@ export async function verifyWidgetOtp(req, res) {
     throw new AppError("MSG91 could not verify this access token.", 502, "MSG91_VERIFICATION_FAILED");
   }
   if (verification?.type !== "success") {
+    if (String(verification?.code) === "418") {
+      throw new AppError(
+        "MSG91 has not allowlisted this server's outbound IP address. Contact support to enable OTP sign-in.",
+        503,
+        "MSG91_IP_NOT_ALLOWLISTED",
+      );
+    }
     throw new AppError("The MSG91 OTP verification is invalid or expired.", 401, "MSG91_ACCESS_TOKEN_INVALID");
   }
 

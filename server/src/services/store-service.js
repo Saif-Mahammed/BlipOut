@@ -308,6 +308,17 @@ export async function updateStoreDetails(client, { actor, storeId, input }) {
     : false;
   const gstin = canUseGst && gstRegistered !== false ? input.gstin ?? null : null;
 
+  let routeToday = null;
+  if (input.routePoint) {
+    const pointTime = input.routePoint.at || input.locationUpdatedAt || new Date().toISOString();
+    const pointDay = pointTime.slice(0, 10);
+    const existingPoints = Array.isArray(currentStore.route_today) ? currentStore.route_today : [];
+    routeToday = existingPoints
+      .filter((point) => String(point.at || "").slice(0, 10) === pointDay)
+      .concat([{ lat: input.routePoint.lat, lng: input.routePoint.lng, at: pointTime }])
+      .slice(-200);
+  }
+
   if (
     actor.profile.default_role !== ROLES.ADMIN &&
     String(currentStore.owner_user_id) !== String(actor.profile.id)
@@ -340,6 +351,8 @@ export async function updateStoreDetails(client, { actor, storeId, input }) {
         is_open = coalesce($17, is_open),
         delivery_enabled = coalesce($18, delivery_enabled),
         pickup_enabled = coalesce($19, pickup_enabled),
+        specials = coalesce($20::jsonb, specials),
+        route_today = coalesce($21::jsonb, route_today),
         updated_at = now()
       where id = $1
       returning *
@@ -364,6 +377,8 @@ export async function updateStoreDetails(client, { actor, storeId, input }) {
       typeof input.isOpen === "boolean" ? input.isOpen : null,
       typeof input.deliveryEnabled === "boolean" ? input.deliveryEnabled : null,
       typeof input.pickupEnabled === "boolean" ? input.pickupEnabled : null,
+      input.specials === undefined ? null : JSON.stringify(input.specials),
+      routeToday === null ? null : JSON.stringify(routeToday),
     ]
   );
 

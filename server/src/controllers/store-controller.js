@@ -31,6 +31,9 @@ function sanitizeStoreInput(input) {
     state: sanitizeText(input.state),
     pincode: sanitizeText(input.pincode),
     billingAddress: sanitizeText(input.billingAddress),
+    specials: Array.isArray(input.specials)
+      ? input.specials.map((special) => ({ ...special, name: sanitizeText(special.name) }))
+      : input.specials,
   };
 }
 

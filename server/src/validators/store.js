@@ -37,6 +37,11 @@ export const updateStoreSchema = z.object({
     price: z.number().nonnegative().nullable().optional(),
   })).max(30).optional(),
   specialsUpdatedAt: z.string().datetime().optional(),
+  routePoint: z.object({
+    lat: z.number().finite().min(-90).max(90),
+    lng: z.number().finite().min(-180).max(180),
+    at: z.string().datetime().optional(),
+  }).optional(),
   isOpen: z.boolean().optional(),
   deliveryEnabled: z.boolean().optional(),
   pickupEnabled: z.boolean().optional(),
