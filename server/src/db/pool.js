@@ -9,6 +9,7 @@ export function getPool() {
     const ssl = env.nodeEnv === "production"
       ? {
           rejectUnauthorized: true,
+          ...(env.databaseSslServername ? { servername: env.databaseSslServername } : {}),
           ...(env.databaseSslCaFile ? { ca: fs.readFileSync(env.databaseSslCaFile, "utf8") } : {}),
         }
       : false;

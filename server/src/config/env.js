@@ -50,6 +50,7 @@ export const env = {
       ? ""
       : process.env.LOCAL_DATABASE_URL || DEFAULT_LOCAL_DATABASE_URL),
   databaseSslCaFile: process.env.DATABASE_SSL_CA_FILE || "",
+  databaseSslServername: process.env.DATABASE_SSL_SERVERNAME || "",
   authProvider: process.env.AUTH_PROVIDER || "local",
   localAuthJwtSecret:
     process.env.LOCAL_AUTH_JWT_SECRET ||
