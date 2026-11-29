@@ -90,9 +90,10 @@ export async function refundCustomerAndReversePayout(client, order, reason) {
 
   if (gatewayRefundAmount > 0) {
     const gatewayPayment = await findRefundableRazorpayPayment(client, order.id);
-    if (gatewayPayment?.gateway_txn_id?.startsWith("pay_")) {
+    const gatewayPaymentId = gatewayPayment?.gateway_txn_id || gatewayPayment?.metadata_json?.sharedGatewayPaymentId;
+    if (gatewayPaymentId?.startsWith("pay_")) {
       try {
-        const refund = await createRazorpayRefund(gatewayPayment.gateway_txn_id, {
+        const refund = await createRazorpayRefund(gatewayPaymentId, {
           amount: Math.round(gatewayRefundAmount * 100),
           notes: {
             order_id: order.id,
@@ -118,7 +119,7 @@ export async function refundCustomerAndReversePayout(client, order, reason) {
           referenceId: order.id,
           metadataJson: {
             source: "razorpay_refund",
-            originalPaymentId: gatewayPayment.gateway_txn_id,
+            originalPaymentId: gatewayPaymentId,
             refundId: refund.id,
             reason,
           },
@@ -127,7 +128,7 @@ export async function refundCustomerAndReversePayout(client, order, reason) {
         walletRefundAmount = roundMoney(walletRefundAmount + gatewayRefundAmount);
         console.warn("[orders] Razorpay refund failed; falling back to wallet refund", {
           orderId: order.id,
-          paymentId: gatewayPayment.gateway_txn_id,
+          paymentId: gatewayPaymentId,
           message: error?.message,
         });
       }
@@ -464,7 +465,7 @@ export async function previewOrder(client, { actor, input }) {
   };
 }
 
-export async function placeOrder(client, { actor, input }) {
+export async function placeOrder(client, { actor, input, verifiedGatewayPayment = null }) {
   const businessConfig = await loadBusinessConfig(client);
   assertOptionalCheckoutFeatures({ businessConfig, input });
   const store = await loadStore(client, input.storeId);
@@ -609,7 +610,8 @@ export async function placeOrder(client, { actor, input }) {
 
   const gatewayAmount = roundMoney(grandTotal - walletAmount);
   const hasVerifiedGatewayPayment = Boolean(
-    input.gatewayOrderId && input.gatewayPaymentId && input.gatewaySignature,
+    verifiedGatewayPayment ||
+    (input.gatewayOrderId && input.gatewayPaymentId && input.gatewaySignature),
   );
   const hasPaidGatewayPaymentLink = Boolean(input.gatewayPaymentLinkId);
   let verifiedGatewayTransfer = null;
@@ -658,6 +660,40 @@ export async function placeOrder(client, { actor, input }) {
         "PAYMENT_AMOUNT_MISMATCH",
       );
       gatewayPaymentId = paymentLink.payments?.[0]?.payment_id || input.gatewayPaymentId || paymentLink.id;
+    } else if (verifiedGatewayPayment) {
+      const razorpayOrder = verifiedGatewayPayment.order;
+      assertRazorpayOrderContext(razorpayOrder, {
+        userId: actor.profile.id,
+        purpose: "store_order",
+      });
+      const notes = razorpayOrder.notes || {};
+      const authorizedStoreIds = String(notes.storeIds || notes.storeId || "")
+        .split(",")
+        .map((value) => value.trim())
+        .filter(Boolean);
+      assertCondition(
+        notes.checkoutSessionId === verifiedGatewayPayment.checkoutSessionId &&
+          authorizedStoreIds.includes(String(input.storeId)),
+        "This checkout payment does not include this store.",
+        400,
+        "PAYMENT_STORE_MISMATCH",
+      );
+      assertCondition(
+        Number(razorpayOrder.amount) >= Math.round(gatewayAmount * 100),
+        "Payment amount is less than the order total.",
+        400,
+        "PAYMENT_AMOUNT_MISMATCH",
+      );
+      verifiedGatewayTransfer = verifiedGatewayPayment.transfersByStoreId?.[input.storeId] || null;
+      const transferAmountPaise = Number(verifiedGatewayTransfer?.amount || 0);
+      if (verifiedGatewayTransfer) {
+        assertCondition(
+          transferAmountPaise === Math.round(storePayoutAmount * 100),
+          "Seller transfer amount does not match the order payout.",
+          400,
+          "PAYMENT_TRANSFER_AMOUNT_MISMATCH",
+        );
+      }
     } else {
       verifyRazorpaySignature({
         razorpayOrderId: input.gatewayOrderId,
@@ -669,8 +705,12 @@ export async function placeOrder(client, { actor, input }) {
         userId: actor.profile.id,
         purpose: "store_order",
       });
+      const authorizedStoreIds = String(razorpayOrder.notes?.storeIds || razorpayOrder.notes?.storeId || "")
+        .split(",")
+        .map((value) => value.trim())
+        .filter(Boolean);
       assertCondition(
-        razorpayOrder.notes?.storeId === input.storeId,
+        authorizedStoreIds.includes(String(input.storeId)),
         "Payment store mismatch.",
         400,
         "PAYMENT_STORE_MISMATCH",
@@ -681,7 +721,9 @@ export async function placeOrder(client, { actor, input }) {
         400,
         "PAYMENT_AMOUNT_MISMATCH",
       );
-      verifiedGatewayTransfer = razorpayOrder.transfers?.[0] || null;
+      verifiedGatewayTransfer = razorpayOrder.transfers?.find((transfer) =>
+        String(transfer.notes?.storeId || "") === String(input.storeId)
+      ) || razorpayOrder.transfers?.[0] || null;
       const transferAmountPaise = Number(verifiedGatewayTransfer?.amount || 0);
       if (verifiedGatewayTransfer) {
         assertCondition(
@@ -698,6 +740,7 @@ export async function placeOrder(client, { actor, input }) {
       `
         select
           p.id,
+          p.metadata_json as payment_metadata_json,
           o.*
         from payments p
         join orders o on o.id = p.order_id
@@ -711,8 +754,15 @@ export async function placeOrder(client, { actor, input }) {
       `,
       [input.gatewayPaymentId, input.gatewayPaymentLinkId ?? null],
     );
-    if (duplicateGatewayPayment.rowCount) {
+      if (duplicateGatewayPayment.rowCount) {
       const existingOrder = duplicateGatewayPayment.rows[0];
+        const sameCheckoutSession = Boolean(
+          verifiedGatewayPayment?.checkoutSessionId &&
+          existingOrder.payment_metadata_json?.checkoutSessionId === verifiedGatewayPayment.checkoutSessionId,
+        );
+        if (sameCheckoutSession) {
+          // One verified Razorpay capture may settle several store orders in this atomic checkout.
+        } else {
       assertCondition(
         existingOrder.user_id === actor.profile.id && existingOrder.store_id === input.storeId,
         "This gateway payment has already been used.",
@@ -720,6 +770,7 @@ export async function placeOrder(client, { actor, input }) {
         "GATEWAY_PAYMENT_ALREADY_USED",
       );
       return existingOrder;
+        }
     }
   }
   const orderResult = await client.query(
@@ -956,7 +1007,9 @@ export async function placeOrder(client, { actor, input }) {
       storeId: input.storeId,
       paymentPurpose: PAYMENT_PURPOSE.ORDER_PAYMENT,
       gatewayProvider: hasVerifiedGatewayPayment || hasPaidGatewayPaymentLink ? "razorpay" : input.paymentMethod,
-      gatewayTxnId: input.gatewayPaymentId ?? null,
+        gatewayTxnId: verifiedGatewayPayment
+          ? (verifiedGatewayPayment.recordGatewayTxn ? input.gatewayPaymentId : null)
+          : input.gatewayPaymentId ?? null,
       amount: gatewayAmount,
       taxAmount: 0,
       totalAmount: gatewayAmount,
@@ -965,6 +1018,10 @@ export async function placeOrder(client, { actor, input }) {
       referenceType: "order",
       referenceId: order.id,
       metadataJson: {
+          ...(verifiedGatewayPayment ? {
+            checkoutSessionId: verifiedGatewayPayment.checkoutSessionId,
+            sharedGatewayPaymentId: input.gatewayPaymentId,
+          } : {}),
         source: hasVerifiedGatewayPayment
           ? (verifiedGatewayTransfer ? "razorpay_route" : "razorpay_platform_hold")
           : hasPaidGatewayPaymentLink
@@ -1229,11 +1286,11 @@ export async function updateOrderStatus(
 
   if (actor.profile.default_role === ROLES.STORE_OWNER) {
     const ownerTransitions = {
-      [ORDER_STATUS.PENDING]: [ORDER_STATUS.CONFIRMED, ORDER_STATUS.CANCELLED],
+      [ORDER_STATUS.PENDING]: [ORDER_STATUS.CONFIRMED, ORDER_STATUS.PREPARING, ORDER_STATUS.CANCELLED],
       [ORDER_STATUS.CONFIRMED]: [ORDER_STATUS.PREPARING, ORDER_STATUS.CANCELLED],
       [ORDER_STATUS.PREPARING]: [ORDER_STATUS.OUT_FOR_DELIVERY],
       [ORDER_STATUS.OUT_FOR_DELIVERY]: [ORDER_STATUS.DELIVERED, ORDER_STATUS.DELIVERY_FAILED],
-      [ORDER_STATUS.READY_FOR_PICKUP]: [ORDER_STATUS.OUT_FOR_DELIVERY],
+      [ORDER_STATUS.READY_FOR_PICKUP]: [ORDER_STATUS.OUT_FOR_DELIVERY, "picked_up"],
       assigned_to_partner: [ORDER_STATUS.OUT_FOR_DELIVERY],
       picked_up: [ORDER_STATUS.OUT_FOR_DELIVERY, ORDER_STATUS.DELIVERED],
       in_transit: [ORDER_STATUS.OUT_FOR_DELIVERY, ORDER_STATUS.DELIVERED],
@@ -1249,6 +1306,7 @@ export async function updateOrderStatus(
 
   if (
     [ORDER_STATUS.OUT_FOR_DELIVERY, "picked_up", "in_transit"].includes(status) &&
+    actor.profile.default_role !== ROLES.STORE_OWNER &&
     !currentOrder.pickup_proof_url &&
     !currentOrder.pickup_photo_url
   ) {
@@ -1267,7 +1325,9 @@ export async function updateOrderStatus(
         "DELIVERY_PROOF_REQUIRED",
       );
     }
-    await validateDeliveryCompletion(client, orderId);
+    await validateDeliveryCompletion(client, orderId, {
+      storeOwnerWorkflow: actor.profile.default_role === ROLES.STORE_OWNER,
+    });
   }
 
 	  if (status === ORDER_STATUS.DELIVERY_FAILED) {

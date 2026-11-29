@@ -25,10 +25,19 @@ import {
 } from "../validators/order.js";
 import { ROLES } from "../config/constants.js";
 import { validateCoupon } from "../services/coupon-service.js";
+import { createMultiStoreWalletOrders } from "../services/multi-store-checkout-service.js";
 
 const router = Router();
 
 router.get("/", asyncHandler(getOrders));
+router.post("/checkout", requireRole(ROLES.CUSTOMER, ROLES.ADMIN), asyncHandler(async (req, res) => {
+  const checkout = await createMultiStoreWalletOrders({
+    actor: req.auth,
+    body: req.body,
+    idempotencyKey: req.get("Idempotency-Key"),
+  });
+  res.status(checkout.duplicate ? 200 : 201).json({ success: true, data: checkout });
+}));
 router.post("/apply-coupon", asyncHandler(async (req, res) => {
   const data = await validateCoupon({
     code: req.body?.code,

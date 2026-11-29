@@ -320,6 +320,9 @@ export async function updateStoreDetails(client, { actor, storeId, input }) {
         gst_registered = coalesce($8, gst_registered),
         gstin = case when $8 = false then null else coalesce($9, gstin) end,
         billing_address = coalesce($10, billing_address),
+        is_open = coalesce($11, is_open),
+        delivery_enabled = coalesce($12, delivery_enabled),
+        pickup_enabled = coalesce($13, pickup_enabled),
         updated_at = now()
       where id = $1
       returning *
@@ -335,6 +338,9 @@ export async function updateStoreDetails(client, { actor, storeId, input }) {
       gstRegistered,
       gstin,
       input.billingAddress ?? null,
+      typeof input.isOpen === "boolean" ? input.isOpen : null,
+      typeof input.deliveryEnabled === "boolean" ? input.deliveryEnabled : null,
+      typeof input.pickupEnabled === "boolean" ? input.pickupEnabled : null,
     ]
   );
 

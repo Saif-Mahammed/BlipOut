@@ -74,7 +74,7 @@ export async function addOrderProof(client, { actor, orderId, proofType, file, n
   return result.rows[0];
 }
 
-export async function validateDeliveryCompletion(client, orderId) {
+export async function validateDeliveryCompletion(client, orderId, { storeOwnerWorkflow = false } = {}) {
   const businessConfig = await loadBusinessConfig(client);
 
   if (!businessConfig.featureFlags[FEATURE_FLAGS.DELIVERY_PROOF_ENFORCED]) {
@@ -92,7 +92,7 @@ export async function validateDeliveryCompletion(client, orderId) {
 
   const proofSet = new Set(proofs.rows.map((row) => row.proof_type));
 
-  if (businessConfig.appSettings[APP_SETTINGS.REQUIRE_PICKUP_PROOF]) {
+  if (!storeOwnerWorkflow && businessConfig.appSettings[APP_SETTINGS.REQUIRE_PICKUP_PROOF]) {
     assertCondition(
       proofSet.has(PROOF_TYPES.PICKUP),
       "Pickup proof is required before completing this order.",
@@ -101,7 +101,7 @@ export async function validateDeliveryCompletion(client, orderId) {
     );
   }
 
-  if (businessConfig.appSettings[APP_SETTINGS.REQUIRE_PACKAGE_PROOF]) {
+  if (!storeOwnerWorkflow && businessConfig.appSettings[APP_SETTINGS.REQUIRE_PACKAGE_PROOF]) {
     assertCondition(
       proofSet.has(PROOF_TYPES.PACKAGE),
       "Package proof is required before completing this order.",
