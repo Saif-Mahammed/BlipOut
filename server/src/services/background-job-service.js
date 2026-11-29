@@ -306,6 +306,13 @@ export async function runBackgroundJobsOnce() {
   });
 }
 
+export function getWatchdogStatus() {
+  return {
+    running: Boolean(watchdogTimer),
+    intervalMs: WATCHDOG_INTERVAL_MS,
+  };
+}
+
 export function startBackgroundJobRunner() {
   if (!jobTimer) {
     jobTimer = setInterval(() => {
