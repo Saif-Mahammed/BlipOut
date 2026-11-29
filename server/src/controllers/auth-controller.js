@@ -1,4 +1,5 @@
 import { createHash } from "crypto";
+import crypto from "node:crypto";
 import jwt from "jsonwebtoken";
 import {
   loginWithLocalAuth,
@@ -11,6 +12,7 @@ import {
 } from "../auth/session-cookie.js";
 import { query } from "../db/pool.js";
 import { signLocalAccessToken } from "../auth/local-auth-provider.js";
+import { withTransaction } from "../db/transaction.js";
 import {
   consumePhoneOtp,
   createAndSendPhoneOtp,
@@ -19,6 +21,9 @@ import {
 import { ensureRedisConnection } from "../lib/redis.js";
 import { ROLES } from "../config/constants.js";
 import { env } from "../config/env.js";
+import { AppError } from "../utils/app-error.js";
+import { normalizeIndianPhone } from "../services/otp-service.js";
+import { isFounderIdentity } from "../auth/admin-identity.js";
 
 function getBearerToken(req) {
   const authHeader = req.headers.authorization || "";
@@ -101,6 +106,7 @@ export async function registerLocalAccount(req, res) {
     ...req.body,
     phone: verified.phone,
     phoneVerified: env.signupPhoneOtpRequired,
+    emailVerified: false,
   });
   await consumePhoneOtp(verified.otpId);
   sendAuthPayload(res, 201, data);
@@ -186,6 +192,162 @@ export async function registerPhoneAccount(req, res) {
     success: false,
     error: "Phone-only signup has been disabled. Verify your phone once, then create an email and password account.",
     code: "PHONE_ONLY_SIGNUP_DISABLED",
+  });
+}
+
+function normalizeWidgetIdentifier(identifier) {
+  const value = String(identifier || "").trim();
+  if (value.includes("@")) {
+    const email = value.toLowerCase();
+    if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      throw new AppError("MSG91 returned an invalid verified identifier.", 401, "MSG91_IDENTIFIER_INVALID");
+    }
+    return { type: "email", email, phone: null };
+  }
+
+  const phone = normalizeIndianPhone(value);
+  if (!phone) {
+    throw new AppError("MSG91 returned an invalid verified identifier.", 401, "MSG91_IDENTIFIER_INVALID");
+  }
+  return { type: "phone", email: null, phone };
+}
+
+async function findOrCreateWidgetProfile(identifier) {
+  return withTransaction(async (client) => {
+    const lookupSql = identifier.type === "email"
+      ? "select * from profiles where email = $1 limit 1 for update"
+      : "select * from profiles where phone = $1 limit 1 for update";
+    const lookupValue = identifier.type === "email" ? identifier.email : identifier.phone;
+    const isFounder = isFounderIdentity({ verifiedIdentifier: identifier });
+    let result = await client.query(lookupSql, [lookupValue]);
+    let profile = result.rows[0];
+
+    if (profile && (profile.deleted_at || profile.is_active === false)) {
+      throw new AppError("This account is disabled. Contact BlipOut support.", 403, "AUTH_ACCOUNT_DISABLED");
+    }
+
+    if (!profile) {
+      const fullName = identifier.type === "email"
+        ? identifier.email.split("@")[0].slice(0, 120) || "BlipOut User"
+        : "BlipOut User";
+      const authSubject = `msg91:${crypto.randomUUID()}`;
+      const defaultRole = isFounder ? ROLES.ADMIN : ROLES.CUSTOMER;
+      const insertSql = identifier.type === "email"
+        ? `insert into profiles (
+             auth_subject, auth_provider, email, full_name, default_role,
+             email_verified, phone_verified
+           ) values ($1, 'local', $2, $3, $4, true, false)
+           on conflict (email) do nothing
+           returning *`
+        : `insert into profiles (
+             auth_subject, auth_provider, phone, full_name, default_role,
+             email_verified, phone_verified
+           ) values ($1, 'local', $2, $3, $4, false, true)
+           on conflict (phone) where phone is not null do nothing
+           returning *`;
+      const insertValues = identifier.type === "email"
+        ? [authSubject, identifier.email, fullName, defaultRole]
+        : [authSubject, identifier.phone, fullName, defaultRole];
+      result = await client.query(insertSql, insertValues);
+      profile = result.rows[0];
+
+      // A concurrent widget login may have created this verified identity first.
+      if (!profile) {
+        result = await client.query(lookupSql, [lookupValue]);
+        profile = result.rows[0];
+      }
+      if (!profile) {
+        throw new AppError("Could not create the verified account.", 500, "AUTH_PROFILE_CREATE_FAILED");
+      }
+      if (profile.deleted_at || profile.is_active === false) {
+        throw new AppError("This account is disabled. Contact BlipOut support.", 403, "AUTH_ACCOUNT_DISABLED");
+      }
+    }
+
+    const effectiveRole = isFounder
+      ? ROLES.ADMIN
+      : profile.default_role === ROLES.ADMIN ? ROLES.CUSTOMER : profile.default_role || ROLES.CUSTOMER;
+    const updated = await client.query(
+      `update profiles
+       set default_role = $2,
+           email_verified = email_verified or $3,
+           phone_verified = phone_verified or $4,
+           updated_at = now()
+       where id = $1
+       returning *`,
+      [profile.id, effectiveRole, identifier.type === "email", identifier.type === "phone"],
+    );
+    profile = updated.rows[0];
+    await client.query("delete from user_roles where user_id = $1", [profile.id]);
+
+    await client.query(
+      `insert into user_roles (user_id, role_id)
+       select $1, id from roles where key = $2
+       on conflict (user_id, role_id) do nothing`,
+      [profile.id, effectiveRole],
+    );
+    const rolesResult = await client.query(
+      `select r.key
+       from user_roles ur
+       join roles r on r.id = ur.role_id
+       where ur.user_id = $1
+       order by r.key asc`,
+      [profile.id],
+    );
+    return { ...profile, roles: rolesResult.rows.map((row) => row.key) };
+  });
+}
+
+export async function verifyWidgetOtp(req, res) {
+  const accessToken = typeof req.body?.accessToken === "string"
+    ? req.body.accessToken.trim()
+    : "";
+  if (!accessToken || accessToken.length > 4096) {
+    throw new AppError("A valid MSG91 access token is required.", 400, "MSG91_ACCESS_TOKEN_REQUIRED");
+  }
+  if (!process.env.MSG91_AUTH_KEY) {
+    throw new AppError("MSG91 authentication is not configured.", 503, "MSG91_NOT_CONFIGURED");
+  }
+
+  let response;
+  try {
+    response = await fetch("https://control.msg91.com/api/v5/widget/verifyAccessToken", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        authkey: process.env.MSG91_AUTH_KEY,
+        "access-token": accessToken,
+      }),
+      signal: AbortSignal.timeout(8000),
+    });
+  } catch {
+    throw new AppError("MSG91 verification is temporarily unavailable.", 502, "MSG91_VERIFICATION_UNAVAILABLE");
+  }
+
+  const verification = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new AppError("MSG91 could not verify this access token.", 502, "MSG91_VERIFICATION_FAILED");
+  }
+  if (verification?.type !== "success") {
+    throw new AppError("The MSG91 OTP verification is invalid or expired.", 401, "MSG91_ACCESS_TOKEN_INVALID");
+  }
+
+  const identifier = normalizeWidgetIdentifier(verification.message);
+  const profile = await findOrCreateWidgetProfile(identifier);
+  const token = signLocalAccessToken(profile);
+  return sendAuthPayload(res, 200, {
+    token,
+    profile: {
+      id: profile.id,
+      email: profile.email,
+      fullName: profile.full_name,
+      phone: profile.phone,
+      role: profile.default_role,
+      roles: profile.roles.length ? profile.roles : [profile.default_role],
+    },
   });
 }
 

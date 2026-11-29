@@ -47,6 +47,30 @@ export async function addOrderProof(client, { actor, orderId, proofType, file, n
     ]
   );
 
+  if (proofType === PROOF_TYPES.PICKUP) {
+    await client.query(
+      `update orders
+       set pickup_photo_url = coalesce(pickup_photo_url, $2),
+           pickup_proof_url = coalesce(pickup_proof_url, $2),
+           pickup_photo_at = coalesce(pickup_photo_at, now()),
+           pickup_proof_uploaded_at = coalesce(pickup_proof_uploaded_at, now()),
+           updated_at = now()
+       where id = $1`,
+      [orderId, publicFileUrl(path.basename(file.path))],
+    );
+  } else if (proofType === PROOF_TYPES.HANDOVER) {
+    await client.query(
+      `update orders
+       set dropoff_photo_url = coalesce(dropoff_photo_url, $2),
+           delivery_proof_url = coalesce(delivery_proof_url, $2),
+           dropoff_photo_at = coalesce(dropoff_photo_at, now()),
+           delivery_proof_uploaded_at = coalesce(delivery_proof_uploaded_at, now()),
+           updated_at = now()
+       where id = $1`,
+      [orderId, publicFileUrl(path.basename(file.path))],
+    );
+  }
+
   return result.rows[0];
 }
 

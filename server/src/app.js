@@ -15,7 +15,9 @@ import developerPanel from "./developer/index.js";
 import razorpayWebhook from "./routes/razorpay-webhook.js";
 import { getLivenessStatus, getReadinessStatus } from "./services/health-service.js";
 import apiRoutes from "./routes/index.js";
+import adminRoutes from "./routes/admin-routes.js";
 import authRoutes from "./routes/auth-routes.js";
+import { verifyWidgetOtp } from "./controllers/auth-controller.js";
 import publicRoutes from "./routes/public-routes.js";
 import { requireAuth } from "./middleware/auth.js";
 import { errorHandler } from "./middleware/error-handler.js";
@@ -23,6 +25,7 @@ import { notFoundHandler } from "./middleware/not-found.js";
 import { attachRequestContext } from "./middleware/request-context.js";
 import { requestLogger } from "./middleware/request-logger.js";
 import { createRateLimiter } from "./middleware/rate-limit.js";
+import { asyncHandler } from "./utils/async-handler.js";
 import { attachLanguage } from "./middleware/language.js";
 import { enforcePlatformEnabled } from "./middleware/platform-lockdown.js";
 import { env } from "./config/env.js";
@@ -295,8 +298,20 @@ app.get(["/developer-portal", "/developer-portal/panel"], (req, res) => {
 });
 
 app.use(enforcePlatformEnabled);
+app.post(
+  "/api/auth/verify-widget-otp",
+  createRateLimiter({
+    prefix: "msg91-widget-otp",
+    max: env.rateLimitAuthMax,
+    windowMs: 15 * 60 * 1000,
+    keyBy: "ip",
+    requireRedis: env.nodeEnv === "production",
+  }),
+  asyncHandler(verifyWidgetOtp),
+);
 app.use("/api/v1/public", publicRoutes);
 app.use("/api/v1/auth", authRoutes);
+app.use("/api/admin", requireAuth, adminRoutes);
 app.use("/api/v1", requireAuth, apiRoutes);
 app.use(notFoundHandler);
 app.use(errorHandler);

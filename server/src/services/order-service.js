@@ -47,7 +47,6 @@ import { paginationEnvelope, parsePagination } from "../utils/pagination.js";
 import {
   notifyOrderPlaced,
   notifyOrderStatus,
-  notifyRiderAvailable,
 } from "./notification-service.js";
 import {
   assertRazorpayOrderContext,
@@ -245,113 +244,6 @@ async function enqueueReviewRequest({ phone, customerName, orderId, orderNumber 
       console.warn("[whatsapp] delayed review request failed", error?.message || error);
     });
   }, 30 * 60 * 1000).unref?.();
-}
-
-function hashToUnit(value = "") {
-  const hash = crypto.createHash("sha1").update(String(value)).digest("hex");
-  return Number.parseInt(hash.slice(0, 8), 16) / 0xffffffff;
-}
-
-function buildPartnerCoordinates(partner, store) {
-  if (
-    Number.isFinite(Number(partner?.last_latitude)) &&
-    Number.isFinite(Number(partner?.last_longitude))
-  ) {
-    return {
-      latitude: Number(partner.last_latitude),
-      longitude: Number(partner.last_longitude),
-    };
-  }
-
-  const baseLat = Number(store?.latitude || 0);
-  const baseLng = Number(store?.longitude || 0);
-  const latJitter = (hashToUnit(`${partner.id}:lat`) - 0.5) * 0.04;
-  const lngJitter = (hashToUnit(`${partner.id}:lng`) - 0.5) * 0.04;
-  return {
-    latitude: baseLat + latJitter,
-    longitude: baseLng + lngJitter,
-  };
-}
-
-function distanceKm(a, b) {
-  const toRad = (value) => (value * Math.PI) / 180;
-  const earthRadiusKm = 6371;
-  const deltaLat = toRad(Number(b.latitude) - Number(a.latitude));
-  const deltaLng = toRad(Number(b.longitude) - Number(a.longitude));
-  const lat1 = toRad(Number(a.latitude));
-  const lat2 = toRad(Number(b.latitude));
-
-  const haversine =
-    Math.sin(deltaLat / 2) ** 2 +
-    Math.cos(lat1) * Math.cos(lat2) * Math.sin(deltaLng / 2) ** 2;
-
-  return 2 * earthRadiusKm * Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine));
-}
-
-async function assignNearestAvailablePartner(client, order) {
-  const store = await loadStore(client, order.store_id);
-  const availablePartnersResult = await client.query(
-    `
-      select
-        dp.*,
-        p.full_name,
-        p.phone as profile_phone,
-        p.auth_subject,
-        case when p.auth_subject = 'local-delivery_partner' then true else false end as is_local_dev_partner
-      from delivery_partners dp
-      join profiles p on p.id = dp.user_id
-      where dp.is_available = true
-        and dp.status = 'approved'
-        and coalesce(dp.is_blocklisted, false) = false
-        and not exists (
-          select 1
-          from orders active_orders
-          where active_orders.delivery_partner_id = dp.id
-            and active_orders.deleted_at is null
-            and active_orders.status in ('ready_for_pickup', 'out_for_delivery', 'picked_up', 'in_transit')
-        )
-      order by dp.rating_avg desc, dp.updated_at asc
-      for update of dp skip locked
-    `
-  );
-
-  if (!availablePartnersResult.rowCount) {
-    return null;
-  }
-
-  const rankedPartner = availablePartnersResult.rows
-    .map((partner) => {
-      const coords = buildPartnerCoordinates(partner, store);
-      return {
-        ...partner,
-        estimated_distance_km: distanceKm(
-          {
-            latitude: Number(store.latitude || 0),
-            longitude: Number(store.longitude || 0),
-          },
-          coords
-        ),
-      };
-    })
-    .sort((left, right) => {
-      if (process.env.ENABLE_DEV_AUTH_BYPASS === "true") {
-        if (left.is_local_dev_partner && !right.is_local_dev_partner) {
-          return -1;
-        }
-
-        if (!left.is_local_dev_partner && right.is_local_dev_partner) {
-          return 1;
-        }
-      }
-
-      if (left.estimated_distance_km !== right.estimated_distance_km) {
-        return left.estimated_distance_km - right.estimated_distance_km;
-      }
-
-      return Number(right.rating_avg || 0) - Number(left.rating_avg || 0);
-    })[0];
-
-  return rankedPartner || null;
 }
 
 async function loadStore(client, storeId) {
@@ -1190,125 +1082,6 @@ export async function previewReorder(client, { actor, orderId }) {
 
 export async function listOrders(client, { filters = {} }) {
   const { page, limit, offset } = parsePagination(filters, { defaultLimit: 20, maxLimit: 50 });
-  if (filters.deliveryPartnerUserId) {
-    const scope = filters.scope || "available";
-    let queryText = "";
-    let queryParams = [filters.deliveryPartnerUserId];
-
-    if (scope === "assigned") {
-      queryText = `
-        with rider as (
-          select id
-          from delivery_partners
-          where user_id = $1
-          limit 1
-        )
-        select
-          o.*,
-          p.full_name as delivery_partner_name,
-          p.phone as delivery_partner_phone
-        from orders o
-        join rider r on o.delivery_partner_id = r.id
-        join delivery_partners dp on dp.id = o.delivery_partner_id
-        join profiles p on p.id = dp.user_id
-        where o.deleted_at is null
-          and o.status = any($2::text[])
-        order by o.created_at desc
-        limit $3 offset $4
-      `;
-      queryParams.push([ORDER_STATUS.READY_FOR_PICKUP, ORDER_STATUS.OUT_FOR_DELIVERY]);
-      queryParams.push(limit, offset);
-    } else if (scope === "completed") {
-      queryText = `
-        with rider as (
-          select id
-          from delivery_partners
-          where user_id = $1
-          limit 1
-        )
-        select
-          o.*,
-          p.full_name as delivery_partner_name,
-          p.phone as delivery_partner_phone
-        from orders o
-        join rider r on o.delivery_partner_id = r.id
-        join delivery_partners dp on dp.id = o.delivery_partner_id
-        join profiles p on p.id = dp.user_id
-        where o.deleted_at is null
-          and o.status = any($2::text[])
-        order by o.delivered_at desc nulls last, o.delivery_failed_at desc nulls last, o.created_at desc
-        limit $3 offset $4
-      `;
-      queryParams.push([ORDER_STATUS.DELIVERED, ORDER_STATUS.DELIVERY_FAILED]);
-      queryParams.push(limit, offset);
-    } else {
-      queryText = `
-        select
-          o.*,
-          p.full_name as delivery_partner_name,
-          p.phone as delivery_partner_phone
-        from orders o
-        left join delivery_partners dp on dp.id = o.delivery_partner_id
-        left join profiles p on p.id = dp.user_id
-        where o.deleted_at is null
-          and o.delivery_partner_id is null
-          and o.status = $1
-        order by o.created_at desc
-        limit $2 offset $3
-      `;
-      queryParams = [ORDER_STATUS.READY_FOR_PICKUP, limit, offset];
-    }
-
-    const [result, totalResult] = await Promise.all([
-      client.query(queryText, queryParams),
-      scope === "assigned"
-        ? client.query(
-            `
-              with rider as (
-                select id from delivery_partners where user_id = $1 limit 1
-              )
-              select count(*)::int as total
-              from orders o
-              join rider r on o.delivery_partner_id = r.id
-              where o.deleted_at is null
-                and o.status = any($2::text[])
-            `,
-            [filters.deliveryPartnerUserId, [ORDER_STATUS.READY_FOR_PICKUP, ORDER_STATUS.OUT_FOR_DELIVERY]],
-          )
-        : scope === "completed"
-          ? client.query(
-              `
-                with rider as (
-                  select id from delivery_partners where user_id = $1 limit 1
-                )
-                select count(*)::int as total
-                from orders o
-                join rider r on o.delivery_partner_id = r.id
-                where o.deleted_at is null
-                  and o.status = any($2::text[])
-              `,
-              [filters.deliveryPartnerUserId, [ORDER_STATUS.DELIVERED, ORDER_STATUS.DELIVERY_FAILED]],
-            )
-          : client.query(
-              `
-                select count(*)::int as total
-                from orders o
-                where o.deleted_at is null
-                  and o.delivery_partner_id is null
-                  and o.status = $1
-              `,
-              [ORDER_STATUS.READY_FOR_PICKUP],
-            ),
-    ]);
-
-    return paginationEnvelope({
-      data: result.rows,
-      page,
-      limit,
-      total: Number(totalResult.rows[0]?.total || 0),
-    });
-  }
-
   const businessConfig = await loadBusinessConfig(client);
   if (businessConfig.featureFlags[FEATURE_FLAGS.CURSOR_ORDER_PAGINATION_ENABLED] && filters.cursor) {
     const cursorDate = new Date(filters.cursor);
@@ -1454,6 +1227,26 @@ export async function updateOrderStatus(
     }
   }
 
+  if (actor.profile.default_role === ROLES.STORE_OWNER) {
+    const ownerTransitions = {
+      [ORDER_STATUS.PENDING]: [ORDER_STATUS.CONFIRMED, ORDER_STATUS.CANCELLED],
+      [ORDER_STATUS.CONFIRMED]: [ORDER_STATUS.PREPARING, ORDER_STATUS.CANCELLED],
+      [ORDER_STATUS.PREPARING]: [ORDER_STATUS.OUT_FOR_DELIVERY],
+      [ORDER_STATUS.OUT_FOR_DELIVERY]: [ORDER_STATUS.DELIVERED, ORDER_STATUS.DELIVERY_FAILED],
+      [ORDER_STATUS.READY_FOR_PICKUP]: [ORDER_STATUS.OUT_FOR_DELIVERY],
+      assigned_to_partner: [ORDER_STATUS.OUT_FOR_DELIVERY],
+      picked_up: [ORDER_STATUS.OUT_FOR_DELIVERY, ORDER_STATUS.DELIVERED],
+      in_transit: [ORDER_STATUS.OUT_FOR_DELIVERY, ORDER_STATUS.DELIVERED],
+    };
+    if (!(ownerTransitions[currentOrder.status] || []).includes(status)) {
+      throw new AppError(
+        `Cannot move this order from ${currentOrder.status} to ${status}.`,
+        409,
+        "INVALID_STATUS_TRANSITION",
+      );
+    }
+  }
+
   if (
     [ORDER_STATUS.OUT_FOR_DELIVERY, "picked_up", "in_transit"].includes(status) &&
     !currentOrder.pickup_proof_url &&
@@ -1488,80 +1281,19 @@ export async function updateOrderStatus(
 	    await refundCustomerAndReversePayout(client, currentOrder, "Refund for failed delivery");
 	  }
 
-  let deliveryPartnerId = existing.rows[0].delivery_partner_id;
   let effectiveNote = note ?? null;
-  if (actor.profile.default_role === ROLES.LOCAL_MOBILITY_PROVIDER) {
-    const partnerResult = await client.query(
-      `select id from delivery_partners where user_id = $1 and status = 'approved'`,
-      [actor.profile.id]
-    );
-    if (!partnerResult.rowCount) {
-      throw new AppError(
-        "Your delivery partner account is not active. Contact admin.",
-        403,
-        "DELIVERY_PARTNER_NOT_APPROVED",
-      );
-    }
-    deliveryPartnerId = partnerResult.rows[0].id || deliveryPartnerId;
-    await assertNotBlocklisted("DELIVERY_PARTNER", deliveryPartnerId);
-    if (currentOrder.delivery_partner_id && currentOrder.delivery_partner_id !== deliveryPartnerId) {
-      throw new AppError(
-        "This order is assigned to another delivery partner.",
-        403,
-        "ORDER_ASSIGNED_TO_ANOTHER_PARTNER",
-      );
-    }
-    if (!currentOrder.delivery_partner_id) {
-      const canClaimReadyPickup =
-        currentOrder.status === ORDER_STATUS.READY_FOR_PICKUP &&
-        status === ORDER_STATUS.OUT_FOR_DELIVERY;
-      if (!canClaimReadyPickup) {
-        throw new AppError(
-          "This order is not assigned to this delivery partner.",
-          403,
-          "ORDER_NOT_ASSIGNED",
-        );
-      }
-    }
-  }
-
-  if (
-    !deliveryPartnerId &&
-    (actor.profile.default_role === ROLES.STORE_OWNER ||
-      actor.profile.default_role === ROLES.ADMIN) &&
-    status === ORDER_STATUS.READY_FOR_PICKUP
-  ) {
-    const nearestPartner = await assignNearestAvailablePartner(client, existing.rows[0]);
-    if (nearestPartner?.id) {
-      deliveryPartnerId = nearestPartner.id;
-      await client.query(
-        `
-          update delivery_partners
-          set is_available = false,
-              updated_at = now()
-          where id = $1
-        `,
-        [nearestPartner.id],
-      );
-      effectiveNote =
-        effectiveNote ||
-        `Nearest available rider assigned: ${nearestPartner.full_name || "BlipOut Rider"} (${Number(nearestPartner.estimated_distance_km || 0).toFixed(1)} km estimated distance).`;
-    }
-  }
-
   const result = await client.query(
     `
       update orders
       set
         status = $2,
-        delivery_partner_id = coalesce($3, delivery_partner_id),
         delivered_at = case when $2 = 'delivered' then now() else delivered_at end,
         delivery_failed_at = case when $2 = 'delivery_failed' then now() else delivery_failed_at end,
         updated_at = now()
       where id = $1
       returning *
     `,
-    [orderId, status, deliveryPartnerId],
+    [orderId, status],
   );
 
   await client.query(
@@ -1625,19 +1357,6 @@ export async function updateOrderStatus(
         orderNumber,
       }).catch((error) => {
         console.warn("[whatsapp] review request enqueue failed", error?.message || error);
-      });
-    }
-  }
-
-  if (status === ORDER_STATUS.READY_FOR_PICKUP && deliveryPartnerId) {
-    const riderResult = await client.query(
-      "select user_id from delivery_partners where id=$1",
-      [deliveryPartnerId],
-    );
-    if (riderResult.rows[0]?.user_id) {
-      await notifyRiderAvailable({
-        riderId: riderResult.rows[0].user_id,
-        order: result.rows[0],
       });
     }
   }

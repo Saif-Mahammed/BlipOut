@@ -7,7 +7,6 @@ import cartRoutes from "./cart-routes.js";
 import disputeRoutes from "./dispute-routes.js";
 import engagementRoutes from "./engagement-routes.js";
 import orderRoutes from "./order-routes.js";
-import partnerRoutes from "./partner-routes.js";
 import pricingRoutes from "./pricing-routes.js";
 import productRoutes from "./product-routes.js";
 import profileRoutes from "./profile-routes.js";
@@ -56,7 +55,6 @@ router.use("/wishlist", wishlistRoutes);
 router.use("/support", supportRoutes);
 router.use("/thela", thelaRoutes);
 router.use("/vendor", vendorRoutes);
-router.use("/partner", partnerRoutes);
 router.use("/waitlist", waitlistRoutes);
 
 if (process.env.ENABLE_DEV_AUTH_BYPASS === "true") {

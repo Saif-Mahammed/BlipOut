@@ -4,9 +4,12 @@ import { query } from "../db/pool.js";
 import { FEATURE_FLAGS } from "../config/constants.js";
 import { sendNotification } from "./notification-service.js";
 import { sendSupportReply } from "./whatsapp-service.js";
+import { recordCriticalError, runAlertWatchdog } from "./alert-service.js";
 
 const JOB_INTERVAL_MS = 30 * 60 * 1000;
+const WATCHDOG_INTERVAL_MS = 2 * 60 * 1000;
 let jobTimer = null;
+let watchdogTimer = null;
 
 async function isFeatureEnabled(key) {
   const { rows } = await query("select is_enabled from feature_flags where key = $1", [key]);
@@ -195,11 +198,17 @@ export async function runBackgroundJobsOnce() {
     cleanupOrphanedUploads(),
   ]);
 
-  results.forEach((result) => {
-    if (result.status === "rejected") {
-      console.error("[background-job:error]", result.reason?.message || result.reason);
-    }
-  });
+  await Promise.all(results.map(async (result) => {
+    if (result.status !== "rejected") return;
+    const error = result.reason;
+    console.error("[background-job:error]", error?.message || error);
+    await recordCriticalError({
+      source: "background-job-runner",
+      code: "BACKGROUND_JOB_FAILED",
+      message: error?.message || error,
+      stack: error?.stack,
+    }).catch(() => {});
+  }));
 }
 
 export function startBackgroundJobRunner() {
@@ -213,10 +222,24 @@ export function startBackgroundJobRunner() {
   runBackgroundJobsOnce().catch((error) => {
     console.error("[background-job:error]", error?.message || error);
   });
+  watchdogTimer = setInterval(() => {
+    runAlertWatchdog().catch((error) => {
+      console.error("[watchdog:error]", error?.message || error);
+    });
+  }, WATCHDOG_INTERVAL_MS);
+  watchdogTimer.unref?.();
+  runAlertWatchdog().catch((error) => {
+    console.error("[watchdog:error]", error?.message || error);
+  });
 }
 
 export function stopBackgroundJobRunner() {
-  if (!jobTimer) return;
-  clearInterval(jobTimer);
+  if (jobTimer) clearInterval(jobTimer);
+  if (watchdogTimer) clearInterval(watchdogTimer);
   jobTimer = null;
+  watchdogTimer = null;
+}
+
+export function getWatchdogStatus() {
+  return watchdogTimer ? "running" : "stopped";
 }
