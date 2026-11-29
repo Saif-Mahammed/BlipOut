@@ -337,6 +337,9 @@ export async function updateStoreDetails(client, { actor, storeId, input }) {
           when $15::jsonb is null then specials_updated_at
           else coalesce($16::timestamptz, now())
         end,
+        is_open = coalesce($17, is_open),
+        delivery_enabled = coalesce($18, delivery_enabled),
+        pickup_enabled = coalesce($19, pickup_enabled),
         updated_at = now()
       where id = $1
       returning *
@@ -358,6 +361,9 @@ export async function updateStoreDetails(client, { actor, storeId, input }) {
       input.locationUpdatedAt ?? null,
       input.specials === undefined ? null : JSON.stringify(input.specials),
       input.specialsUpdatedAt ?? null,
+      typeof input.isOpen === "boolean" ? input.isOpen : null,
+      typeof input.deliveryEnabled === "boolean" ? input.deliveryEnabled : null,
+      typeof input.pickupEnabled === "boolean" ? input.pickupEnabled : null,
     ]
   );
 

@@ -10,6 +10,7 @@ import {
 import { getAdminSummary } from "../services/report-service.js";
 import { updateStoreVisibility } from "../services/store-service.js";
 import { paginationEnvelope, parsePagination, sanitizeSearchTerm } from "../utils/pagination.js";
+import { getWatchdogStatus } from "../services/background-job-service.js";
 
 export async function getBusinessConfiguration(req, res) {
   const config = await withTransaction((client) => loadBusinessConfig(client));
@@ -68,6 +69,35 @@ export async function getSummary(req, res) {
 export async function getStats(req, res) {
   const data = await withTransaction((client) => getAdminSummary(client));
   res.json({ success: true, data });
+}
+
+export async function getAdminOverview(req, res) {
+  const [orders, disputes] = await Promise.all([
+    query(
+      `select
+         count(*) filter (where status = any($1::text[]))::int as active_orders,
+         coalesce(sum(grand_total) filter (where created_at >= date_trunc('day', now())), 0) as gmv_today
+       from orders
+       where deleted_at is null`,
+      [["pending", "confirmed", "preparing", "ready_for_pickup", "assigned_to_partner", "out_for_delivery", "picked_up", "in_transit"]],
+    ),
+    query(
+      `select count(*)::int as open_disputes
+       from disputes
+       where deleted_at is null
+         and status not in ('resolved_for_user', 'resolved_for_store', 'rejected')`,
+    ),
+  ]);
+
+  res.json({
+    success: true,
+    data: {
+      active_orders: orders.rows[0]?.active_orders || 0,
+      gmv_today: Number(orders.rows[0]?.gmv_today || 0),
+      open_disputes: disputes.rows[0]?.open_disputes || 0,
+      watchdog_status: getWatchdogStatus(),
+    },
+  });
 }
 
 export async function setStoreVisibility(req, res) {

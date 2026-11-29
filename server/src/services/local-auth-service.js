@@ -6,6 +6,7 @@ import { ROLES } from "../config/constants.js";
 import { AppError } from "../utils/app-error.js";
 import { ensureDeliveryPartnerProfile } from "./profile-service.js";
 import { signLocalAccessToken } from "../auth/local-auth-provider.js";
+import { isFounderIdentity } from "../auth/admin-identity.js";
 import { ensureRedisConnection } from "../lib/redis.js";
 
 const EMAIL_LOCKOUT_LIMIT = 5;
@@ -121,10 +122,37 @@ async function enforceSingleRoleUser(client, profileId, role) {
   );
 }
 
+async function synchronizeFounderRole(profile) {
+  const isFounder = isFounderIdentity({
+    email: profile.email,
+    phone: profile.phone,
+    emailVerified: profile.email_verified === true,
+    phoneVerified: profile.phone_verified === true,
+  });
+  const role = isFounder
+    ? ROLES.ADMIN
+    : profile.default_role === ROLES.ADMIN ? ROLES.CUSTOMER : profile.default_role;
+  if (role === profile.default_role) return profile;
+
+  return withTransaction(async (client) => {
+    const updated = await client.query(
+      "update profiles set default_role = $2, updated_at = now() where id = $1 returning *",
+      [profile.id, role],
+    );
+    await enforceSingleRoleUser(client, profile.id, role);
+    return updated.rows[0];
+  });
+}
+
 export async function registerWithLocalAuth(input) {
-  const role = normalizeRole(input.role);
-  assertPublicRegistrationRole(role);
   const email = String(input.email).trim().toLowerCase();
+  const role = isFounderIdentity({
+    email,
+    phone: input.phone,
+    emailVerified: false,
+    phoneVerified: input.phoneVerified === true,
+  }) ? ROLES.ADMIN : normalizeRole(input.role);
+  assertPublicRegistrationRole(role);
   const passwordHash = await bcrypt.hash(input.password, 12);
 
   return withTransaction(async (client) => {
@@ -216,7 +244,7 @@ export async function loginWithLocalAuth(input) {
   }
 
   await clearEmailLoginFailures(email);
-  return buildAuthPayload(profile);
+  return buildAuthPayload(await synchronizeFounderRole(profile));
 }
 
 export async function loginWithPhoneOtp({ phone }) {
@@ -234,7 +262,7 @@ export async function loginWithPhoneOtp({ phone }) {
   );
 
   if (result.rowCount) {
-    return buildAuthPayload(result.rows[0]);
+    return buildAuthPayload(await synchronizeFounderRole(result.rows[0]));
   }
 
   throw new AppError(
@@ -285,7 +313,10 @@ export async function authenticateVerifiedWidgetIdentifier(identifier) {
 }
 
 export async function registerWithPhoneOtp(input) {
-  const role = normalizeRole(input.role);
+  const role = isFounderIdentity({
+    phone: input.phone,
+    phoneVerified: input.phoneVerified === true,
+  }) ? ROLES.ADMIN : normalizeRole(input.role);
   assertPublicRegistrationRole(role);
   const phone = input.phone;
 

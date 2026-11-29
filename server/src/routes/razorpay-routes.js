@@ -22,6 +22,7 @@ import {
 } from "../services/razorpay-service.js";
 import { asyncHandler } from "../utils/async-handler.js";
 import { AppError } from "../utils/app-error.js";
+import { createMultiStoreRazorpayOrder, verifyMultiStoreRazorpayPayment } from "../services/multi-store-checkout-service.js";
 
 const router = Router();
 const DEFAULT_WALLET_MIN_TOPUP = 10;
@@ -119,6 +120,18 @@ router.post(
     keyBy: "user",
   }),
   asyncHandler(async (req, res) => {
+    if (Array.isArray(req.body?.groups)) {
+      if (![ROLES.CUSTOMER, ROLES.ADMIN].includes(req.auth.profile.default_role)) {
+        throw new AppError("Store orders require a customer account.", 403, "FORBIDDEN");
+      }
+      const checkout = await createMultiStoreRazorpayOrder({
+        actor: req.auth,
+        body: req.body,
+        idempotencyKey: req.get("Idempotency-Key"),
+      });
+      res.json({ success: true, data: checkout });
+      return;
+    }
     const { amount, type, storeId, transferAmount } = req.body;
     const configuredAmounts = {
       thela: env.thelaSubscriptionAmountPaise,
@@ -465,6 +478,11 @@ router.post(
     keyBy: "user",
   }),
   asyncHandler(async (req, res) => {
+    if (Array.isArray(req.body?.groups)) {
+      const checkout = await verifyMultiStoreRazorpayPayment({ actor: req.auth, body: req.body });
+      res.json({ success: true, data: checkout });
+      return;
+    }
     const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body;
 
     const userId = req.auth.profile.id;

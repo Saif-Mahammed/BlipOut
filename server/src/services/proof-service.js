@@ -47,10 +47,34 @@ export async function addOrderProof(client, { actor, orderId, proofType, file, n
     ]
   );
 
+  if (proofType === PROOF_TYPES.PICKUP) {
+    await client.query(
+      `update orders
+       set pickup_photo_url = coalesce(pickup_photo_url, $2),
+           pickup_proof_url = coalesce(pickup_proof_url, $2),
+           pickup_photo_at = coalesce(pickup_photo_at, now()),
+           pickup_proof_uploaded_at = coalesce(pickup_proof_uploaded_at, now()),
+           updated_at = now()
+       where id = $1`,
+      [orderId, publicFileUrl(path.basename(file.path))],
+    );
+  } else if (proofType === PROOF_TYPES.HANDOVER) {
+    await client.query(
+      `update orders
+       set dropoff_photo_url = coalesce(dropoff_photo_url, $2),
+           delivery_proof_url = coalesce(delivery_proof_url, $2),
+           dropoff_photo_at = coalesce(dropoff_photo_at, now()),
+           delivery_proof_uploaded_at = coalesce(delivery_proof_uploaded_at, now()),
+           updated_at = now()
+       where id = $1`,
+      [orderId, publicFileUrl(path.basename(file.path))],
+    );
+  }
+
   return result.rows[0];
 }
 
-export async function validateDeliveryCompletion(client, orderId) {
+export async function validateDeliveryCompletion(client, orderId, { storeOwnerWorkflow = false } = {}) {
   const businessConfig = await loadBusinessConfig(client);
 
   if (!businessConfig.featureFlags[FEATURE_FLAGS.DELIVERY_PROOF_ENFORCED]) {
@@ -68,7 +92,7 @@ export async function validateDeliveryCompletion(client, orderId) {
 
   const proofSet = new Set(proofs.rows.map((row) => row.proof_type));
 
-  if (businessConfig.appSettings[APP_SETTINGS.REQUIRE_PICKUP_PROOF]) {
+  if (!storeOwnerWorkflow && businessConfig.appSettings[APP_SETTINGS.REQUIRE_PICKUP_PROOF]) {
     assertCondition(
       proofSet.has(PROOF_TYPES.PICKUP),
       "Pickup proof is required before completing this order.",
@@ -77,7 +101,7 @@ export async function validateDeliveryCompletion(client, orderId) {
     );
   }
 
-  if (businessConfig.appSettings[APP_SETTINGS.REQUIRE_PACKAGE_PROOF]) {
+  if (!storeOwnerWorkflow && businessConfig.appSettings[APP_SETTINGS.REQUIRE_PACKAGE_PROOF]) {
     assertCondition(
       proofSet.has(PROOF_TYPES.PACKAGE),
       "Package proof is required before completing this order.",

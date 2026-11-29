@@ -1,11 +1,12 @@
 import { Router } from "express";
 import { asyncHandler } from "../utils/async-handler.js";
-import { requireAdmin } from "../middleware/require-role.js";
+import { requireAdmin } from "../middleware/require-admin.js";
 import { validate } from "../middleware/validate.js";
 import { auditLog } from "../middleware/audit-log.js";
 import {
   createLocality,
   getBusinessConfiguration,
+  getAdminOverview,
   getStats,
   getSummary,
   getStoreProducts,
@@ -34,6 +35,7 @@ const router = Router();
 router.use(requireAdmin);
 
 router.get("/config", asyncHandler(getBusinessConfiguration));
+router.get("/overview", asyncHandler(getAdminOverview));
 router.get("/stats", asyncHandler(getStats));
 router.get("/users", asyncHandler(listUsers));
 router.get("/stores/pending", asyncHandler(listPendingStores));

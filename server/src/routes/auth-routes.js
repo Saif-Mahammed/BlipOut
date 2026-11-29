@@ -47,9 +47,9 @@ router.post("/register", authLimiter, verifyTurnstileIfEnabled, validate({ body:
 router.post("/login", authLimiter, verifyTurnstileIfEnabled, validate({ body: loginSchema }), asyncHandler(loginLocalAccount));
 router.post("/otp/phone/send", phoneOtpLimiter, asyncHandler(sendPhoneOtp));
 router.post("/otp/phone/verify", phoneAuthLimiter, asyncHandler(confirmPhoneOtp));
+router.post("/verify-widget-otp", phoneAuthLimiter, asyncHandler(verifyWidgetOtp));
 router.post("/login/phone", phoneAuthLimiter, asyncHandler(loginPhoneAccount));
 router.post("/register/phone", phoneAuthLimiter, asyncHandler(registerPhoneAccount));
-router.post("/verify-widget-otp", phoneAuthLimiter, asyncHandler(verifyWidgetOtp));
 router.post("/tnc/accept", asyncHandler(acceptTnc));
 router.use("/", passwordResetRoutes);
 

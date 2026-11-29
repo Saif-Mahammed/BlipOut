@@ -31,9 +31,11 @@ router.patch(
 router.post("/role", asyncHandler(async (req, res) => {
   const { role } = req.body;
   if (!role) return res.status(400).json({ success: false, error: "role required" });
-  // Role is already set via localStorage on the frontend; this endpoint is a no-op
-  // for the dev bypass flow but exists so AuthCallback doesn't get a 404.
-  res.json({ success: true, data: { role } });
+  const currentRole = req.auth.profile.default_role;
+  if (role !== currentRole) {
+    return res.status(403).json({ success: false, error: "Account roles cannot be changed through this endpoint." });
+  }
+  res.json({ success: true, data: { role: currentRole } });
 }));
 
 export default router;
