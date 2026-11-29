@@ -205,7 +205,7 @@ if (env.nodeEnv === "production") {
   if (!process.env.ADMIN_PHONE && !process.env.ADMIN_EMAIL) {
     missing.push("ADMIN_PHONE or ADMIN_EMAIL");
   }
-  if (env.signupPhoneOtpRequired) {
+  if (env.signupPhoneOtpRequired && !env.msg91WidgetId) {
     missing.push(
       ...["MSG91_WHATSAPP_SENDER", "MSG91_WHATSAPP_OTP_TEMPLATE_ID"]
         .filter((key) => !process.env[key]),
