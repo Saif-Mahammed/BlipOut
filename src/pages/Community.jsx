@@ -186,7 +186,7 @@ export default function Community() {
             </p>
             <h1 className="mt-2 text-3xl font-bold sm:text-5xl">Official BlipOut updates</h1>
             <p className="mt-3 max-w-2xl text-sm font-semibold leading-6 text-[#464555]">
-              Product announcements, launch offer details, store guidance, rider notes, and support information from the BlipOut team.
+              Product announcements, launch offer details, store guidance, and support information from the BlipOut team.
             </p>
           </div>
           {freeMonthOfferActive ? (

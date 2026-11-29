@@ -4,7 +4,6 @@ export const USER_ROLES = {
   CUSTOMER: "customer",
   STORE_OWNER: "store_owner",
   ADMIN: "admin",
-  LOCAL_MOBILITY_PROVIDER: "local_mobility_provider",
 };
 
 export const PRODUCT_SURFACES = {
@@ -25,16 +24,6 @@ export const PRODUCT_SURFACES = {
     app: "Unified BlipOut app",
     role: USER_ROLES.STORE_OWNER,
     pathBase: "/merchant",
-    logoPath: "/blipout-logo.png",
-    manifestPath: "/manifest.json",
-  },
-  DELIVERY: {
-    product: "BlipOut",
-    purpose: "Delivery operations in the unified app",
-    domain: "driver.blipout.com",
-    app: "Unified BlipOut app",
-    role: USER_ROLES.LOCAL_MOBILITY_PROVIDER,
-    pathBase: "/driver",
     logoPath: "/blipout-logo.png",
     manifestPath: "/manifest.json",
   },
@@ -69,28 +58,20 @@ export const ROUTES = {
   MERCHANT_LOGIN: "/merchant/login",
   MERCHANT_SIGNUP: "/merchant/signup",
   MERCHANT_APP: "/merchant/app",
-  DRIVER_HOME: "/driver",
-  DRIVER_LOGIN: "/driver/login",
-  DRIVER_SIGNUP: "/driver/signup",
-  DRIVER_APP: "/driver/app",
   CUSTOMER_HOME: "/customers",
   STORE_OWNER_HOME: "/store-owners",
-  DELIVERY_PARTNER_HOME: "/delivery-partners",
   CALLBACK: "/callback",
   LOGIN_CUSTOMER: "/login-customer",
   LOGIN_STORE: "/login-store",
-  LOGIN_PARTNER: "/login-partner",
   SIGNUP: "/signup",
   SIGNUP_CUSTOMER: "/signup-customer",
   SIGNUP_STORE: "/signup-store",
-  SIGNUP_PARTNER: "/signup-delivery-partner",
   FORGOT_PASSWORD: "/forgot-password",
   RESET_PASSWORD: "/reset-password",
   CUSTOMER_ONBOARDING: "/onboarding",
   STORE_OWNER_ONBOARDING: "/store-onboarding",
   USER_DASHBOARD: "/user-dashboard",
   STORE_DASHBOARD: "/store-dashboard",
-  DELIVERY_DASHBOARD: "/delivery-dashboard",
   ADMIN_DASHBOARD: "/admin-dashboard",
   ADMIN: "/admin",
   DASHBOARD: "/dashboard",
@@ -100,7 +81,6 @@ export const ROUTES = {
   SUPPORT: "/support",
   TERMS_CUSTOMER: "/terms/customer",
   TERMS_STORE: "/terms/store-owner",
-  TERMS_PARTNER: "/terms/delivery-partner",
   PRIVACY: "/privacy",
   PRIVACY_POLICY: "/privacy-policy",
   REFUND_POLICY: "/refund-policy",
@@ -114,8 +94,6 @@ export function getHomeRoute(role) {
   switch (normalizeRole(role)) {
     case USER_ROLES.STORE_OWNER:
       return ROUTES.STORE_OWNER_HOME;
-    case USER_ROLES.LOCAL_MOBILITY_PROVIDER:
-      return ROUTES.DELIVERY_PARTNER_HOME;
     case USER_ROLES.CUSTOMER:
     default:
       return ROUTES.CUSTOMER_HOME;
@@ -126,8 +104,6 @@ export function getLoginRoute(role) {
   switch (normalizeRole(role)) {
     case USER_ROLES.STORE_OWNER:
       return ROUTES.LOGIN_STORE;
-    case USER_ROLES.LOCAL_MOBILITY_PROVIDER:
-      return ROUTES.LOGIN_PARTNER;
     case USER_ROLES.CUSTOMER:
     default:
       return ROUTES.LOGIN_CUSTOMER;
@@ -138,8 +114,6 @@ export function getSignupRoute(role) {
   switch (normalizeRole(role)) {
     case USER_ROLES.STORE_OWNER:
       return ROUTES.SIGNUP_STORE;
-    case USER_ROLES.LOCAL_MOBILITY_PROVIDER:
-      return ROUTES.SIGNUP_PARTNER;
     case USER_ROLES.CUSTOMER:
     default:
       return ROUTES.SIGNUP_CUSTOMER;
@@ -240,14 +214,6 @@ export function normalizeRole(role) {
     return USER_ROLES.ADMIN;
   }
 
-  if (
-    value === "local_mobility_provider" ||
-    value === "delivery_partner" ||
-    value === "delivery person"
-  ) {
-    return USER_ROLES.LOCAL_MOBILITY_PROVIDER;
-  }
-
   return value;
 }
 
@@ -256,7 +222,6 @@ export function getDashboardRoute(role) {
     case USER_ROLES.ADMIN:
       return ROUTES.ADMIN_DASHBOARD;
     case USER_ROLES.STORE_OWNER:
-    case USER_ROLES.LOCAL_MOBILITY_PROVIDER:
     case USER_ROLES.CUSTOMER:
     default:
       return ROUTES.DASHBOARD;

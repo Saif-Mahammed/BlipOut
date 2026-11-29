@@ -125,7 +125,7 @@ function PhonePreview() {
 const platformFacts = [
   { title: "Shop what is nearby", body: "Enter your address and browse local stores that can serve your area, with products organized for quick everyday ordering." },
   { title: "Pay securely", body: "Use wallet or card payments through the app, with order totals shown clearly before you confirm checkout." },
-  { title: "Track each order", body: "Follow order progress from placement to delivery, including store updates, rider handoff, and delivery proof where needed." },
+  { title: "Follow your order", body: "Check order status and store updates in one place. Contact the store directly about any fulfilment or delivery arrangements." },
   { title: "Get help when needed", body: "Raise support requests or disputes from the app so the BlipOut team can review the order and help resolve issues." },
 ];
 
@@ -141,8 +141,8 @@ const howItWorks = [
     Icon: ShoppingBag,
   },
   {
-    title: "Track to your door",
-    body: "Follow order status from confirmation through preparation, pickup, handover proof, and delivery completion when a rider is assigned.",
+    title: "Stay updated",
+    body: "Follow order status and store updates. Stores are responsible for fulfilment and any delivery arrangements they choose to offer.",
     Icon: Truck,
   },
 ];
@@ -175,33 +175,20 @@ const roleCards = [
     ],
   },
   {
-    role: "Delivery Partner",
-    Icon: Truck,
-    cta: "Sign in",
-    to: ROUTES.DELIVERY_PARTNER_HOME,
-    color: "bg-[#0ea5e9]",
-    lightColor: "bg-[#e0f2fe]",
-    benefits: [
-      "Sign in only with credentials issued by BlipOut",
-      "View available, assigned, and completed delivery scopes",
-      "Upload pickup and handover proof before completing work",
-    ],
-  },
-  {
   },
 ];
 
 const trustPoints = [
   {
     title: "Private by default",
-    body: "BlipOut only asks for details needed to run orders, delivery, payments, account access, and support.",
+    body: "BlipOut only asks for details needed to run store discovery, orders, payments, account access, and support.",
     Icon: ShieldCheck,
     accent: "#4f46e5",
     bg: "#eeeaff",
   },
   {
     title: "Real local workflows",
-    body: "Customers, store owners, and delivery partners each get a workflow in one BlipOut app.",
+    body: "Customers and store owners get focused workflows in one BlipOut app.",
     Icon: Store,
     accent: "#7c43ab",
     bg: "#f3e8ff",
@@ -217,17 +204,16 @@ const trustPoints = [
 
 const faqs = [
   ["Which cities does BlipOut operate in?", "BlipOut is currently launching in select neighbourhoods. Enter your address to check if local stores are active near you."],
-  ["Is there a delivery fee?", "Delivery fees are calculated based on distance, starting from ₹0.50 per 150m and capped at ₹15. The exact fee is shown before you confirm your order."],
+  ["Does BlipOut arrange delivery?", "No. Stores decide whether to offer delivery and handle those arrangements directly with customers. BlipOut does not arrange or track deliveries."],
   ["How do I pay?", "You can pay via the BlipOut wallet (top up once, order many times) or directly by card via Razorpay. Both are fully secure."],
-  ["How long does delivery take?", "Delivery time depends on store preparation, rider availability, distance, traffic, and service coverage. The order screen shows live status as the order moves."],
-  ["Is BlipOut safe to use?", "All payments are secured by Razorpay. Order proofs are uploaded by delivery partners. Our support team is available for any issues."],
+  ["How long does store-arranged delivery take?", "Ask the store directly for its delivery availability and timing. BlipOut does not estimate or monitor delivery progress."],
+  ["Is BlipOut safe to use?", "Payments are processed securely through Razorpay. Our support team can help with platform account, payment, and order issues."],
   ["How do store owners get paid?", "Store earnings are settled directly to your linked bank account. Wallet transactions are near-instant; card settlements follow standard payout cycles."],
 ];
 
 const workflowNotes = [
   { tag: "Customer", title: "Save your address, browse local stores, pay securely, and track your order in one place." },
   { tag: "Store", title: "List products, manage incoming orders, and keep customers updated from your dashboard." },
-  { tag: "Rider", title: "Delivery partners use BlipOut-issued credentials to manage assigned deliveries." },
 ];
 
 const launchOffer = {
@@ -606,7 +592,7 @@ export default function App() {
                   <Zap size={15} className="text-[#4f46e5]" /> Live order status
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <Star size={15} className="text-amber-400" /> Verified riders
+                  <Star size={15} className="text-amber-400" /> Verified stores
                 </span>
               </div>
 
@@ -631,7 +617,6 @@ export default function App() {
                 {[
                   { label: "Customer", desc: "Order nearby", to: getHomeRoute(USER_ROLES.CUSTOMER) },
                   { label: "Store Owner", desc: "List for free", to: getHomeRoute(USER_ROLES.STORE_OWNER) },
-                  { label: "Delivery Partner", desc: "Ops-issued login", to: getHomeRoute(USER_ROLES.LOCAL_MOBILITY_PROVIDER) },
                 ].map(({ label, desc, to }) => (
                   <Link
                     key={label}

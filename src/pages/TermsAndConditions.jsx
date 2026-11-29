@@ -27,10 +27,10 @@ Customers only see sellers that satisfy BlipOut visibility controls, including a
 Orders may be cancelled before acceptance where the app allows it. Once a seller confirms or preparation begins, cancellation and refund eligibility may depend on order status, seller actions, delivery status, item condition, proof photos, dispute review, and applicable law. Approved refunds are returned to the original payment method where possible, with wallet fallback when gateway refund is unavailable. Unless required by law, the platform convenience fee is non-refundable and may be retained for payment, compliance, and platform processing records. Eligible approved refunds include applicable product GST and refundable delivery/order charges.
 
 6. DELIVERY
-BlipOut controls delivery operations through its delivery systems and approved delivery partners. Vendor self-delivery is not allowed unless BlipOut explicitly enables it through platform controls. Delivery availability depends on coverage, distance, rider availability, weather, operational restrictions, and serviceability. Delivery ETAs are estimates only.
+Stores are responsible for order fulfilment and any delivery arrangements they choose to offer. BlipOut does not arrange, manage, monitor, or guarantee delivery. Customers should contact the store directly about any store-arranged delivery.
 
 7. CUSTOMER CONDUCT
-You may not place fraudulent orders, abuse refunds, harass sellers or delivery partners, submit false disputes, misuse wallet or payment flows, bypass platform fees, scrape data, or interfere with platform security.
+You may not place fraudulent orders, abuse refunds, harass sellers, submit false disputes, misuse wallet or payment flows, bypass platform fees, scrape data, or interfere with platform security.
 
 8. BLOCKLISTS AND RESTRICTIONS
 BlipOut may restrict, suspend, or blocklist customers for fraud, abuse, payment risk, operational harm, repeated disputes, safety issues, or legal violations. Restricted customers may lose access to ordering, checkout, promotions, wallet features, and transaction features.
@@ -63,8 +63,8 @@ Stores must upload required verification photos such as shop front, interior, sh
 5. FEES, COMMISSIONS, AND SUBSCRIPTIONS
 Kirana commission is currently 2% of eligible item total unless changed through backend configuration. Big Store commission is currently 3% of eligible item total unless changed through backend configuration. Big Store subscription pricing may normally be Rs 499/month, and kirana subscription billing may be disabled or free during launch depending on platform controls. Launch-free or first-working-month offers may be modified, withdrawn, or discontinued.
 
-6. DELIVERY
-Vendor self-delivery is not allowed. BlipOut-managed delivery systems handle delivery assignment and operations. Delivery fees, caps, coverage, rider assignment, proof requirements, and operational rules are controlled by BlipOut.
+6. FULFILMENT AND DELIVERY
+Stores are responsible for order fulfilment and any delivery arrangements they choose to offer. BlipOut does not arrange, manage, monitor, or guarantee delivery.
 
 7. PAYMENTS AND PAYOUTS
 Customer gateway payments may be routed using Razorpay Route or another approved payout flow where enabled. You must complete payout setup before receiving direct seller payments. Internal wallet, settlement, adjustment, refund, commission, delivery fee, and payout records are maintained by BlipOut for reconciliation. Withdrawals or settlements may be delayed for disputes, fraud checks, compliance, chargebacks, or missing payout setup.
@@ -77,34 +77,6 @@ BlipOut may restrict, suspend, blocklist, or remove stores for fraud, unsafe goo
 
 10. GOVERNING LAW
 These Terms are governed by the laws of India.`,
-  [USER_ROLES.LOCAL_MOBILITY_PROVIDER]: `TERMS AND CONDITIONS / TERMS OF SERVICE - DELIVERY PARTNER
-
-1. INDEPENDENT CONTRACTOR
-You are an independent contractor, not an employee, agent, or representative of BlipOut.
-
-2. ACCOUNT ACCESS
-Delivery partner accounts are created or approved by BlipOut. You may not self-register unless BlipOut enables that flow, share credentials, or allow another person to use your account.
-
-3. DELIVERY OPERATIONS
-BlipOut controls delivery assignment, pickup, handover, proof requirements, route expectations, and completion status. Vendors are not allowed to self-deliver through the normal BlipOut flow.
-
-4. MANDATORY PHOTO PROOF
-At pickup and drop-off, you must photograph the package/products using the BlipOut app where required. Proof photos, timestamps, location context, and status updates may be used for disputes, safety, and payout decisions.
-
-5. LIABILITY FOR DAMAGE
-From pickup custody until delivery confirmation, you are accountable for damage, loss, spoilage, theft, or tampering.
-
-6. CONDUCT
-Professional conduct is mandatory. Harassment, violence, intoxication while on duty, or fraud results in termination.
-
-7. EARNINGS
-Delivery earnings are recorded by BlipOut and paid at agreed intervals or through approved payout flows. Payment may be withheld or adjusted for violated deliveries, missing proof, disputes, fraud, or safety violations.
-
-8. BLOCKLISTS
-Blocklisted delivery partners may lose access to assignments, delivery operations, payout features, and dashboard functions.
-
-9. GOVERNING LAW
-These Terms are governed by the laws of India.`,
 };
 
 const COOKIE_CONSENT_KEY = "blipout_cookie_consent";
@@ -113,7 +85,6 @@ function titleForRole(role) {
   return {
     [USER_ROLES.CUSTOMER]: "Customer Terms",
     [USER_ROLES.STORE_OWNER]: "Store Owner Terms",
-    [USER_ROLES.LOCAL_MOBILITY_PROVIDER]: "Delivery Partner Terms",
   }[role] || "Terms";
 }
 
@@ -121,7 +92,6 @@ function termsRouteForRole(role) {
   return {
     [USER_ROLES.CUSTOMER]: ROUTES.TERMS_CUSTOMER,
     [USER_ROLES.STORE_OWNER]: ROUTES.TERMS_STORE,
-    [USER_ROLES.LOCAL_MOBILITY_PROVIDER]: ROUTES.TERMS_PARTNER,
   }[normalizeRole(role)] || ROUTES.TERMS_CUSTOMER;
 }
 
@@ -234,7 +204,7 @@ export default function TermsAndConditions({ role }) {
             <p className="mt-3 text-sm leading-6 text-[#464555] sm:mt-4">
               {showAcceptance
                 ? "Read the terms and privacy summary before entering BlipOut. Payment, wallet, delivery, uploads, notifications, support, and assistant data are covered here."
-                : "Public legal reference for BlipOut users, vendors, and delivery partners. Sign in or sign up to accept the policy during onboarding."}
+                : "Public legal reference for BlipOut users and store owners. Sign in or sign up to accept the policy during onboarding."}
             </p>
             <div className="mt-4 hidden gap-3 text-sm sm:grid lg:mt-5">
               <div className="flex items-start gap-3 rounded-lg border border-[#4f46e5]/10 bg-white p-3">

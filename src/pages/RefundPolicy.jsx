@@ -4,7 +4,7 @@ import { ROUTES } from "@/lib/app-config";
 const sections = [
   {
     title: "Cancellation Window",
-    body: "Orders may be cancelled before the store accepts or starts preparation where the app shows cancellation controls. After acceptance, cancellation depends on item type, preparation status, delivery assignment, and store confirmation.",
+    body: "Orders may be cancelled before the store accepts or starts preparation where the app shows cancellation controls. After acceptance, cancellation depends on item type, preparation status, and store confirmation.",
   },
   {
     title: "Refund Timeline",
@@ -12,15 +12,15 @@ const sections = [
   },
   {
     title: "Non-Refundable Platform Convenience Fee",
-    body: "Unless required by law, the platform convenience fee is not returned during cancellation, failed-delivery, return, or dispute refunds. Approved refunds return the eligible product amount, applicable GST, delivery-related charges, and any other refundable order charges.",
+    body: "Unless required by law, the platform convenience fee is not returned during cancellation, return, or dispute refunds. Approved refunds return the eligible product amount, applicable GST, and other refundable platform order charges. Store-arranged delivery charges are handled directly with the store.",
   },
   {
     title: "No-Refund Scenarios",
-    body: "Refunds may be declined for delivered perishable goods, false disputes, wrong customer address, customer unavailability, misuse of offers, successful delivery proof, or issues caused outside BlipOut's reasonable control.",
+    body: "Refunds may be declined for fulfilled perishable goods, false disputes, misuse of offers, or issues caused outside BlipOut's reasonable control. Questions about store-arranged delivery must be raised with the store.",
   },
   {
     title: "Dispute Review",
-    body: "When an order has proof photos, rider handoff records, store notes, or support messages, BlipOut reviews those records before approving refund, replacement, wallet credit, or closure.",
+    body: "When an order has store notes, customer messages, or support records, BlipOut reviews those records before approving a platform refund, wallet credit, or case closure. BlipOut does not verify delivery completion.",
   },
 ];
 

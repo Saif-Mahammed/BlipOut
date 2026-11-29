@@ -6,7 +6,6 @@ import { useAuth, useUser } from "@/lib/auth-hooks";
 
 function termsRouteForRole(role) {
   if (role === USER_ROLES.STORE_OWNER) return ROUTES.TERMS_STORE;
-  if (role === USER_ROLES.LOCAL_MOBILITY_PROVIDER) return ROUTES.TERMS_PARTNER;
   return ROUTES.TERMS_CUSTOMER;
 }
 

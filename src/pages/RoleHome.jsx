@@ -3,7 +3,6 @@ import { useAutoTranslate } from "@/hooks/useAutoTranslate";
 import {
   ArrowRight,
   BadgeIndianRupee,
-  Bike,
   CheckCircle2,
   ClipboardList,
   MapPin,
@@ -13,7 +12,6 @@ import {
   ShieldCheck,
   ShoppingBag,
   Store,
-  Truck,
 } from "lucide-react";
 import { BlipOutWordmark } from "@/components/brand/BlipOutWordmark";
 import {
@@ -83,33 +81,6 @@ const roleHomes = {
       ["Product control", "Inventory and availability stay store-scoped.", PackageCheck],
       ["Order desk", "Incoming orders, comments, proofs, and disputes in one place.", ClipboardList],
       ["Payout view", "Wallet visibility and settlement context for owners.", BadgeIndianRupee],
-    ],
-  },
-  [USER_ROLES.LOCAL_MOBILITY_PROVIDER]: {
-    eyebrow: "Delivery partner app",
-    title: "A dedicated route desk for pickups and handovers.",
-    description:
-      "Delivery partners use BlipOut-issued credentials to claim available work, manage assigned deliveries, and complete proof-backed handovers.",
-    primary: "Partner login",
-    secondary: "Request partner access",
-    loginLabel: "Delivery partner login",
-    accent: "#7c3aed",
-    accentDark: "#160a33",
-    soft: "#ede9fe",
-    glow: "rgba(124,58,237,0.20)",
-    Icon: Truck,
-    previewTitle: "Delivery flow",
-    previewItems: ["Ready pickups", "Assigned routes", "Completion proof"],
-    stats: ["Pickup queue", "Assigned deliveries", "Proof upload"],
-    steps: [
-      ["Receive access", "Operations creates rider credentials after approval."],
-      ["Pick up", "View ready orders and assigned delivery work."],
-      ["Complete", "Upload proof and close handovers from the partner dashboard."],
-    ],
-    features: [
-      ["Focused queue", "Only delivery work appears on the partner surface.", Bike],
-      ["Proof-first", "Pickup and delivery proof stay attached to backend orders.", PackageCheck],
-      ["Ops controlled", "Public self-registration stays closed for rider safety.", ShieldCheck],
     ],
   },
 };
@@ -190,7 +161,6 @@ export default function RoleHome({ role }) {
               <>
                 <Link className="rounded-full px-3 py-2 hover:bg-[#f1f1f5]" to={ROUTES.CUSTOMER_HOME}>{tx("Customers")}</Link>
                 <Link className="rounded-full px-3 py-2 hover:bg-[#f1f1f5]" to={ROUTES.STORE_OWNER_HOME}>{tx("Stores")}</Link>
-                <Link className="rounded-full px-3 py-2 hover:bg-[#f1f1f5]" to={ROUTES.DELIVERY_PARTNER_HOME}>{tx("Delivery")}</Link>
               </>
             )}
           </nav>

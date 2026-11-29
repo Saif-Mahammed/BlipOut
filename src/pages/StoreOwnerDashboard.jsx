@@ -598,7 +598,6 @@ const getStoreOwnerEarnings = (orders = []) => {
     "Accepted",
     "Preparing",
     "Ready for Pickup",
-    "Out for Delivery",
   ]);
 
   return orders.reduce(
@@ -632,7 +631,6 @@ const ACTIVE_OWNER_STATUSES = [
   "Accepted",
   "Preparing",
   "Ready for Pickup",
-  "Out for Delivery",
 ];
 
 const getDisplayEarnings = (orders = []) =>
@@ -646,8 +644,8 @@ const mapBackendOrderToOwnerCard = (order) => {
     status = "Preparing";
   } else if (order.status === "ready_for_pickup") {
     status = "Ready for Pickup";
-  } else if (order.status === "out_for_delivery") {
-    status = "Out for Delivery";
+  } else if (["store_handoff", "out_for_delivery"].includes(order.status)) {
+    status = "Store Handoff";
   } else if (order.status === "delivered") {
     status = "Completed";
   } else if (order.status === "cancelled") {
@@ -893,11 +891,11 @@ const StoreOwnerDashboard = () => {
 
       const nextOrders = mergeOrdersById(
         [],
-        mergedOwnerOrders.filter((order) => order.status !== "Completed")
+        mergedOwnerOrders.filter((order) => !["Completed", "Store Handoff"].includes(order.status))
       );
       const nextCompletedOrders = mergeOrdersById(
         [],
-        mergedOwnerOrders.filter((order) => order.status === "Completed")
+        mergedOwnerOrders.filter((order) => ["Completed", "Store Handoff"].includes(order.status))
       );
 
       setOrders(nextOrders);
@@ -1400,7 +1398,7 @@ const StoreOwnerDashboard = () => {
     const hasDeliveryRadius = Number(storeSettings.deliveryRadius || 0) > 0;
     const isStoreOpen = storeSettings.isOpen !== false;
     const hasAcceptedOrder = [...orders, ...completedOrdersList].some((order) =>
-      ["Accepted", "Preparing", "Ready", "Completed", "Out for Delivery"].includes(order.status)
+      ["Accepted", "Preparing", "Ready", "Ready for Pickup", "Completed", "Store Handoff"].includes(order.status)
     );
     const items = [
       {
@@ -1436,8 +1434,8 @@ const StoreOwnerDashboard = () => {
         target: "payout",
       },
       {
-        label: "Set delivery coverage",
-        detail: hasDeliveryRadius ? `${storeSettings.deliveryRadius} km coverage set.` : "Set radius for delivery assignment.",
+        label: "Set store service area",
+        detail: hasDeliveryRadius ? `${storeSettings.deliveryRadius} km discovery area set.` : "Set an area for nearby store discovery.",
         done: hasDeliveryRadius,
         tab: "settings",
         cta: "Set radius",
@@ -1454,7 +1452,7 @@ const StoreOwnerDashboard = () => {
       },
       {
         label: "Accept first order",
-        detail: hasAcceptedOrder ? "Your fulfilment flow has started." : "Accept an order so delivery assignment can begin.",
+        detail: hasAcceptedOrder ? "Your fulfilment flow has started." : "Accept an order to begin preparing it.",
         done: hasAcceptedOrder,
         tab: "orders",
         cta: "View orders",
@@ -1575,8 +1573,8 @@ const StoreOwnerDashboard = () => {
     if (targetOrder.backendOrderId) {
       const updated = await advanceBackendOrderStatus(
         targetOrder,
-        "ready_for_pickup",
-        `Order ${targetOrder.orderNumber || orderId} accepted and moved to rider pickup.`
+        "preparing",
+        `Order ${targetOrder.orderNumber || orderId} accepted and preparation has started.`
       );
       if (updated) {
         return;
@@ -1625,10 +1623,6 @@ const StoreOwnerDashboard = () => {
         backend: "ready_for_pickup",
         message: `Order ${targetOrder.orderNumber || orderId} is packed and ready.`,
       },
-      "Out for Delivery": {
-        backend: "out_for_delivery",
-        message: `Order ${targetOrder.orderNumber || orderId} is on the way.`,
-      },
     };
 
     const nextStage = stageMap[nextStatus];
@@ -1641,24 +1635,6 @@ const StoreOwnerDashboard = () => {
         targetOrder,
         nextStage.backend,
         nextStage.message
-      );
-      if (updated) {
-        return;
-      }
-    }
-
-    showNotificationMsg("This order is not connected to the live backend yet.", "error");
-  };
-
-  const handleComplete = async (orderId) => {
-    const completedOrder = orders.find((order) => order.id === orderId);
-    if (!completedOrder) return;
-
-    if (completedOrder.backendOrderId) {
-      const updated = await advanceBackendOrderStatus(
-        completedOrder,
-        "delivered",
-        `Order ${completedOrder.orderNumber || orderId} completed successfully.`
       );
       if (updated) {
         return;
@@ -3000,12 +2976,10 @@ const StoreOwnerDashboard = () => {
         return "bg-amber-100 text-amber-800";
       case "Ready for Pickup":
         return "bg-sky-100 text-sky-800";
-      case "Out for Delivery":
-        return "bg-blue-100 text-blue-800";
+      case "Store Handoff":
+        return "bg-[#e2e7ff] text-[#4f46e5]";
       case "Completed":
         return "bg-[#4f46e5] text-white";
-      case "Failed Delivery":
-        return "bg-rose-100 text-rose-700";
       default:
         return "bg-[#f3f0ff] text-[#4b4484]";
     }
@@ -3961,22 +3935,10 @@ const StoreOwnerDashboard = () => {
                                       >
                                         Ready for Pickup
                                       </Button>
-                                    ) : order.status === "Ready for Pickup" ? (
-                                      <Button
-                                        size="sm"
-                                        className="flex-1 m-0 rounded-none py-3 h-auto text-sm font-medium bg-blue-100 hover:bg-blue-200 text-blue-900"
-                                        onClick={() => handleAdvanceOrderStage(order.id, "Out for Delivery")}
-                                      >
-                                        Send Out
-                                      </Button>
                                     ) : (
-                                      <Button
-                                        size="sm"
-                                        className="flex-1 m-0 rounded-none py-3 h-auto text-sm font-medium bg-green-100 hover:bg-green-200 text-green-900"
-                                        onClick={() => handleComplete(order.id)}
-                                      >
-                                        Complete
-                                      </Button>
+                                      <div className="flex-1 px-3 py-3 text-center text-xs font-medium text-slate-600">
+                                        Ready for pickup or store-arranged fulfilment
+                                      </div>
                                     )}
                                     <div className="w-px h-10 bg-gray-200"></div>
                                     <Button
@@ -7416,29 +7378,6 @@ const StoreOwnerDashboard = () => {
               </Button>
             )}
 
-            {selectedOrder?.status === "Ready for Pickup" && (
-              <Button
-                className="bg-blue-100 text-blue-900 hover:bg-blue-200 text-sm sm:text-base py-1 sm:py-2 px-2 sm:px-4"
-                onClick={() => {
-                  handleAdvanceOrderStage(selectedOrder.id, "Out for Delivery");
-                  setShowOrderDetails(false);
-                }}
-              >
-                Send Out
-              </Button>
-            )}
-
-            {selectedOrder?.status === "Out for Delivery" && (
-              <Button
-                className={`${theme.warning} text-sm sm:text-base py-1 sm:py-2 px-2 sm:px-4`}
-                onClick={() => {
-                  handleComplete(selectedOrder.id);
-                  setShowOrderDetails(false);
-                }}
-              >
-                {tx("Mark as Completed")}
-              </Button>
-            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>

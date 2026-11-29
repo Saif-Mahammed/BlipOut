@@ -37,7 +37,6 @@ function isProtectedApiPath(path) {
 function getLoginRouteForStoredRole() {
   const role = normalizeRole(localStorage.getItem(STORAGE_KEYS.USER_ROLE));
   if (role === USER_ROLES.STORE_OWNER) return ROUTES.LOGIN_STORE;
-  if (role === USER_ROLES.LOCAL_MOBILITY_PROVIDER) return ROUTES.LOGIN_PARTNER;
   return ROUTES.LOGIN_CUSTOMER;
 }
 
@@ -92,11 +91,6 @@ function buildDevAuthHeaders(roleOverride) {
       userId: "local-store_owner",
       email: "owner@blipout.local",
       name: snapshot?.fullName || snapshot?.name || "BlipOut Store Owner",
-    },
-    [USER_ROLES.LOCAL_MOBILITY_PROVIDER]: {
-      userId: "local-delivery_partner",
-      email: "partner@blipout.local",
-      name: snapshot?.fullName || snapshot?.name || "BlipOut Rider",
     },
   };
   const devIdentity = devIdentityByRole[role] || devIdentityByRole[USER_ROLES.CUSTOMER];
@@ -848,38 +842,6 @@ export function uploadOrderProof(orderId, formData, role) {
   });
 }
 
-export function uploadPickupPhoto(orderId, formData, role) {
-  return apiRequest(`/api/v1/orders/${orderId}/pickup-photo`, {
-    method: "POST",
-    body: formData,
-    role,
-  });
-}
-
-export function uploadDropoffPhoto(orderId, formData, role) {
-  return apiRequest(`/api/v1/orders/${orderId}/dropoff-photo`, {
-    method: "POST",
-    body: formData,
-    role,
-  });
-}
-
-export function sendPartnerLocationPing(payload, role = USER_ROLES.LOCAL_MOBILITY_PROVIDER) {
-  return apiRequest("/api/v1/partner/location-ping", {
-    method: "POST",
-    body: payload,
-    role,
-  });
-}
-
-export function updatePartnerAvailability(payload, role = USER_ROLES.LOCAL_MOBILITY_PROVIDER) {
-  return apiRequest("/api/v1/partner/availability", {
-    method: "POST",
-    body: payload,
-    role,
-  });
-}
-
 export function getWishlist(role = USER_ROLES.CUSTOMER) {
   return apiRequest("/api/v1/wishlist", { role });
 }
@@ -914,10 +876,6 @@ export function deleteActiveSession(sessionId, role) {
     method: "DELETE",
     role,
   });
-}
-
-export function getPartnerEarnings(role = USER_ROLES.LOCAL_MOBILITY_PROVIDER) {
-  return apiRequest("/api/v1/partner/earnings", { role });
 }
 
 export function getCustomerSpendingAnalytics(role = USER_ROLES.CUSTOMER) {
@@ -960,13 +918,6 @@ export function getGroupBuys() {
 
 export function getCommunityDonationSummary() {
   return apiRequest("/api/v1/public/donations/summary");
-}
-
-export function confirmSafetyCheckin(checkinId, role = USER_ROLES.LOCAL_MOBILITY_PROVIDER) {
-  return apiRequest(`/api/v1/partner/safety-checkins/${checkinId}/confirm`, {
-    method: "POST",
-    role,
-  });
 }
 
 export function getAdminCoupons(role = USER_ROLES.ADMIN) {

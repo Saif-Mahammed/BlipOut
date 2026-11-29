@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useAutoTranslate } from "@/hooks/useAutoTranslate";
 import { Link, useNavigate } from "react-router-dom";
-import { Building2, Compass, Eye, EyeOff, Loader2, Truck } from "lucide-react";
+import { Building2, Compass, Eye, EyeOff, Loader2 } from "lucide-react";
 import { useAuth, useHostedAuthActions } from "@/lib/auth-hooks";
 import { getFriendlyErrorMessage } from "@/lib/error-utils";
 import { AuthShell } from "@/components/brand/AuthShell";
@@ -45,25 +45,11 @@ const roleMeta = {
     alternateCta: "Need customer access?",
     primaryCta: "Continue as store owner",
   },
-  [USER_ROLES.LOCAL_MOBILITY_PROVIDER]: {
-    eyebrow: "Delivery partner sign in",
-    title: "Back to your delivery route.",
-    description: "Claim ready deliveries, manage active drop-offs, and close handovers cleanly.",
-    panelLabel: "Delivery access",
-    panelTitle: "Sign in and open your partner dashboard.",
-    panelBody: "Ready pickups, live deliveries, and completion updates stay in one lightweight screen.",
-    icon: Truck,
-    bullets: ["Ready pickups", "Active drop-offs", "Delivery completion"],
-    alternateRoute: ROUTES.LOGIN_CUSTOMER,
-    alternateCta: "Need customer access?",
-    primaryCta: "Continue as delivery partner",
-  },
 };
 
 const loginTabs = [
   { role: USER_ROLES.CUSTOMER, label: "Customer", shortLabel: "Customer", route: ROUTES.LOGIN_CUSTOMER },
   { role: USER_ROLES.STORE_OWNER, label: "Store", shortLabel: "Store", route: ROUTES.LOGIN_STORE },
-  { role: USER_ROLES.LOCAL_MOBILITY_PROVIDER, label: "Rider", shortLabel: "Rider", route: ROUTES.LOGIN_PARTNER },
 ];
 
 function safeLocalStorageGet(key) {
@@ -266,27 +252,18 @@ export default function Login({ role: initialRole }) {
               </p>
             </form>
 
-            {role !== USER_ROLES.LOCAL_MOBILITY_PROVIDER && (
-              <div className="mt-3 text-center text-sm text-[#464555]">
-                <Link className="font-semibold text-[#4f46e5]" to="/forgot-password">
-                  Forgot password?
-                </Link>
-              </div>
-            )}
+            <div className="mt-3 text-center text-sm text-[#464555]">
+              <Link className="font-semibold text-[#4f46e5]" to="/forgot-password">
+                Forgot password?
+              </Link>
+            </div>
 
-            {role === USER_ROLES.LOCAL_MOBILITY_PROVIDER ? (
-              <p className="mt-4 text-center text-sm text-[#777587]">
-                Credentials are issued by BlipOut.<br />
-                Contact your supervisor if you need access.
-              </p>
-            ) : (
-              <div className="mt-5 text-center text-sm text-[#464555]">
-                Don’t have an account?{" "}
-                <Link className="font-semibold text-[#4f46e5]" to={getProductSignupRoute(role)}>
-                  Sign up
-                </Link>
-              </div>
-            )}
+            <div className="mt-5 text-center text-sm text-[#464555]">
+              Don’t have an account?{" "}
+              <Link className="font-semibold text-[#4f46e5]" to={getProductSignupRoute(role)}>
+                Sign up
+              </Link>
+            </div>
           </div>
         </div>
       )}

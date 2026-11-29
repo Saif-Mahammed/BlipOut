@@ -27,7 +27,6 @@ const App = React.lazy(() => import("./App"));
 const RoleHome = React.lazy(() => import("./pages/RoleHome"));
 const StoreOwnerDashboard = React.lazy(() => import("./pages/StoreOwnerDashboard"));
 const UserDashboard = React.lazy(() => import("./pages/UserDashboard"));
-const DeliveryPartnerDashboard = React.lazy(() => import("./pages/DeliveryPartnerDashboard"));
 const Login = React.lazy(() => import("./pages/Login"));
 const Signup = React.lazy(() => import("./pages/Signup"));
 const ForgotPassword = React.lazy(() => import("./pages/ForgotPassword"));
@@ -377,7 +376,6 @@ const UnifiedDashboard = () => {
       : normalizeRole(safeStorageGet(window.localStorage, STORAGE_KEYS.USER_ROLE));
 
   if (userRole === USER_ROLES.STORE_OWNER) return <StoreOwnerDashboard />;
-  if (userRole === USER_ROLES.LOCAL_MOBILITY_PROVIDER) return <DeliveryPartnerDashboard />;
   return <UserDashboard />;
 };
 
@@ -477,32 +475,12 @@ ReactDOM.createRoot(document.getElementById("root")).render(
             element={<SafeNavigate to={ROUTES.DASHBOARD} replace />}
           />
           <Route
-            path={ROUTES.DRIVER_HOME}
-            element={<RoleHome role={USER_ROLES.LOCAL_MOBILITY_PROVIDER} />}
-          />
-          <Route
-            path={ROUTES.DRIVER_LOGIN}
-            element={<AuthRoute element={<Login role={USER_ROLES.LOCAL_MOBILITY_PROVIDER} />} />}
-          />
-          <Route
-            path={ROUTES.DRIVER_SIGNUP}
-            element={<AuthRoute element={<Signup initialRole={USER_ROLES.LOCAL_MOBILITY_PROVIDER} />} />}
-          />
-          <Route
-            path={ROUTES.DRIVER_APP}
-            element={<SafeNavigate to={ROUTES.DASHBOARD} replace />}
-          />
-          <Route
             path={ROUTES.CUSTOMER_HOME}
             element={<RoleHome role={USER_ROLES.CUSTOMER} />}
           />
           <Route
             path={ROUTES.STORE_OWNER_HOME}
             element={<RoleHome role={USER_ROLES.STORE_OWNER} />}
-          />
-          <Route
-            path={ROUTES.DELIVERY_PARTNER_HOME}
-            element={<RoleHome role={USER_ROLES.LOCAL_MOBILITY_PROVIDER} />}
           />
           <Route path={ROUTES.CALLBACK} element={<AuthCallback />} />
 
@@ -517,12 +495,6 @@ ReactDOM.createRoot(document.getElementById("root")).render(
             }
           />
           <Route
-            path={ROUTES.LOGIN_PARTNER}
-            element={
-              <AuthRoute element={<Login role={USER_ROLES.LOCAL_MOBILITY_PROVIDER} />} />
-            }
-          />
-          <Route
             path={ROUTES.SIGNUP}
             element={<AuthRoute element={<HostAwareSignup />} />}
           />
@@ -533,10 +505,6 @@ ReactDOM.createRoot(document.getElementById("root")).render(
           <Route
             path={ROUTES.SIGNUP_STORE}
             element={<AuthRoute element={<Signup initialRole={USER_ROLES.STORE_OWNER} />} />}
-          />
-          <Route
-            path={ROUTES.SIGNUP_PARTNER}
-            element={<AuthRoute element={<Signup initialRole={USER_ROLES.LOCAL_MOBILITY_PROVIDER} />} />}
           />
           <Route
             path={ROUTES.FORGOT_PASSWORD}
@@ -569,13 +537,8 @@ ReactDOM.createRoot(document.getElementById("root")).render(
             path={ROUTES.STORE_DASHBOARD}
             element={<SafeNavigate to={ROUTES.DASHBOARD} replace />}
           />
-          <Route
-            path={ROUTES.DELIVERY_DASHBOARD}
-            element={<SafeNavigate to={ROUTES.DASHBOARD} replace />}
-          />
           <Route path={ROUTES.TERMS_CUSTOMER} element={<TermsAndConditions role={USER_ROLES.CUSTOMER} />} />
           <Route path={ROUTES.TERMS_STORE} element={<TermsAndConditions role={USER_ROLES.STORE_OWNER} />} />
-          <Route path={ROUTES.TERMS_PARTNER} element={<TermsAndConditions role={USER_ROLES.LOCAL_MOBILITY_PROVIDER} />} />
           <Route path={ROUTES.PRIVACY} element={<PrivacyPolicy />} />
           <Route path={ROUTES.PRIVACY_POLICY} element={<PrivacyPolicy />} />
           <Route path={ROUTES.REFUND_POLICY} element={<RefundPolicy />} />
@@ -603,7 +566,6 @@ ReactDOM.createRoot(document.getElementById("root")).render(
               <ProtectedRoute allowedRoles={[
                 USER_ROLES.CUSTOMER,
                 USER_ROLES.STORE_OWNER,
-                USER_ROLES.LOCAL_MOBILITY_PROVIDER,
               ]}>
                 <UnifiedDashboard />
               </ProtectedRoute>

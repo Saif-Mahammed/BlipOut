@@ -628,8 +628,6 @@ const normalizeOrderRecord = (order) => {
 const getOrderStatus = (order, fallback = "Pending") =>
   formatRenderableValue(order?.status, fallback);
 
-const isOutForDeliveryStatus = (status) =>
-  String(status || "").trim().toLowerCase().replaceAll(" ", "_") === "out_for_delivery";
 
 const ORDER_ALERT_TONES = {
   error: {
@@ -768,7 +766,6 @@ const UserDashboard = () => {
   const [backendOnline, setBackendOnline] = useState(false);
   const [walletEnabled, setWalletEnabled] = useState(false);
   const [ageVerificationEnabled, setAgeVerificationEnabled] = useState(false);
-  const [deliveryEtaEnabled, setDeliveryEtaEnabled] = useState(false);
   const [reorderEnabled, setReorderEnabled] = useState(false);
   const [locationDenied, setLocationDenied] = useState(false);
   const [locationPermBlocked, setLocationPermBlocked] = useState(false);
@@ -1375,16 +1372,12 @@ const UserDashboard = () => {
   const [showCartSheet, setShowCartSheet] = useState(false);
   const [showCustomerOrderDetails, setShowCustomerOrderDetails] = useState(false);
   const [selectedCustomerOrder, setSelectedCustomerOrder] = useState(null);
-  const [liveRiderProgress, setLiveRiderProgress] = useState(0);
-  const [etaTick, setEtaTick] = useState(Date.now());
-  const [routeResult, setRouteResult] = useState(null);
   const [storeNavStore, setStoreNavStore] = useState(null);
   const [storeNavRoute, setStoreNavRoute] = useState(null);
   const [storeNavLoading, setStoreNavLoading] = useState(false);
   const [customerOrderDetailState, setCustomerOrderDetailState] = useState({
     items: [],
     comments: [],
-    proofs: [],
     dispute: null,
     disputeMessages: [],
   });
@@ -1405,78 +1398,6 @@ const UserDashboard = () => {
   const [cartItems, setCartItems] = useState(() =>
     readStoredJson(STORAGE_KEYS.CART, [])
   );
-  const selectedOrderRouteCoords = useMemo(() => {
-    if (!selectedCustomerOrder || !isOutForDeliveryStatus(selectedCustomerOrder.status)) {
-      return null;
-    }
-
-    const store = storeListings.find(
-      (entry) => String(entry.id) === String(selectedCustomerOrder.storeId)
-    );
-    const storeLat =
-      selectedCustomerOrder.store_lat ??
-      selectedCustomerOrder.storeLat ??
-      selectedCustomerOrder.storeLatitude ??
-      store?.location?.latitude;
-    const storeLon =
-      selectedCustomerOrder.store_lon ??
-      selectedCustomerOrder.storeLon ??
-      selectedCustomerOrder.storeLongitude ??
-      store?.location?.longitude;
-    const customerLat =
-      selectedCustomerOrder.delivery_lat ??
-      selectedCustomerOrder.deliveryLat ??
-      selectedCustomerOrder.addressLat ??
-      selectedCustomerOrder.customerLat ??
-      userLocation?.latitude;
-    const customerLon =
-      selectedCustomerOrder.delivery_lon ??
-      selectedCustomerOrder.deliveryLon ??
-      selectedCustomerOrder.addressLon ??
-      selectedCustomerOrder.customerLon ??
-      userLocation?.longitude;
-
-    if (
-      !Number.isFinite(Number(storeLat)) ||
-      !Number.isFinite(Number(storeLon)) ||
-      !Number.isFinite(Number(customerLat)) ||
-      !Number.isFinite(Number(customerLon))
-    ) {
-      return null;
-    }
-
-    return {
-      origin: { lat: Number(storeLat), lng: Number(storeLon) },
-      destination: { lat: Number(customerLat), lng: Number(customerLon) },
-    };
-  }, [selectedCustomerOrder, storeListings, userLocation]);
-
-  useEffect(() => {
-    if (!showCustomerOrderDetails || !deliveryEtaEnabled) return undefined;
-    const timer = window.setInterval(() => setEtaTick(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, [deliveryEtaEnabled, showCustomerOrderDetails]);
-
-  const liveEtaLabel = useMemo(() => {
-    void etaTick;
-    if (
-      !deliveryEtaEnabled ||
-      !selectedCustomerOrder ||
-      !isOutForDeliveryStatus(selectedCustomerOrder.status) ||
-      !selectedOrderRouteCoords
-    ) {
-      return selectedCustomerOrder?.time || "Tracking live";
-    }
-
-    const totalMeters = getDistance(
-      { latitude: selectedOrderRouteCoords.origin.lat, longitude: selectedOrderRouteCoords.origin.lng },
-      { latitude: selectedOrderRouteCoords.destination.lat, longitude: selectedOrderRouteCoords.destination.lng }
-    );
-    const remainingMeters = Math.max(0, totalMeters * (1 - liveRiderProgress));
-    const seconds = Math.ceil((remainingMeters / 1000 / 18) * 3600);
-    if (seconds <= 60) return "Arriving any moment";
-    return `${Math.max(1, Math.ceil(seconds / 60))} min`;
-  }, [deliveryEtaEnabled, etaTick, liveRiderProgress, selectedCustomerOrder, selectedOrderRouteCoords]);
 
   // Chat states
   const [chatOpen, setChatOpen] = useState(false);
@@ -1703,79 +1624,6 @@ const UserDashboard = () => {
   ]);
 
   useEffect(() => {
-    if (
-      !showCustomerOrderDetails ||
-      !isOutForDeliveryStatus(selectedCustomerOrder?.status)
-    ) {
-      setLiveRiderProgress(0);
-      return undefined;
-    }
-
-    setLiveRiderProgress(0);
-    const intervalId = window.setInterval(() => {
-      setLiveRiderProgress((prev) => {
-        const next = prev + 0.08;
-        return next >= 0.92 ? 0.92 : next;
-      });
-    }, 2200);
-
-    return () => window.clearInterval(intervalId);
-  }, [selectedCustomerOrder?.id, selectedCustomerOrder?.status, showCustomerOrderDetails]);
-
-  useEffect(() => {
-    if (
-      !showCustomerOrderDetails ||
-      !selectedCustomerOrder ||
-      !isOutForDeliveryStatus(selectedCustomerOrder.status) ||
-      !selectedOrderRouteCoords
-    ) {
-      setRouteResult(null);
-      return;
-    }
-
-    let retryTimer = null;
-    let attempts = 0;
-    let cancelled = false;
-
-    const loadRoute = () => {
-      if (cancelled) return;
-      if (!window.google?.maps) {
-        attempts += 1;
-        if (attempts <= 20) {
-          retryTimer = window.setTimeout(loadRoute, 250);
-        }
-        return;
-      }
-
-      const directionsService = new window.google.maps.DirectionsService();
-      directionsService.route(
-        {
-          origin: selectedOrderRouteCoords.origin,
-          destination: selectedOrderRouteCoords.destination,
-          travelMode: window.google.maps.TravelMode.DRIVING,
-        },
-        (result, status) => {
-          if (!cancelled && status === "OK") {
-            setRouteResult(result);
-          }
-        }
-      );
-    };
-
-    loadRoute();
-
-    return () => {
-      cancelled = true;
-      if (retryTimer) window.clearTimeout(retryTimer);
-    };
-  }, [
-    selectedCustomerOrder?.id,
-    selectedCustomerOrder?.status,
-    selectedOrderRouteCoords,
-    showCustomerOrderDetails,
-  ]);
-
-  useEffect(() => {
     if (!storeNavStore) {
       setStoreNavRoute(null);
       return;
@@ -1999,7 +1847,6 @@ const UserDashboard = () => {
           sender_role: "customer",
         },
       ],
-      proofs: [],
       dispute: null,
       disputeMessages: [],
     }),
@@ -2065,7 +1912,6 @@ const UserDashboard = () => {
         setCustomerOrderDetailState({
           items: orderDetails.items || order.items || [],
           comments: orderDetails.comments || [],
-          proofs: orderDetails.proofs || [],
           dispute: disputeBundle.dispute,
           disputeMessages: disputeBundle.messages,
         });
@@ -6796,7 +6642,7 @@ const UserDashboard = () => {
   }, [showNotifications, notificationItems, markAllNotificationsRead, handleNotificationAction, Button]);
 
   // Stepped order status bar
-  const ORDER_STEPS = ["Pending", "Confirmed", "Preparing", "Out for Delivery", "Delivered"];
+  const ORDER_STEPS = ["Pending", "Confirmed", "Preparing", "Ready for Pickup", "Store Handoff"];
   const OrderStatusBar = ({ status }) => {
     const normalized = (status || "").toLowerCase().replace(/_/g, " ");
     const stepIndex = ORDER_STEPS.findIndex(
@@ -8097,16 +7943,6 @@ const UserDashboard = () => {
                     onClick={() => handleCancelCustomerOrder(order)}
                   >
                     Cancel
-                  </Button>
-                )}
-	                {["In Transit", "Out for Delivery", "Confirmed", "Preparing"].includes(order.status) && (
-                  <Button
-                    variant="accent1"
-                    className="px-3 py-1 text-sm"
-                    icon={<MapPin size={14} />}
-                    onClick={() => handleOpenOrderDetails(order)}
-                  >
-                    Track
                   </Button>
                 )}
                 <Button
@@ -10091,21 +9927,9 @@ const UserDashboard = () => {
                         </div>
                       </div>
                       <div className="rounded-2xl bg-[#f2f3ff] px-3 py-2">
-                        <div className="text-[#464555]">{tx("ETA")}</div>
-                        <div className="font-medium text-[#221814]">
-                          {liveEtaLabel}
-                        </div>
-                      </div>
-                      <div className="rounded-2xl bg-[#f2f3ff] px-3 py-2">
                         <div className="text-[#464555]">{tx("Address")}</div>
                         <div className="font-medium text-[#221814]">
                           {formatRenderableValue(selectedCustomerOrder.address)}
-                        </div>
-                      </div>
-                      <div className="rounded-2xl bg-[#f2f3ff] px-3 py-2">
-                        <div className="text-[#464555]">{tx("Rider")}</div>
-                        <div className="font-medium text-[#221814]">
-                          {selectedCustomerOrder.deliveryPerson || "Assigned when pickup is ready"}
                         </div>
                       </div>
                     </div>
@@ -10132,114 +9956,6 @@ const UserDashboard = () => {
                     </div>
                   </div>
 
-                  {isOutForDeliveryStatus(selectedCustomerOrder.status) ? (
-                    <div className="rounded-[24px] border border-[#4f46e5]/10 bg-white/80 p-4">
-                      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                        <div>
-                          <h3 className="text-lg font-semibold text-[#221814]">{tx("Track Delivery")}</h3>
-                          <p className="mt-1 text-sm text-[#464555]">
-                            {selectedCustomerOrder.deliveryPerson
-                              ? `${selectedCustomerOrder.deliveryPerson} is currently moving from the store to your delivery point.`
-                              : "Your assigned rider is currently moving from the store to your delivery point."}
-                          </p>
-                        </div>
-                        <Button
-                          variant="secondary"
-                          className="py-2"
-                          icon={<MapPin size={14} />}
-                          onClick={() => openDirectionsToStore(selectedCustomerOrder)}
-                        >
-                          Navigate to Store
-                        </Button>
-                      </div>
-                      {selectedOrderRouteCoords ? (
-                        <div className="mt-4">
-                          <h4 className="text-sm font-semibold text-[#221814]">{tx("View Route")}</h4>
-                          <div className="mobile-order-route-map mt-3 h-48 overflow-hidden rounded-xl border border-[#4f46e5]/10">
-                            <MapContainer
-                              center={selectedOrderRouteCoords.origin}
-                              zoom={14}
-                              className="h-full w-full"
-                            >
-                              {routeResult ? (
-                                <DirectionsRenderer
-                                  directions={routeResult}
-                                  options={{
-                                    suppressMarkers: false,
-                                    polylineOptions: {
-                                      strokeColor: "#4f46e5",
-                                      strokeWeight: 4,
-                                    },
-                                  }}
-                                />
-                              ) : (
-                                <>
-                                  <Marker position={selectedOrderRouteCoords.origin}>
-                                    <Popup>{tx("Store")}</Popup>
-                                  </Marker>
-                                  <Marker position={selectedOrderRouteCoords.destination}>
-                                    <Popup>{tx("Delivery point")}</Popup>
-                                  </Marker>
-                                  <Polyline
-                                    positions={[
-                                      selectedOrderRouteCoords.origin,
-                                      selectedOrderRouteCoords.destination,
-                                    ]}
-                                    color="#4f46e5"
-                                  />
-                                </>
-                              )}
-                            </MapContainer>
-                          </div>
-                        </div>
-                      ) : null}
-                      <div className="mt-3 rounded-2xl bg-[#f2f3ff] px-4 py-3 text-sm text-[#464555]">
-                        Live ETA: {liveEtaLabel}. Rider progress: {Math.round(liveRiderProgress * 100)}% of the route completed.
-                      </div>
-                    </div>
-                  ) : null}
-
-                  {customerOrderDetailState.proofs.length ? (
-                    <div className="rounded-[24px] border border-[#4f46e5]/10 bg-white/80 p-4">
-                      <h3 className="text-lg font-semibold text-[#221814]">{tx("Proof photos")}</h3>
-                      <div className="mt-3 flex gap-3 overflow-x-auto pb-1">
-	                        {customerOrderDetailState.proofs.map((proof) => {
-                            const proofUrl = resolveAssetUrl(proof.file_url || proof.url);
-                            return (
-	                          <a
-	                            key={proof.id || proof.created_at}
-	                            href={proofUrl || "#"}
-	                            target="_blank"
-	                            rel="noreferrer"
-	                            className="min-w-28"
-	                          >
-	                            {proofUrl ? (
-                              <img
-                                src={proofUrl}
-                                alt=""
-                                className="h-24 w-28 rounded-xl object-cover"
-                                loading="lazy"
-                                decoding="async"
-                              />
-                            ) : (
-                              <div className="flex h-24 w-28 items-center justify-center rounded-xl border border-[#4f46e5]/10 bg-[#f2f3ff] text-xs font-semibold text-[#777587]">
-                                Proof
-                              </div>
-                            )}
-	                            <p className="mt-1 text-[11px] font-medium text-[#464555]">
-	                              {proof.proof_type?.includes("pickup")
-                                ? "Picked up"
-                                : proof.proof_type?.includes("handover")
-                                  ? "Delivered"
-                                  : "Proof"}{" "}
-	                              {proof.created_at ? new Date(proof.created_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) : ""}
-	                            </p>
-	                          </a>
-	                        );
-                          })}
-                      </div>
-                    </div>
-                  ) : null}
                 </div>
               ) : null}
             </ScrollArea>

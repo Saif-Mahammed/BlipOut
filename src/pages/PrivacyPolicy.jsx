@@ -20,9 +20,9 @@ const sections = [
   {
     title: "2. How We Use Information",
     body: [
-      "We use this information to create and secure accounts, show nearby approved vendors, process orders, coordinate BlipOut-managed delivery, support customers, vendors, and delivery partners, resolve disputes, prevent abuse, improve reliability, and comply with applicable law.",
-      "Location data is used to show local stores and small vendors, calculate serviceability and delivery context, support stop requests where enabled, and help complete orders. We do not use location data for unrelated advertising.",
-      "Camera, gallery, and proof photo uploads are used for store setup, vendor approval, product listings, delivery verification, customer support, moderation, fraud prevention, and dispute review.",
+      "We use this information to create and secure accounts, show nearby approved stores, process orders, support customers and store owners, resolve platform disputes, prevent abuse, improve reliability, and comply with applicable law.",
+      "Location data is used to show nearby stores and calculate serviceability. We do not use location data for unrelated advertising or to monitor deliveries.",
+      "Camera, gallery, and photo uploads are used for store setup, store approval, product listings, customer support, moderation, fraud prevention, and dispute review.",
     ],
   },
   {
@@ -51,7 +51,7 @@ const sections = [
     title: "6. Sharing",
     body: [
       "We do not sell personal data. We share data only when needed to operate BlipOut, including with payment processors, hosting and database providers, maps and location providers, notification providers, AI assistant providers, analytics or reliability tools, and support operations.",
-      "Customers, store owners, and delivery partners may see limited information necessary to complete an order, such as store details, delivery address, order items, order status, and contact or support details where required.",
+      "Customers and store owners may see limited information necessary to complete a platform order, such as store details, order items, order status, and contact or support details where required. Stores handle any delivery arrangements directly with customers.",
       "BlipOut administrators and authorized operational staff may review account, vendor, photo, order, wallet, payout, community, blocklist, support, and audit records through internal control systems for approval, moderation, support, safety, and reconciliation.",
     ],
   },
@@ -59,7 +59,7 @@ const sections = [
     title: "7. Retention",
     body: [
       "We keep account, order, payment reference, support, dispute, and compliance records for as long as needed to operate the service, meet legal obligations, resolve disputes, and prevent fraud.",
-      "Uploaded vendor verification photos, delivery proof photos, community moderation records, blocklist records, payout records, and dispute materials are retained while needed for verification, support, legal, tax, accounting, safety, or fraud-prevention reasons. We delete or anonymize data when it is no longer required.",
+      "Uploaded store verification photos, community moderation records, blocklist records, payout records, and dispute materials are retained while needed for verification, support, legal, tax, accounting, or fraud-prevention reasons. We delete or anonymize data when it is no longer required.",
     ],
   },
   {
@@ -134,14 +134,13 @@ export default function PrivacyPolicy() {
           BlipOut Privacy Policy
         </h1>
         <p className="mt-4 max-w-3xl text-base leading-8 text-[#464555]">
-          BlipOut operates a hyperlocal local-discovery, ordering, BlipOut-managed
-          delivery, support, wallet, payout, and vendor management platform. This
+          BlipOut operates a hyperlocal local-discovery, ordering, support, wallet,
+          payout, and store management platform. This
           policy explains what information we collect, how we use it, and how you
           can request deletion of your data.
         </p>
         <p className="mt-3 max-w-3xl text-base leading-8 text-[#464555]">
-          Anyone who creates a BlipOut account, lists a store, accepts delivery
-          work, contacts support, or uses BlipOut must accept this Privacy
+          Anyone who creates a BlipOut account, lists a store, contacts support, or uses BlipOut must accept this Privacy
           Policy together with the applicable Terms before using the service.
         </p>
         <Link
