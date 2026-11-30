@@ -2,6 +2,7 @@ import { z } from "zod";
 
 export const chatRequestSchema = z.object({
   message: z.string().min(1).max(4000),
+  session_id: z.string().max(100).optional(),
   role: z
     .enum(["customer", "store_owner"])
     .optional(),

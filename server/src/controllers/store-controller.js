@@ -17,7 +17,7 @@ import {
 } from "../services/vendor-payout-service.js";
 import { translateArray } from "../services/translation-service.js";
 import { sanitizeText } from "../lib/sanitize.js";
-import { submitSellerKyc, sanitizeStoreForClient } from "../services/seller-kyc-service.js";
+import { submitSellerKyc, sanitizeStoreForClient, tryAutoApproveSellerKyc } from "../services/seller-kyc-service.js";
 import { createProDiscoveryOrder, confirmProDiscoveryPayment, createStoreInquiry, listStoreInquiries, replyToStoreInquiry } from "../services/store-engagement-service.js";
 import { notifyLifecycle } from "../services/notification-service.js";
 import { sendOperationsAlert } from "../services/alert-service.js";
@@ -61,6 +61,16 @@ export async function submitStoreKyc(req, res) {
     storeId: req.params.storeId,
     input: req.body,
   }));
+  const automatic = await tryAutoApproveSellerKyc(req.params.storeId).catch((error) => {
+    console.error("[seller-kyc:auto-approval]", error?.code || "AUTO_APPROVAL_FAILED");
+    return { approved: false, reason: "auto_approval_error" };
+  });
+  if (automatic.approved) {
+    await notifyLifecycle({ userId: automatic.store.owner_user_id, storeId: automatic.store.id,
+      event: "STORE_APPROVED", title: "Seller application approved", body: "Your store verification is approved and onboarding is complete.",
+      metadata: { storeId: automatic.store.id } }).catch(() => null);
+    return res.json({ success: true, data: { ...data, kyc_status: "VERIFIED", onboarding_status: "approved" } });
+  }
   const admins = await query("select id from profiles where default_role='admin' and deleted_at is null");
   await Promise.allSettled([
     ...admins.rows.map((admin) => notifyLifecycle({ userId: admin.id, storeId: req.params.storeId, event: "KYC_SUBMITTED", title: "Seller KYC submitted", body: "A seller application is ready for review.", metadata: { storeId: req.params.storeId } })),

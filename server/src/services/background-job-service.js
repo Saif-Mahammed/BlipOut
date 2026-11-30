@@ -13,6 +13,7 @@ import { notifyOrderStatus } from "./notification-service.js";
 import { recordOperationsIncident } from "./operations-incident-service.js";
 import { creditWallet } from "./wallet-service.js";
 import { setRazorpayTransferHold } from "./razorpay-service.js";
+import { processAiTicketResolutions } from "./ai-ticket-resolution-service.js";
 
 const JOB_INTERVAL_MS = 30 * 60 * 1000;
 const WATCHDOG_INTERVAL_MS = 2 * 60 * 1000;
@@ -447,9 +448,10 @@ async function releaseDueSellerSettlements() {
 }
 
 export async function runSellerOrderProtectionOnce() {
+  const aiTickets = await processAiTicketResolutions();
   const defaults = await processSellerSlaDefaults();
   const settlements = await releaseDueSellerSettlements();
-  return { defaults: defaults.processed, settlements: settlements.processed };
+  return { aiTickets, defaults: defaults.processed, settlements: settlements.processed };
 }
 
 export async function runBackgroundJobsOnce() {

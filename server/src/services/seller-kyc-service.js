@@ -380,3 +380,76 @@ export async function submitSellerKyc(client, { actor, storeId, input }) {
   );
   return sanitizeStoreForClient(result.rows[0]);
 }
+
+async function aiKycPasses(store) {
+  const prompt = [
+    "You are a conservative KYC consistency check. You cannot authenticate a person or verify documents.",
+    "Return exactly PASS only when business, legal, and beneficiary names are clearly consistent; otherwise return REVIEW.",
+    `Business name: ${String(store.business_name || "").slice(0, 160)}`,
+    `Legal name: ${String(store.legal_name || "").slice(0, 160)}`,
+    `Beneficiary name: ${String(store.bank_account_name || "").slice(0, 160)}`,
+  ].join("\n");
+  try {
+    let text = "";
+    if (env.openaiApiKey) {
+      const response = await fetch("https://api.openai.com/v1/responses", {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.openaiApiKey}` },
+        body: JSON.stringify({ model: env.openaiModel, input: prompt, max_output_tokens: 10 }), signal: AbortSignal.timeout(8000),
+      });
+      if (response.ok) text = (await response.json()).output_text || "";
+    } else if (env.geminiApiKey) {
+      const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(env.geminiModel)}:generateContent`, {
+        method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": env.geminiApiKey },
+        body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { maxOutputTokens: 10, temperature: 0 } }), signal: AbortSignal.timeout(8000),
+      });
+      if (response.ok) text = (await response.json()).candidates?.[0]?.content?.parts?.map((part) => part.text || "").join(" ") || "";
+    }
+    return /^\s*PASS\s*[.!]?\s*$/i.test(text);
+  } catch {
+    return false;
+  }
+}
+
+export async function tryAutoApproveSellerKyc(storeId) {
+  if (!env.aiAutoKycApproval) return { approved: false, reason: "disabled" };
+  const result = await (await import("../db/pool.js")).query(`select * from stores
+    where id=$1 and deleted_at is null and kyc_status='PENDING_VERIFICATION' and ai_risk_level='LOW'
+      and pan_number_encrypted is not null and bank_account_number_encrypted is not null
+      and bank_ifsc is not null and latitude is not null and longitude is not null
+      and razorpay_terms_accepted=true and not is_blocklisted`, [storeId]);
+  const store = result.rows[0];
+  if (!store || !hasAutoKycDeterministicClearance(store) || !(await aiKycPasses(store))) return { approved: false, reason: "risk_review" };
+  const area = await (await import("../db/pool.js")).query(`select id from approved_locations where active=true
+    and 6371 * 2 * asin(sqrt(power(sin(radians(center_lat::float8-$1::float8)/2),2)
+      + cos(radians(center_lat::float8))*cos(radians($1::float8))*power(sin(radians(center_lng::float8-$2::float8)/2),2))) <= least(radius_km,10)
+    limit 1`, [store.latitude, store.longitude]);
+  if (!area.rowCount) return { approved: false, reason: "outside_service_area" };
+
+  let routeAccountId = null;
+  let routeStatus = "missing";
+  if (env.razorpayRouteAutoOnboard) {
+    if (process.env.RAZORPAY_ROUTE_TRANSFERS_ENABLED !== "true") return { approved: false, reason: "route_transfers_disabled" };
+    try {
+      const account = await createRouteAccountForSeller(store);
+      routeAccountId = account.accountId;
+      routeStatus = account.status;
+    } catch {
+      return { approved: false, reason: "route_onboarding_failed" };
+    }
+    if (!new Set(["active", "activated"]).has(routeStatus)) return { approved: false, reason: "route_account_pending" };
+  }
+  const updated = await (await import("../db/pool.js")).query(`update stores set kyc_status='VERIFIED',
+      kyc_reviewed_at=now(),onboarding_status='approved',razorpay_route_account_id=$2,
+      payout_setup_status=case when $3 in ('active','activated') then 'active' else 'pending' end,
+      razorpay_onboarding_status=$3,is_active=true,status='APPROVED',updated_at=now()
+    where id=$1 and kyc_status='PENDING_VERIFICATION' and ai_risk_level='LOW'
+    returning id,business_name,owner_user_id,kyc_status,onboarding_status`, [storeId, routeAccountId, routeStatus]);
+  if (!updated.rowCount) return { approved: false, reason: "application_changed" };
+  return { approved: true, store: updated.rows[0] };
+}
+
+export function hasAutoKycDeterministicClearance(store) {
+  return Boolean(store && store.ai_risk_level === "LOW" && store.pan_number_encrypted
+    && store.bank_account_number_encrypted && store.bank_ifsc && store.latitude != null
+    && store.longitude != null && store.razorpay_terms_accepted === true && !store.is_blocklisted);
+}

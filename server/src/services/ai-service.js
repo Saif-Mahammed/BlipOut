@@ -98,7 +98,25 @@ function buildSystemPrompt({ role, profile, context, language }) {
 
     if (context?.availableProductCount != null)
       lines.push(`Products currently in-stock and available: ${context.availableProductCount}.`);
+
+    if (Array.isArray(context?.pendingOrders) && context.pendingOrders.length)
+      lines.push(`Current pending orders from live database: ${JSON.stringify(context.pendingOrders).slice(0, 1800)}.`);
+    if (Array.isArray(context?.buyerInquiries) && context.buyerInquiries.length)
+      lines.push(`Buyer inquiries waiting for the seller: ${JSON.stringify(context.buyerInquiries).slice(0, 1200)}.`);
+    if (Array.isArray(context?.products) && context.products.length)
+      lines.push(`Matching live inventory: ${JSON.stringify(context.products).slice(0, 1200)}.`);
+    if (context?.storeHours)
+      lines.push(`Store hours configured by owner: ${JSON.stringify(context.storeHours).slice(0, 500)}.`);
   }
+
+  if (Array.isArray(context?.recentOrders) && context.recentOrders.length)
+    lines.push(`Signed-in buyer's recent live orders: ${JSON.stringify(context.recentOrders).slice(0, 1800)}.`);
+  if (Array.isArray(context?.matchingProducts) && context.matchingProducts.length)
+    lines.push(`Matching live products and stock: ${JSON.stringify(context.matchingProducts).slice(0, 1200)}.`);
+  if (Array.isArray(context?.nearbyStores) && context.nearbyStores.length)
+    lines.push(`Available stores and hours: ${JSON.stringify(context.nearbyStores).slice(0, 1000)}.`);
+  if (context?.deliveryPolicy) lines.push(context.deliveryPolicy);
+  if (context?.refundPolicy) lines.push(context.refundPolicy);
 
   // Current navigation context
   if (context?.activeTab)

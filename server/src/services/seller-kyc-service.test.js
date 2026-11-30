@@ -2,6 +2,7 @@ import { beforeEach, expect, test } from "@jest/globals";
 import {
   assertSellerStoreVerified,
   analyzeKyc,
+  hasAutoKycDeterministicClearance,
   buildRazorpayRouteCompositePayload,
   decryptSellerKycValue,
   encryptSellerKycValue,
@@ -41,6 +42,14 @@ test("unverified sellers cannot operate their store", async () => {
     actor: { profile: { id: "seller-1", default_role: "store_owner" } },
     storeId: "store-1",
   })).rejects.toMatchObject({ code: "SELLER_KYC_REQUIRED", statusCode: 403 });
+});
+
+test("automatic KYC policy allows only LOW risk complete applications", () => {
+  const clear = { ai_risk_level: "LOW", pan_number_encrypted: "cipher", bank_account_number_encrypted: "cipher",
+    bank_ifsc: "HDFC0001234", latitude: 12, longitude: 77, razorpay_terms_accepted: true, is_blocklisted: false };
+  expect(hasAutoKycDeterministicClearance(clear)).toBe(true);
+  expect(hasAutoKycDeterministicClearance({ ...clear, ai_risk_level: "HIGH" })).toBe(false);
+  expect(hasAutoKycDeterministicClearance({ ...clear, bank_account_number_encrypted: null })).toBe(false);
 });
 
 test("KYC scoring raises high risk for previously rejected PAN or bank hashes", async () => {

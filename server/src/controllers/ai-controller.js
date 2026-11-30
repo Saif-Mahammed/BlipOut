@@ -1,5 +1,4 @@
-import { generateAssistantReply } from "../services/ai-service.js";
-import { loadAssistantContext, saveAssistantContext } from "../services/ai-context-service.js";
+import { runAiConcierge } from "../services/ai-concierge-service.js";
 import { withTransaction } from "../db/transaction.js";
 import { updateOrderStatus } from "../services/order-service.js";
 import { ORDER_STATUS } from "../config/constants.js";
@@ -7,25 +6,12 @@ import { getConfigBoolean } from "../services/platform-config-service.js";
 import { AppError } from "../utils/app-error.js";
 
 export async function postAssistantChat(req, res) {
-  const role = req.auth.profile.default_role;
-  const history = await loadAssistantContext({
-    profileId: req.auth.profile.id,
-    role,
-  });
-  const data = await generateAssistantReply({
+  const data = await runAiConcierge({
+    actor: req.auth,
     message: req.body.message,
-    role,
+    requestedSessionId: req.body.session_id,
     language: req.body.language || "en",
-    profile: req.auth.profile,
-    context: { recentConversation: history },
   });
-  await saveAssistantContext({
-    profileId: req.auth.profile.id,
-    role,
-    message: req.body.message,
-    reply: data?.text,
-  });
-
   res.json({ success: true, data });
 }
 
