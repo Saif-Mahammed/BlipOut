@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { query } from "../db/pool.js";
+import { notifyCriticalErrorTelegram } from "./alert-service.js";
 
 function redact(value) {
   return String(value || "")
@@ -48,6 +49,10 @@ export async function recordOperationsIncident({
      returning *`,
     [fingerprint, cleanSource, severity, cleanTitle, redact(summary).slice(0, 1200), JSON.stringify(safeDetails)],
   );
+  await notifyCriticalErrorTelegram({ source: cleanSource, code: cleanCode, message: `${cleanTitle}: ${redact(summary)}`,
+    method: "OPERATIONS", path: details.path || "" }).catch((error) => {
+    console.error("[operations-incident:telegram-alert]", error?.code || "TELEGRAM_ALERT_FAILED");
+  });
   return rows[0];
 }
 

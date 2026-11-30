@@ -21,6 +21,8 @@ import {
 } from "../controllers/local-feature-controller.js";
 import { getPlatformConfigRows } from "../services/platform-config-service.js";
 import { lookupPublicTicket } from "../services/order-ticket-service.js";
+import { notifyCriticalErrorTelegram } from "../services/alert-service.js";
+import { redactOperationsText } from "../services/operations-incident-service.js";
 import {
   createCommunityPost,
   getCommunityPost,
@@ -170,17 +172,14 @@ router.post("/csp-report", asyncHandler(async (req, res) => {
 
 router.post("/error-report", asyncHandler(async (req, res) => {
   const body = req.body || {};
-  const message = String(body.message || "Frontend error").slice(0, 800);
-  const stack = body.stack ? String(body.stack).slice(0, 4000) : null;
-  const source = String(body.source || "frontend").slice(0, 80);
-  const route = String(body.route || "").slice(0, 500);
+  const message = redactOperationsText(String(body.message || "Frontend error")).slice(0, 800);
+  const stack = body.stack ? redactOperationsText(body.stack).slice(0, 1200) : null;
+  const source = redactOperationsText(String(body.source || "frontend")).slice(0, 80);
+  const route = redactOperationsText(String(body.route || "")).slice(0, 250);
   const severity = String(body.severity || "medium").slice(0, 40);
   const metadata = {
-    ...(body.metadata && typeof body.metadata === "object" ? body.metadata : {}),
-    componentStack: body.componentStack ? String(body.componentStack).slice(0, 4000) : null,
-    userRole: body.userRole || null,
-    userId: body.userId || null,
-    userAgent: req.headers["user-agent"] || null,
+    componentStack: body.componentStack ? redactOperationsText(body.componentStack).slice(0, 1200) : null,
+    userRole: ["customer", "store_owner", "admin"].includes(body.userRole) ? body.userRole : null,
   };
 
   await query(
@@ -201,6 +200,9 @@ router.post("/error-report", asyncHandler(async (req, res) => {
       JSON.stringify(metadata),
     ],
   );
+
+  await notifyCriticalErrorTelegram({ source: `frontend:${source}`, code: `FRONTEND_${severity.toUpperCase()}`,
+    message, method: "FRONTEND", path: route }).catch(() => null);
 
   res.status(202).json({ success: true });
 }));
