@@ -15,6 +15,8 @@ export async function getPricingConfig() {
   return {
     convenienceFeeEnabled: await getConfigBoolean("convenience_fee_enabled", true),
     convenienceFeeAmount: await getConfigNumber("convenience_fee_amount", 8),
+    convenienceFeeLowAmount: await getConfigNumber("convenience_fee_low_amount", 2),
+    convenienceFeeLowThreshold: await getConfigNumber("convenience_fee_low_threshold", 50),
     deliveryFeeEnabled: await getConfigBoolean("delivery_fee_enabled", true),
     deliveryUnitMeters: await getConfigNumber("delivery_unit_meters", 150),
     deliveryUnitPrice: await getConfigNumber("delivery_unit_price", 0.5),
@@ -64,14 +66,24 @@ export async function calculateDeliveryFee(distanceMeters) {
   };
 }
 
-export async function calculateConvenienceFee() {
-  const config = await getPricingConfig();
-  return config.convenienceFeeEnabled ? roundMoney(config.convenienceFeeAmount) : 0;
+export function convenienceFeeForSubtotal(subtotal, config) {
+  if (!config.convenienceFeeEnabled) return 0;
+  const normalizedSubtotal = Number(subtotal || 0);
+  if (normalizedSubtotal <= 0) return 0;
+  const amount = normalizedSubtotal <= Number(config.convenienceFeeLowThreshold)
+    ? config.convenienceFeeLowAmount
+    : config.convenienceFeeAmount;
+  return roundMoney(amount);
 }
 
-export async function previewPricing(distanceMeters) {
+export async function calculateConvenienceFee(subtotal = 0) {
+  const config = await getPricingConfig();
+  return convenienceFeeForSubtotal(subtotal, config);
+}
+
+export async function previewPricing(distanceMeters, itemsTotal = 0) {
   const delivery = await calculateDeliveryFee(distanceMeters);
-  const convenienceFee = await calculateConvenienceFee();
+  const convenienceFee = await calculateConvenienceFee(itemsTotal);
   return {
     ...delivery,
     convenienceFee,
@@ -81,7 +93,7 @@ export async function previewPricing(distanceMeters) {
 
 export async function calculateOrderTotals({ itemsTotal, distanceMeters, commissionRate = 0 }) {
   const delivery = await calculateDeliveryFee(distanceMeters);
-  const convenienceFee = await calculateConvenienceFee();
+  const convenienceFee = await calculateConvenienceFee(itemsTotal);
   const vendorCommission = roundMoney((Number(itemsTotal || 0) * Number(commissionRate || 0)) / 100);
   const vendorNet = roundMoney(Number(itemsTotal || 0) - vendorCommission);
   return {

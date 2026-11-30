@@ -873,7 +873,7 @@ router.patch("/pricing", auditLog("update_pricing"), async (req, res) => {
 });
 
 router.post("/pricing/preview", async (req, res) => {
-  const data = await previewPricing(Number(req.body?.distanceMeters || 0));
+  const data = await previewPricing(Number(req.body?.distanceMeters || 0), Number(req.body?.itemsTotal || 0));
   res.json({ success: true, data });
 });
 

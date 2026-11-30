@@ -63,10 +63,7 @@ function verifyWebhookSignature(req) {
   }
 }
 
-router.post(
-  "/razorpay",
-  razorpayWebhookLimiter,
-  asyncHandler(async (req, res) => {
+const handleRazorpayWebhook = asyncHandler(async (req, res) => {
     verifyWebhookSignature(req);
 
     const payload = getWebhookPayload(req);
@@ -121,7 +118,10 @@ router.post(
     }
 
     res.json({ success: true, handled: event === "payment.captured" });
-  }),
-);
+});
+
+router.post("/razorpay", razorpayWebhookLimiter, handleRazorpayWebhook);
+// Accept the legacy URL already configured in some Razorpay dashboards.
+router.post("/razorpay/webhook", razorpayWebhookLimiter, handleRazorpayWebhook);
 
 export default router;

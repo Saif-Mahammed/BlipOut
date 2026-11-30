@@ -501,7 +501,7 @@ export async function previewOrder(client, { actor, input }) {
   );
   const deliveryFee = 0;
   const tipAmount = fulfillmentType === "pickup" ? roundMoney(Number(input.tipAmountPaise || 0) / 100) : 0;
-  const convenienceFee = await calculateConvenienceFee();
+  const convenienceFee = await calculateConvenienceFee(subtotal);
   const deliveryPartnerPayout = 0;
   const platformFee = 0;
   const platformFeeTax = calculateServiceTax({
@@ -696,7 +696,7 @@ export async function placeOrder(client, { actor, input }) {
   const deliveryFee = 0;
   const tipAmountPaise = fulfillmentType === "pickup" ? Number(input.tipAmountPaise || 0) : 0;
   const tipAmount = roundMoney(tipAmountPaise / 100);
-  const convenienceFee = await calculateConvenienceFee();
+  const convenienceFee = await calculateConvenienceFee(subtotal);
   const deliveryPartnerPayout = 0;
   const platformFee = 0;
   const platformFeeTax = calculateServiceTax({
