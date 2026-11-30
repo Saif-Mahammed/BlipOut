@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { withTransaction } from "../db/transaction.js";
 import { query } from "../db/pool.js";
 import { PAYMENT_PURPOSE, PAYMENT_STATUS } from "../config/constants.js";
@@ -510,6 +510,11 @@ export async function verifyMultiStoreRazorpayPayment({ actor, body }) {
           reverse_all: true,
           receipt: `checkout_${String(session?.id || prior.rows[0].id).replaceAll("-", "").slice(0, 20)}`,
           notes: { checkoutSessionId: session?.id || prior.rows[0].id, reason: "Order creation failed after payment capture" },
+        }, {
+          idempotencyKey: `blipout_checkout_${createHash("sha256")
+            .update(String(session?.id || prior.rows[0].id))
+            .digest("hex")
+            .slice(0, 32)}`,
         });
         await withTransaction(async (client) => {
           await client.query(
