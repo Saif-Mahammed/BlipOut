@@ -315,7 +315,11 @@ export async function verifyWidgetOtp(req, res) {
       "https://control.msg91.com/api/v5/widget/verifyAccessToken",
       { authkey: env.msg91AuthKey, "access-token": accessToken },
       {
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+          authkey: env.msg91AuthKey,
+        },
         httpsAgent: new https.Agent({ family: 4, keepAlive: true }),
         timeout: 8000,
         validateStatus: () => true,
