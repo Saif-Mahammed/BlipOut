@@ -223,8 +223,18 @@ async function sendSellerAndTicketAlerts(redis) {
   const kycBatch = await takeUnsent(redis, "kyc-review", kyc.rows, TICKET_DEDUPE_SECONDS);
   const ticketBatch = await takeUnsent(redis, "ticket-escalation", tickets.rows, TICKET_DEDUPE_SECONDS);
   if (kycBatch.selected.length) {
+    const keyboard = [];
+    for (const { row } of kycBatch.selected.slice(0, 5)) {
+      const approve = await createOperationsAction({ actionCode: "approve_seller_kyc", resourceType: "store_kyc", resourceId: row.id });
+      const reject = await createOperationsAction({ actionCode: "reject_seller_kyc", resourceType: "store_kyc", resourceId: row.id });
+      keyboard.push([
+        { text: `Approve · ${String(row.business_name || row.id).slice(0, 24)}`, callback_data: approve },
+        { text: "Reject", callback_data: reject },
+      ]);
+    }
     await sendAndRemember(redis, kycBatch,
-      `🧾 Seller KYC applications awaiting review (${kycBatch.selected.length})\n${kycBatch.selected.slice(0, 15).map(({ row }) => `• ${redact(row.business_name || row.id)} · submitted ${row.created_at.toISOString?.() || row.created_at}`).join("\n")}`);
+      `🧾 Seller KYC applications awaiting review (${kycBatch.selected.length})\n${kycBatch.selected.slice(0, 15).map(({ row }) => `• ${redact(row.business_name || row.id)} · submitted ${row.created_at.toISOString?.() || row.created_at}`).join("\n")}`,
+      keyboard.length ? { replyMarkup: { inline_keyboard: keyboard } } : undefined);
   }
   if (ticketBatch.selected.length) {
     const incidents = await Promise.all(ticketBatch.selected.map(({ row }) => recordOperationsIncident({

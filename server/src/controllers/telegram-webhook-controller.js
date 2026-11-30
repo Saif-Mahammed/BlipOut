@@ -27,7 +27,7 @@ export async function receiveTelegramUpdate(req, res) {
     try {
       const result = await executeOperationsAction({ callbackData: callback.data, chatId });
       await answerTelegramCallback(callback.id, "Action completed.").catch(() => {});
-      await sendOperationsAlert(`✅ Operations action completed\n${result.action}${result.requestId ? ` · request ${result.requestId}` : ""}${result.incidentId ? ` · incident ${result.incidentId}` : ""}`).catch(() => {});
+      await sendOperationsAlert(`✅ Operations action completed\n${result.action}${result.businessName ? ` · ${result.businessName}` : ""}${result.payoutSetupStatus === "pending" ? " · payout setup pending" : ""}${result.requestId ? ` · request ${result.requestId}` : ""}${result.incidentId ? ` · incident ${result.incidentId}` : ""}`).catch(() => {});
       if (result.userId && ["refund_approved", "refund_rejected"].includes(result.action)) {
         const approved = result.action === "refund_approved";
         await sendNotification("USER", result.userId, {
@@ -37,6 +37,19 @@ export async function receiveTelegramUpdate(req, res) {
             : `Your return request for order ${result.orderNumber || ""} was reviewed and declined. Contact support if you need help.`,
           type: approved ? "refund_approved" : "refund_rejected",
           data: { event: approved ? "refund_approved" : "refund_rejected", returnRequestId: result.requestId },
+        }).catch(() => {});
+      }
+      if (result.userId && ["seller_kyc_approved", "seller_kyc_rejected"].includes(result.action)) {
+        const approved = result.action === "seller_kyc_approved";
+        await sendNotification("VENDOR", result.userId, {
+          title: approved ? "Seller application approved" : "Seller application declined",
+          body: approved
+            ? result.payoutSetupStatus === "pending"
+              ? "Your seller verification has been approved. Payout setup is still pending and must be completed before seller payouts can be enabled."
+              : "Your seller verification has been approved. You can continue setting up your store."
+            : "Your seller application was reviewed and declined. Contact support if you need help.",
+          type: approved ? "STORE_APPROVED" : "STORE_REJECTED",
+          data: { event: approved ? "STORE_APPROVED" : "STORE_REJECTED", storeId: result.storeId },
         }).catch(() => {});
       }
     } catch (error) {

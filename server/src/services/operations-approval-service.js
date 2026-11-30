@@ -3,6 +3,9 @@ import { env } from "../config/env.js";
 import { withTransaction } from "../db/transaction.js";
 import { refundCustomerAndReversePayout } from "./order-service.js";
 import { AppError } from "../utils/app-error.js";
+import { createRouteAccountForSeller } from "./seller-kyc-service.js";
+import { sendOperationsAlert } from "./alert-service.js";
+import { fetchRazorpayRouteAccount } from "./razorpay-service.js";
 
 const APPROVAL_TTL_HOURS = 24;
 
@@ -70,6 +73,83 @@ async function processReturnDecision(client, { approval }) {
   return { action: "refund_approved", requestId: request.id, orderNumber: request.order_number, amount: Number(request.refund_amount), userId: request.customer_user_id };
 }
 
+export async function processSellerKycDecision(client, { approval }) {
+  const result = await client.query(
+    `select id, owner_user_id, business_name, legal_name, business_type, email, phone,
+            address_line_1, address_line_2, city, state, pincode, gst_registered, gstin,
+            pan_number_encrypted, bank_account_number_encrypted, bank_account_name, bank_ifsc,
+            razorpay_terms_accepted, latitude, longitude, razorpay_route_account_id, kyc_status
+     from stores where id=$1 and deleted_at is null and kyc_status='PENDING_VERIFICATION'
+     for update`,
+    [approval.resource_id],
+  );
+  if (!result.rowCount) throw new AppError("This seller application was already handled.", 409, "SELLER_KYC_ALREADY_PROCESSED");
+  const store = result.rows[0];
+
+  if (approval.action_code === "reject_seller_kyc") {
+    await client.query(
+      `update stores set kyc_status='REJECTED', onboarding_status='rejected',
+         kyc_rejection_reason='Declined by the authorized Telegram operations admin.',
+         is_active=false, visibility_active=false, status='REJECTED',
+         kyc_reviewed_at=now(), updated_at=now()
+       where id=$1 and kyc_status='PENDING_VERIFICATION'`,
+      [store.id],
+    );
+    return { action: "seller_kyc_rejected", storeId: store.id, businessName: store.business_name, userId: store.owner_user_id };
+  }
+
+  if (approval.action_code !== "approve_seller_kyc") {
+    throw new AppError("This seller review action is not supported.", 400, "OPERATIONS_ACTION_UNSUPPORTED");
+  }
+  if (!store.pan_number_encrypted || !store.bank_account_number_encrypted || !store.bank_ifsc
+      || !store.razorpay_terms_accepted || store.latitude == null || store.longitude == null) {
+    throw new AppError("The seller application is missing required KYC details.", 409, "SELLER_KYC_INCOMPLETE");
+  }
+
+  let routeAccountId = store.razorpay_route_account_id || null;
+  let routeStatus = "missing";
+  if (routeAccountId) {
+    const account = await fetchRazorpayRouteAccount(routeAccountId, {
+      expectedEmail: store.email,
+      expectedLegalBusinessName: store.legal_name,
+    });
+    routeStatus = String(account.status || "created").toLowerCase();
+  } else if (env.razorpayRouteAutoOnboard) {
+    const account = await createRouteAccountForSeller(store);
+    routeAccountId = account.accountId;
+    routeStatus = account.status;
+  }
+  await client.query(
+    `update stores set kyc_status='VERIFIED', onboarding_status='approved',
+       kyc_reviewed_at=now(), kyc_rejection_reason=null,
+       razorpay_route_account_id=coalesce($2, razorpay_route_account_id),
+       payout_setup_status=case when $3 in ('active','activated') then 'active' else 'pending' end,
+       razorpay_onboarding_status=case when $3='missing' then razorpay_onboarding_status else $3 end,
+       is_active=true, status='APPROVED', updated_at=now()
+     where id=$1 and kyc_status='PENDING_VERIFICATION'`,
+    [store.id, routeAccountId, routeStatus],
+  );
+  return {
+    action: "seller_kyc_approved",
+    storeId: store.id,
+    businessName: store.business_name,
+    userId: store.owner_user_id,
+    payoutSetupStatus: routeStatus === "active" || routeStatus === "activated" ? "active" : "pending",
+  };
+}
+
+export async function notifySellerKycNeedsReview({ storeId, businessName, reason = "AI checks require a human review." }) {
+  const approve = await createOperationsAction({ actionCode: "approve_seller_kyc", resourceType: "store_kyc", resourceId: storeId });
+  const reject = await createOperationsAction({ actionCode: "reject_seller_kyc", resourceType: "store_kyc", resourceId: storeId });
+  await sendOperationsAlert(
+    `🧾 Seller application needs review\nStore: ${String(businessName || storeId).slice(0, 120)}\nReason: ${String(reason).slice(0, 240)}\nReview the submitted documents before deciding.`,
+    { replyMarkup: { inline_keyboard: [[
+      { text: "Approve seller", callback_data: approve },
+      { text: "Reject", callback_data: reject },
+    ]] } },
+  );
+}
+
 export async function executeOperationsAction({ callbackData, chatId }) {
   const token = String(callbackData || "").replace(/^op:/, "");
   if (!/^[A-Za-z0-9_-]{20,40}$/.test(token)) {
@@ -106,6 +186,8 @@ export async function executeOperationsAction({ callbackData, chatId }) {
       actionResult = { action: "incident_marked_resolved", incidentId: approval.resource_id };
     } else if (["approve_return_refund", "reject_return_refund"].includes(approval.action_code)) {
       actionResult = await processReturnDecision(client, { approval });
+    } else if (["approve_seller_kyc", "reject_seller_kyc"].includes(approval.action_code)) {
+      actionResult = await processSellerKycDecision(client, { approval });
     } else {
       throw new AppError("This operations action is not supported.", 400, "OPERATIONS_ACTION_UNSUPPORTED");
     }
