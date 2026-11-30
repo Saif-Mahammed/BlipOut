@@ -57,8 +57,7 @@ const developerPanelScriptHashes = [
 const allowedOrigins = [
   env.appUrl,
   ...env.corsOrigins,
-  "https://blipout-api.onrender.com",
-  "https://api.blipout.com",
+  "https://api.blipout.tech",
   "https://www.blipout.com",
   "https://blipout.com",
   "http://blipout.com",
@@ -144,8 +143,7 @@ app.use(
       directives: {
         "connect-src": [
           "'self'",
-          "https://blipout-api.onrender.com",
-          "https://api.blipout.com",
+          "https://api.blipout.tech",
           "https://maps.googleapis.com",
           "https://maps.gstatic.com",
           "https://api.razorpay.com",
@@ -178,8 +176,7 @@ app.use(
         "img-src": [
           "'self'",
           "data:",
-          "https://blipout-api.onrender.com",
-          "https://api.blipout.com",
+          "https://api.blipout.tech",
           "https://images.unsplash.com",
           "https://maps.gstatic.com",
           "https://maps.googleapis.com",
