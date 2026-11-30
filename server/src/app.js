@@ -12,7 +12,7 @@ import adminPanel from "./admin/index.js";
 import { requireAdminPortalIpAllowlist } from "./admin/ip-allowlist.js";
 import customerCarePanel from "./customer-care/index.js";
 import developerPanel from "./developer/index.js";
-import razorpayWebhook from "./routes/razorpay-webhook.js";
+import razorpayWebhook, { handleRazorpayWebhook, razorpayWebhookLimiter } from "./routes/razorpay-webhook.js";
 import { receiveTelegramUpdate } from "./controllers/telegram-webhook-controller.js";
 import { getLivenessStatus, getReadinessStatus } from "./services/health-service.js";
 import apiRoutes from "./routes/index.js";
@@ -200,10 +200,7 @@ app.use((req, res, next) => {
 });
 app.post("/webhooks/telegram", express.json({ limit: "20kb" }), asyncHandler(receiveTelegramUpdate));
 app.use("/webhooks", express.raw({ type: "application/json", limit: "512kb" }), razorpayWebhook);
-app.post("/api/razorpay/webhook", express.raw({ type: "application/json", limit: "512kb" }), (req, res, next) => {
-  req.url = "/razorpay/webhook";
-  razorpayWebhook(req, res, next);
-});
+app.post("/api/razorpay/webhook", express.raw({ type: "application/json", limit: "512kb" }), razorpayWebhookLimiter, handleRazorpayWebhook);
 // Vision routes handle their own body parsing (15mb for images); skip global parser for them
 app.use((req, _res, next) => {
   if (req.path.startsWith("/api/v1/vision") || req.path.startsWith("/api/v1/vendor/ai-scan")) return next();

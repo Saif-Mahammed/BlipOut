@@ -12,7 +12,7 @@ import { AppError } from "../utils/app-error.js";
 import { createRateLimiter } from "../middleware/rate-limit.js";
 
 const router = Router();
-const razorpayWebhookLimiter = createRateLimiter({
+export const razorpayWebhookLimiter = createRateLimiter({
   prefix: "razorpay-webhook",
   windowMs: 60 * 1000,
   max: 50,
@@ -63,7 +63,7 @@ function verifyWebhookSignature(req) {
   }
 }
 
-const handleRazorpayWebhook = asyncHandler(async (req, res) => {
+export const handleRazorpayWebhook = asyncHandler(async (req, res) => {
     verifyWebhookSignature(req);
 
     const payload = getWebhookPayload(req);
