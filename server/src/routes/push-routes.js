@@ -18,15 +18,13 @@ router.post("/subscribe", requireAuth, asyncHandler(async (req, res) => {
   const userId = req.auth.profile.id;
 
   await query(
-    `with updated as (
-       update push_subscriptions
-       set subscription_json = $3, is_active = true
-       where user_id = $1 and endpoint = $2
-       returning id
-     )
-     insert into push_subscriptions (user_id, endpoint, subscription_json, is_active)
-     select $1, $2, $3, true
-     where not exists (select 1 from updated)`,
+    `insert into push_subscriptions (user_id, endpoint, subscription_json, is_active)
+     values ($1, $2, $3, true)
+     on conflict (endpoint) do update
+       set user_id = excluded.user_id,
+           subscription_json = excluded.subscription_json,
+           is_active = true,
+           updated_at = now()`,
     [userId, subscription.endpoint, subscription],
   );
 
