@@ -1,4 +1,7 @@
 import { query } from "../db/pool.js";
+import { createRouteAccountForSeller, getAdminKycDetails } from "../services/seller-kyc-service.js";
+import { fetchRazorpayRouteAccount } from "../services/razorpay-service.js";
+import { sendNotification } from "../services/notification-service.js";
 import { withTransaction } from "../db/transaction.js";
 import {
   loadBusinessConfig,
@@ -98,6 +101,18 @@ export async function getAdminOverview(req, res) {
       watchdog_status: getWatchdogStatus(),
     },
   });
+}
+
+export async function listAdminOrderTickets(_req, res) {
+  const { rows } = await query(
+    `select st.id,st.ticket_number,st.order_id,st.buyer_id,st.store_id,st.category,st.priority,st.status,
+       st.description,st.ai_triage_summary,st.ai_recommended_action,st.sla_deadline,st.created_at,
+       o.order_number,o.grand_total,o.protection_state,s.business_name as store_name
+     from support_tickets st join orders o on o.id=st.order_id join stores s on s.id=st.store_id
+     where st.order_id is not null and st.resolved_at is null
+     order by case st.priority when 'urgent' then 0 when 'high' then 1 else 2 end,st.created_at asc limit 100`,
+  );
+  res.json({ success: true, data: rows });
 }
 
 export async function setStoreVisibility(req, res) {
@@ -256,6 +271,110 @@ export async function updateStoreOnboarding(req, res) {
   res.json({ success: true, data: result.rows[0] || null });
 }
 
+export async function updateStoreKycVerification(req, res) {
+  const requested = String(req.body?.status || "").trim().toUpperCase();
+  if (!["VERIFIED", "REJECTED", "SUSPENDED"].includes(requested)) {
+    res.status(400).json({ success: false, error: "Status must be VERIFIED, REJECTED, or SUSPENDED." });
+    return;
+  }
+  const rejectionReason = String(req.body?.reason || "").trim().slice(0, 500);
+  if (requested === "REJECTED" && !rejectionReason) {
+    res.status(400).json({ success: false, error: "A rejection reason is required." });
+    return;
+  }
+  const routeAccountId = String(req.body?.razorpayRouteAccountId || "").trim();
+  let linkedAccountId = routeAccountId;
+  let linkedAccountStatus = "active";
+  if (requested === "VERIFIED" && routeAccountId && !/^acc_[A-Za-z0-9]{8,}$/.test(routeAccountId)) {
+    res.status(400).json({
+      success: false,
+      error: "Link an approved Razorpay Route account before verifying this seller.",
+      code: "RAZORPAY_ROUTE_ACCOUNT_REQUIRED",
+    });
+    return;
+  }
+  if (requested === "VERIFIED") {
+    if (process.env.RAZORPAY_ROUTE_TRANSFERS_ENABLED !== "true") {
+      return res.status(503).json({ success: false, error: "Razorpay Route transfers are not enabled for this environment." });
+    }
+    const applicant = await query(
+      `select id, email, legal_name, business_name, business_type, phone,
+              address_line_1, address_line_2, city, state, pincode,
+              gst_registered, gstin, pan_number_encrypted, bank_account_number_encrypted,
+              bank_account_name, bank_ifsc
+       from stores where id=$1 and deleted_at is null`,
+      [req.params.storeId],
+    );
+    if (!applicant.rowCount) return res.status(404).json({ success: false, error: "Seller application not found." });
+    if (linkedAccountId) {
+      const account = await fetchRazorpayRouteAccount(linkedAccountId, {
+        expectedEmail: applicant.rows[0].email,
+        expectedLegalBusinessName: applicant.rows[0].legal_name,
+      });
+      linkedAccountStatus = String(account.status || "created").toLowerCase();
+    } else if (process.env.RAZORPAY_ROUTE_AUTO_ONBOARD === "true") {
+      const account = await createRouteAccountForSeller(applicant.rows[0]);
+      linkedAccountId = account.accountId;
+      linkedAccountStatus = account.status;
+    } else {
+      return res.status(400).json({ success: false, error: "Provide a verified Razorpay Route account ID or enable automatic onboarding." });
+    }
+  }
+  const result = await query(
+    `update stores
+     set kyc_status=$2,
+         kyc_reviewed_by=$3,
+         kyc_reviewed_at=now(),
+         kyc_rejection_reason=case when $2='REJECTED' then $4 else null end,
+         onboarding_status=case when $2='VERIFIED' then 'approved' when $2='REJECTED' then 'rejected' else 'suspended' end,
+         razorpay_route_account_id=case when $2='VERIFIED' then $5 else razorpay_route_account_id end,
+         payout_setup_status=case when $2='VERIFIED' and $6 in ('active','activated') then 'active' when $2='VERIFIED' then 'pending' when $2='SUSPENDED' then 'suspended' else payout_setup_status end,
+         razorpay_onboarding_status=case when $2='VERIFIED' then $6 when $2='REJECTED' then 'rejected' when $2='SUSPENDED' then 'suspended' else razorpay_onboarding_status end,
+         is_active=case when $2='VERIFIED' then true else false end,
+         visibility_active=case when $2='VERIFIED' then visibility_active else false end,
+         status=case when $2='VERIFIED' then 'APPROVED' when $2='REJECTED' then 'REJECTED' else 'SUSPENDED' end,
+         updated_at=now()
+     where id=$1 and ($2 in ('REJECTED','SUSPENDED') or (
+       pan_number_encrypted is not null
+       and bank_account_number_encrypted is not null
+       and bank_ifsc is not null and latitude is not null and longitude is not null
+       and razorpay_terms_accepted = true
+     ))
+     returning id, business_name, kyc_status, onboarding_status, payout_setup_status,
+               razorpay_route_account_id, razorpay_onboarding_status, is_active, visibility_active, kyc_reviewed_at, owner_user_id`,
+    [req.params.storeId, requested, req.auth.profile.id, rejectionReason || null, linkedAccountId || null, linkedAccountStatus],
+  );
+  if (!result.rowCount) {
+    res.status(404).json({ success: false, error: "Seller application not found or required KYC fields are incomplete." });
+    return;
+  }
+  const event = requested === "VERIFIED" ? "STORE_APPROVED" : requested === "REJECTED" ? "STORE_REJECTED" : "STORE_SUSPENDED";
+  await sendNotification("VENDOR", result.rows[0].owner_user_id || req.auth.profile.id, {
+    title: event.replaceAll("_", " "),
+    body: requested === "VERIFIED" ? "Your seller verification is approved." : rejectionReason || `Your store was ${requested.toLowerCase()}.`,
+    type: event,
+    data: { event, storeId: result.rows[0].id },
+  }).catch(() => null);
+  res.json({ success: true, data: result.rows[0] });
+}
+
+export async function getStoreKycDetails(req, res) {
+  const result = await query(
+    `select id, business_name, legal_name, email, phone, gst_registered, gstin,
+            pan_number_encrypted, bank_account_number_encrypted, bank_account_name,
+            bank_ifsc, address_line_1, address_line_2, locality_name, city, state,
+            pincode, latitude, longitude, kyc_status, razorpay_route_account_id,
+            payout_setup_status, razorpay_terms_accepted, razorpay_terms_accepted_at,
+            business_type, ai_risk_level, ai_risk_flags, ai_review_summary,
+            pan_lookup_hash, bank_account_lookup_hash, razorpay_onboarding_status,
+            owner_user_id
+     from stores where id=$1 and deleted_at is null limit 1`,
+    [req.params.storeId],
+  );
+  if (!result.rowCount) return res.status(404).json({ success: false, error: "Store not found." });
+  return res.json({ success: true, data: getAdminKycDetails(result.rows[0]) });
+}
+
 export async function listAllStores(req, res) {
   const { page, limit, offset } = parsePagination(req.query, { defaultLimit: 50, maxLimit: 100 });
   const search = sanitizeSearchTerm(req.query.search);
@@ -264,7 +383,7 @@ export async function listAllStores(req, res) {
 
   const [result, totalResult] = await Promise.all([
     query(
-      `select id, business_name, city, locality_name, onboarding_status, is_active, visibility_active,
+    `select id, business_name, city, locality_name, onboarding_status, kyc_status, is_active, visibility_active,
               vendor_type, created_at, logo_url, banner_url, phone, email, address_line_1
        from stores
        where deleted_at is null

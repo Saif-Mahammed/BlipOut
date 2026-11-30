@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { query } from "../db/pool.js";
-import { FEATURE_FLAGS } from "../config/constants.js";
+import { FEATURE_FLAGS, WALLET_TRANSACTION_TYPE } from "../config/constants.js";
 import { sendNotification } from "./notification-service.js";
 import { sendSupportReply } from "./whatsapp-service.js";
 import { runOperationsWatchdogOnce } from "./operations-watchdog-service.js";
@@ -11,13 +11,31 @@ import { getConfigBoolean, getConfigNumber } from "./platform-config-service.js"
 import { ORDER_STATUS, PAYMENT_STATUS } from "../config/constants.js";
 import { notifyOrderStatus } from "./notification-service.js";
 import { recordOperationsIncident } from "./operations-incident-service.js";
+import { creditWallet } from "./wallet-service.js";
+import { setRazorpayTransferHold } from "./razorpay-service.js";
 
 const JOB_INTERVAL_MS = 30 * 60 * 1000;
 const WATCHDOG_INTERVAL_MS = 2 * 60 * 1000;
 const AUTO_CANCEL_INTERVAL_MS = 2 * 60 * 1000;
+const PROTECTION_INTERVAL_MS = 2 * 60 * 1000;
 let jobTimer = null;
 let watchdogTimer = null;
 let autoCancelTimer = null;
+let protectionTimer = null;
+
+function envMinutes(name, fallback, { min = 1, max = 1440 } = {}) {
+  const value = Number(process.env[name]);
+  return Number.isInteger(value) && value >= min && value <= max ? value : fallback;
+}
+
+const ACCEPTANCE_SLA_MINUTES = envMinutes("ORDER_ACCEPTANCE_SLA_MINUTES", 10);
+const HANDOVER_SLA_MINUTES = envMinutes("ORDER_HANDOVER_SLA_MINUTES", 30);
+const DELIVERY_SLA_MINUTES = envMinutes("ORDER_DELIVERY_SLA_MINUTES", 120);
+
+export const UNRESOLVED_ORDER_TICKET_GUARD_SQL = `not exists (
+  select 1 from support_tickets st where st.order_id=o.id
+    and st.resolved_at is null and st.status not in ('resolved','closed','resolved_refunded','resolved_released')
+)`;
 
 function runWatchdogSafely() {
   runOperationsWatchdogOnce().catch((error) => {
@@ -280,6 +298,160 @@ export async function runAutoCancelUnacceptedOrdersOnce() {
   return { processed, timeoutMinutes: minutes };
 }
 
+async function defaultOrderOnce(candidateId, { reason, source, timeoutMinutes, expectedState }) {
+  return withTransaction(async (client) => {
+    const result = await client.query(
+      `select o.*, s.owner_user_id
+       from orders o join stores s on s.id = o.store_id
+       where o.id = $1 and o.protection_state = $2
+       for update of o skip locked`,
+      [candidateId, expectedState],
+    );
+    if (!result.rowCount) return null;
+    const order = result.rows[0];
+    await refundCustomerAndReversePayout(client, order, reason, `${source}_${order.id}`, {
+      reverseAllTransfers: true,
+      fullRefund: true,
+    });
+    const storeUpdate = await client.query(
+      `update stores
+       set seller_default_strikes = seller_default_strikes + 1,
+           is_blocklisted = (seller_default_strikes + 1) >= 2,
+           is_active = case when (seller_default_strikes + 1) >= 2 then false else is_active end,
+           visibility_active = case when (seller_default_strikes + 1) >= 2 then false else visibility_active end,
+           kyc_status = case when (seller_default_strikes + 1) >= 2 then 'SUSPENDED' else kyc_status end,
+           onboarding_status = case when (seller_default_strikes + 1) >= 2 then 'suspended' else onboarding_status end,
+           updated_at = now()
+       where id = $1
+       returning owner_user_id, seller_default_strikes, kyc_status`,
+      [order.store_id],
+    );
+    const updated = await client.query(
+      `update orders
+       set status = $2, payment_status = $3,
+           protection_state = case when $4 = 'acceptance_timeout' then 'CANCELLED_TIMEOUT' else 'SELLER_DEFAULT' end,
+           seller_defaulted_at = now(), cancellation_source = 'system',
+           cancellation_reason = $4, updated_at = now()
+       where id = $1
+       returning *`,
+      [order.id, ORDER_STATUS.CANCELLED, PAYMENT_STATUS.REFUNDED, source],
+    );
+    await client.query(
+      `insert into order_status_history (order_id, status, note, changed_by)
+       values ($1, $2, $3, null)`,
+      [order.id, ORDER_STATUS.CANCELLED, `${reason}. Seller defaults: ${storeUpdate.rows[0]?.seller_default_strikes || 0}.`],
+    );
+    return { ...updated.rows[0], owner_user_id: order.owner_user_id, timeoutMinutes };
+  });
+}
+
+async function processSellerSlaDefaults() {
+  const candidates = await query(
+    `select id, protection_state, fulfillment_type
+     from orders
+     where payment_status = $1 and (
+       (protection_state = 'PAID_HELD' and status = $2
+         and created_at <= now() - ($3 * interval '1 minute'))
+       or (protection_state = 'SELLER_ACCEPTED'
+         and seller_accepted_at <= now() - ($4 * interval '1 minute'))
+       or (protection_state = 'OUT_FOR_DELIVERY'
+         and dispatched_at <= now() - ($5 * interval '1 minute'))
+     )
+     order by created_at asc limit 50`,
+    [PAYMENT_STATUS.PAID, ORDER_STATUS.PENDING, ACCEPTANCE_SLA_MINUTES, HANDOVER_SLA_MINUTES, DELIVERY_SLA_MINUTES],
+  );
+  let processed = 0;
+  for (const candidate of candidates.rows) {
+    const acceptance = candidate.protection_state === "PAID_HELD";
+    const dispatch = candidate.protection_state === "SELLER_ACCEPTED";
+    const timeoutMinutes = acceptance ? ACCEPTANCE_SLA_MINUTES : dispatch ? HANDOVER_SLA_MINUTES : DELIVERY_SLA_MINUTES;
+    const reason = acceptance
+      ? "The store did not accept the paid order within the acceptance window"
+      : dispatch
+        ? "The store did not hand over the order within the dispatch window"
+        : "The store did not complete the order within the delivery window";
+    const cancelled = await defaultOrderOnce(candidate.id, {
+      reason,
+      source: acceptance ? "acceptance_timeout" : dispatch ? "dispatch_timeout" : "delivery_timeout",
+      timeoutMinutes,
+      expectedState: candidate.protection_state,
+    });
+    if (!cancelled) continue;
+    processed += 1;
+    const tasks = [
+      notifyOrderStatus({ order: cancelled, customerId: cancelled.user_id, status: ORDER_STATUS.CANCELLED }),
+      cancelled.owner_user_id ? sendNotification("VENDOR", cancelled.owner_user_id, {
+        title: "Order cancelled and refunded",
+        body: `Order #${cancelled.order_number} missed its ${timeoutMinutes}-minute seller service window.`,
+        type: "seller_sla_default",
+        data: { event: "seller_sla_default", orderId: cancelled.id },
+      }) : Promise.resolve(),
+    ];
+    const results = await Promise.allSettled(tasks);
+    for (const result of results) {
+      if (result.status === "rejected") console.error("[seller-sla:notification-error]", result.reason?.message || result.reason);
+    }
+  }
+  return { processed };
+}
+
+async function releaseDueSellerSettlements() {
+  const { rows } = await query(
+    `select o.id from orders o
+     where o.protection_state = 'DELIVERED'
+       and o.settlement_release_at <= now()
+       and not exists (
+         select 1 from disputes d where d.order_id = o.id
+           and d.status in ('opened', 'under_review') and d.deleted_at is null
+       )
+       and ${UNRESOLVED_ORDER_TICKET_GUARD_SQL}
+     order by o.settlement_release_at asc limit 50`,
+  );
+  let processed = 0;
+  for (const { id } of rows) {
+    const result = await withTransaction(async (client) => {
+      const locked = await client.query(
+        `select o.*, s.owner_user_id
+         from orders o join stores s on s.id=o.store_id
+         where o.id=$1 and o.protection_state='DELIVERED'
+           and o.settlement_release_at <= now()
+           and not exists (select 1 from disputes d where d.order_id=o.id
+             and d.status in ('opened','under_review') and d.deleted_at is null)
+           and ${UNRESOLVED_ORDER_TICKET_GUARD_SQL}
+         for update of o skip locked`,
+        [id],
+      );
+      if (!locked.rowCount) return false;
+      const order = locked.rows[0];
+      if (order.gateway_transfer_id) {
+        await setRazorpayTransferHold(order.gateway_transfer_id, false);
+      } else if (Number(order.store_payout_amount) > 0) {
+        await creditWallet(client, {
+          userId: order.owner_user_id,
+          amount: order.store_payout_amount,
+          transactionType: WALLET_TRANSACTION_TYPE.PAYMENT,
+          referenceType: "order",
+          referenceId: order.id,
+          note: `Protected seller payout for order ${order.order_number}`,
+        });
+      }
+      await client.query(
+        `update orders set protection_state='SETTLED', updated_at=now() where id=$1`,
+        [order.id],
+      );
+      return true;
+    });
+    if (result) processed += 1;
+  }
+  return { processed };
+}
+
+export async function runSellerOrderProtectionOnce() {
+  const defaults = await processSellerSlaDefaults();
+  const settlements = await releaseDueSellerSettlements();
+  return { defaults: defaults.processed, settlements: settlements.processed };
+}
+
 export async function runBackgroundJobsOnce() {
   const jobs = [
     ["expired_account_deletions", processExpiredAccountDeletionRequests],
@@ -345,6 +517,16 @@ export function startBackgroundJobRunner() {
     watchdogTimer.unref?.();
     runWatchdogSafely();
   }
+
+  if (!protectionTimer) {
+    const runProtectionSafely = () => runSellerOrderProtectionOnce().catch((error) => {
+      console.error("[seller-order-protection:error]", error?.code || "SELLER_PROTECTION_FAILED", error?.message || error);
+      recordOperationsIncident({ source: "seller_order_protection", severity: "critical", code: error?.code || "SELLER_PROTECTION_FAILED", title: "Seller order protection failed", summary: error?.message || "Seller order protection failed.", details: {} }).catch(() => {});
+    });
+    protectionTimer = setInterval(runProtectionSafely, PROTECTION_INTERVAL_MS);
+    protectionTimer.unref?.();
+    runProtectionSafely();
+  }
 }
 
 export function stopBackgroundJobRunner() {
@@ -359,5 +541,9 @@ export function stopBackgroundJobRunner() {
   if (autoCancelTimer) {
     clearInterval(autoCancelTimer);
     autoCancelTimer = null;
+  }
+  if (protectionTimer) {
+    clearInterval(protectionTimer);
+    protectionTimer = null;
   }
 }

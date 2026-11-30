@@ -197,7 +197,8 @@ router.post(
 
       const store = await withTransaction(async (client) => {
         const result = await client.query(
-          `select id, razorpay_route_account_id, payout_setup_status
+          `select id, razorpay_route_account_id, payout_setup_status, kyc_status,
+                  onboarding_status, is_blocklisted
            from stores
            where id = $1 and deleted_at is null
            limit 1`,
@@ -205,6 +206,9 @@ router.post(
         );
         if (!result.rowCount) {
           throw new AppError("Store not found.", 404, "STORE_NOT_FOUND");
+        }
+        if (result.rows[0].kyc_status !== "VERIFIED" || result.rows[0].onboarding_status !== "approved" || result.rows[0].is_blocklisted) {
+          throw new AppError("This store is not verified for selling.", 409, "SELLER_KYC_REQUIRED");
         }
         return result.rows[0];
       });
@@ -226,7 +230,7 @@ router.post(
                   purpose: "store_order_seller_payout",
                 },
                 linked_account_notes: ["userId", "storeId", "purpose"],
-                on_hold: false,
+                on_hold: true,
               },
             ],
           }

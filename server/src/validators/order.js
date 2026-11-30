@@ -51,6 +51,10 @@ export const updateOrderStatusSchema = z.object({
   note: z.string().max(500).optional(),
 });
 
+export const deliveryOtpSchema = z.object({
+  otp: z.string().regex(/^\d{4}$/),
+});
+
 export const addOrderCommentSchema = z.object({
   message: z.string().min(1).max(1000),
 });

@@ -12,12 +12,11 @@ import { createPaymentRecord } from "./payment-service.js";
 import { writeAuditLog } from "../utils/audit-log.js";
 import { AppError } from "../utils/app-error.js";
 import { paginationEnvelope, parsePagination, sanitizeSearchTerm } from "../utils/pagination.js";
+import { assertSellerStoreVerified, sanitizeStoreForClient } from "./seller-kyc-service.js";
 
 export async function createStore(client, { actor, input }) {
   const businessConfig = await loadBusinessConfig(client);
-  const autoApproval = Boolean(
-    businessConfig.appSettings[APP_SETTINGS.STORE_AUTO_APPROVAL]
-  );
+  const autoApproval = false;
   const vendorType = input.vendorType === "BIG_STORE" ? "BIG_STORE" : "KIRANA";
   const gstRegistered = vendorType === "BIG_STORE" ? Boolean(input.gstRegistered) : false;
   const gstin = gstRegistered ? input.gstin ?? null : null;
@@ -140,7 +139,7 @@ export async function createStore(client, { actor, input }) {
     after: store,
   });
 
-  return { store, onboardingPayment: payment };
+  return { store: sanitizeStoreForClient(store), onboardingPayment: payment };
 }
 
 export async function listPublicStores(client, filters = {}) {
@@ -200,7 +199,13 @@ export async function listPublicStores(client, filters = {}) {
         end as distance_meters
       from stores s
       ${whereClause}
-      order by s.created_at desc
+      order by
+        case when $2::numeric is null or $3::numeric is null or s.latitude is null or s.longitude is null then 0
+          else floor((6371000 * 2 * asin(sqrt(
+            power(sin(radians((s.latitude::numeric-$2::numeric)/2)),2)+cos(radians($2::numeric))*cos(radians(s.latitude::numeric))*power(sin(radians((s.longitude::numeric-$3::numeric)/2)),2)
+          ))) / 1000) end,
+        case when s.listing_tier='PRO_DISCOVERY' and s.subscription_expires_at > now() then 0 else 1 end,
+        distance_meters nulls last, s.created_at desc
       limit $6 offset $7
     `,
       params,
@@ -211,8 +216,18 @@ export async function listPublicStores(client, filters = {}) {
   const data = result.rows.filter((store) =>
     canStoreBePublic({ businessConfig, store })
   ).map((store) => ({
-    ...store,
+    ...sanitizeStoreForClient(store),
     approximate_area: store.locality_name || store.city,
+    distance_km: store.distance_meters == null ? null : Number(store.distance_meters) / 1000,
+    is_sponsored: isSponsoredStore(store),
+    legalDisclosure: {
+      legalBusinessName: store.legal_name || store.business_name,
+      registeredAddress: [store.address_line_1, store.address_line_2, store.locality_name, store.city, store.state, store.pincode].filter(Boolean).join(", "),
+      customerCarePhone: store.support_phone || store.phone || null,
+      customerCareEmail: store.support_email || store.email || null,
+      returnPolicy: store.return_policy || "Contact the store before ordering to confirm its return and cancellation terms.",
+      fulfillmentTerms: "The independent store is responsible for order preparation and any pickup or delivery it chooses to offer.",
+    },
   }));
 
   return paginationEnvelope({
@@ -223,7 +238,14 @@ export async function listPublicStores(client, filters = {}) {
   });
 }
 
+export function isSponsoredStore(store, now = new Date()) {
+  return store?.listing_tier === "PRO_DISCOVERY"
+    && Boolean(store.subscription_expires_at)
+    && new Date(store.subscription_expires_at) > now;
+}
+
 export async function updateStoreVisibility(client, { actor, storeId, visibilityActive, startsAt, endsAt }) {
+  if (visibilityActive) await assertSellerStoreVerified(client, { actor, storeId });
   const existing = await client.query("select * from stores where id = $1", [storeId]);
 
   if (!existing.rowCount) {
@@ -253,10 +275,11 @@ export async function updateStoreVisibility(client, { actor, storeId, visibility
     after: result.rows[0],
   });
 
-  return result.rows[0];
+  return sanitizeStoreForClient(result.rows[0]);
 }
 
 export async function activateStoreVisibility(client, { actor, storeId }) {
+  await assertSellerStoreVerified(client, { actor, storeId });
   const businessConfig = await loadBusinessConfig(client);
   const durationDays = Number(
     businessConfig.appSettings[APP_SETTINGS.STORE_VISIBILITY_DURATION_DAYS] || 30
@@ -291,7 +314,7 @@ export async function activateStoreVisibility(client, { actor, storeId }) {
     endsAt,
   });
 
-  return { payment, store };
+  return { payment, store: sanitizeStoreForClient(store) };
 }
 
 export async function updateStoreDetails(client, { actor, storeId, input }) {
@@ -299,6 +322,9 @@ export async function updateStoreDetails(client, { actor, storeId, input }) {
 
   if (!existing.rowCount) {
     throw new AppError("Store not found.", 404, "STORE_NOT_FOUND");
+  }
+  if (input.visibilityActive === true || input.isOpen === true) {
+    await assertSellerStoreVerified(client, { actor, storeId });
   }
 
   const currentStore = existing.rows[0];
@@ -391,7 +417,7 @@ export async function updateStoreDetails(client, { actor, storeId, input }) {
     after: result.rows[0],
   });
 
-  return result.rows[0];
+  return sanitizeStoreForClient(result.rows[0]);
 }
 
 export async function updateStoreBrandAsset(client, { actor, storeId, assetType, assetUrl }) {
@@ -430,7 +456,7 @@ export async function updateStoreBrandAsset(client, { actor, storeId, assetType,
     after: result.rows[0],
   });
 
-  return result.rows[0];
+  return sanitizeStoreForClient(result.rows[0]);
 }
 
 export async function getStoreMenuShareTarget(client, { actor, storeId, appUrl }) {

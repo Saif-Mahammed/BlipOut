@@ -77,6 +77,96 @@ export async function createRazorpayRefund(paymentId, payload, { idempotencyKey 
   }
 }
 
+export async function setRazorpayTransferHold(transferId, onHold) {
+  assertRazorpayConfigured();
+  if (!/^tr_[A-Za-z0-9]+$/.test(String(transferId || ""))) {
+    throw new AppError("A valid Razorpay transfer id is required.", 400, "TRANSFER_ID_INVALID");
+  }
+  const response = await fetch(`https://api.razorpay.com/v1/transfers/${encodeURIComponent(transferId)}`, {
+    method: "PATCH",
+    headers: {
+      Authorization: `Basic ${Buffer.from(`${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`).toString("base64")}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ on_hold: Boolean(onHold) }),
+    signal: AbortSignal.timeout(10000),
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new AppError(
+      "Razorpay could not update the seller transfer hold.",
+      response.status >= 500 || response.status === 429 ? 503 : 502,
+      "RAZORPAY_TRANSFER_HOLD_FAILED",
+      { providerStatus: response.status, providerCode: result?.error?.code || null },
+    );
+  }
+  return result;
+}
+
+export async function fetchRazorpayRouteAccount(accountId, { expectedEmail, expectedLegalBusinessName } = {}) {
+  assertRazorpayConfigured();
+  if (!/^acc_[A-Za-z0-9]{8,}$/.test(String(accountId || ""))) {
+    throw new AppError("A valid Razorpay Route account id is required.", 400, "ROUTE_ACCOUNT_ID_INVALID");
+  }
+  let response;
+  try {
+    response = await fetch(`https://api.razorpay.com/v2/accounts/${encodeURIComponent(accountId)}`, {
+      headers: {
+        Authorization: `Basic ${Buffer.from(`${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`).toString("base64")}`,
+        Accept: "application/json",
+      },
+      signal: AbortSignal.timeout(10000),
+    });
+  } catch {
+    throw new AppError("Razorpay Route account could not be verified right now.", 503, "ROUTE_ACCOUNT_VERIFICATION_UNAVAILABLE");
+  }
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new AppError("Razorpay Route account could not be verified.", 422, "ROUTE_ACCOUNT_NOT_FOUND", { providerStatus: response.status });
+  }
+  if (result.id !== accountId || result.type !== "route" || result.status === "suspended") {
+    throw new AppError("Razorpay Route account is not active and eligible for transfers.", 422, "ROUTE_ACCOUNT_NOT_ELIGIBLE");
+  }
+  if ((expectedEmail && String(result.email || "").trim().toLowerCase() !== String(expectedEmail).trim().toLowerCase())
+      || (expectedLegalBusinessName && String(result.legal_business_name || "").trim().toLowerCase() !== String(expectedLegalBusinessName).trim().toLowerCase())) {
+    throw new AppError("Razorpay Route account details do not match this seller application.", 422, "ROUTE_ACCOUNT_SELLER_MISMATCH");
+  }
+  return result;
+}
+
+export async function createRazorpayRouteLinkedAccount(payload, { idempotencyKey } = {}) {
+  assertRazorpayConfigured();
+  if (!/^[A-Za-z0-9._:-]{10,120}$/.test(String(idempotencyKey || ""))) {
+    throw new AppError("A valid Razorpay account idempotency key is required.", 400, "ROUTE_ACCOUNT_IDEMPOTENCY_REQUIRED");
+  }
+  const response = await fetch("https://api.razorpay.com/v2/accounts", {
+    method: "POST",
+    headers: {
+      Authorization: `Basic ${Buffer.from(`${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`).toString("base64")}`,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      "Idempotency-Key": idempotencyKey,
+    },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(15000),
+  }).catch(() => null);
+  if (!response) throw new AppError("Razorpay Route onboarding result is uncertain; retry using the same application.", 503, "ROUTE_ACCOUNT_CREATE_UNCERTAIN");
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const uncertain = response.status === 409 || response.status === 429 || response.status >= 500;
+    throw new AppError(
+      uncertain ? "Razorpay Route onboarding result is uncertain; retry using the same application." : (result?.error?.description || "Razorpay rejected seller account onboarding."),
+      uncertain ? 503 : 422,
+      uncertain ? "ROUTE_ACCOUNT_CREATE_UNCERTAIN" : "ROUTE_ACCOUNT_CREATE_REJECTED",
+      { providerStatus: response.status, providerCode: result?.error?.code || null },
+    );
+  }
+  if (!/^acc_[A-Za-z0-9]{8,}$/.test(String(result.id || "")) || result.type !== "route") {
+    throw new AppError("Razorpay returned an invalid linked account.", 502, "ROUTE_ACCOUNT_RESPONSE_INVALID");
+  }
+  return result;
+}
+
 export function calculateInclusiveGstPaise(amountPaise, gstRate = 18) {
   const totalPaise = Number(amountPaise);
   const rate = Number(gstRate);

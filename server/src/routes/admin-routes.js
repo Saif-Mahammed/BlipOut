@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { asyncHandler } from "../utils/async-handler.js";
 import { requireAdmin } from "../middleware/require-admin.js";
+import { resolveAdminOrderTicket } from "../controllers/order-ticket-controller.js";
 import { validate } from "../middleware/validate.js";
 import { auditLog } from "../middleware/audit-log.js";
 import {
@@ -20,6 +21,9 @@ import {
   patchTaxConfigurations,
   setStoreVisibility,
   updateStoreOnboarding,
+  updateStoreKycVerification,
+  getStoreKycDetails,
+  listAdminOrderTickets,
 } from "../controllers/admin-controller.js";
 import { createAdminCoupon, listAdminCoupons } from "../controllers/marketing-controller.js";
 import {
@@ -36,12 +40,16 @@ router.use(requireAdmin);
 
 router.get("/config", asyncHandler(getBusinessConfiguration));
 router.get("/overview", asyncHandler(getAdminOverview));
+router.get("/tickets", asyncHandler(listAdminOrderTickets));
+router.post("/tickets/:ticketId/resolve", asyncHandler(resolveAdminOrderTicket));
 router.get("/stats", asyncHandler(getStats));
 router.get("/users", asyncHandler(listUsers));
 router.get("/stores/pending", asyncHandler(listPendingStores));
 router.get("/stores", asyncHandler(listAllStores));
+router.get("/stores/:storeId/kyc", auditLog("view_store_kyc"), asyncHandler(getStoreKycDetails));
 router.get("/stores/:storeId/products", asyncHandler(getStoreProducts));
 router.patch("/stores/:storeId/onboarding", auditLog("update_store_onboarding"), asyncHandler(updateStoreOnboarding));
+router.patch("/stores/:storeId/kyc", auditLog("update_store_kyc"), asyncHandler(updateStoreKycVerification));
 router.patch(
   "/feature-flags",
   validate({ body: updateFeatureFlagsSchema }),

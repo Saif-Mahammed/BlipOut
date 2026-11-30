@@ -10,11 +10,13 @@ import {
   previewOrderTotals,
   reorderOrder,
   uploadOrderProof,
+  postVerifyDeliveryOtp,
 } from "../controllers/order-controller.js";
 import { proofUpload, provisionUpload } from "../middleware/upload.js";
 import { query } from "../db/pool.js";
 import { withTransaction } from "../db/transaction.js";
 import { requireRole } from "../middleware/require-role.js";
+import { createRateLimiter } from "../middleware/rate-limit.js";
 import { AppError } from "../utils/app-error.js";
 import { validate } from "../middleware/validate.js";
 import {
@@ -22,13 +24,17 @@ import {
   addOrderProofSchema,
   placeOrderSchema,
   updateOrderStatusSchema,
+  deliveryOtpSchema,
 } from "../validators/order.js";
 import { ROLES } from "../config/constants.js";
 import { validateCoupon } from "../services/coupon-service.js";
 import { assertNotBlocklisted } from "../services/blocklist-service.js";
 import { createMultiStoreWalletOrders } from "../services/multi-store-checkout-service.js";
+import { postOrderTicket } from "../controllers/order-ticket-controller.js";
 
 const router = Router();
+
+router.post("/:orderId/tickets", requireRole(ROLES.CUSTOMER), asyncHandler(postOrderTicket));
 
 const retiredDeliveryEndpoint = (_req, res) => res.status(410).json({
   success: false,
@@ -58,6 +64,13 @@ router.post("/checkout", requireRole(ROLES.CUSTOMER, ROLES.ADMIN), asyncHandler(
   });
   res.status(checkout.duplicate ? 200 : 201).json({ success: true, data: checkout });
 }));
+router.post(
+  "/:orderId/verify-delivery-otp",
+  requireRole(ROLES.STORE_OWNER),
+  createRateLimiter({ prefix: "delivery-otp-verify", max: 10, windowMs: 15 * 60 * 1000, keyBy: "user", requireRedis: process.env.NODE_ENV === "production" }),
+  validate({ body: deliveryOtpSchema }),
+  asyncHandler(postVerifyDeliveryOtp),
+);
 router.post("/apply-coupon", asyncHandler(async (req, res) => {
   const data = await validateCoupon({
     code: req.body?.code,

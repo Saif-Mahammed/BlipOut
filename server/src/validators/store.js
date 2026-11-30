@@ -1,5 +1,24 @@
 import { z } from "zod";
 
+export const sellerKycSchema = z.object({
+  legalName: z.string().trim().min(2).max(200),
+  panNumber: z.string().trim().regex(/^[A-Za-z]{5}[0-9]{4}[A-Za-z]$/i),
+  gstRegistered: z.boolean().default(false),
+  gstin: z.string().trim().optional().or(z.literal("")),
+  bankAccountName: z.string().trim().min(2).max(120),
+  businessType: z.enum(["individual", "proprietorship", "partnership", "llp", "private_limited", "public_limited"]).default("proprietorship"),
+  bankAccountNumber: z.string().trim().regex(/^[0-9\s]{5,40}$/),
+  bankIfsc: z.string().trim().regex(/^[A-Za-z]{4}0[A-Za-z0-9]{6}$/),
+  razorpayTermsAccepted: z.literal(true),
+  addressLine1: z.string().trim().min(4).max(100),
+  addressLine2: z.string().trim().max(100).optional(),
+  locality: z.string().trim().min(2).max(100),
+  city: z.string().trim().min(2).max(100),
+  state: z.string().trim().min(2).max(100),
+  pincode: z.string().trim().regex(/^\d{6}$/),
+  latitude: z.number().finite().min(-90).max(90),
+  longitude: z.number().finite().min(-180).max(180),
+});
 export const createStoreSchema = z.object({
   businessName: z.string().min(2),
   legalName: z.string().min(2),
@@ -19,6 +38,7 @@ export const createStoreSchema = z.object({
   gstRegistered: z.boolean().default(false),
   gstin: z.string().optional(),
   billingAddress: z.string().min(4),
+  sellerKyc: sellerKycSchema.optional(),
 });
 
 export const updateStoreSchema = z.object({

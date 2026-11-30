@@ -1,16 +1,5 @@
 import crypto from "crypto";
 
-function addWorkingDays(date, days) {
-  const result = new Date(date);
-  let added = 0;
-  while (added < days) {
-    result.setDate(result.getDate() + 1);
-    if (result.getDay() !== 0) added++; // skip Sundays
-  }
-  return result;
-}
-
-const ESCROW_WORKING_DAYS = 7;
 import {
   FEATURE_FLAGS,
   ORDER_STATUS,
@@ -25,7 +14,7 @@ import {
 } from "./fee-service.js";
 import { createPaymentRecord } from "./payment-service.js";
 import { calculateProductTax, calculateServiceTax } from "./tax-service.js";
-import { creditWallet, debitWallet, refundToWallet } from "./wallet-service.js";
+import { debitWallet, refundToWallet } from "./wallet-service.js";
 import { recordCouponUse, validateCouponById } from "./coupon-service.js";
 import {
   calculateConvenienceFee,
@@ -44,6 +33,7 @@ import { paginationEnvelope, parsePagination } from "../utils/pagination.js";
 import {
   notifyOrderPlaced,
   notifyOrderStatus,
+  notifyLifecycle,
 } from "./notification-service.js";
 import {
   assertRazorpayOrderContext,
@@ -52,6 +42,8 @@ import {
   fetchPaidRazorpayOrder,
   verifyRazorpaySignature,
 } from "./razorpay-service.js";
+import { assertSellerStoreVerified } from "./seller-kyc-service.js";
+import { issueDeliveryOtp, matchesDeliveryOtp, readDeliveryOtp } from "./delivery-otp-service.js";
 import {
   sendOrderConfirmation,
   sendOrderStatusUpdate,
@@ -70,6 +62,7 @@ export function calculateRefundableOrderAmount(order) {
 }
 
 function wasStorePayoutCreditedToWallet(order) {
+  if (order.protection_state && order.protection_state !== "CREATED") return false;
   if (Number(order.paid_via_wallet_amount || 0) > 0) return true;
 
   const metadata = order.gateway_metadata_json || {};
@@ -81,6 +74,7 @@ export async function refundCustomerAndReversePayout(
   order,
   reason,
   operationKey = `order_${order.id}`,
+  { reverseAllTransfers = false, fullRefund = false, refundAmount = null } = {},
 ) {
   const lockedOrderResult = await client.query(
     "select * from orders where id = $1 for update",
@@ -89,6 +83,11 @@ export async function refundCustomerAndReversePayout(
   const currentOrder = lockedOrderResult.rows[0];
   if (!currentOrder) {
     throw new AppError("Order not found while processing refund.", 404, "ORDER_NOT_FOUND");
+  }
+
+  const priorOperation = await client.query("select * from refund_operations where operation_key=$1 for update", [operationKey]);
+  if (priorOperation.rows[0]?.status === "completed") {
+    return { duplicate: true, refundedAmount: roundMoney(priorOperation.rows[0].amount), gatewayRefundId: priorOperation.rows[0].gateway_refund_id };
   }
 
   const priorRefunds = await client.query(
@@ -109,9 +108,16 @@ export async function refundCustomerAndReversePayout(
   );
   const gatewayRefunded = Number(priorRefunds.rows[0]?.gateway_refunded || 0);
   const walletRefunded = Number(priorRefunds.rows[0]?.wallet_refunded || 0);
-  const refundableAmount = roundMoney(
-    Math.max(0, calculateRefundableOrderAmount(currentOrder) - gatewayRefunded - walletRefunded),
-  );
+  const refundBase = fullRefund
+    ? roundMoney(Number(currentOrder.grand_total || 0))
+    : calculateRefundableOrderAmount(currentOrder);
+  const remainingRefundable = roundMoney(Math.max(0, refundBase - gatewayRefunded - walletRefunded));
+  if (remainingRefundable <= 0) return { duplicate: true, refundedAmount: 0 };
+  const requestedRefund = refundAmount == null ? remainingRefundable : Number(refundAmount);
+  if (!Number.isFinite(requestedRefund) || requestedRefund <= 0 || requestedRefund > remainingRefundable) {
+    throw new AppError("The requested refund is outside the remaining refundable amount.", 400, "REFUND_AMOUNT_INVALID");
+  }
+  const refundableAmount = roundMoney(requestedRefund);
   if (refundableAmount <= 0) {
     return { duplicate: true, refundedAmount: 0 };
   }
@@ -151,11 +157,12 @@ export async function refundCustomerAndReversePayout(
         const providerIdempotencyKey = `blipout_refund_${crypto.createHash("sha256").update(operationKey).digest("hex").slice(0, 32)}`;
         const refund = await createRazorpayRefund(gatewayPayment.gateway_txn_id, {
           amount: Math.round(gatewayRefundAmount * 100),
+          ...(reverseAllTransfers ? { reverse_all: true } : {}),
           notes: {
             order_id: currentOrder.id,
             order_number: currentOrder.order_number,
             reason,
-            policy: "Refund excludes only platform convenience fee.",
+          policy: fullRefund ? "Full order refund for seller service-level failure." : "Refund excludes only platform convenience fee.",
           },
         }, { idempotencyKey: providerIdempotencyKey });
         gatewayRefundId = refund.id;
@@ -182,7 +189,7 @@ export async function refundCustomerAndReversePayout(
           },
         });
       } catch (error) {
-        if (error?.code === "RAZORPAY_REFUND_UNCERTAIN") {
+        if (fullRefund || error?.code === "RAZORPAY_REFUND_UNCERTAIN") {
           throw error;
         }
         walletRefundAmount = roundMoney(walletRefundAmount + gatewayRefundAmount);
@@ -193,6 +200,9 @@ export async function refundCustomerAndReversePayout(
         });
       }
     } else {
+      if (fullRefund) {
+        throw new AppError("Razorpay payment could not be identified for the required full refund.", 503, "RAZORPAY_PAYMENT_REFUND_UNAVAILABLE");
+      }
       walletRefundAmount = roundMoney(walletRefundAmount + gatewayRefundAmount);
     }
   }
@@ -554,6 +564,14 @@ export async function previewOrder(client, { actor, input }) {
   const storePayoutAmount = roundMoney(storePayoutBeforeTcsIt - tcsItAmount);
 
   return {
+    legalDisclosure: {
+      legalBusinessName: store.legal_name || store.business_name,
+      registeredAddress: [store.address_line_1, store.address_line_2, store.locality_name, store.city, store.state, store.pincode].filter(Boolean).join(", "),
+      customerCarePhone: store.support_phone || store.phone || null,
+      customerCareEmail: store.support_email || store.email || null,
+      returnPolicy: store.return_policy || "Contact the store before ordering to confirm its return and cancellation terms.",
+      fulfillmentTerms: "The independent store handles preparation and any pickup or delivery it chooses to offer.",
+    },
     subtotal,
     productTaxTotal,
     deliveryFee,
@@ -585,6 +603,9 @@ export async function placeOrder(client, { actor, input }) {
   const businessConfig = await loadBusinessConfig(client);
   assertOptionalCheckoutFeatures({ businessConfig, input });
   const store = await loadStore(client, input.storeId);
+  if (store.kyc_status !== "VERIFIED" || store.onboarding_status !== "approved" || store.is_blocklisted) {
+    throw new AppError("This store is not verified for orders.", 403, "SELLER_KYC_REQUIRED");
+  }
   await assertNotBlocklisted("USER", actor.profile.id);
   await assertNotBlocklisted("VENDOR", store.id);
   const mergedItems = Array.from(
@@ -746,6 +767,8 @@ export async function placeOrder(client, { actor, input }) {
     rate: tcsItConfig?.rate ?? 0,
   }).taxAmount;
   const storePayoutAmount = roundMoney(storePayoutBeforeTcsIt - tcsItAmount);
+  const checkoutPaid = walletAmount > 0 || (gatewayAmount > 0 && (hasVerifiedGatewayPayment || hasPaidGatewayPaymentLink));
+  const deliveryOtp = checkoutPaid ? issueDeliveryOtp() : null;
   if (gatewayAmount > 0) {
     assertCondition(
       hasVerifiedGatewayPayment || hasPaidGatewayPaymentLink,
@@ -887,14 +910,15 @@ export async function placeOrder(client, { actor, input }) {
         scheduled_for,
         tcs_gst_amount,
         tcs_it_amount,
-        placed_at
+      placed_at,
+      protection_state
       )
       values (
         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
         $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
         $21, $22, $23, $24, $25, $26, $27, $28, $29, $30,
         $31, $32, $33, $34, $35, $36, $37, $38, $39, $40,
-        $41, $42, $43, $44, now()
+        $41, $42, $43, $44, now(), $45
       )
       returning *
     `,
@@ -961,10 +985,18 @@ export async function placeOrder(client, { actor, input }) {
       input.scheduledFor || null,
       tcsGstAmount,
       tcsItAmount,
+      checkoutPaid ? "PAID_HELD" : "CREATED",
     ],
   );
 
   const order = orderResult.rows[0];
+  if (deliveryOtp) {
+    await client.query(
+      `insert into order_delivery_secrets (order_id, otp_hash, otp_ciphertext)
+       values ($1, $2, $3)`,
+      [order.id, deliveryOtp.hash, deliveryOtp.ciphertext],
+    );
+  }
   await recordCouponUse(client, input.couponId);
 
   for (const item of orderItems) {
@@ -1056,15 +1088,6 @@ export async function placeOrder(client, { actor, input }) {
       metadataJson: { source: "wallet" },
     });
 
-    await creditWallet(client, {
-      userId: store.owner_user_id,
-      amount: order.store_payout_amount,
-      transactionType: WALLET_TRANSACTION_TYPE.PAYMENT,
-      referenceType: "order",
-      referenceId: order.id,
-      note: `Store payout captured for order ${order.order_number}`,
-      lockedUntil: addWorkingDays(new Date(), ESCROW_WORKING_DAYS),
-    });
   }
 
   if (gatewayAmount > 0) {
@@ -1095,17 +1118,6 @@ export async function placeOrder(client, { actor, input }) {
       },
     });
 
-    if (hasVerifiedGatewayPayment && !verifiedGatewayTransfer) {
-      await creditWallet(client, {
-        userId: store.owner_user_id,
-        amount: order.store_payout_amount,
-        transactionType: WALLET_TRANSACTION_TYPE.PAYMENT,
-        referenceType: "order",
-        referenceId: order.id,
-        note: `Platform-held Razorpay payout captured for order ${order.order_number}`,
-        lockedUntil: addWorkingDays(new Date(), ESCROW_WORKING_DAYS),
-      });
-    }
   }
 
   await writeAuditLog(client, {
@@ -1118,6 +1130,12 @@ export async function placeOrder(client, { actor, input }) {
   });
 
   await notifyOrderPlaced({ order, storeOwnerId: store.owner_user_id || store.owner_id });
+  if (checkoutPaid) {
+    await notifyLifecycle({ userId: order.user_id, storeId: order.store_id, event: "ORDER_PAID_HELD", title: "Payment protected", body: `Payment for order #${order.order_number} is held while the store prepares it.`, metadata: { orderId: order.id } });
+  }
+  if (deliveryOtp) {
+    await notifyLifecycle({ userId: order.user_id, storeId: order.store_id, event: "DELIVERY_OTP_GENERATED", title: "Your handoff code is ready", body: `A one-time handoff code is available in order #${order.order_number}. Share it with the store only when you receive the order.`, metadata: { orderId: order.id } });
+  }
   if (actor.profile.phone) {
     void sendOrderConfirmation({
       phone: actor.profile.phone,
@@ -1133,7 +1151,7 @@ export async function placeOrder(client, { actor, input }) {
     });
   }
 
-  return order;
+  return deliveryOtp ? { ...order, deliveryOtp: deliveryOtp.otp } : order;
 }
 
 export async function previewReorder(client, { actor, orderId }) {
@@ -1437,7 +1455,9 @@ export async function updateOrderStatus(
         customer_profile.full_name as customer_name,
         s.business_name as store_name,
         s.owner_user_id as store_owner_user_id,
-        s.self_delivery_enabled
+        s.self_delivery_enabled,
+        s.kyc_status as store_kyc_status,
+        s.onboarding_status as store_onboarding_status
       from orders o
       left join profiles customer_profile on customer_profile.id = o.user_id
       left join stores s on s.id = o.store_id
@@ -1473,6 +1493,9 @@ export async function updateOrderStatus(
 
   if (isStoreOwner && !isAdmin && String(currentOrder.store_owner_user_id) !== String(actor.profile.id)) {
     throw new AppError("You do not have access to update this store order.", 403, "ORDER_FORBIDDEN");
+  }
+  if (isStoreOwner && status !== ORDER_STATUS.CANCELLED) {
+    await assertSellerStoreVerified(client, { actor, storeId: currentOrder.store_id });
   }
 
   if (role !== ROLES.CUSTOMER && !isStoreOwner && !isAdmin) {
@@ -1519,6 +1542,19 @@ export async function updateOrderStatus(
       set
         status = $2,
         payment_status = case when $5 then $6 else payment_status end,
+        protection_state = case
+          when $2 = 'confirmed' and protection_state = 'PAID_HELD' then 'SELLER_ACCEPTED'
+          when ($2 = 'store_handoff' or ($2 = 'ready_for_pickup' and fulfillment_type = 'pickup'))
+            and protection_state = 'SELLER_ACCEPTED' then 'OUT_FOR_DELIVERY'
+          when $2 = 'cancelled' and $5 then 'REFUNDED'
+          else protection_state
+        end,
+        seller_accepted_at = case when $2 = 'confirmed' and protection_state = 'PAID_HELD' then now() else seller_accepted_at end,
+        dispatched_at = case
+          when ($2 = 'store_handoff' or ($2 = 'ready_for_pickup' and fulfillment_type = 'pickup'))
+            and protection_state = 'SELLER_ACCEPTED' then now()
+          else dispatched_at
+        end,
         cancellation_source = coalesce($3, cancellation_source),
         cancellation_reason = case when $2 = 'cancelled' then $4 else cancellation_reason end,
         updated_at = now()
@@ -1572,4 +1608,87 @@ export async function updateOrderStatus(
   }
 
   return result.rows[0];
+}
+
+export async function getBuyerDeliveryOtp(client, { orderId, buyerId }) {
+  const result = await client.query(
+    `select ods.otp_ciphertext, o.user_id, o.fulfillment_type, o.protection_state
+     from orders o join order_delivery_secrets ods on ods.order_id = o.id
+     where o.id = $1 and o.user_id = $2 and ods.consumed_at is null`,
+    [orderId, buyerId],
+  );
+  const order = result.rows[0];
+  if (!order) return null;
+  return { deliveryOtp: readDeliveryOtp(order.otp_ciphertext), protectionState: order.protection_state };
+}
+
+export async function verifyDeliveryOtp(client, { actor, orderId, otp }) {
+  const result = await client.query(
+    `select o.*, s.owner_user_id
+     from orders o join stores s on s.id = o.store_id
+     where o.id = $1 and o.deleted_at is null
+     for update of o`,
+    [orderId],
+  );
+  const order = result.rows[0];
+  if (!order) throw new AppError("Order not found.", 404, "ORDER_NOT_FOUND");
+  if (actor?.profile?.default_role !== ROLES.STORE_OWNER
+      || String(order.owner_user_id) !== String(actor.profile.id)) {
+    throw new AppError("Only this verified store owner can confirm delivery.", 403, "DELIVERY_OTP_FORBIDDEN");
+  }
+  await assertSellerStoreVerified(client, { actor, storeId: order.store_id });
+  if (order.status === ORDER_STATUS.DELIVERED && order.protection_state === "DELIVERED") {
+    return { order, duplicate: true };
+  }
+  const awaitingConfirmation = order.fulfillment_type === "store_delivery"
+    ? order.status === ORDER_STATUS.STORE_HANDOFF
+    : order.fulfillment_type === "pickup" && order.status === ORDER_STATUS.READY_FOR_PICKUP;
+  if (!awaitingConfirmation || order.protection_state !== "OUT_FOR_DELIVERY") {
+    throw new AppError("This order is not awaiting delivery confirmation.", 409, "DELIVERY_NOT_AWAITING_CONFIRMATION");
+  }
+  const secretResult = await client.query(
+    "select otp_hash, attempts, locked_until, consumed_at from order_delivery_secrets where order_id=$1 for update",
+    [orderId],
+  );
+  const secret = secretResult.rows[0];
+  if (!secret || secret.consumed_at) {
+    throw new AppError("Delivery confirmation is unavailable.", 409, "DELIVERY_OTP_UNAVAILABLE");
+  }
+  if (Number(secret.attempts) >= 5 || (secret.locked_until && new Date(secret.locked_until) > new Date())) {
+    return { locked: true };
+  }
+  if (!matchesDeliveryOtp(otp, secret.otp_hash)) {
+    const attempts = Number(secret.attempts) + 1;
+    await client.query(
+      `update order_delivery_secrets
+       set attempts=$2, locked_until=case when $2 >= 5 then now() + interval '15 minutes' else null end
+       where order_id=$1`,
+      [orderId, attempts],
+    );
+    return { invalidOtp: true, locked: attempts >= 5 };
+  }
+  const bufferMinutes = Math.max(0, Number.parseInt(process.env.ORDER_DISPUTE_BUFFER_MINUTES || "120", 10) || 0);
+  await client.query(
+    "update order_delivery_secrets set consumed_at=now() where order_id=$1 and consumed_at is null",
+    [orderId],
+  );
+  const expectedStatus = order.fulfillment_type === "store_delivery"
+    ? ORDER_STATUS.STORE_HANDOFF
+    : ORDER_STATUS.READY_FOR_PICKUP;
+  const updated = await client.query(
+    `update orders
+     set status=$2, protection_state='DELIVERED', delivered_at=now(), delivery_confirmed_at=now(),
+         settlement_release_at=now() + ($3 * interval '1 minute'), updated_at=now()
+     where id=$1 and status=$4 and protection_state='OUT_FOR_DELIVERY'
+     returning *`,
+    [orderId, ORDER_STATUS.DELIVERED, bufferMinutes, expectedStatus],
+  );
+  if (!updated.rowCount) throw new AppError("Delivery state changed concurrently. Reload and try again.", 409, "DELIVERY_STATE_CONFLICT");
+  await client.query(
+    `insert into order_status_history (order_id, status, note, changed_by)
+     values ($1, $2, 'Delivery confirmed with buyer OTP.', $3)`,
+    [orderId, ORDER_STATUS.DELIVERED, actor.profile.id],
+  );
+  await notifyOrderStatus({ order: updated.rows[0], customerId: updated.rows[0].user_id, status: ORDER_STATUS.DELIVERED });
+  return { order: updated.rows[0], duplicate: false };
 }

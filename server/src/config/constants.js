@@ -120,6 +120,7 @@ export const PAYMENT_PURPOSE = {
   STORE_ONBOARDING_FEE: "store_onboarding_fee",
   PRODUCT_LISTING_FEE: "product_listing_fee",
   STORE_VISIBILITY_FEE: "store_visibility_fee",
+  PRO_DISCOVERY_SUBSCRIPTION: "pro_discovery_subscription",
   PRODUCT_BOOST_FEE: "product_boost_fee",
   WALLET_TOPUP: "wallet_topup",
   WALLET_REFUND: "wallet_refund",

@@ -17,6 +17,7 @@ import { assertNotBlocklisted } from "./blocklist-service.js";
 import { writeAuditLog } from "../utils/audit-log.js";
 import { AppError, assertCondition } from "../utils/app-error.js";
 import { paginationEnvelope, parsePagination, sanitizeSearchTerm } from "../utils/pagination.js";
+import { assertSellerStoreVerified } from "./seller-kyc-service.js";
 
 function slugify(value) {
   return value
@@ -207,6 +208,7 @@ export async function createProduct(client, { actor, input }) {
       "STORE_FORBIDDEN"
     );
   }
+  await assertSellerStoreVerified(client, { actor, storeId: store.id });
 
   const uniqueSlug = await buildUniqueProductSlug(client, store.id, input.name);
 
@@ -459,6 +461,7 @@ export async function updateProductDetails(client, { actor, productId, input }) 
       "PRODUCT_FORBIDDEN"
     );
   }
+  await assertSellerStoreVerified(client, { actor, storeId: currentProduct.store_id });
 
   const nextIsActive =
     input.isActive === undefined ? currentProduct.is_active : input.isActive;
@@ -542,6 +545,7 @@ export async function attachProductImage(client, { actor, productId, imageUrl })
   }
 
   const currentProduct = existing.rows[0];
+  await assertSellerStoreVerified(client, { actor, storeId: currentProduct.store_id });
   if (
     actor.profile.default_role !== ROLES.ADMIN &&
     String(currentProduct.owner_user_id) !== String(actor.profile.id)
@@ -607,6 +611,7 @@ export async function deleteProduct(client, { actor, productId }) {
   }
 
   const currentProduct = existing.rows[0];
+  await assertSellerStoreVerified(client, { actor, storeId: currentProduct.store_id });
   if (
     actor.profile.default_role !== ROLES.ADMIN &&
     String(currentProduct.owner_user_id) !== String(actor.profile.id)
@@ -641,6 +646,9 @@ export async function deleteProduct(client, { actor, productId }) {
 }
 
 export async function payProductListingFee(client, { actor, productId }) {
+  const { rows: productRows } = await client.query("select store_id from products where id=$1 and deleted_at is null", [productId]);
+  if (!productRows[0]) throw new AppError("Product not found.", 404, "PRODUCT_NOT_FOUND");
+  await assertSellerStoreVerified(client, { actor, storeId: productRows[0].store_id });
   const businessConfig = await loadBusinessConfig(client);
   const amount = calculateOperationalFee({
     businessConfig,
@@ -674,6 +682,9 @@ export async function payProductListingFee(client, { actor, productId }) {
 }
 
 export async function activateProductBoost(client, { actor, productId }) {
+  const { rows: productRows } = await client.query("select store_id from products where id=$1 and deleted_at is null", [productId]);
+  if (!productRows[0]) throw new AppError("Product not found.", 404, "PRODUCT_NOT_FOUND");
+  await assertSellerStoreVerified(client, { actor, storeId: productRows[0].store_id });
   const businessConfig = await loadBusinessConfig(client);
   const durationDays = Number(
     businessConfig.appSettings[APP_SETTINGS.PRODUCT_BOOST_DURATION_DAYS] || 7

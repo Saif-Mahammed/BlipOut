@@ -3,6 +3,7 @@ import { asyncHandler } from "../utils/async-handler.js";
 import {
   listNotifications,
   markAllNotificationsRead,
+  markNotificationRead,
 } from "../services/notification-service.js";
 
 const router = Router();
@@ -23,6 +24,12 @@ router.patch("/read-all", asyncHandler(async (req, res) => {
   const entityType = entityForProfile(req.auth.profile);
   await markAllNotificationsRead(entityType, req.auth.profile.id);
   res.json({ success: true });
+}));
+
+router.patch("/:id/read", asyncHandler(async (req, res) => {
+  const updated = await markNotificationRead(req.auth.profile.id, req.params.id);
+  if (!updated) return res.status(404).json({ success: false, error: "Notification not found." });
+  return res.json({ success: true });
 }));
 
 export default router;

@@ -9,20 +9,35 @@ import {
   registerStore,
   updateStorePayout,
   updateMyStore,
+  submitStoreKyc,
   uploadStoreBanner,
   uploadStoreLogo,
+  postStoreInquiry,
+  getStoreInquiries,
+  postStoreInquiryReply,
+  postStoreSubscription,
 } from "../controllers/store-controller.js";
 import { getMyStoreAnalytics } from "../controllers/marketing-controller.js";
 import { requireRole } from "../middleware/require-role.js";
 import { storeAssetUpload } from "../middleware/upload.js";
 import { validate } from "../middleware/validate.js";
-import { createStoreSchema, payoutSetupSchema, updateStoreSchema } from "../validators/store.js";
+import { createStoreSchema, payoutSetupSchema, sellerKycSchema, updateStoreSchema } from "../validators/store.js";
 import { ROLES } from "../config/constants.js";
 
 const router = Router();
 
 router.get("/public", asyncHandler(getPublicStores));
+router.post("/:storeId/inquiries", requireRole(ROLES.CUSTOMER, ROLES.ADMIN), asyncHandler(postStoreInquiry));
+router.get("/:storeId/inquiries", requireRole(ROLES.STORE_OWNER, ROLES.ADMIN), asyncHandler(getStoreInquiries));
+router.post("/:storeId/inquiries/:inquiryId/reply", requireRole(ROLES.STORE_OWNER, ROLES.ADMIN), asyncHandler(postStoreInquiryReply));
+router.post("/:storeId/subscription", requireRole(ROLES.STORE_OWNER, ROLES.ADMIN), asyncHandler(postStoreSubscription));
 router.get("/mine", requireRole(ROLES.STORE_OWNER, ROLES.ADMIN), asyncHandler(getMyStores));
+router.post(
+  "/:storeId/kyc",
+  requireRole(ROLES.STORE_OWNER),
+  validate({ body: sellerKycSchema }),
+  asyncHandler(submitStoreKyc),
+);
 router.post(
   "/",
   requireRole(ROLES.CUSTOMER, ROLES.STORE_OWNER, ROLES.ADMIN),

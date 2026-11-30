@@ -76,7 +76,8 @@ async function loadStores(client, groups) {
   const { rows } = await client.query(
     `select id, business_name, address_line_1, locality_name, city, state, pincode,
             latitude, longitude, is_open, delivery_enabled, pickup_enabled,
-            razorpay_route_account_id, payout_setup_status
+            razorpay_route_account_id, payout_setup_status, kyc_status,
+            onboarding_status, is_blocklisted
      from stores
      where id = any($1::uuid[]) and deleted_at is null`,
     [groups.map((group) => group.storeId)],
@@ -85,6 +86,9 @@ async function loadStores(client, groups) {
   for (const group of groups) {
     const store = stores.get(group.storeId);
     if (!store) throw new AppError("A store in this checkout is unavailable.", 404, "STORE_NOT_FOUND");
+    if (store.kyc_status !== "VERIFIED" || store.onboarding_status !== "approved" || store.is_blocklisted) {
+      throw new AppError(`${store.business_name} is not verified for selling.`, 409, "SELLER_KYC_REQUIRED");
+    }
     if (store.is_open === false) throw new AppError(`${store.business_name} is closed right now.`, 409, "STORE_CLOSED");
     if (group.fulfillmentType === "delivery" && store.delivery_enabled === false) {
       throw new AppError(`${store.business_name} does not offer delivery.`, 409, "STORE_DELIVERY_DISABLED");
@@ -324,7 +328,7 @@ export async function createMultiStoreRazorpayOrder({ actor, body, idempotencyKe
       currency: "INR",
       notes: { userId: actor.profile.id, storeId: group.storeId, checkoutSessionId: reserved.session.id },
       linked_account_notes: ["userId", "storeId", "checkoutSessionId"],
-      on_hold: false,
+      on_hold: true,
     }));
   const order = await createRazorpayOrder({
     amount: reserved.session.amount_paise,

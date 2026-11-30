@@ -17,6 +17,10 @@ import {
 } from "../services/vendor-payout-service.js";
 import { translateArray } from "../services/translation-service.js";
 import { sanitizeText } from "../lib/sanitize.js";
+import { submitSellerKyc, sanitizeStoreForClient } from "../services/seller-kyc-service.js";
+import { createProDiscoveryOrder, confirmProDiscoveryPayment, createStoreInquiry, listStoreInquiries, replyToStoreInquiry } from "../services/store-engagement-service.js";
+import { notifyLifecycle } from "../services/notification-service.js";
+import { sendOperationsAlert } from "../services/alert-service.js";
 
 function sanitizeStoreInput(input) {
   return {
@@ -34,15 +38,72 @@ function sanitizeStoreInput(input) {
     specials: Array.isArray(input.specials)
       ? input.specials.map((special) => ({ ...special, name: sanitizeText(special.name) }))
       : input.specials,
+    sellerKyc: input.sellerKyc,
   };
 }
 
 export async function registerStore(req, res) {
-  const data = await withTransaction((client) =>
-    createStore(client, { actor: req.auth, input: sanitizeStoreInput(req.body) })
-  );
+  const data = await withTransaction(async (client) => {
+    const created = await createStore(client, { actor: req.auth, input: sanitizeStoreInput(req.body) });
+    if (req.body.sellerKyc) {
+      const store = await submitSellerKyc(client, { actor: req.auth, storeId: created.store.id, input: req.body.sellerKyc });
+      return { ...created, store };
+    }
+    return created;
+  });
 
-  res.status(201).json({ success: true, data });
+  res.status(201).json({ success: true, data: { ...data, store: sanitizeStoreForClient(data.store) } });
+}
+
+export async function submitStoreKyc(req, res) {
+  const data = await withTransaction((client) => submitSellerKyc(client, {
+    actor: req.auth,
+    storeId: req.params.storeId,
+    input: req.body,
+  }));
+  const admins = await query("select id from profiles where default_role='admin' and deleted_at is null");
+  await Promise.allSettled([
+    ...admins.rows.map((admin) => notifyLifecycle({ userId: admin.id, storeId: req.params.storeId, event: "KYC_SUBMITTED", title: "Seller KYC submitted", body: "A seller application is ready for review.", metadata: { storeId: req.params.storeId } })),
+    sendOperationsAlert(`Seller KYC submitted for review: ${data.business_name || req.params.storeId}.`, { eventKey: `kyc:${req.params.storeId}:submitted` }),
+  ]);
+  res.json({ success: true, data });
+}
+
+export async function postStoreInquiry(req, res) {
+  const question = String(req.body?.question || "").trim();
+  if (question.length < 3 || question.length > 1000) return res.status(400).json({ success: false, error: "Question must be between 3 and 1000 characters." });
+  const inquiry = await withTransaction((client) => createStoreInquiry(client, {
+    actor: req.auth, storeId: req.params.storeId, question,
+    latitude: req.body?.latitude, longitude: req.body?.longitude,
+  }));
+  if (inquiry.status === "NEEDS_SELLER") {
+    await Promise.allSettled([
+      notifyLifecycle({ userId: inquiry.owner_user_id, storeId: inquiry.store_id, event: "STORE_INQUIRY", title: "A buyer needs a store answer", body: "A customer asked for current stock confirmation.", metadata: { inquiryId: inquiry.id, storeId: inquiry.store_id } }),
+      notifyLifecycle({ userId: req.auth.profile.id, storeId: inquiry.store_id, event: "STORE_INQUIRY", title: "Store owner notified", body: "The store owner has been asked to confirm current availability.", metadata: { inquiryId: inquiry.id } }),
+    ]);
+  }
+  res.status(201).json({ success: true, data: inquiry });
+}
+
+export async function getStoreInquiries(req, res) {
+  const data = await withTransaction((client) => listStoreInquiries(client, { actor: req.auth, storeId: req.params.storeId }));
+  res.json({ success: true, data });
+}
+
+export async function postStoreInquiryReply(req, res) {
+  const reply = String(req.body?.reply || "").trim();
+  if (reply.length < 2 || reply.length > 1200) return res.status(400).json({ success: false, error: "Reply must be between 2 and 1200 characters." });
+  const data = await withTransaction((client) => replyToStoreInquiry(client, { actor: req.auth, storeId: req.params.storeId, inquiryId: req.params.inquiryId, reply }));
+  const buyer = await query("select buyer_id from store_inquiries where id=$1", [data.id]);
+  await notifyLifecycle({ userId: buyer.rows[0]?.buyer_id, storeId: data.store_id, event: "STORE_INQUIRY_REPLY", title: "The store replied", body: "A store owner answered your question.", metadata: { inquiryId: data.id } }).catch(() => null);
+  res.json({ success: true, data });
+}
+
+export async function postStoreSubscription(req, res) {
+  const data = await withTransaction((client) => req.body?.razorpayOrderId
+    ? confirmProDiscoveryPayment(client, { actor: req.auth, storeId: req.params.storeId, gatewayOrderId: req.body.razorpayOrderId, gatewayPaymentId: req.body.razorpayPaymentId, signature: req.body.razorpaySignature })
+    : createProDiscoveryOrder(client, { actor: req.auth, storeId: req.params.storeId }));
+  res.status(req.body?.razorpayOrderId ? 200 : 201).json({ success: true, data });
 }
 
 export async function getPublicStores(req, res) {
@@ -98,7 +159,7 @@ export async function payStoreVisibility(req, res) {
 export async function getMyStores(req, res) {
   const result = await query(
     `
-      select s.*
+    select s.*
       from stores s
       join store_memberships sm on sm.store_id = s.id
       where sm.user_id = $1
@@ -108,7 +169,7 @@ export async function getMyStores(req, res) {
     [req.auth.profile.id]
   );
 
-  res.json({ success: true, data: result.rows });
+  res.json({ success: true, data: result.rows.map(sanitizeStoreForClient) });
 }
 
 export async function updateMyStore(req, res) {

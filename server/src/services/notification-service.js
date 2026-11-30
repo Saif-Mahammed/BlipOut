@@ -48,18 +48,23 @@ export async function sendPushToUser(userId, payload) {
 
 export async function sendNotification(entityType, entityId, payload) {
   const type = payload.type || payload.data?.event || "general";
+  const userId = entityType === "USER" || entityType === "VENDOR" ? entityId : null;
+  const storeId = payload.storeId || payload.data?.storeId || null;
   const { rows } = await query(
     `
-      insert into notifications (entity_type, entity_id, title, body, type, data_json)
-      values ($1,$2,$3,$4,$5,$6)
+      insert into notifications (entity_type, entity_id, user_id, store_id, title, body, type, data_json, metadata)
+      values ($1,$2,$3,$4,$5,$6,$7,$8,$9)
       returning *
     `,
     [
       entityType,
       entityId,
+      userId,
+      storeId,
       payload.title,
       payload.body || null,
       type,
+      payload.data || {},
       payload.data || {},
     ],
   );
@@ -116,11 +121,32 @@ export async function markAllNotificationsRead(entityType, entityId) {
   );
 }
 
+export async function markNotificationRead(userId, notificationId) {
+  const { rows } = await query(
+    `update notifications set is_read=true
+     where id=$1 and (user_id=$2 or (entity_type in ('USER','VENDOR') and entity_id=$2))
+     returning id`,
+    [notificationId, userId],
+  );
+  return Boolean(rows[0]);
+}
+
+export async function notifyLifecycle({ userId, storeId, event, title, body, metadata = {} }) {
+  if (!userId) return null;
+  return sendNotification("USER", userId, {
+    type: event,
+    title,
+    body,
+    storeId,
+    data: { event, ...metadata, ...(storeId ? { storeId } : {}) },
+  });
+}
+
 export async function notifyOrderPlaced({ order, storeOwnerId }) {
   await sendNotification("VENDOR", storeOwnerId, {
     title: "New Order",
     body: `Order #${order.order_number} - Rs ${order.grand_total}`,
-    data: { event: "order_placed", orderId: order.id },
+    data: { event: "ORDER_PAID_HELD", orderId: order.id, storeId: order.store_id },
     actions: [{ action: "accept", title: "Accept" }],
   });
 }
@@ -147,14 +173,26 @@ export async function notifyOrderStatus({ order, customerId, status }) {
       title: "Order Cancelled",
       body: `Order #${order.order_number} was cancelled.`,
     },
+    delivered: {
+      title: "Order handoff confirmed",
+      body: `The store confirmed handoff for order #${order.order_number}.`,
+    },
   };
   const msg = map[status];
   if (msg) {
     await sendNotification("USER", customerId, {
       ...msg,
-      data: { event: `order_${status}`, orderId: order.id },
+      data: { event: orderLifecycleEvent(status), orderId: order.id, storeId: order.store_id },
     });
   }
+}
+
+export function orderLifecycleEvent(status) {
+  return ({
+    confirmed: "ORDER_ACCEPTED",
+    delivered: "ORDER_DELIVERED",
+    cancelled: "ORDER_CANCELLED_REFUNDED",
+  })[status] || `order_${status}`;
 }
 
 export async function notifyNearbyThela({ thelaUserId, thelaName, customerIds }) {

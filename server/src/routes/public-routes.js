@@ -20,6 +20,7 @@ import {
   getStoreEvents,
 } from "../controllers/local-feature-controller.js";
 import { getPlatformConfigRows } from "../services/platform-config-service.js";
+import { lookupPublicTicket } from "../services/order-ticket-service.js";
 import {
   createCommunityPost,
   getCommunityPost,
@@ -28,6 +29,20 @@ import {
 } from "../services/community-service.js";
 
 const router = Router();
+
+router.get("/grievance-officer", asyncHandler(async (_req, res) => {
+  res.json({ success: true, data: {
+    name: env.grievanceOfficerName,
+    designation: env.grievanceOfficerDesignation,
+    email: env.grievanceOfficerEmail,
+    phone: env.grievanceOfficerPhone,
+    acknowledgementHours: 48,
+  } });
+}));
+router.get("/tickets/:ticketNumber", asyncHandler(async (req, res) => {
+  const data = await lookupPublicTicket(req.params.ticketNumber);
+  res.json({ success: true, data });
+}));
 
 router.use("/auth", authRoutes);
 router.get("/stores", asyncHandler(getPublicStores));

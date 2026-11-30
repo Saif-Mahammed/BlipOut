@@ -82,6 +82,15 @@ export const env = {
   groqModel: process.env.GROQ_MODEL || "llama-3.3-70b-versatile",
   openaiApiKey: process.env.OPENAI_API_KEY || "",
   openaiModel: process.env.OPENAI_MODEL || "gpt-6.2-sol",
+  proDiscoveryPricePaise: Number(process.env.PRO_DISCOVERY_PRICE_PAISE || 49900),
+  supportTicketSlaHours: Number(process.env.SUPPORT_TICKET_SLA_HOURS || 48),
+  grievanceOfficerName: process.env.GRIEVANCE_OFFICER_NAME || "",
+  grievanceOfficerDesignation: process.env.GRIEVANCE_OFFICER_DESIGNATION || "",
+  grievanceOfficerEmail: process.env.GRIEVANCE_OFFICER_EMAIL || "",
+  grievanceOfficerPhone: process.env.GRIEVANCE_OFFICER_PHONE || "",
+  razorpayRouteAutoOnboard: process.env.RAZORPAY_ROUTE_AUTO_ONBOARD === "true",
+  razorpayRouteCategory: process.env.RAZORPAY_ROUTE_CATEGORY || "",
+  razorpayRouteSubcategory: process.env.RAZORPAY_ROUTE_SUBCATEGORY || "",
   googleTranslateApiKey: process.env.GOOGLE_TRANSLATE_API_KEY || "",
   vapidPublicKey: process.env.VAPID_PUBLIC_KEY || "",
   vapidPrivateKey: process.env.VAPID_PRIVATE_KEY || "",
@@ -114,9 +123,9 @@ export const env = {
   storeOnboardingAmountPaise: Number(
     process.env.STORE_ONBOARDING_AMOUNT_PAISE || 49900,
   ),
-  msg91AuthKey: process.env.MSG91_AUTH_KEY || "",
+  msg91AuthKey: process.env.MSG91_AUTHKEY || process.env.MSG91_AUTH_KEY || "",
   msg91WidgetId: process.env.MSG91_WIDGET_ID || "",
-  msg91WidgetTokenAuth: process.env.MSG91_WIDGET_TOKEN_AUTH || "",
+  msg91WidgetTokenAuth: process.env.MSG91_TOKEN_AUTH || process.env.MSG91_WIDGET_TOKEN_AUTH || "",
   msg91WhatsAppSender: process.env.MSG91_WHATSAPP_SENDER || "",
   msg91WhatsAppOtpTemplateId: process.env.MSG91_WHATSAPP_OTP_TEMPLATE_ID || "",
   msg91WhatsAppOrderConfirmedTemplateId:
@@ -183,9 +192,7 @@ const REQUIRED_IN_PRODUCTION = [
   "RAZORPAY_KEY_ID",
   "RAZORPAY_KEY_SECRET",
   "RAZORPAY_WEBHOOK_SECRET",
-  "MSG91_AUTH_KEY",
   "MSG91_WIDGET_ID",
-  "MSG91_WIDGET_TOKEN_AUTH",
   "GEMINI_API_KEY",
   "OPENAI_API_KEY",
   "TELEGRAM_BOT_TOKEN",
@@ -203,6 +210,11 @@ if (env.nodeEnv === "production") {
   }
 
   const missing = REQUIRED_IN_PRODUCTION.filter((key) => !process.env[key]);
+  if (!(process.env.MSG91_AUTHKEY || process.env.MSG91_AUTH_KEY)) missing.push("MSG91_AUTHKEY");
+  if (!(process.env.MSG91_TOKEN_AUTH || process.env.MSG91_WIDGET_TOKEN_AUTH)) missing.push("MSG91_TOKEN_AUTH");
+  for (const key of ["DELIVERY_OTP_ENCRYPTION_KEY", "SELLER_KYC_ENCRYPTION_KEY"]) {
+    if (!/^[a-f0-9]{64}$/i.test(process.env[key] || "")) missing.push(`${key} (64 hex characters)`);
+  }
   if (!process.env.ADMIN_PHONE && !process.env.ADMIN_EMAIL) {
     missing.push("ADMIN_PHONE or ADMIN_EMAIL");
   }
@@ -227,6 +239,10 @@ if (env.nodeEnv === "production") {
     !/^[A-Za-z0-9_-]{1,128}$/.test(process.env.MSG91_WHATSAPP_OTP_TEMPLATE_ID)
   ) {
     console.error("[STARTUP] MSG91_WHATSAPP_OTP_TEMPLATE_ID must be 1–128 letters, numbers, underscores, or hyphens.");
+    process.exit(1);
+  }
+  if (process.env.MSG91_WIDGET_ID && !/^[A-Za-z0-9_-]{1,128}$/.test(process.env.MSG91_WIDGET_ID)) {
+    console.error("[STARTUP] MSG91_WIDGET_ID must be 1–128 letters, numbers, underscores, or hyphens.");
     process.exit(1);
   }
 }

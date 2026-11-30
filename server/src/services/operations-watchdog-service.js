@@ -13,6 +13,7 @@ const ERROR_LOOKBACK_MINUTES = 60;
 const ERROR_DEDUPE_SECONDS = 24 * 60 * 60;
 const ORDER_DEDUPE_SECONDS = 30 * 60;
 const REFUND_DEDUPE_SECONDS = 6 * 60 * 60;
+const TICKET_DEDUPE_SECONDS = 6 * 60 * 60;
 const DIGEST_INTERVAL_SECONDS = 6 * 60 * 60;
 const DIGEST_KEY = `${env.redisPrefix}:operations-watchdog:last-digest`;
 let localRunActive = false;
@@ -211,6 +212,38 @@ async function sendRefundApprovalAlerts(redis) {
   );
 }
 
+async function sendSellerAndTicketAlerts(redis) {
+  const [kyc, tickets] = await Promise.all([
+    query(`select id,business_name,created_at from stores where kyc_status='PENDING_VERIFICATION' and deleted_at is null order by created_at asc limit 50`),
+    query(`select id,ticket_number,category,status,sla_deadline,created_at from support_tickets
+      where order_id is not null and resolved_at is null
+        and (status='escalated' or sla_deadline <= now())
+      order by sla_deadline asc nulls first limit 50`),
+  ]);
+  const kycBatch = await takeUnsent(redis, "kyc-review", kyc.rows, TICKET_DEDUPE_SECONDS);
+  const ticketBatch = await takeUnsent(redis, "ticket-escalation", tickets.rows, TICKET_DEDUPE_SECONDS);
+  if (kycBatch.selected.length) {
+    await sendAndRemember(redis, kycBatch,
+      `🧾 Seller KYC applications awaiting review (${kycBatch.selected.length})\n${kycBatch.selected.slice(0, 15).map(({ row }) => `• ${redact(row.business_name || row.id)} · submitted ${row.created_at.toISOString?.() || row.created_at}`).join("\n")}`);
+  }
+  if (ticketBatch.selected.length) {
+    const incidents = await Promise.all(ticketBatch.selected.map(({ row }) => recordOperationsIncident({
+      source: "support_ticket_watchdog", severity: "critical", code: `TICKET_SLA_${row.id}`,
+      title: row.status === "escalated" ? "Order issue escalated" : "Support ticket SLA breached",
+      summary: `Ticket ${row.ticket_number} is ${row.status}; its response deadline was ${row.sla_deadline || "not set"}.`,
+      details: { ticketNumber: row.ticket_number, category: row.category, status: row.status },
+    }).catch(() => null)));
+    const keyboard = [];
+    for (const incident of incidents.filter(Boolean).slice(0, 5)) {
+      const action = await createOperationsAction({ incidentId: incident.id, actionCode: "resolve_incident", resourceType: "incident", resourceId: incident.id });
+      keyboard.push([{ text: `Review ticket · ${incident.title.slice(0, 36)}`, callback_data: action }]);
+    }
+    await sendAndRemember(redis, ticketBatch,
+      `🚨 Order support tickets need admin review (${ticketBatch.selected.length})\n${ticketBatch.selected.slice(0, 15).map(({ row }) => `• ${redact(row.ticket_number)} · ${row.status} · due ${row.sla_deadline || "unknown"}`).join("\n")}`,
+      keyboard.length ? { replyMarkup: { inline_keyboard: keyboard } } : undefined);
+  }
+}
+
 async function sendSixHourDigest(redis) {
   if (await redis.get(DIGEST_KEY)) return;
   const { rows } = await query(
@@ -292,6 +325,7 @@ export async function runOperationsWatchdogOnce() {
       sendCriticalErrorSummary(redis),
       sendStuckOrderAlerts(redis),
       sendRefundApprovalAlerts(redis),
+      sendSellerAndTicketAlerts(redis),
       sendSixHourDigest(redis),
     ]);
     return { completed: true };

@@ -8,6 +8,8 @@ import {
   previewReorder,
   previewOrder,
   updateOrderStatus,
+  getBuyerDeliveryOtp,
+  verifyDeliveryOtp as verifyDeliveryOtpService,
 } from "../services/order-service.js";
 import { addOrderProof } from "../services/proof-service.js";
 import { AppError } from "../utils/app-error.js";
@@ -119,16 +121,33 @@ export async function getOrderDetails(req, res) {
     query("select * from order_proofs where order_id = $1 order by created_at asc", [req.params.orderId]),
     query("select * from order_comments where order_id = $1 order by created_at asc", [req.params.orderId]),
   ]);
+  const buyerProtection = order.user_id === req.auth.profile.id
+    ? await withTransaction((client) => getBuyerDeliveryOtp(client, {
+        orderId: req.params.orderId,
+        buyerId: req.auth.profile.id,
+      }))
+    : null;
 
   res.json({
     success: true,
     data: {
-      order,
+      order: { ...order, ...(buyerProtection ? { buyerProtection } : {}) },
       items: itemResult.rows,
       proofs: proofResult.rows,
       comments: commentResult.rows,
     },
   });
+}
+
+export async function postVerifyDeliveryOtp(req, res) {
+  const result = await withTransaction((client) => verifyDeliveryOtpService(client, {
+    actor: req.auth,
+    orderId: req.params.orderId,
+    otp: req.body?.otp,
+  }));
+  if (result.locked) throw new AppError("Too many incorrect delivery codes. Try again in 15 minutes.", 429, "DELIVERY_OTP_LOCKED");
+  if (result.invalidOtp) throw new AppError("The buyer delivery code is incorrect.", 401, "DELIVERY_OTP_INVALID");
+  res.json({ success: true, data: { order: result.order, duplicate: result.duplicate } });
 }
 
 function _escapeHtml(value) {

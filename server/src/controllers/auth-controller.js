@@ -1,5 +1,7 @@
 import { createHash } from "crypto";
 import crypto from "node:crypto";
+import https from "node:https";
+import axios from "axios";
 import jwt from "jsonwebtoken";
 import { loginWithLocalAuth, registerWithLocalAuth } from "../services/local-auth-service.js";
 import {
@@ -303,34 +305,32 @@ export async function verifyWidgetOtp(req, res) {
   if (!accessToken || accessToken.length > 4096) {
     throw new AppError("A valid MSG91 access token is required.", 400, "MSG91_ACCESS_TOKEN_REQUIRED");
   }
-  if (!process.env.MSG91_AUTH_KEY) {
+  if (!env.msg91AuthKey) {
     throw new AppError("MSG91 authentication is not configured.", 503, "MSG91_NOT_CONFIGURED");
   }
 
   let response;
   try {
-    response = await fetch("https://control.msg91.com/api/v5/widget/verifyAccessToken", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-        authkey: process.env.MSG91_AUTH_KEY,
+    response = await axios.post(
+      "https://control.msg91.com/api/v5/widget/verifyAccessToken",
+      { authkey: env.msg91AuthKey, "access-token": accessToken },
+      {
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        httpsAgent: new https.Agent({ family: 4, keepAlive: true }),
+        timeout: 8000,
+        validateStatus: () => true,
       },
-      body: JSON.stringify({
-        authkey: process.env.MSG91_AUTH_KEY,
-        "access-token": accessToken,
-      }),
-      signal: AbortSignal.timeout(8000),
-    });
+    );
   } catch {
     throw new AppError("MSG91 verification is temporarily unavailable.", 502, "MSG91_VERIFICATION_UNAVAILABLE");
   }
 
-  const verification = await response.json().catch(() => null);
-  if (!response.ok) {
+  const verification = response.data;
+  if (response.status < 200 || response.status >= 300) {
     throw new AppError("MSG91 could not verify this access token.", 502, "MSG91_VERIFICATION_FAILED");
   }
-  if (verification?.type !== "success") {
+  const verificationType = verification?.type || verification?.data?.type;
+  if (verificationType !== "success") {
     if (String(verification?.code) === "418") {
       throw new AppError(
         "MSG91 has not allowlisted this server's outbound IP address. Contact support to enable OTP sign-in.",
@@ -344,7 +344,7 @@ export async function verifyWidgetOtp(req, res) {
   const identity = verification.data || verification.message || verification;
   const rawIdentifier = typeof identity === "string"
     ? identity
-    : identity.phone || identity.mobile || identity.email || identity.identifier || identity.user_id;
+    : identity.phone || identity.mobile || identity.email || identity.identifier || identity.user_id || identity.message || verification?.message;
   const identifier = normalizeWidgetIdentifier(rawIdentifier);
   const profile = await findOrCreateWidgetProfile(identifier);
   const token = signLocalAccessToken(profile);

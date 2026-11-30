@@ -4,6 +4,7 @@ import {
   assertRazorpayOrderContext,
   calculateInclusiveGstPaise,
   createRazorpayRefund,
+  setRazorpayTransferHold,
   verifyRazorpaySignature,
 } from "./razorpay-service.js";
 
@@ -88,6 +89,23 @@ test("uncertain Razorpay refund responses are surfaced for safe retry", async ()
     await expect(createRazorpayRefund("pay_unit", { amount: 500 }, {
       idempotencyKey: "refund_key_123456",
     })).rejects.toMatchObject({ code: "RAZORPAY_REFUND_UNCERTAIN", statusCode: 503 });
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
+test("Razorpay transfer hold can be released only through the authenticated Route API", async () => {
+  const originalFetch = global.fetch;
+  process.env.RAZORPAY_KEY_ID = "rzp_test_unit";
+  process.env.RAZORPAY_KEY_SECRET = "test_secret";
+  global.fetch = async (url, options) => {
+    expect(url).toBe("https://api.razorpay.com/v1/transfers/tr_1234567890");
+    expect(options.method).toBe("PATCH");
+    expect(JSON.parse(options.body)).toEqual({ on_hold: false });
+    return { ok: true, json: async () => ({ id: "tr_1234567890", on_hold: false }) };
+  };
+  try {
+    await expect(setRazorpayTransferHold("tr_1234567890", false)).resolves.toMatchObject({ on_hold: false });
   } finally {
     global.fetch = originalFetch;
   }
