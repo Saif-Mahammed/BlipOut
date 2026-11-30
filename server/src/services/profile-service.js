@@ -192,10 +192,23 @@ export async function ensureProfileFromClaims(claims) {
         email = excluded.email,
         full_name = excluded.full_name,
         updated_at = now()
+      where profiles.deleted_at is null
+        and coalesce(profiles.is_active, true) = true
       returning *
     `,
     [claims.sub, claims.email, fullName, resolvedRole]
   );
+
+  if (!result.rowCount) {
+    const existing = await query(
+      "select * from profiles where auth_subject = $1 limit 1",
+      [claims.sub],
+    );
+    if (existing.rowCount) {
+      return { ...existing.rows[0], roles: [] };
+    }
+    throw new AppError("Could not create your account profile.", 500, "AUTH_PROFILE_CREATE_FAILED");
+  }
 
   const profile = result.rows[0];
 
@@ -229,6 +242,38 @@ export async function ensureProfileFromClaims(claims) {
     ...profile,
     roles: rolesResult.rows.map((row) => row.key),
   };
+}
+
+export async function anonymizeUserProfile(client, userId) {
+  const profile = await client.query(
+    `update profiles
+     set deleted_at=coalesce(deleted_at, now()), is_active=false, wallet_enabled=false,
+         full_name='Deleted user',
+         email=('deleted+' || id::text || '@deleted.blipout.local')::citext,
+         phone=null, avatar_url=null, password_hash=null, updated_at=now()
+     where id=$1 and deleted_at is null
+     returning id`,
+    [userId],
+  );
+  if (!profile.rowCount) return false;
+
+  await client.query(
+    `update stores
+     set is_active=false, visibility_active=false, deleted_at=coalesce(deleted_at, now()), updated_at=now()
+     where owner_user_id=$1 and deleted_at is null`,
+    [userId],
+  );
+  await client.query(
+    `update user_addresses
+     set deleted_at=coalesce(deleted_at, now()), is_default=false,
+         label='Deleted', address_line_1='Deleted', address_line_2=null,
+         locality='Deleted', city='Deleted', state='Deleted', pincode='000000',
+         latitude=null, longitude=null, updated_at=now()
+     where user_id=$1 and deleted_at is null`,
+    [userId],
+  );
+  await client.query("delete from push_subscriptions where user_id=$1", [userId]);
+  return true;
 }
 
 export async function getSessionBootstrapData(profile) {

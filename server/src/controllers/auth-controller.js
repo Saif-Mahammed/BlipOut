@@ -326,18 +326,28 @@ export async function verifyWidgetOtp(req, res) {
   }
 
   const verification = response.data;
+  const providerDetails = [
+    typeof verification === "string" ? verification : null,
+    verification?.code,
+    verification?.type,
+    verification?.message,
+    verification?.data?.code,
+    verification?.data?.message,
+    verification?.error,
+    verification?.error?.message,
+  ].filter(Boolean).join(" ");
+  if (response.status === 418 || String(verification?.code) === "418" || /ip[\s_-]*blocked|blocked[\s_-]*ip/i.test(providerDetails)) {
+    throw new AppError(
+      "MSG91 has blocked an IP for OTP sign-in. The blocked IP must be cleared in the OTP Widget token settings.",
+      503,
+      "MSG91_IP_BLOCKED",
+    );
+  }
   if (response.status < 200 || response.status >= 300) {
     throw new AppError("MSG91 could not verify this access token.", 502, "MSG91_VERIFICATION_FAILED");
   }
   const verificationType = verification?.type || verification?.data?.type;
   if (verificationType !== "success") {
-    if (String(verification?.code) === "418") {
-      throw new AppError(
-        "MSG91 has not allowlisted this server's outbound IP address. Contact support to enable OTP sign-in.",
-        503,
-        "MSG91_IP_NOT_ALLOWLISTED",
-      );
-    }
     throw new AppError("The MSG91 OTP verification is invalid or expired.", 401, "MSG91_ACCESS_TOKEN_INVALID");
   }
 

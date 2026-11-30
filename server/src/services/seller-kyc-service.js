@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { env } from "../config/env.js";
 import { AppError } from "../utils/app-error.js";
+import { query } from "../db/pool.js";
 import { createRazorpayRouteLinkedAccount } from "./razorpay-service.js";
 
 const PAN_PATTERN = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
@@ -19,9 +20,7 @@ function normalizeBusinessName(value) {
 }
 
 async function summarizeKycReview({ storeName, legalName, beneficiaryName, riskFlags }) {
-  const fallback = riskFlags.length
-    ? `Manual review required: ${riskFlags.join("; ")}. Identity and bank data passed format checks; verify source documents before approval.`
-    : "No deterministic format, name, or duplicate-account risk flags were found. Complete standard source-document review before approval.";
+  const fallback = deterministicKycReviewSummary(riskFlags);
   if (!env.geminiApiKey && !env.openaiApiKey) return fallback;
 
   const prompt = [
@@ -61,6 +60,35 @@ async function summarizeKycReview({ storeName, legalName, beneficiaryName, riskF
   }
 }
 
+function deterministicKycReviewSummary(riskFlags) {
+  return riskFlags.length
+    ? `Manual review required: ${riskFlags.join("; ")}. Identity and bank data passed format checks; verify source documents before approval.`
+    : "No deterministic format, name, or duplicate-account risk flags were found. Complete standard source-document review before approval.";
+}
+
+export async function refreshKycReviewSummary(storeId) {
+  const { rows } = await query(
+    `select business_name, legal_name, bank_account_name, ai_risk_flags
+     from stores where id=$1 and deleted_at is null`,
+    [storeId],
+  );
+  const store = rows[0];
+  if (!store) return null;
+  const riskFlags = Array.isArray(store.ai_risk_flags) ? store.ai_risk_flags : [];
+  const summary = await summarizeKycReview({
+    storeName: store.business_name,
+    legalName: store.legal_name,
+    beneficiaryName: store.bank_account_name,
+    riskFlags,
+  });
+  await query(
+    `update stores set ai_review_summary=$2, updated_at=now()
+     where id=$1 and deleted_at is null`,
+    [storeId, summary],
+  );
+  return summary;
+}
+
 export async function analyzeKyc(client, { storeId, storeName, legalName, beneficiaryName, pan, accountNumber, gstin }) {
   const panHash = lookupHash(pan);
   const bankHash = lookupHash(accountNumber);
@@ -77,7 +105,7 @@ export async function analyzeKyc(client, { storeId, storeName, legalName, benefi
   if (duplicate.rowCount) flags.push("PAN or settlement account matches a rejected or suspended seller application.");
   if (gstin && !GSTIN_PATTERN.test(gstin)) flags.push("GSTIN format needs manual review.");
   const risk = duplicate.rowCount || flags.length > 1 ? "HIGH" : flags.length ? "MEDIUM" : "LOW";
-  const summary = await summarizeKycReview({ storeName, legalName, beneficiaryName, riskFlags: flags });
+  const summary = deterministicKycReviewSummary(flags);
   return { panHash, bankHash, risk, flags, summary, duplicateSellerIds: duplicate.rows.map((row) => row.id) };
 }
 

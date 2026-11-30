@@ -17,7 +17,7 @@ import {
 } from "../services/vendor-payout-service.js";
 import { translateArray } from "../services/translation-service.js";
 import { sanitizeText } from "../lib/sanitize.js";
-import { submitSellerKyc, sanitizeStoreForClient, tryAutoApproveSellerKyc } from "../services/seller-kyc-service.js";
+import { submitSellerKyc, sanitizeStoreForClient, tryAutoApproveSellerKyc, refreshKycReviewSummary } from "../services/seller-kyc-service.js";
 import { createProDiscoveryOrder, confirmProDiscoveryPayment, createStoreInquiry, listStoreInquiries, replyToStoreInquiry } from "../services/store-engagement-service.js";
 import { notifyLifecycle } from "../services/notification-service.js";
 import { sendOperationsAlert } from "../services/alert-service.js";
@@ -52,6 +52,12 @@ export async function registerStore(req, res) {
     return created;
   });
 
+  if (req.body.sellerKyc && data.store?.id) {
+    void refreshKycReviewSummary(data.store.id).catch((error) => {
+      console.warn("[seller-kyc:summary]", error?.code || "SUMMARY_REFRESH_FAILED");
+    });
+  }
+
   res.status(201).json({ success: true, data: { ...data, store: sanitizeStoreForClient(data.store) } });
 }
 
@@ -61,6 +67,9 @@ export async function submitStoreKyc(req, res) {
     storeId: req.params.storeId,
     input: req.body,
   }));
+  void refreshKycReviewSummary(req.params.storeId).catch((error) => {
+    console.warn("[seller-kyc:summary]", error?.code || "SUMMARY_REFRESH_FAILED");
+  });
   const automatic = await tryAutoApproveSellerKyc(req.params.storeId).catch((error) => {
     console.error("[seller-kyc:auto-approval]", error?.code || "AUTO_APPROVAL_FAILED");
     return { approved: false, reason: "auto_approval_error" };

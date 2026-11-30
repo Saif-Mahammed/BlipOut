@@ -1,5 +1,7 @@
 import { Router } from "express";
 import { query } from "../db/pool.js";
+import { withTransaction } from "../db/transaction.js";
+import { anonymizeUserProfile } from "../services/profile-service.js";
 import { asyncHandler } from "../utils/async-handler.js";
 
 const router = Router();
@@ -68,76 +70,62 @@ router.post("/tickets", asyncHandler(async (req, res) => {
 
 router.post("/account-deletion", asyncHandler(async (req, res) => {
   const profile = req.auth.profile;
-  const role = profile.default_role || "customer";
   const reason = String(req.body?.reason || "").trim();
-  const coolingOffUntil = new Date(Date.now() + 48 * 60 * 60 * 1000);
   const subject = "Account deletion request";
   const description = [
-    "The signed-in user requested account deletion from the BlipOut delete account page.",
-    "Deletion is scheduled after a 48-hour cooling-off period unless the user cancels the request.",
-    `Cooling-off ends at: ${coolingOffUntil.toISOString()}`,
-    `Account role: ${role}`,
+    "The signed-in user requested immediate account deactivation and personal-profile anonymization.",
+    "Access was disabled immediately. Required order, payment, tax, dispute, and support records remain available for legal and reconciliation purposes.",
     `User email: ${profile.email || "not provided"}`,
     `User phone: ${profile.phone || "not provided"}`,
     reason ? `User note: ${reason}` : null,
-    "Customer care must verify identity and process deletion according to BlipOut retention, payment, dispute, tax, safety, and legal obligations.",
+    "Any remaining wallet or settlement balance must be resolved by customer care; the balance and ledger were not removed.",
   ].filter(Boolean).join("\n");
 
-  const existing = await query(
-    `select *
-     from support_tickets
-     where requester_user_id=$1
-       and category='account_deletion'
-       and deletion_cancelled_at is null
-       and status not in ('resolved','closed')
-     order by created_at desc
-     limit 1`,
-    [profile.id],
-  );
+  const result = await withTransaction(async (client) => {
+    const { rows: openTickets } = await client.query(
+      `select id, ticket_number from support_tickets
+       where requester_user_id=$1 and category='account_deletion'
+         and status not in ('resolved','closed')
+       order by created_at desc limit 1 for update`,
+      [profile.id],
+    );
+    let ticket = openTickets[0];
+    if (ticket) {
+      const updated = await client.query(
+        `update support_tickets
+         set status='resolved', resolution_note='Account access disabled and profile anonymized immediately.',
+             resolved_at=now(), scheduled_deletion_at=null, deletion_cooling_off_until=null,
+             updated_at=now(), last_activity_at=now()
+         where id=$1 returning id, ticket_number`,
+        [ticket.id],
+      );
+      ticket = updated.rows[0];
+    } else {
+      const inserted = await client.query(
+        `insert into support_tickets (
+           requester_user_id, requester_name, requester_email, requester_phone,
+           category, priority, status, subject, description, assigned_to,
+           resolved_at, resolution_note
+         )
+         values ($1,$2,$3,$4,'account_deletion','high','resolved',$5,$6,'customer-care',now(),
+           'Account access disabled and profile anonymized immediately.')
+         returning id, ticket_number`,
+        [profile.id, profile.full_name || null, profile.email || null, profile.phone || null, subject, description],
+      );
+      ticket = inserted.rows[0];
+    }
 
-  if (existing.rowCount) {
-    return res.json({ success: true, data: existing.rows[0] });
-  }
+    await client.query(
+      `insert into support_ticket_messages
+        (ticket_id, author_type, author_name, message, is_internal)
+       values ($1,'user',$2,$3,false)`,
+      [ticket.id, profile.full_name || profile.email || "BlipOut user", description],
+    );
+    await anonymizeUserProfile(client, profile.id);
+    return { deleted: true, deletedAt: new Date().toISOString(), ticketNumber: ticket.ticket_number };
+  });
 
-  const walletResult = await query(
-    "select current_balance from wallets where user_id = $1 limit 1",
-    [profile.id],
-  );
-  if (Number(walletResult.rows[0]?.current_balance || 0) > 0) {
-    return res.status(409).json({
-      success: false,
-      error: "Wallet balance must be refunded or spent before account deletion can be scheduled.",
-    });
-  }
-
-  const { rows } = await query(
-    `insert into support_tickets (
-       requester_user_id, requester_name, requester_email, requester_phone,
-       category, priority, status, subject, description, assigned_to,
-       scheduled_deletion_at, deletion_cooling_off_until
-     )
-     values ($1,$2,$3,$4,'account_deletion','high','open',$5,$6,'customer-care',$7,$8)
-     returning *`,
-    [
-      profile.id,
-      profile.full_name || null,
-      profile.email || null,
-      profile.phone || null,
-      subject,
-      description,
-      coolingOffUntil,
-      coolingOffUntil,
-    ],
-  );
-
-  await query(
-    `insert into support_ticket_messages
-      (ticket_id, author_type, author_name, message, is_internal)
-     values ($1,'user',$2,$3,false)`,
-    [rows[0].id, profile.full_name || profile.email || "BlipOut user", description],
-  );
-
-  return res.status(201).json({ success: true, data: rows[0] });
+  return res.json({ success: true, data: result });
 }));
 
 router.post("/account-deletion/cancel", asyncHandler(async (req, res) => {

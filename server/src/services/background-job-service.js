@@ -14,6 +14,7 @@ import { recordOperationsIncident } from "./operations-incident-service.js";
 import { creditWallet } from "./wallet-service.js";
 import { setRazorpayTransferHold } from "./razorpay-service.js";
 import { processAiTicketResolutions } from "./ai-ticket-resolution-service.js";
+import { anonymizeUserProfile } from "./profile-service.js";
 
 const JOB_INTERVAL_MS = 30 * 60 * 1000;
 const WATCHDOG_INTERVAL_MS = 2 * 60 * 1000;
@@ -69,19 +70,17 @@ async function processExpiredAccountDeletionRequests() {
   );
 
   for (const row of rows) {
-    await query("delete from profiles where id = $1", [row.requester_user_id]);
-    await query(
-      `
-        update support_tickets
-        set status = 'resolved',
-            resolution_note = 'Account deleted after the 48-hour cooling-off period.',
-            resolved_at = now(),
-            updated_at = now(),
-            last_activity_at = now()
-        where id = $1
-      `,
-      [row.id],
-    );
+    await withTransaction(async (client) => {
+      await anonymizeUserProfile(client, row.requester_user_id);
+      await client.query(
+        `update support_tickets
+         set status='resolved',
+             resolution_note='Account access disabled and profile anonymized after the requested cooling-off period.',
+             resolved_at=now(), updated_at=now(), last_activity_at=now()
+         where id=$1`,
+        [row.id],
+      );
+    });
   }
 
   return { processed: rows.length };
