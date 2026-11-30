@@ -5,7 +5,8 @@
       "namespace": "android_app",
       "package_name": "com.blipout.com",
       "sha256_cert_fingerprints": [
-        "8A:5D:55:B7:C8:3E:A3:2B:C9:47:69:B3:71:0E:BF:1A:C6:2B:84:64:1F:5F:45:E0:68:BD:C5:88:47:C3:ED:8F"
+        "8A:5D:55:B7:C8:3E:A3:2B:C9:47:69:B3:71:0E:BF:1A:C6:2B:84:64:1F:5F:45:E0:68:BD:C5:88:47:C3:ED:8F",
+        "93:36:3E:41:8E:16:16:87:01:EE:AB:AE:76:C7:C2:8B:77:63:71:EB:F1:ED:4F:CD:88:33:09:0F:99:B2:24:30"
       ]
     }
   }

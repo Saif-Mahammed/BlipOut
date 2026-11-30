@@ -11,10 +11,15 @@ export async function requestPushPermission(api, role = "customer") {
   if (
     !("serviceWorker" in navigator) ||
     !("PushManager" in window) ||
-    !("Notification" in window) ||
-    !env.vapidPublicKey
+    !("Notification" in window)
   ) {
     return false;
+  }
+
+  const vapidConfig = await api("/api/v1/public/push/vapid-key");
+  const vapidPublicKey = vapidConfig?.data?.key || env.vapidPublicKey;
+  if (!vapidPublicKey) {
+    throw new Error("Notifications are not configured yet. Please try again later.");
   }
 
   const permission = await Notification.requestPermission();
@@ -41,7 +46,7 @@ export async function requestPushPermission(api, role = "customer") {
     (await registration.pushManager.getSubscription()) ||
     (await registration.pushManager.subscribe({
       userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(env.vapidPublicKey),
+      applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
     }));
 
   await api("/api/v1/push/subscribe", {

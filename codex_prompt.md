@@ -2,9 +2,9 @@
 
 ---
 
-## VPS AUDIT — Live State as of 2026-05-11 (Read This First)
+## VPS AUDIT — Historical Snapshot from 2026-05-11 (Read This First)
 
-Server: `api.blipout.com` (Utho VPS, Ubuntu 22.04, 16GB RAM, 193GB disk)
+Current API: `https://api.blipout.tech` on the Hostinger VPS. The resource inventory and service status below are historical snapshot values; verify them against the current Hostinger server before operational changes.
 Everything runs natively via systemd — no Docker on prod.
 
 | Service | Status |

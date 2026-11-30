@@ -32,8 +32,8 @@ Latest active upgrade:
 - Database: PostgreSQL (Render for the current testing deployment)
 - Auth: local email/password auth on the frontend + backend, with dev auth bypass still available locally when intentionally enabled
 - Deployment:
-  - frontend on Vercel for the current testing deployment
-  - backend on Render at `https://blipout-api.onrender.com`
+  - frontend on the Hostinger VPS at `https://blipout.com`
+  - backend on the Hostinger VPS at `https://api.blipout.tech`
 
 ## Current Product Surface
 
@@ -151,10 +151,10 @@ Backend `server/.env` uses values such as:
 
 ## Deployment Notes
 
-- Vercel builds the frontend with `npm run build` and serves `dist`.
-- Render runs the backend with `node server/src/index.js`.
-- Production frontend defaults to `https://blipout-api.onrender.com`; set `VITE_API_URL` in Vercel if the API URL changes.
-- Keep production secrets in Render/Vercel environment variables, not in committed files.
+- Caddy on the Hostinger VPS serves the frontend build from `dist` as a static site.
+- The Hostinger VPS runs the Express backend.
+- Production frontend API origin is `https://api.blipout.tech`; set `VITE_API_URL` to that origin for production builds.
+- Keep production secrets in the VPS environment and local build environment files, not in committed files.
 
 ## Backend Operations Update `2026-04-21`
 

@@ -1,6 +1,6 @@
 # BlipOut Deployment Runbook
 
-The current testing deployment targets Vercel for the frontend and Render for the backend.
+Production serves the frontend and API from the Hostinger VPS. The frontend is served by Caddy at `https://blipout.com`; the API is at `https://api.blipout.tech`.
 
 ## 1. Get Latest Code
 
@@ -19,17 +19,16 @@ npm ci
 
 ## 3. Check Environment
 
-Frontend Vercel environment variables should include:
+Frontend production build variables should include:
 
 ```bash
-VITE_API_URL=https://blipout-api.onrender.com
+VITE_API_URL=https://api.blipout.tech
 VITE_ENABLE_DEV_AUTH_BYPASS=false
 VITE_RAZORPAY_KEY_ID=replace
-VITE_VAPID_PUBLIC_KEY=replace
 VITE_GOOGLE_MAPS_API_KEY=replace
 ```
 
-Backend Render environment variables should include real production values:
+The backend serves its VAPID public key from `/api/v1/public/push/vapid-key`; keep the matching public and private VAPID keys configured on the Hostinger VPS. Backend environment variables should include real production values:
 
 ```bash
 NODE_ENV=production
@@ -70,30 +69,17 @@ npm run build
 
 ## 7. Start Or Restart Services
 
-If using PM2:
+The production backend uses systemd:
 
 ```bash
-pm2 start npm --name blipout-api -- run server
-pm2 save
-```
-
-For an existing PM2 process:
-
-```bash
-pm2 restart blipout-api
-```
-
-If using Docker/Compose from `infra/`, use the project’s deployment scripts or:
-
-```bash
-docker compose up -d --build
+systemctl restart blipout-backend
 ```
 
 ## 8. Health Checks
 
 ```bash
-curl -fsS https://blipout-api.onrender.com/api/health
-curl -fsS https://blipout-api.onrender.com/api/readiness
+curl -fsS https://api.blipout.tech/api/health
+curl -fsS https://api.blipout.tech/api/readiness
 ```
 
 Expected: JSON with `success: true` or healthy readiness details.

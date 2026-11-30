@@ -7,7 +7,7 @@ Initial VPS run
    `cp server/.env.example server/.env`
 3. Edit `server/.env` and fill the production values from `infra/vps/requirements.txt`.
 4. If this VPS will serve the API domain directly, set:
-   `export API_DOMAIN=api.blipout.com`
+   `export API_DOMAIN=api.blipout.tech`
 5. Run the one-shot setup:
    `bash infra/vps/setup.sh`
 

@@ -9045,13 +9045,20 @@ const UserDashboard = () => {
               <button
                 type="button"
                 onClick={async () => {
-                  const granted = await requestPushPermission(apiRequest);
-                  localStorage.setItem(STORAGE_KEYS.PUSH_PROMPT_SHOWN, "true");
-                  setShowPushPrompt(false);
-                  showToast(
-                    granted ? "Notifications turned on." : "Notifications are still off.",
-                    granted ? "success" : "info"
-                  );
+                  try {
+                    const granted = await requestPushPermission(apiRequest);
+                    localStorage.setItem(STORAGE_KEYS.PUSH_PROMPT_SHOWN, "true");
+                    setShowPushPrompt(false);
+                    showToast(
+                      granted ? "Notifications turned on." : "Notifications are still off.",
+                      granted ? "success" : "info"
+                    );
+                  } catch (error) {
+                    showToast(
+                      error?.message || "Notifications could not be enabled. Please try again.",
+                      "error"
+                    );
+                  }
                 }}
                 className="rounded-full bg-[#4f46e5] px-3 py-1.5 text-xs font-semibold text-white"
               >

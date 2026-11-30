@@ -20,18 +20,18 @@
 | DB | VPS PostgreSQL — migrations in `/db/migrations/` |
 | Cache / Queue | Redis (`redis://127.0.0.1:6379`, prefix `blipout`) |
 | Auth | Local JWT (`server/.env → LOCAL_AUTH_JWT_SECRET`) · dev bypass via `x-dev-*` headers (local only) |
-| Payments | Razorpay live key configured in Render/Vercel environment variables |
+| Payments | Razorpay live keys in the Hostinger VPS `server/.env` |
 | AI | Gemini primary · Groq fallback (backend routes only) |
-| Frontend host | GoDaddy (SPA, `.htaccess`) |
-| Backend host | Utho VPS · systemd service `blipout-backend` |
+| Frontend host | Hostinger VPS (Caddy static site with SPA fallback) |
+| Backend host | Hostinger VPS · systemd service `blipout-backend` |
 | Android | `/blipout_app/` — Gradle multi-module (app, driver_app, merchant_app, vendor_app) |
 
 **Key URLs (production)**
 - Frontend: `https://blipout.com`
-- API: `https://api.blipout.com`
+- API: `https://api.blipout.tech`
 - Admin: `https://blipout.com/blipout-admin`
 
-**VPS access:** `ssh root@82.25.104.87`
+**VPS access:** Hostinger VPS. Use its currently configured hostname and SSH credentials; do not assume the former Utho address.
 
 ---
 
@@ -87,8 +87,8 @@ npm run android:verify-apps
 # VPS
 systemctl restart blipout-backend
 journalctl -u blipout-backend -f
-curl -fsS https://api.blipout.com/api/health
-curl -fsS https://api.blipout.com/api/readiness
+curl -fsS https://api.blipout.tech/api/health
+curl -fsS https://api.blipout.tech/api/readiness
 ```
 
 ---
@@ -172,7 +172,7 @@ server/uploads/products
 server/uploads/stores
 
 # Health check
-curl -fsS https://api.blipout.com/api/health
+curl -fsS https://api.blipout.tech/api/health
 ```
 
 **Env vars needed on VPS** (`server/.env`):
