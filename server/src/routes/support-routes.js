@@ -82,6 +82,12 @@ router.post("/account-deletion", asyncHandler(async (req, res) => {
   ].filter(Boolean).join("\n");
 
   const result = await withTransaction(async (client) => {
+    const wallet = await client.query(
+      "select current_balance from wallets where user_id=$1 limit 1 for update",
+      [profile.id],
+    );
+    const followUpRequired = Number(wallet.rows[0]?.current_balance || 0) > 0;
+    const ticketStatus = followUpRequired ? "open" : "resolved";
     const { rows: openTickets } = await client.query(
       `select id, ticket_number from support_tickets
        where requester_user_id=$1 and category='account_deletion'
@@ -93,11 +99,13 @@ router.post("/account-deletion", asyncHandler(async (req, res) => {
     if (ticket) {
       const updated = await client.query(
         `update support_tickets
-         set status='resolved', resolution_note='Account access disabled and profile anonymized immediately.',
-             resolved_at=now(), scheduled_deletion_at=null, deletion_cooling_off_until=null,
+         set status=$2,
+             resolution_note=case when $2='resolved' then 'Account access disabled and profile anonymized immediately.' else null end,
+             resolved_at=case when $2='resolved' then now() else null end,
+             scheduled_deletion_at=null, deletion_cooling_off_until=null,
              updated_at=now(), last_activity_at=now()
          where id=$1 returning id, ticket_number`,
-        [ticket.id],
+        [ticket.id, ticketStatus],
       );
       ticket = updated.rows[0];
     } else {
@@ -107,10 +115,11 @@ router.post("/account-deletion", asyncHandler(async (req, res) => {
            category, priority, status, subject, description, assigned_to,
            resolved_at, resolution_note
          )
-         values ($1,$2,$3,$4,'account_deletion','high','resolved',$5,$6,'customer-care',now(),
-           'Account access disabled and profile anonymized immediately.')
+         values ($1,$2,$3,$4,'account_deletion','high',$5,$6,$7,'customer-care',
+           case when $5='resolved' then now() else null end,
+           case when $5='resolved' then 'Account access disabled and profile anonymized immediately.' else null end)
          returning id, ticket_number`,
-        [profile.id, profile.full_name || null, profile.email || null, profile.phone || null, subject, description],
+        [profile.id, profile.full_name || null, profile.email || null, profile.phone || null, ticketStatus, subject, description],
       );
       ticket = inserted.rows[0];
     }
@@ -122,7 +131,12 @@ router.post("/account-deletion", asyncHandler(async (req, res) => {
       [ticket.id, profile.full_name || profile.email || "BlipOut user", description],
     );
     await anonymizeUserProfile(client, profile.id);
-    return { deleted: true, deletedAt: new Date().toISOString(), ticketNumber: ticket.ticket_number };
+    return {
+      deleted: true,
+      deletedAt: new Date().toISOString(),
+      ticketNumber: ticket.ticket_number,
+      followUpRequired,
+    };
   });
 
   return res.json({ success: true, data: result });
