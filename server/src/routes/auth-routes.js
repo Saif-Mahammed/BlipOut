@@ -13,6 +13,7 @@ import { asyncHandler } from "../utils/async-handler.js";
 import { validate } from "../middleware/validate.js";
 import { createRateLimiter } from "../middleware/rate-limit.js";
 import { verifyTurnstileIfEnabled } from "../middleware/turnstile.js";
+import { requireAuth } from "../middleware/auth.js";
 import {
   loginSchema,
   registerSchema,
@@ -50,7 +51,7 @@ router.post("/otp/phone/verify", phoneAuthLimiter, asyncHandler(confirmPhoneOtp)
 router.post("/verify-widget-otp", phoneAuthLimiter, asyncHandler(verifyWidgetOtp));
 router.post("/login/phone", phoneAuthLimiter, asyncHandler(loginPhoneAccount));
 router.post("/register/phone", phoneAuthLimiter, asyncHandler(registerPhoneAccount));
-router.post("/tnc/accept", asyncHandler(acceptTnc));
+router.post("/tnc/accept", requireAuth, asyncHandler(acceptTnc));
 router.use("/", passwordResetRoutes);
 
 export default router;

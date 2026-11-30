@@ -115,10 +115,11 @@ export async function loginLocalAccount(req, res) {
 }
 
 export async function acceptTnc(req, res) {
-  const userId = req.auth?.userId || req.auth?.profile?.id || req.body.userId;
-  const { role, version } = req.body;
-  if (!userId || !role) {
-    return res.status(400).json({ success: false, error: "userId and role required" });
+  const userId = req.auth?.profile?.id;
+  const role = String(req.body?.role || req.auth?.profile?.default_role || "").trim();
+  const version = String(req.body?.version || "").trim();
+  if (!userId || ![ROLES.CUSTOMER, ROLES.STORE_OWNER, ROLES.ADMIN, ROLES.THELA_VENDOR].includes(role) || !version || version.length > 40) {
+    return res.status(400).json({ success: false, error: "A valid role and terms version are required" });
   }
 
   await query(
