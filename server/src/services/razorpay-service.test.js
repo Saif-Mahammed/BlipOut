@@ -3,7 +3,9 @@ import { expect, test } from "@jest/globals";
 import {
   assertRazorpayOrderContext,
   calculateInclusiveGstPaise,
+  createRazorpayTransferReversal,
   createRazorpayRefund,
+  listRazorpayTransferReversals,
   setRazorpayTransferHold,
   verifyRazorpaySignature,
 } from "./razorpay-service.js";
@@ -106,6 +108,41 @@ test("Razorpay transfer hold can be released only through the authenticated Rout
   };
   try {
     await expect(setRazorpayTransferHold("tr_1234567890", false)).resolves.toMatchObject({ on_hold: false });
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
+test("Razorpay transfer reversal is scoped to one transfer and carries its operation key", async () => {
+  const originalFetch = global.fetch;
+  process.env.RAZORPAY_KEY_ID = "rzp_test_unit";
+  process.env.RAZORPAY_KEY_SECRET = "test_secret";
+  global.fetch = async (url, options) => {
+    expect(url).toBe("https://api.razorpay.com/v1/transfers/tr_1234567890/reversals");
+    expect(options.method).toBe("POST");
+    expect(JSON.parse(options.body)).toEqual({ amount: 2500, notes: { operationKey: "cancel_order_1" } });
+    return { ok: true, json: async () => ({ id: "rev_unit", transfer_id: "tr_1234567890", amount: 2500 }) };
+  };
+  try {
+    await expect(createRazorpayTransferReversal("tr_1234567890", 2500, "cancel_order_1"))
+      .resolves.toMatchObject({ id: "rev_unit", transfer_id: "tr_1234567890" });
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
+test("Razorpay transfer reversals can be reconciled before retrying", async () => {
+  const originalFetch = global.fetch;
+  process.env.RAZORPAY_KEY_ID = "rzp_test_unit";
+  process.env.RAZORPAY_KEY_SECRET = "test_secret";
+  global.fetch = async (url, options) => {
+    expect(url).toBe("https://api.razorpay.com/v1/transfers/tr_1234567890/reversals");
+    expect(options.method).toBeUndefined();
+    return { ok: true, json: async () => ({ items: [{ id: "rev_unit", amount: 2500 }] }) };
+  };
+  try {
+    await expect(listRazorpayTransferReversals("tr_1234567890"))
+      .resolves.toEqual([{ id: "rev_unit", amount: 2500 }]);
   } finally {
     global.fetch = originalFetch;
   }

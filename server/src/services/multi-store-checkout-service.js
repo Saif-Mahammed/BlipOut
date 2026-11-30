@@ -507,6 +507,7 @@ export async function verifyMultiStoreRazorpayPayment({ actor, body }) {
       try {
         const refund = await createRazorpayRefund(razorpayPaymentId, {
           amount: Number(razorpayOrder.amount),
+          reverse_all: true,
           receipt: `checkout_${String(session?.id || prior.rows[0].id).replaceAll("-", "").slice(0, 20)}`,
           notes: { checkoutSessionId: session?.id || prior.rows[0].id, reason: "Order creation failed after payment capture" },
         });

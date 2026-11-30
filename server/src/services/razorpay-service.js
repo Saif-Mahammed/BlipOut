@@ -103,6 +103,68 @@ export async function setRazorpayTransferHold(transferId, onHold) {
   return result;
 }
 
+export async function listRazorpayTransferReversals(transferId) {
+  assertRazorpayConfigured();
+  if (!/^tr_[A-Za-z0-9]+$/.test(String(transferId || ""))) {
+    throw new AppError("A valid Razorpay transfer id is required.", 400, "TRANSFER_ID_INVALID");
+  }
+  let response;
+  try {
+    response = await fetch(`https://api.razorpay.com/v1/transfers/${encodeURIComponent(transferId)}/reversals`, {
+      headers: {
+        Authorization: `Basic ${Buffer.from(`${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`).toString("base64")}`,
+        Accept: "application/json",
+      },
+      signal: AbortSignal.timeout(10000),
+    });
+  } catch {
+    throw new AppError("Razorpay reversal status is uncertain; retry the same refund operation.", 503, "RAZORPAY_REVERSAL_UNCERTAIN");
+  }
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new AppError("Razorpay could not confirm transfer reversals.", response.status >= 500 || response.status === 429 ? 503 : 502, "RAZORPAY_REVERSAL_LOOKUP_FAILED", {
+      providerStatus: response.status,
+      providerCode: result?.error?.code || null,
+    });
+  }
+  return Array.isArray(result.items) ? result.items : [];
+}
+
+export async function createRazorpayTransferReversal(transferId, amountPaise, operationKey) {
+  assertRazorpayConfigured();
+  if (!/^tr_[A-Za-z0-9]+$/.test(String(transferId || ""))) {
+    throw new AppError("A valid Razorpay transfer id is required.", 400, "TRANSFER_ID_INVALID");
+  }
+  if (!Number.isSafeInteger(amountPaise) || amountPaise < 100) {
+    throw new AppError("A valid reversal amount of at least ₹1 is required.", 400, "TRANSFER_REVERSAL_AMOUNT_INVALID");
+  }
+  let response;
+  try {
+    response = await fetch(`https://api.razorpay.com/v1/transfers/${encodeURIComponent(transferId)}/reversals`, {
+      method: "POST",
+      headers: {
+        Authorization: `Basic ${Buffer.from(`${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`).toString("base64")}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ amount: amountPaise, notes: { operationKey } }),
+      signal: AbortSignal.timeout(10000),
+    });
+  } catch {
+    throw new AppError("Razorpay reversal result is uncertain; retry the same refund operation.", 503, "RAZORPAY_REVERSAL_UNCERTAIN");
+  }
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const uncertain = response.status === 409 || response.status === 429 || response.status >= 500;
+    throw new AppError(
+      uncertain ? "Razorpay reversal result is uncertain; retry the same refund operation." : "Razorpay could not reverse the seller transfer.",
+      uncertain ? 503 : 502,
+      uncertain ? "RAZORPAY_REVERSAL_UNCERTAIN" : "RAZORPAY_REVERSAL_FAILED",
+      { providerStatus: response.status, providerCode: result?.error?.code || null },
+    );
+  }
+  return result;
+}
+
 export async function fetchRazorpayRouteAccount(accountId, { expectedEmail, expectedLegalBusinessName } = {}) {
   assertRazorpayConfigured();
   if (!/^acc_[A-Za-z0-9]{8,}$/.test(String(accountId || ""))) {

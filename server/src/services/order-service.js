@@ -37,9 +37,11 @@ import {
 } from "./notification-service.js";
 import {
   assertRazorpayOrderContext,
+  createRazorpayTransferReversal,
   createRazorpayRefund,
   fetchPaidRazorpayPaymentLink,
   fetchPaidRazorpayOrder,
+  listRazorpayTransferReversals,
   verifyRazorpaySignature,
 } from "./razorpay-service.js";
 import { assertSellerStoreVerified } from "./seller-kyc-service.js";
@@ -154,10 +156,41 @@ export async function refundCustomerAndReversePayout(
     const gatewayPayment = await findRefundableRazorpayPayment(client, currentOrder.id);
     if (gatewayPayment?.gateway_txn_id?.startsWith("pay_")) {
       try {
+        if (reverseAllTransfers && currentOrder.gateway_transfer_id) {
+          const transferId = currentOrder.gateway_transfer_id;
+          const transferAmountPaise = Math.round(Number(
+            currentOrder.gateway_metadata_json?.transferAmount || currentOrder.store_payout_amount || 0,
+          ) * (currentOrder.gateway_metadata_json?.transferAmount ? 1 : 100));
+          const desiredReversalPaise = fullRefund
+            ? transferAmountPaise
+            : Math.min(transferAmountPaise, Math.round(
+              transferAmountPaise * gatewayRefundAmount / Math.max(Number(currentOrder.paid_via_gateway_amount || 0), 0.01),
+            ));
+          if (desiredReversalPaise >= 100) {
+            const reversals = await listRazorpayTransferReversals(transferId);
+            const operationReversal = reversals.find((entry) => entry.notes?.operationKey === operationKey);
+            if (operationReversal) {
+              assertCondition(
+                Number(operationReversal.amount) === desiredReversalPaise,
+                "The transfer reversal retry does not match its original amount.",
+                409,
+                "TRANSFER_REVERSAL_IDEMPOTENCY_CONFLICT",
+              );
+            } else {
+              const alreadyReversedPaise = reversals.reduce((sum, entry) => sum + Number(entry.amount || 0), 0);
+              assertCondition(
+                alreadyReversedPaise + desiredReversalPaise <= transferAmountPaise,
+                "The seller transfer does not have enough unreversed balance for this refund.",
+                409,
+                "TRANSFER_REVERSAL_EXCEEDS_BALANCE",
+              );
+              await createRazorpayTransferReversal(transferId, desiredReversalPaise, operationKey);
+            }
+          }
+        }
         const providerIdempotencyKey = `blipout_refund_${crypto.createHash("sha256").update(operationKey).digest("hex").slice(0, 32)}`;
         const refund = await createRazorpayRefund(gatewayPayment.gateway_txn_id, {
           amount: Math.round(gatewayRefundAmount * 100),
-          ...(reverseAllTransfers ? { reverse_all: true } : {}),
           notes: {
             order_id: currentOrder.id,
             order_number: currentOrder.order_number,
@@ -249,13 +282,18 @@ export async function refundCustomerAndReversePayout(
 async function findRefundableRazorpayPayment(client, orderId) {
   const result = await client.query(
     `
-      select gateway_txn_id, metadata_json, total_amount, paid_at, created_at
-      from payments
-      where order_id = $1
-        and payment_purpose = $2
-        and gateway_provider = 'razorpay'
-        and status = $3
-      order by paid_at desc nulls last, created_at desc
+      select coalesce(p.gateway_txn_id, m.gateway_payment_id) as gateway_txn_id,
+             p.metadata_json, p.total_amount, p.paid_at, p.created_at
+      from payments p
+      join orders o on o.id = p.order_id
+      left join multi_store_checkout_sessions m
+        on o.id = any(m.order_ids) and m.status = 'paid'
+      where p.order_id = $1
+        and p.payment_purpose = $2
+        and p.gateway_provider = 'razorpay'
+        and p.status = $3
+        and coalesce(p.gateway_txn_id, m.gateway_payment_id) is not null
+      order by p.paid_at desc nulls last, p.created_at desc
       limit 1
     `,
     [orderId, PAYMENT_PURPOSE.ORDER_PAYMENT, PAYMENT_STATUS.PAID],
@@ -599,7 +637,7 @@ export async function previewOrder(client, { actor, input }) {
   };
 }
 
-export async function placeOrder(client, { actor, input }) {
+export async function placeOrder(client, { actor, input, verifiedGatewayPayment = null }) {
   const businessConfig = await loadBusinessConfig(client);
   assertOptionalCheckoutFeatures({ businessConfig, input });
   const store = await loadStore(client, input.storeId);
@@ -800,29 +838,44 @@ export async function placeOrder(client, { actor, input }) {
       );
       gatewayPaymentId = paymentLink.payments?.[0]?.payment_id || input.gatewayPaymentId || paymentLink.id;
     } else {
-      verifyRazorpaySignature({
-        razorpayOrderId: input.gatewayOrderId,
-        razorpayPaymentId: input.gatewayPaymentId,
-        razorpaySignature: input.gatewaySignature,
-      });
-      const razorpayOrder = await fetchPaidRazorpayOrder(input.gatewayOrderId);
-      assertRazorpayOrderContext(razorpayOrder, {
-        userId: actor.profile.id,
-        purpose: "store_order",
-      });
-      assertCondition(
-        razorpayOrder.notes?.storeId === input.storeId,
-        "Payment store mismatch.",
-        400,
-        "PAYMENT_STORE_MISMATCH",
-      );
+      let razorpayOrder;
+      if (verifiedGatewayPayment) {
+        razorpayOrder = verifiedGatewayPayment.order;
+        assertCondition(
+          verifiedGatewayPayment.checkoutSessionId &&
+            razorpayOrder?.notes?.checkoutSessionId === verifiedGatewayPayment.checkoutSessionId &&
+            String(razorpayOrder?.notes?.userId) === String(actor.profile.id) &&
+            String(razorpayOrder?.notes?.storeIds || "").split(",").includes(String(input.storeId)),
+          "Payment does not match this store checkout.",
+          409,
+          "CHECKOUT_SESSION_MISMATCH",
+        );
+        verifiedGatewayTransfer = verifiedGatewayPayment.transfersByStoreId?.[String(input.storeId)] || null;
+      } else {
+        verifyRazorpaySignature({
+          razorpayOrderId: input.gatewayOrderId,
+          razorpayPaymentId: input.gatewayPaymentId,
+          razorpaySignature: input.gatewaySignature,
+        });
+        razorpayOrder = await fetchPaidRazorpayOrder(input.gatewayOrderId);
+        assertRazorpayOrderContext(razorpayOrder, {
+          userId: actor.profile.id,
+          purpose: "store_order",
+        });
+        assertCondition(
+          razorpayOrder.notes?.storeId === input.storeId,
+          "Payment store mismatch.",
+          400,
+          "PAYMENT_STORE_MISMATCH",
+        );
+        verifiedGatewayTransfer = razorpayOrder.transfers?.[0] || null;
+      }
       assertCondition(
         Number(razorpayOrder.amount) >= Math.round(gatewayAmount * 100),
         "Payment amount is less than the order total.",
         400,
         "PAYMENT_AMOUNT_MISMATCH",
       );
-      verifiedGatewayTransfer = razorpayOrder.transfers?.[0] || null;
       const transferAmountPaise = Number(verifiedGatewayTransfer?.amount || 0);
       if (verifiedGatewayTransfer) {
         assertCondition(
@@ -835,7 +888,7 @@ export async function placeOrder(client, { actor, input }) {
     }
     input.gatewayPaymentId = gatewayPaymentId;
 
-    const duplicateGatewayPayment = await client.query(
+    const duplicateGatewayPayment = verifiedGatewayPayment ? { rowCount: 0, rows: [] } : await client.query(
       `
         select
           p.id,
@@ -1097,7 +1150,9 @@ export async function placeOrder(client, { actor, input }) {
       storeId: input.storeId,
       paymentPurpose: PAYMENT_PURPOSE.ORDER_PAYMENT,
       gatewayProvider: hasVerifiedGatewayPayment || hasPaidGatewayPaymentLink ? "razorpay" : input.paymentMethod,
-      gatewayTxnId: input.gatewayPaymentId ?? null,
+      gatewayTxnId: verifiedGatewayPayment && !verifiedGatewayPayment.recordGatewayTxn
+        ? null
+        : input.gatewayPaymentId ?? null,
       amount: gatewayAmount,
       taxAmount: 0,
       totalAmount: gatewayAmount,
@@ -1115,6 +1170,7 @@ export async function placeOrder(client, { actor, input }) {
         gatewayPaymentLinkId: input.gatewayPaymentLinkId ?? null,
         gatewayTransferId: verifiedGatewayTransfer?.id ?? input.gatewayTransferId ?? null,
         gatewayTransferStatus: verifiedGatewayTransfer?.status ?? input.gatewayTransferStatus ?? null,
+        checkoutSessionId: verifiedGatewayPayment?.checkoutSessionId ?? null,
       },
     });
 
