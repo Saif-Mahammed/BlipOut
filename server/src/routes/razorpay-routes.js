@@ -22,10 +22,11 @@ import {
 } from "../services/razorpay-service.js";
 import { asyncHandler } from "../utils/async-handler.js";
 import { AppError } from "../utils/app-error.js";
+import { parseRupeesToPaise } from "../utils/currency.js";
 import { createMultiStoreRazorpayOrder, verifyMultiStoreRazorpayPayment } from "../services/multi-store-checkout-service.js";
 
 const router = Router();
-const DEFAULT_WALLET_MIN_TOPUP = 10;
+const DEFAULT_WALLET_MIN_TOPUP = 1;
 const DEFAULT_WALLET_MAX_TOPUP = 10000;
 const WALLET_BALANCE_CAP = 10000;
 
@@ -171,10 +172,14 @@ router.post(
       throw new AppError("Small-vendor payments must use the vendor renewal flow.", 403, "FORBIDDEN");
     }
 
-    const topupAmount = Math.round(Number(amount));
-    if (!Number.isFinite(topupAmount) || topupAmount < 1) {
+    let topupAmountPaise;
+    try {
+      topupAmountPaise = parseRupeesToPaise(amount);
+    } catch {
       throw new AppError("Invalid amount.", 400, "INVALID_AMOUNT");
     }
+    if (topupAmountPaise < 100) throw new AppError("Wallet top-up must be at least ₹1.", 400, "INVALID_AMOUNT");
+    const topupAmount = topupAmountPaise / 100;
 
     if (storeId) {
       if (![ROLES.CUSTOMER, ROLES.ADMIN].includes(req.auth.profile.default_role)) {
@@ -305,7 +310,7 @@ router.post(
 
     const razorpay = getRazorpayInstance();
     const order = await razorpay.orders.create({
-      amount: topupAmount * 100,
+      amount: topupAmountPaise,
       currency: "INR",
       receipt: `wt_${req.auth.profile.id.slice(0, 8)}_${Date.now()}`,
       notes: { userId: req.auth.profile.id, purpose: "wallet_topup" },
