@@ -1,6 +1,7 @@
 import { Pool } from "pg";
 import fs from "node:fs";
 import { env } from "../config/env.js";
+import { recordCriticalError } from "../services/alert-service.js";
 
 let pool;
 
@@ -26,6 +27,7 @@ export function getPool() {
 
     pool.on("error", (error) => {
       console.error("Postgres pool error.", error);
+      recordCriticalError({ message: error?.message, stack: error?.stack, source: "postgres_pool", code: error?.code || "POSTGRES_POOL_ERROR" }).catch(() => {});
     });
   }
 
@@ -48,20 +50,20 @@ export async function closeDatabasePool() {
 }
 
 process.on("uncaughtException", (err) => {
+  const transient = err.code === "EADDRNOTAVAIL" || err.code === "ECONNRESET" || err.code === "ECONNREFUSED"
+    || err.code === "ETIMEDOUT" || (err.message && err.message.includes("Connection terminated"));
+  const report = recordCriticalError({ message: err?.message, stack: err?.stack, source: "uncaught_exception", code: err?.code || "UNCAUGHT_EXCEPTION" });
   if (
-    err.code === "EADDRNOTAVAIL" ||
-    err.code === "ECONNRESET" ||
-    err.code === "ECONNREFUSED" ||
-    err.code === "ETIMEDOUT" ||
-    (err.message && err.message.includes("Connection terminated"))
+    transient
   ) {
     console.error("[DB Pool] Transient connection error (server stays up):", err.code, err.message);
   } else {
     console.error("[Uncaught Exception]", err);
-    process.exit(1);
+    report.catch(() => {}).finally(() => process.exit(1));
   }
 });
 
 process.on("unhandledRejection", (reason) => {
   console.error("[Unhandled Rejection]", reason);
+  recordCriticalError({ message: reason?.message || String(reason), stack: reason?.stack, source: "unhandled_rejection", code: reason?.code || "UNHANDLED_REJECTION" }).catch(() => {});
 });
