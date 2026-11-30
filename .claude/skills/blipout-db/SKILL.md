@@ -76,7 +76,7 @@ Show the user exactly what data will be lost and ask for explicit confirmation.
 ### After creating the migration file
 
 Tell the user:
-> "Migration file created at `db/migrations/NNN_name.sql`. Run `npm run server:migrate` to apply it — or `ssh root@82.25.104.87` then `cd /path && npm run server:migrate` for production."
+> "Migration file created at `db/migrations/NNN_name.sql`. Run `npm run server:migrate` to apply it. For production, connect through the current VPS SSH host alias configured on the operator machine; never store a raw host or credential in this repository."
 
 ## Step 3 — Query help
 

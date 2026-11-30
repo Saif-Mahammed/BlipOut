@@ -201,17 +201,14 @@ curl -fsS https://api.blipout.tech/api/health
 | `/security-review` | Before any auth / payment / admin change goes to prod |
 | `/simplify` | After a feature lands — trim, don't expand |
 
-Skills live at `.Codex/skills/blipout-deploy/` and `.Codex/skills/blipout-db/`.
+Project skills live under `.agents/skills/`.
 
 ## Design System
 
-Full design tokens, colour palette, component patterns, motion rules, and role-specific UI guidance are in [`.Codex/design-system.md`](.Codex/design-system.md). **Read this before writing any frontend code.** It is the single source of truth for BlipOut's visual language.
+Full design tokens, colour palette, component patterns, motion rules, and role-specific UI guidance are in [`.claude/design-system.md`](.claude/design-system.md). **Read this before writing any frontend code.** It is the single source of truth for BlipOut's visual language.
 
 ---
 
-## Current Status (2026-05-16)
+## Current Project State
 
-- Palette conversion: **in progress** — purple-first, replacing legacy green/beige accents
-- Wallet / order flows: live but need continued stabilisation
-- Android apps: `blipout_app/` — Gradle multi-module, versionCode 9, versionName 1.0.5
-- Next safe moves: UI simplification + palette completion, not feature expansion
+Production details and feature status change frequently. Treat the checked-in code, migrations, and current deployment configuration as the source of truth; do not rely on dated status snapshots.

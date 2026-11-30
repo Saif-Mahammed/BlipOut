@@ -1,6 +1,8 @@
 # BlipOut Deployment Runbook
 
-Production serves the frontend and API from the Hostinger VPS. The frontend is served by Caddy at `https://blipout.com`; the API is at `https://api.blipout.tech`.
+Production serves the frontend and API from the current Hostinger VPS. The frontend is served by Caddy at `https://blipout.com`; the API is at `https://api.blipout.tech`.
+
+Connect using the VPS SSH host and credentials already configured on the operator machine. Do not put host addresses, usernames, or credentials in this repository.
 
 ## 1. Get Latest Code
 
@@ -28,7 +30,7 @@ VITE_RAZORPAY_KEY_ID=replace
 VITE_GOOGLE_MAPS_API_KEY=replace
 ```
 
-The backend serves its VAPID public key from `/api/v1/public/push/vapid-key`; keep the matching public and private VAPID keys configured on the Hostinger VPS. Backend environment variables should include real production values:
+The backend serves its VAPID public key from `/api/v1/public/push/vapid-key`; keep the matching public and private VAPID keys configured on the current VPS. Backend environment variables should include real production values:
 
 ```bash
 NODE_ENV=production
@@ -105,10 +107,10 @@ npm run build
 
 Then check browser console and server logs.
 
-If API returns 401 after login:
+If the API returns 401 after login:
 
 ```bash
-pm2 logs blipout-api
+journalctl -u blipout-backend -n 80 --no-pager
 ```
 
 Confirm `LOCAL_AUTH_JWT_SECRET`, domain cookies, and `CORS_ORIGINS`.

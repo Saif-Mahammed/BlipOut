@@ -14,11 +14,13 @@ description: >
 
 ## Connection
 
-VPS: `ssh root@82.25.104.87`
+VPS: use the current SSH host alias configured on the operator machine. Do not store a raw IP, username, or credential here.
 Service: `blipout-backend` (systemd — NOT PM2)
 Working dir: `/root/BlipOut`
-API: `https://api.blipout.com`
+API: `https://api.blipout.tech`
 Frontend: `https://blipout.com`
+
+Set `BLIPOUT_VPS_SSH_TARGET` to the already configured SSH host alias before running a production command. Never guess a host or store its credentials here.
 
 ## Step 1 — Understand scope
 
@@ -41,7 +43,7 @@ If it is ambiguous, ask one short question before proceeding.
 Before running `npm run server:migrate`, SSH in and list the pending migration files:
 
 ```bash
-ssh root@82.25.104.87 "ls /root/BlipOut/db/migrations/ | tail -10"
+ssh "$BLIPOUT_VPS_SSH_TARGET" "ls /root/BlipOut/db/migrations/ | tail -10"
 ```
 
 If any file name contains `drop`, `truncate`, `delete`, or `rename`, **stop and warn the user**:
@@ -55,7 +57,7 @@ Execute steps the user needs as a single SSH command chain where possible (faste
 
 ### Full deploy
 ```bash
-ssh root@82.25.104.87 "
+ssh "$BLIPOUT_VPS_SSH_TARGET" "
   set -e
   cd /root/BlipOut
   git pull --ff-only origin main
@@ -68,12 +70,12 @@ ssh root@82.25.104.87 "
 
 ### Then health check (separate so output is clear)
 ```bash
-ssh root@82.25.104.87 "curl -fsS https://api.blipout.com/api/health && curl -fsS https://api.blipout.com/api/readiness"
+ssh "$BLIPOUT_VPS_SSH_TARGET" "curl -fsS https://api.blipout.tech/api/health && curl -fsS https://api.blipout.tech/api/readiness"
 ```
 
 ### Logs (when requested)
 ```bash
-ssh root@82.25.104.87 "journalctl -u blipout-backend -n 80 --no-pager"
+ssh "$BLIPOUT_VPS_SSH_TARGET" "journalctl -u blipout-backend -n 80 --no-pager"
 ```
 
 ## Step 4 — Report back
