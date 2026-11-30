@@ -1,143 +1,214 @@
-# AGENTS.md
+# BlipOut — Codex Instructions
 
-This file provides guidance to Codex (Codex.ai/code) when working with code in this repository.
+## Golden Rules (read every turn, non-negotiable)
 
-## Commands
+1. **Discuss before implementing.** Always explain the approach and get a nod before writing code. No unilateral decisions.
+2. **Never remove code unless explicitly told to.** Add or modify only. Deletions require a direct instruction.
+3. **Backend-first everywhere.** No silent local fallbacks. If the backend fails, surface an error.
+4. **Production is live.** Security issues and demo residue are critical blockers, not deferred cleanup.
+5. **Light-mode, purple-first brand.** Dark-mode experiments are not the main direction.
+6. **For any UI/frontend work, trigger the `/frontend-design` skill** before writing components.
 
-```bash
-# Frontend (Vite dev server on http://localhost:5173)
-npm run dev
+---
 
-# Backend (Express on http://localhost:4000)
-npm run server          # production-style
-npm run server:dev      # with --watch (auto-restart)
+## Stack Cheatsheet (no file-reading needed)
 
-# Run database migrations
-npm run server:migrate
+| Layer | Tech |
+|---|---|
+| Frontend | React + Vite + Tailwind + shadcn/ui + Framer Motion + Google Maps |
+| Backend | Express · Node.js · `/server/src/` |
+| DB | VPS PostgreSQL — migrations in `/db/migrations/` |
+| Cache / Queue | Redis (`redis://127.0.0.1:6379`, prefix `blipout`) |
+| Auth | Local JWT (`server/.env → LOCAL_AUTH_JWT_SECRET`) · dev bypass via `x-dev-*` headers (local only) |
+| Payments | Razorpay live keys in the Hostinger VPS `server/.env` |
+| AI | Gemini primary · Groq fallback (backend routes only) |
+| Frontend host | Hostinger VPS (Caddy static site with SPA fallback) |
+| Backend host | Hostinger VPS · systemd service `blipout-backend` |
+| Android | `/blipout_app/` — Gradle multi-module (app, driver_app, merchant_app, vendor_app) |
 
-# Build frontend for production
-npm run build
+**Key URLs (production)**
+- Frontend: `https://blipout.com`
+- API: `https://api.blipout.tech`
+- Admin: `https://blipout.com/blipout-admin`
 
-# Lint
-npm run lint
+**VPS access:** Hostinger VPS. Use its currently configured hostname and SSH credentials; do not assume the former Utho address.
+
+---
+
+## File Map (go straight here, don't explore)
+
+```
+src/
+  pages/          # Route-level page components
+  components/     # Shared UI components
+  hooks/          # Custom React hooks
+  lib/            # Utilities and API clients
+server/
+  src/
+    routes/       # Express route definitions
+    controllers/  # Request handlers
+    services/     # Business logic
+    db/           # Query helpers
+  scripts/        # Migration runner, local DB helpers
+db/migrations/    # SQL migration files (numbered)
+infra/
+  vps/            # setup.sh, update.sh, run.txt
+blipout_app/      # Android multi-module (see blipout_app/AGENTS.md)
+public/           # Static assets
 ```
 
-There are no automated tests. There is no test runner configured.
+---
+
+## Commands (memorise these, don't guess)
+
+```bash
+# Dev
+npm run dev              # Vite frontend
+npm run server:dev       # Express backend with --watch
+npm run server:migrate   # Run DB migrations
+
+# Local DB helpers
+npm run localdb:start
+npm run localdb:stop
+npm run localdb:reset
+
+# Production build
+npm run build
+
+# Lint (zero warnings allowed)
+npm run lint
+
+# Tests
+npm test
+
+# Android
+npm run android:verify-apps
+
+# VPS
+systemctl restart blipout-backend
+journalctl -u blipout-backend -f
+curl -fsS https://api.blipout.tech/api/health
+curl -fsS https://api.blipout.tech/api/readiness
+```
 
 ---
 
-## Architecture Overview
+## Roles & Pages
 
-BlipOut is a **monorepo** with a React SPA (`/src/`) and an Express API (`/server/src/`), sharing a single `package.json`. The database is PostgreSQL via Supabase.
+| Role | Login route | Dashboard |
+|---|---|---|
+| Customer | `/login` | `UserDashboard.jsx` |
+| Store owner | `/login` | `StoreOwnerDashboard.jsx` |
+| Delivery partner | `/delivery-partner` | `DeliveryPartnerDashboard.jsx` |
+| Admin | `/blipout-admin` | `AdminDashboard.jsx` |
 
-### Frontend
-
-**Three large dashboard files are the bulk of the UI:**
-- `src/pages/UserDashboard.jsx` — Customer: grouped cart, wallet, nearby stores, checkout, order tracking, profile, assistant chat
-- `src/pages/StoreOwnerDashboard.jsx` — Owner: orders, inventory, wallet visibility, store settings, comments/proofs/disputes, assistant chat
-- `src/pages/DeliveryPartnerDashboard.jsx` — Delivery partner: available pickups, assigned deliveries, completion flow
-
-**Routing** is in `main.jsx`. `ProtectedRoute` enforces auth + role. Role is read from `localStorage` via `app-config.js` (`STORAGE_KEYS.USER_ROLE`). `normalizeRole()` handles naming variations (e.g. `"user"` → `CUSTOMER`).
-
-**Auth** (`src/lib/auth.jsx`) now uses backend local email/password auth with a persisted auth snapshot + bearer token. The app also supports a local backend dev-auth bypass path when intentionally enabled for development.
-
-**API client** (`src/lib/api.js`) sends bearer tokens for local-auth sessions and auto-injects `x-dev-*` headers only when the dev bypass path is intentionally active on localhost.
-
-**Frontend state direction** is now backend-first. Wallets, orders, disputes, reviews, favorites, proofs, and profile bootstrap should prefer live API data. Local storage remains for lightweight client persistence such as cart contents, profile cache, and selected role during local development.
-
-BlipOut Local Market is still the main linked local-dev store used across customer and store-owner workflows, but live cross-role behavior should come from the backend rather than a frontend-only sync bridge.
-
-### Backend
-
-Layered architecture: **Routes → Controllers → Services → DB**
-
-- `server/src/middleware/auth.js` — provider-based auth resolution. The shipped runtime now uses the local JWT provider, while the middleware still preserves the dev bypass path.
-- `server/src/middleware/require-role.js` — Checks `req.auth.profile.default_role`
-- All async route handlers use `asyncHandler()` from `utils/async-handler.js` to forward errors
-- `server/src/lib/redis.js` — shared Redis connection for cache, rate limiting, and queue primitives
-- `server/src/services/health-service.js` — liveness/readiness checks for VPS/container operations
-- `server/src/middleware/request-context.js` + `request-logger.js` — request IDs and structured operational logs
-
-**Order placement** (`server/src/services/order-service.js: placeOrder()`) runs inside a single DB transaction (`withTransaction`):
-1. Validates store visibility + product stock
-2. Calculates subtotal, GST (per `gst_rate`/`gst_mode` on each product), delivery fee, platform fee
-3. Inserts `orders`, `order_items`, `wallet_transactions` (debit), `payments`
-4. Returns complete order object
-
-**Local development seeding** (`server/src/services/local-dev-service.js: ensureLocal developmentSeedData()`) runs on every server startup when dev bypass is enabled. It is idempotent — uses `ON CONFLICT DO NOTHING`. Seeds roles, local customer, local store owner, local delivery partner, BlipOut Local Market store, local product sessions, addresses, and wallet state.
-
-**Fee/Tax logic** lives in dedicated services:
-- `fee-service.js` — delivery fee (base + distance × multiplier), platform fee, partner payout split
-- `tax-service.js` — GST modes: `no_gst`, `gst_included`, `gst_extra`
-
-### Database
-
-Migrations are in `db/migrations/` and run via `npm run server:migrate`. The schema is a single large migration (`20260407_01_business_foundation.sql`). Key table groups:
-- **Identity**: `profiles`, `roles`, `user_roles`
-- **Commerce**: `stores`, `product sessions`, `orders`, `order_items`, `order_status_history`
-- **Payments**: `wallets`, `wallet_transactions`, `payments`
-- **Config**: `feature_flags`, `app_settings`, `fee_configurations`, `tax_configurations`
-
-### Environment Variables
-
-Frontend (`.env`): `VITE_API_URL`, `VITE_ENABLE_DEV_AUTH_BYPASS`
-
-Backend (`server/.env`): `DATABASE_URL`, `PORT`, `HOST`, `CORS_ORIGINS`, `AUTH_PROVIDER`, `LOCAL_AUTH_JWT_SECRET`, `LOCAL_AUTH_JWT_EXPIRES_IN`, `ENABLE_DEV_AUTH_BYPASS`, `REDIS_URL`, `REDIS_PREFIX`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`
+Removed from frontend (do not reintroduce): Small vendor login/dashboard, legacy local-dev dashboard modules, frontend backend-first continuity runtime.
 
 ---
 
-## Critical Constraints
+## Razorpay Checkout Rules
 
-- **Do not remove dev auth bypass.** The entire local dev flow depends on `ENABLE_DEV_AUTH_BYPASS`. The backend seeds local bootstrap data and both dashboards use dev headers when the bypass is enabled.
-- **Maps use the Google Maps wrapper.** Keep map surfaces low-motion and production-safe during dashboard transitions.
-- **Order placement is transactional.** Never split `placeOrder()` into non-atomic steps — wallet debit and order creation must succeed or fail together.
-- **Grouped cart is frontend-only grouping, not a cross-store backend order.** Checkout creates one order per store group. Preserve that distinction unless the backend model changes.
-- **AI chat must stay backend-driven.** Gemini is primary and Groq is fallback. Do not reintroduce the old browser-side scripted AI as the live assistant path.
-- **Emoji fallback images** are intentional for local-dev stability. Products without `image_url` render an SVG-wrapped emoji. Do not replace with broken `<img>` tags.
-- The `AGENT.md`, `context.md`, `functionality.md`, `features.md`, `ui.md`, and `backend.md` files in the repo root are living design docs. Read them before making architectural changes.
+- **Seller orders:** `placeCartOrderWithRazorpay` → Razorpay Route order → modal → verify signature → backend order
+- **Single product:** `placeProductOrderWithRazorpay`
+- **Wallet top-up:** separate flow; quick tiles ₹100 / ₹200 / ₹500
+- CartSheet primary CTA: "Pay ₹X with Razorpay"; wallet pay is secondary
+- Never eager-load Razorpay globally; init only when payment is requested
+- Service worker must NOT intercept Razorpay checkout (already disabled)
 
-## Documentation Addendum `2026-04-21`
+---
 
-This addendum supplements the historical notes above without removing them.
+## Brand & UI Rules
 
-### Current Frontend Runtime Truth
+- **Primary colour:** BlipOut purple — not green, not beige, not brown
+- Light-mode-first; warm and friendly, not experimental
+- Fonts: display/body pairing (see `index.css`); lighter global body weight
+- Images: branded text-based placeholders, not emoji fallbacks
+- Google Maps: keep interactions conservative / static; avoid motion conflicts with overlays
+- Use shadcn/ui primitives; do not reinvent form/dialog/toast
+- Mobile-first; every change must be mobile-safe
 
-- the old `local fallback bridge` bridge should be treated as historical/local-dev context rather than the active shipped runtime
-- customer/store-owner critical state should now come from backend-backed reads and mutations
-- local storage is now mainly for lightweight browser persistence such as cart state, role lock, and profile cache
+---
 
-### Current Launch-Hardening Truth
+## Architecture Rules
 
-- Small vendor frontend routes/pages are not part of the active shipped app surface
-- customer dispute creation should only succeed for backend-backed orders
-- owner-side status progression should not imply frontend-only cross-dashboard sync
-- dev reset controls should stay out of the normal production dashboard UI
+- **Cart model:** grouped multi-store on frontend; one order per store on backend
+- **Order amounts:** paise-backed totals
+- **Wallet credits:** only through verified backend payment flows; no direct manual top-up in production
+- **Dev auth bypass:** `x-dev-*` headers — local only, never sent to live API
+- **Rider assignment:** auto-assigned when store marks order `ready_for_pickup`
+- **Chat / AI:** backend route only; do not restore browser-side scripted assistant
 
-### Latest Validation
+---
 
-- verified locally on `2026-04-21`
-- `npm run lint` passes
-- `npm run build` passes
+## Guardrails (hard stops)
 
-### Backend Control Plane Truth
+- Do not expose dev reset controls or fallback-success UI on production surfaces
+- Do not commit `.env` files
+- Do not use Supabase Storage, Supabase hosted DB, or Supabase JS client — everything is self-hosted
+- Do not break `/local fallback event` or `local fallback storage` contracts in local-dev paths
+- Do not skip the lint step (`--max-warnings 0`)
+- Do not add dark-mode as a primary UX direction
+- Keep Google Maps interactions conservative
 
-- `/api/health` and `/api/readiness` are now part of the expected backend surface
-- public product/store reads can now use short-TTL Redis caching
-- rate limiting is now active on API, AI, wallet top-up, and Razorpay-sensitive paths
-- direct backend wallet top-up is now local-dev-only; production wallet credits should come from verified payment flows
-- the shipped auth model is now local auth:
-  - backend-issued JWT sessions
-  - email/password login and signup
-  - one account maps to one role only
-- the repo now includes:
-  - `infra/` for compose/reverse-proxy deployment
-  - `infra/vps/` for direct VPS setup, updates, and service management
+---
 
-## Historical Notes Preserved
+## VPS Operations Quick Reference
 
-### Former Browser Sync Layer
+```bash
+# After pulling main
+cd /var/www/BlipOut   # actual path may vary — check on VPS
+git pull --ff-only origin main
+npm ci
+npm run server:migrate
+npm run build
+systemctl restart blipout-backend
 
-- `local fallback bridge` previously coordinated customer/store-owner continuity during product sessions
-- mutations fired `window.dispatchEvent(new Event('local fallback event'))`
-- dashboards previously listened for that event and reloaded browser-stored local-dev state
-- earlier guidance treated this bridge as load-bearing for local validation
+# Upload dirs (must exist and be writable)
+server/uploads/order-proofs
+server/uploads/vendor-photos
+server/uploads/proofs-of-provision
+server/uploads/review-photos
+server/uploads/products
+server/uploads/stores
+
+# Health check
+curl -fsS https://api.blipout.tech/api/health
+```
+
+**Env vars needed on VPS** (`server/.env`):
+`NODE_ENV=production · PORT=4000 · HOST=0.0.0.0 · CORS_ORIGINS · AUTH_PROVIDER=local · DATABASE_URL · LOCAL_AUTH_JWT_SECRET · LOCAL_AUTH_JWT_EXPIRES_IN=7d · ENABLE_DEV_AUTH_BYPASS=false · REDIS_URL · REDIS_PREFIX=blipout · RAZORPAY_KEY_ID · RAZORPAY_KEY_SECRET · GEMINI_API_KEY · GROQ_API_KEY`
+
+---
+
+## Token Efficiency Rules (for Codex)
+
+- Read only what you need. If the file map above covers it, don't open the file.
+- Prefer `grep` over broad `find` + `cat` loops.
+- Do targeted edits with Edit tool; do not rewrite whole files unless asked.
+- Never produce exploratory summaries mid-task; just do the work.
+- If you need VPS state, SSH once and extract everything in one command chain.
+- Run parallel tool calls whenever operations are independent.
+
+---
+
+## Skills Available for This Project
+
+| Skill | When to use |
+|---|---|
+| `/frontend-design` | Before writing any UI component or page |
+| `/blipout-deploy` | VPS deploy, systemd restart, migration runs |
+| `/blipout-db` | Schema changes, migration authoring, query debugging |
+| `/security-review` | Before any auth / payment / admin change goes to prod |
+| `/simplify` | After a feature lands — trim, don't expand |
+
+Project skills live under `.agents/skills/`.
+
+## Design System
+
+Full design tokens, colour palette, component patterns, motion rules, and role-specific UI guidance are in [`.claude/design-system.md`](.claude/design-system.md). **Read this before writing any frontend code.** It is the single source of truth for BlipOut's visual language.
+
+---
+
+## Current Project State
+
+Production details and feature status change frequently. Treat the checked-in code, migrations, and current deployment configuration as the source of truth; do not rely on dated status snapshots.

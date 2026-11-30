@@ -50,7 +50,7 @@ const developerPanelScriptHashes = [
 const allowedOrigins = [
   env.appUrl,
   ...env.corsOrigins,
-  "https://api.blipout.com",
+  "https://api.blipout.tech",
   "https://www.blipout.com",
   "https://blipout.com",
   ...(env.nodeEnv === "production"
@@ -126,7 +126,7 @@ app.use(
       directives: {
         "connect-src": [
           "'self'",
-          "https://api.blipout.com",
+          "https://api.blipout.tech",
           "https://maps.googleapis.com",
           "https://maps.gstatic.com",
           "https://api.razorpay.com",

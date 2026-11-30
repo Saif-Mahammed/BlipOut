@@ -10,7 +10,7 @@ const isLocalDevHost =
 const defaultApiUrl =
   typeof window !== "undefined" &&
   ["blipout.com", "www.blipout.com"].includes(window.location.hostname)
-    ? "https://api.blipout.com"
+    ? "https://api.blipout.tech"
     : isLocalDevHost
       ? localApiOrigin
       : origin;
@@ -26,7 +26,7 @@ const configuredApiIsLocal =
 export const env = {
   appUrl: import.meta.env.VITE_APP_URL || origin,
   apiUrl: isProductionHost && configuredApiIsLocal
-    ? "https://api.blipout.com"
+    ? "https://api.blipout.tech"
     : configuredApiUrl || defaultApiUrl,
   authProvider: import.meta.env.VITE_AUTH_PROVIDER || "local",
   enableDevAuthBypass: import.meta.env.VITE_ENABLE_DEV_AUTH_BYPASS === "true",
