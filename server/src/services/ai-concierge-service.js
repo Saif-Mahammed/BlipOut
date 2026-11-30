@@ -39,6 +39,10 @@ async function loadLiveContext({ userId, role, message }) {
     return { store, orders: orders.rows, products: products.rows, inquiries: inquiries.rows };
   }
 
+  const address = await query(`select latitude,longitude from user_addresses where user_id=$1 and deleted_at is null
+    order by is_default desc,updated_at desc limit 1`, [userId]);
+  const latitude = address.rows[0]?.latitude ?? null;
+  const longitude = address.rows[0]?.longitude ?? null;
   const [orders, products, stores] = await Promise.all([
     query(`select o.id,o.order_number,o.status,o.protection_state,o.grand_total,o.created_at,o.dispatched_at,
         o.delivered_at,s.business_name as store_name
@@ -46,9 +50,17 @@ async function loadLiveContext({ userId, role, message }) {
       order by o.created_at desc limit 8`, [userId]),
     query(`select p.name,p.price,p.stock_qty,p.unit,s.business_name as store_name,s.store_hours
       from products p join stores s on s.id=p.store_id where p.deleted_at is null and p.is_active=true
-        and p.visibility_status='visible' and p.name ilike $1 order by p.updated_at desc limit 8`, [`%${message.slice(0, 60)}%`]),
-    query(`select business_name,store_hours,latitude,longitude from stores where deleted_at is null
-      and is_active=true order by updated_at desc limit 8`),
+        and p.visibility_status='active' and s.visibility_active=true and p.stock_qty>0 and p.name ilike $1
+        and ($2::float8 is null or 6371 * 2 * asin(sqrt(power(sin(radians(s.latitude::float8-$2::float8)/2),2)
+          + cos(radians(s.latitude::float8))*cos(radians($2::float8))*power(sin(radians(s.longitude::float8-$3::float8)/2),2)))<=10)
+      order by p.updated_at desc limit 8`, [`%${message.slice(0, 60)}%`, latitude, longitude]),
+    query(`select business_name,store_hours,latitude,longitude,visibility_active,
+        case when $1::float8 is null then null else 6371 * 2 * asin(sqrt(power(sin(radians(latitude::float8-$1::float8)/2),2)
+          + cos(radians(latitude::float8))*cos(radians($1::float8))*power(sin(radians(longitude::float8-$2::float8)/2),2))) end as distance_km
+      from stores where deleted_at is null and is_active=true and visibility_active=true
+        and ($1::float8 is null or 6371 * 2 * asin(sqrt(power(sin(radians(latitude::float8-$1::float8)/2),2)
+          + cos(radians(latitude::float8))*cos(radians($1::float8))*power(sin(radians(longitude::float8-$2::float8)/2),2)))<=10)
+      order by distance_km nulls last,updated_at desc limit 8`, [latitude, longitude]),
   ]);
   return { orders: orders.rows, products: products.rows, stores: stores.rows };
 }
@@ -78,11 +90,19 @@ export async function runAiConcierge({ actor, message, requestedSessionId, langu
   } else if (role === "customer" && supportRequest.test(message)) {
     const order = matchOrder(live.orders || [], message);
     if (order) {
+      const priorTicket = await query(`select id from support_tickets where order_id=$1 and buyer_id=$2
+        and resolved_at is null and status not in ('resolved','closed','resolved_refunded','resolved_released')
+        order by created_at desc limit 1`, [order.id, userId]);
       const ticket = await withTransaction((client) => createOrderTicket(client, {
         actor,
         orderId: order.id,
         input: { category: "order_issue", description: message },
       }));
+      if (priorTicket.rowCount) {
+        await query(`insert into support_ticket_messages(ticket_id,author_type,author_name,message,is_internal)
+          values($1,'user',$2,$3,false)`, [ticket.id, actor.profile.full_name || "Customer", message.slice(0, 4000)]);
+        await query("update support_tickets set last_activity_at=now(),updated_at=now() where id=$1 and buyer_id=$2", [ticket.id, userId]);
+      }
       actions.push({ label: "View support ticket", link: "/support" });
       actionNotice = `Support ticket ${ticket.ticket_number} is open for order ${order.order_number}.`;
     }
