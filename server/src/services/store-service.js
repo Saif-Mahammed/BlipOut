@@ -7,7 +7,7 @@ import {
   ROLES,
 } from "../config/constants.js";
 import { loadBusinessConfig } from "./config-service.js";
-import { calculateOperationalFee, canStoreBePublic } from "./fee-service.js";
+import { calculateOperationalFee } from "./fee-service.js";
 import { createPaymentRecord } from "./payment-service.js";
 import { writeAuditLog } from "../utils/audit-log.js";
 import { AppError } from "../utils/app-error.js";
@@ -150,17 +150,35 @@ export async function listPublicStores(client, filters = {}) {
   const radiusMeters = radiusKm * 1000;
   const { page, limit, offset } = parsePagination(filters, { defaultLimit: 20, maxLimit: 50 });
   const search = sanitizeSearchTerm(filters.search);
+  const publicVisibilityEnabled = businessConfig.featureFlags[FEATURE_FLAGS.PUBLIC_STORE_VISIBILITY] === true;
+  const visibilityFeeRequired = businessConfig.featureFlags[FEATURE_FLAGS.STORE_VISIBILITY_FEE_ENABLED] === true;
   const params = [
     filters.localityId ?? null,
     Number.isFinite(lat) ? lat : null,
     Number.isFinite(lon) ? lon : null,
     radiusMeters,
     search ? `%${search}%` : null,
+    publicVisibilityEnabled,
+    visibilityFeeRequired,
     limit,
     offset,
   ];
   const whereClause = `
       where s.deleted_at is null
+      and $6::boolean = true
+      and s.kyc_status = 'VERIFIED'
+      and s.onboarding_status = 'approved'
+      and s.is_active = true
+      and coalesce(s.is_blocklisted, false) = false
+      and not (s.required_photos_uploaded is true and s.photos_approved is false)
+      and (
+        not $7::boolean
+        or (
+          s.visibility_active = true
+          and (s.visibility_start_at is null or s.visibility_start_at <= now())
+          and (s.visibility_end_at is null or s.visibility_end_at > now())
+        )
+      )
       and ($1::uuid is null or s.locality_id = $1)
       and ($5::text is null or s.business_name ilike $5 or s.description ilike $5)
       and (
@@ -206,16 +224,14 @@ export async function listPublicStores(client, filters = {}) {
           ))) / 1000) end,
         case when s.listing_tier='PRO_DISCOVERY' and s.subscription_expires_at > now() then 0 else 1 end,
         distance_meters nulls last, s.created_at desc
-      limit $6 offset $7
+      limit $8 offset $9
     `,
       params,
     ),
-    client.query(`select count(*)::int as total from stores s ${whereClause}`, params.slice(0, 5)),
+    client.query(`select count(*)::int as total from stores s ${whereClause}`, params.slice(0, 7)),
   ]);
 
-  const data = result.rows.filter((store) =>
-    canStoreBePublic({ businessConfig, store })
-  ).map((store) => ({
+  const data = result.rows.map((store) => ({
     ...sanitizeStoreForClient(store),
     approximate_area: store.locality_name || store.city,
     distance_km: store.distance_meters == null ? null : Number(store.distance_meters) / 1000,
