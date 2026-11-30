@@ -46,6 +46,16 @@ router.get("/tickets/:ticketNumber", asyncHandler(async (req, res) => {
   res.json({ success: true, data });
 }));
 
+router.get("/auth/widget-config", asyncHandler(async (_req, res) => {
+  res.set("Cache-Control", "no-store");
+  const widgetId = env.msg91WidgetId || "";
+  const tokenAuth = env.msg91WidgetTokenAuth || "";
+  res.json({
+    success: true,
+    data: { configured: Boolean(widgetId && tokenAuth), widgetId, tokenAuth },
+  });
+}));
+
 router.use("/auth", authRoutes);
 router.get("/stores", asyncHandler(getPublicStores));
 router.get("/products", asyncHandler(getPublicProducts));
