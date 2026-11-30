@@ -116,11 +116,26 @@ export async function getOrderDetails(req, res) {
     req.auth.profile.default_role,
   );
 
-  const [itemResult, proofResult, commentResult] = await Promise.all([
+  const [itemResult, proofResult, commentResult, refundResult] = await Promise.all([
     query("select * from order_items where order_id = $1 order by created_at asc", [req.params.orderId]),
     query("select * from order_proofs where order_id = $1 order by created_at asc", [req.params.orderId]),
     query("select * from order_comments where order_id = $1 order by created_at asc", [req.params.orderId]),
+    query(
+      `select coalesce(sum(amount) filter (where status = 'completed'), 0) as refunded_amount,
+              bool_or(status = 'processing') as has_processing,
+              bool_or(gateway_refund_id is not null) as has_gateway_refund
+       from refund_operations where order_id = $1`,
+      [req.params.orderId],
+    ),
   ]);
+  const refundAmount = Number(refundResult.rows[0]?.refunded_amount || 0);
+  const refund = refundAmount > 0 ? {
+    status: refundResult.rows[0]?.has_processing ? "processing" : refundResult.rows[0]?.has_gateway_refund ? "initiated" : "processed",
+    amount: refundAmount,
+    note: refundResult.rows[0]?.has_gateway_refund
+      ? "Refund submitted to the payment provider. Bank posting time may vary."
+      : "Refund credited to your BlipOut wallet.",
+  } : null;
   const buyerProtection = order.user_id === req.auth.profile.id
     ? await withTransaction((client) => getBuyerDeliveryOtp(client, {
         orderId: req.params.orderId,
@@ -131,7 +146,7 @@ export async function getOrderDetails(req, res) {
   res.json({
     success: true,
     data: {
-      order: { ...order, ...(buyerProtection ? { buyerProtection } : {}) },
+      order: { ...order, ...(refund ? { refund } : {}), ...(buyerProtection ? { buyerProtection } : {}) },
       items: itemResult.rows,
       proofs: proofResult.rows,
       comments: commentResult.rows,
