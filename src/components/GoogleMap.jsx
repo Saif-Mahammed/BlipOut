@@ -52,6 +52,35 @@ function normalizeMarkerIcon(icon) {
   };
 }
 
+function FallbackOpenStreetMap({ center, className }) {
+  const lat = Number(center.lat);
+  const lng = Number(center.lng);
+  const delta = 0.012;
+  const bbox = `${lng - delta},${lat - delta},${lng + delta},${lat + delta}`;
+  const osmUrl = `https://www.openstreetmap.org/export/embed.html?bbox=${encodeURIComponent(bbox)}&layer=mapnik&marker=${encodeURIComponent(`${lat},${lng}`)}`;
+  const googleMapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${lat},${lng}`)}`;
+
+  return (
+    <div className={`relative overflow-hidden bg-[#f2f3ff] ${className}`}>
+      <iframe
+        title="Location Map"
+        src={osmUrl}
+        className="h-full w-full border-0"
+        loading="lazy"
+        referrerPolicy="no-referrer-when-downgrade"
+      />
+      <a
+        href={googleMapsUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="absolute bottom-2.5 right-2.5 rounded-xl bg-white/95 px-3 py-1.5 text-xs font-semibold text-[#4f46e5] shadow-md transition hover:bg-white"
+      >
+        Open in Google Maps
+      </a>
+    </div>
+  );
+}
+
 export default function GoogleMap({
   center,
   children,
@@ -67,7 +96,6 @@ export default function GoogleMap({
   const hasCenter = Boolean(center);
   const [apiKey, setApiKey] = useState(configuredApiKey);
   const [isLoadingKey, setIsLoadingKey] = useState(!configuredApiKey);
-  const [keyError, setKeyError] = useState("");
 
   useEffect(() => {
     if (configuredApiKey || !hasCenter) return undefined;
@@ -78,13 +106,9 @@ export default function GoogleMap({
         if (!isCurrent) return;
         if (runtimeKey) {
           setApiKey(runtimeKey);
-        } else {
-          setKeyError("Google Maps is not configured for this app.");
         }
       })
-      .catch(() => {
-        if (isCurrent) setKeyError("Could not load Google Maps configuration. Please try again later.");
-      })
+      .catch(() => {})
       .finally(() => {
         if (isCurrent) setIsLoadingKey(false);
       });
@@ -99,12 +123,14 @@ export default function GoogleMap({
   }
 
   if (!apiKey) {
-    const message = isLoadingKey ? "Loading map…" : keyError || "Google Maps is not configured for this app.";
-    return (
-      <div className={`grid place-items-center bg-[#f2f3ff] px-4 text-center text-sm text-[#464555] ${className}`}>
-        <span>{message} Location: {center.lat.toFixed(5)}, {center.lng.toFixed(5)}</span>
-      </div>
-    );
+    if (isLoadingKey) {
+      return (
+        <div className={`grid place-items-center bg-[#f2f3ff] px-4 text-center text-sm text-[#464555] ${className}`}>
+          <span>Loading map…</span>
+        </div>
+      );
+    }
+    return <FallbackOpenStreetMap center={center} className={className} />;
   }
 
   return (
@@ -154,11 +180,7 @@ function LoadedGoogleMap({
   }, []);
 
   if (loadError || authFailed) {
-    return (
-      <div className={`grid place-items-center bg-[#f2f3ff] px-4 text-center text-sm text-[#464555] ${className}`}>
-        <span>Google Maps could not load. Location: {center.lat.toFixed(5)}, {center.lng.toFixed(5)}</span>
-      </div>
-    );
+    return <FallbackOpenStreetMap center={center} className={className} />;
   }
 
   if (!isLoaded) {

@@ -181,7 +181,7 @@ app.use(
           "https://maps.gstatic.com",
           "https://maps.googleapis.com",
         ],
-        "frame-src": ["https://api.razorpay.com", "https://checkout.razorpay.com", "https://*.razorpay.com"],
+        "frame-src": ["https://api.razorpay.com", "https://checkout.razorpay.com", "https://*.razorpay.com", "https://www.openstreetmap.org"],
         "script-src-attr": ["'unsafe-inline'"],
         "report-uri": ["/api/v1/public/csp-report"],
       },
