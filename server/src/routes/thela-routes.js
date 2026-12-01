@@ -422,14 +422,11 @@ router.post("/items/:itemId/reserve", requireRole(ROLES.CUSTOMER), asyncHandler(
     if (!razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
       throw new AppError("Razorpay payment verification fields are required.", 400, "PAYMENT_VERIFICATION_REQUIRED");
     }
-    const validSig = verifyRazorpaySignature({
-      orderId: razorpayOrderId,
-      paymentId: razorpayPaymentId,
-      signature: razorpaySignature,
+    verifyRazorpaySignature({
+      razorpayOrderId,
+      razorpayPaymentId,
+      razorpaySignature,
     });
-    if (!validSig) {
-      throw new AppError("Payment signature could not be verified.", 400, "PAYMENT_SIGNATURE_INVALID");
-    }
     const paidOrder = await fetchPaidRazorpayOrder(razorpayOrderId);
     if (!paidOrder || Number(paidOrder.amount) < THELA_RESERVATION_FEE_PAISE) {
       throw new AppError("Razorpay payment is not settled for the ₹5 reservation fee.", 402, "PAYMENT_NOT_CAPTURED");
