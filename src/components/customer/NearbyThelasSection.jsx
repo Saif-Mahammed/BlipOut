@@ -31,6 +31,7 @@ function loadRazorpayCheckoutScript() {
 
 export default function NearbyThelasSection({ userCoords, onWalletChanged, showToast }) {
   const [thelas, setThelas] = useState([]);
+  const [selectedThelaId, setSelectedThelaId] = useState(null);
   const [myReservations, setMyReservations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [reservingItemId, setReservingItemId] = useState(null);
@@ -91,6 +92,9 @@ export default function NearbyThelasSection({ userCoords, onWalletChanged, showT
     try {
       const orderRes = await createThelaReservationRazorpayOrder(item.id, qty);
       const orderData = orderRes?.data;
+      if (!orderData?.keyId || !orderData?.razorpayOrderId) {
+        throw new Error("Payment gateway is not configured for reservations right now.");
+      }
       const RazorpayCtor = await loadRazorpayCheckoutScript();
       await new Promise((resolve, reject) => {
         const rzp = new RazorpayCtor({
@@ -127,6 +131,10 @@ export default function NearbyThelasSection({ userCoords, onWalletChanged, showT
           modal: {
             ondismiss: () => reject(new Error("Payment cancelled.")),
           },
+        });
+        rzp.on?.("payment.failed", (response) => {
+          const reason = response?.error?.description || response?.error?.reason || "Payment failed.";
+          reject(new Error(reason));
         });
         rzp.open();
       });
@@ -207,9 +215,16 @@ export default function NearbyThelasSection({ userCoords, onWalletChanged, showT
 
       {thelas.length > 0 ? (
         <div className="grid gap-4 md:grid-cols-2">
-          {thelas.map((thela) => (
+          {thelas.map((thela) => {
+            const thelaItems = Array.isArray(thela.items) ? thela.items : [];
+            const isExpanded = selectedThelaId === thela.thela_user_id;
+            return (
             <div key={thela.thela_user_id} className="rounded-3xl border border-[#131b2e]/8 bg-white p-5 shadow-[0_2px_10px_rgba(30,22,51,0.06)]">
-              <div className="flex items-start justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => setSelectedThelaId((prev) => (prev === thela.thela_user_id ? null : thela.thela_user_id))}
+                className="flex w-full items-start justify-between gap-3 text-left"
+              >
                 <div>
                   <div className="flex items-center gap-2">
                     <h3 className="text-base font-bold text-[#131b2e]">{thela.business_name}</h3>
@@ -223,15 +238,19 @@ export default function NearbyThelasSection({ userCoords, onWalletChanged, showT
                     {thela.distance_km != null ? ` · ${Number(thela.distance_km).toFixed(1)} km` : ""}
                   </p>
                 </div>
-              </div>
+                <span className="shrink-0 rounded-full bg-[#f0eeff] px-3 py-1 text-xs font-semibold text-[#4f46e5]">
+                  {isExpanded ? "Hide items" : `${thelaItems.length} ${thelaItems.length === 1 ? "item" : "items"} · View`}
+                </span>
+              </button>
 
+              {isExpanded ? (
               <div className="mt-4 space-y-3">
-                {(Array.isArray(thela.items) ? thela.items : []).length === 0 ? (
+                {thelaItems.length === 0 ? (
                   <p className="rounded-2xl bg-[#faf8ff] p-3 text-xs text-[#464555]">
                     No items listed on this cart yet.
                   </p>
                 ) : (
-                  thela.items.map((item) => {
+                  thelaItems.map((item) => {
                     const qty = getQty(item.id, item.stockQty);
                     const isBusy = reservingItemId === item.id;
                     return (
@@ -297,8 +316,10 @@ export default function NearbyThelasSection({ userCoords, onWalletChanged, showT
                   })
                 )}
               </div>
+              ) : null}
             </div>
-          ))}
+            );
+          })}
         </div>
       ) : null}
     </section>

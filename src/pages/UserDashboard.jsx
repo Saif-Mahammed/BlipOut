@@ -2192,38 +2192,56 @@ const UserDashboard = () => {
     async (nextProfile, successMessage) => {
       setProfileOverrides(nextProfile);
 
-      try {
-        await updateSessionProfile(
-          {
-            fullName: nextProfile.name,
-            email: nextProfile.email,
-            phone: nextProfile.phone,
-            address: nextProfile.address,
-            preferredPayment: nextProfile.preferredPayment,
-            preferredLanguage: nextProfile.preferredLanguage || currentLanguageCode,
-            savedLocations: (nextProfile.savedLocations || []).map((location) => ({
-              name: location.name,
-              address: location.address,
-              coords:
-                location.coords &&
-                Number.isFinite(Number(location.coords.lat)) &&
-                Number.isFinite(Number(location.coords.lng))
-                  ? {
-                      lat: Number(location.coords.lat),
-                      lng: Number(location.coords.lng),
-                    }
-                  : undefined,
-            })),
-          },
-          "customer"
-        );
-        await syncBackendData();
-      } catch {
-        // Keep the profile cache durable locally even when the backend is unavailable.
+      const payload = {
+        fullName: nextProfile.name?.trim() || undefined,
+        preferredLanguage: nextProfile.preferredLanguage || currentLanguageCode,
+        savedLocations: (nextProfile.savedLocations || []).map((location) => ({
+          name: location.name,
+          address: location.address,
+          coords:
+            location.coords &&
+            Number.isFinite(Number(location.coords.lat)) &&
+            Number.isFinite(Number(location.coords.lng))
+              ? {
+                  lat: Number(location.coords.lat),
+                  lng: Number(location.coords.lng),
+                }
+              : undefined,
+        })),
+      };
+      if (nextProfile.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextProfile.email.trim())) {
+        payload.email = nextProfile.email.trim();
+      }
+      if (nextProfile.phone && nextProfile.phone.trim().length >= 8) {
+        payload.phone = nextProfile.phone.trim();
+      }
+      if (nextProfile.address && nextProfile.address.trim().length >= 3 && nextProfile.address.trim() !== "Address not added") {
+        payload.address = nextProfile.address.trim();
+      }
+      if (nextProfile.preferredPayment && nextProfile.preferredPayment.trim().length >= 2) {
+        payload.preferredPayment = nextProfile.preferredPayment.trim();
       }
 
-      if (successMessage) {
-        showToast(successMessage);
+      try {
+        const response = await updateSessionProfile(payload, "customer");
+        const updatedProfile = response?.data?.profile;
+        if (updatedProfile) {
+          setBackendProfile(updatedProfile);
+          if (updatedProfile.full_name) {
+            updateLocalAuthSnapshot({
+              fullName: updatedProfile.full_name,
+              name: updatedProfile.full_name,
+              email: updatedProfile.email || undefined,
+            });
+          }
+        }
+        await syncBackendData();
+        if (successMessage) {
+          showToast(successMessage);
+        }
+      } catch (error) {
+        showToast(getFriendlyErrorMessage(error, "Could not update your profile."), "error");
+        throw error;
       }
     },
     [currentLanguageCode, showToast, syncBackendData]
@@ -7015,54 +7033,18 @@ const UserDashboard = () => {
                             {t("view_store")}
                           </Button>
                         </div>
-
-                        <div className="pl-2 border-l-2 border-gray-100">
-                          <h4 className="text-sm font-medium text-[#131b2e] mb-2 flex items-center">
-                            <ShoppingBag size={14} className="mr-1" />
+                        <div className="mt-3 flex items-center justify-between border-t border-gray-100 pt-3">
+                          <span className="flex items-center text-sm font-medium text-[#131b2e]">
+                            <ShoppingBag size={14} className="mr-1.5 text-[#4f46e5]" />
                             {matchingProducts.length} {t("matching_products")}
-                          </h4>
-                          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
-                            {matchingProducts.slice(0, 5).map((product) => (
-                              <motion.div
-                                key={product.id}
-                                className="cursor-pointer transition-transform hover:scale-105"
-                                onClick={() => viewProductDetails(product)}
-                                whileHover={{ y: -4 }}
-                                whileTap={{ scale: 0.95 }}
-                              >
-                                <div className="h-24 w-full rounded-lg bg-[#f5f3ff] flex items-center justify-center overflow-hidden">
-                                  <img
-                                    src={withUnsplashParams(resolveProductDisplayImage(product), product.name)}
-                                    alt={product.name}
-                                    className="h-full w-full object-cover"
-                                    loading="lazy"
-                                    decoding="async"
-                                    onError={(event) =>
-                                      handleCardImageError(event, product.name || `product-${product.id}`)
-                                    }
-                                  />
-                                </div>
-                                <p className="text-xs text-[#131b2e] mt-1 truncate">
-                                  {product.name}
-                                </p>
-                                <p className="text-xs font-medium text-[#131b2e]">
-                                  {product.price}
-                                </p>
-                              </motion.div>
-                            ))}
-                            {matchingProducts.length > 5 && (
-                              <motion.div
-                                className="cursor-pointer h-24 w-full rounded-lg bg-[#f5f3ff] flex items-center justify-center"
-                                onClick={() => viewStoreDetails(store.id)}
-                                whileHover={{ y: -4 }}
-                                whileTap={{ scale: 0.95 }}
-                              >
-                                <p className="text-[#131b2e] text-xs font-medium text-center px-2">
-                                  +{matchingProducts.length - 5} more products
-                                </p>
-                              </motion.div>
-                            )}
-                          </div>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => viewStoreDetails(store.id)}
+                            className="text-xs font-semibold text-[#4f46e5] hover:underline"
+                          >
+                            Click to view products →
+                          </button>
                         </div>
                       </div>
                     ))}
@@ -7184,6 +7166,7 @@ const UserDashboard = () => {
 
         <NearbyThelasSection
           userCoords={userCoords}
+          onWalletChanged={syncBackendData}
           showToast={showToast}
         />
 

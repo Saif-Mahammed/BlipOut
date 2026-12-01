@@ -10,6 +10,19 @@ import { useEffect, useState } from "react";
 import { getPublicMapsConfig } from "@/lib/api";
 
 const LIBRARIES = ["places"];
+let cachedRuntimeMapsConfigPromise = null;
+
+function fetchRuntimeMapsKey() {
+  if (!cachedRuntimeMapsConfigPromise) {
+    cachedRuntimeMapsConfigPromise = getPublicMapsConfig()
+      .then((response) => response?.data?.apiKey?.trim() || "")
+      .catch((error) => {
+        cachedRuntimeMapsConfigPromise = null;
+        throw error;
+      });
+  }
+  return cachedRuntimeMapsConfigPromise;
+}
 const DEFAULT_MAP_OPTIONS = {
   disableDefaultUI: true,
   zoomControl: true,
@@ -60,9 +73,8 @@ export default function GoogleMap({
     if (configuredApiKey || !hasCenter) return undefined;
 
     let isCurrent = true;
-    getPublicMapsConfig()
-      .then((response) => {
-        const runtimeKey = response?.data?.apiKey?.trim();
+    fetchRuntimeMapsKey()
+      .then((runtimeKey) => {
         if (!isCurrent) return;
         if (runtimeKey) {
           setApiKey(runtimeKey);
@@ -124,15 +136,27 @@ function LoadedGoogleMap({
   apiKey,
 }) {
   const [activeMarkerIndex, setActiveMarkerIndex] = useState(null);
+  const [authFailed, setAuthFailed] = useState(false);
   const { isLoaded, loadError } = useJsApiLoader({
     googleMapsApiKey: apiKey,
     libraries: LIBRARIES,
   });
 
-  if (loadError) {
+  useEffect(() => {
+    const previousHandler = window.gm_authFailure;
+    window.gm_authFailure = () => {
+      setAuthFailed(true);
+      if (typeof previousHandler === "function") previousHandler();
+    };
+    return () => {
+      window.gm_authFailure = previousHandler;
+    };
+  }, []);
+
+  if (loadError || authFailed) {
     return (
       <div className={`grid place-items-center bg-[#f2f3ff] px-4 text-center text-sm text-[#464555] ${className}`}>
-        <span>Google Maps could not load. Check the API key and website restrictions.</span>
+        <span>Google Maps could not load. Location: {center.lat.toFixed(5)}, {center.lng.toFixed(5)}</span>
       </div>
     );
   }

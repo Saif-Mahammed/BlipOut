@@ -21,6 +21,7 @@ import {
   analyzeProductImage,
   createThelaItem,
   deleteThelaItem,
+  getSessionProfile,
   getThelaItems,
   getThelaReservations,
   getThelaStatus,
@@ -175,11 +176,17 @@ export default function ThelaDashboard() {
 
   const loadWorkspace = useCallback(async () => {
     try {
-      const [statusRes, itemsRes, resRes] = await Promise.all([
+      const [statusRes, itemsRes, resRes, profileRes] = await Promise.all([
         getThelaStatus(),
         getThelaItems(),
         getThelaReservations(),
+        getSessionProfile("thela_vendor").catch(() => null),
       ]);
+      const profileName = profileRes?.data?.profile?.full_name;
+      if (profileName) {
+        setDisplayName(profileName);
+        setNameDraft((prev) => prev || profileName);
+      }
       const status = statusRes?.data || {};
       setIsBroadcasting(Boolean(status.isBroadcasting));
       setArea(status.area || "");
