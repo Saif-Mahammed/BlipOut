@@ -34,6 +34,14 @@ import { postOrderTicket } from "../controllers/order-ticket-controller.js";
 
 const router = Router();
 
+router.use((req, res, next) => {
+  if (req.auth?.profile?.default_role === ROLES.THELA_VENDOR) {
+    next(new AppError("Thela accounts use reservations instead of order management.", 403, "THELA_ORDERS_DISABLED"));
+    return;
+  }
+  next();
+});
+
 router.post("/:orderId/tickets", requireRole(ROLES.CUSTOMER), asyncHandler(postOrderTicket));
 
 const retiredDeliveryEndpoint = (_req, res) => res.status(410).json({
@@ -55,7 +63,7 @@ router.use((req, res, next) => {
   return next();
 });
 
-router.get("/", requireRole(ROLES.CUSTOMER, ROLES.STORE_OWNER, ROLES.THELA_VENDOR, ROLES.ADMIN), asyncHandler(getOrders));
+router.get("/", requireRole(ROLES.CUSTOMER, ROLES.STORE_OWNER, ROLES.ADMIN), asyncHandler(getOrders));
 router.post("/checkout", requireRole(ROLES.CUSTOMER, ROLES.ADMIN), asyncHandler(async (req, res) => {
   const checkout = await createMultiStoreWalletOrders({
     actor: req.auth,
@@ -101,8 +109,8 @@ router.post(
   requireRole(ROLES.CUSTOMER, ROLES.ADMIN),
   asyncHandler(reorderOrder),
 );
-router.get("/:orderId", requireRole(ROLES.CUSTOMER, ROLES.STORE_OWNER, ROLES.THELA_VENDOR, ROLES.ADMIN), asyncHandler(getOrderDetails));
-router.get("/:orderId/tracking", requireRole(ROLES.CUSTOMER, ROLES.STORE_OWNER, ROLES.THELA_VENDOR, ROLES.ADMIN), asyncHandler(async (req, res) => {
+router.get("/:orderId", requireRole(ROLES.CUSTOMER, ROLES.STORE_OWNER, ROLES.ADMIN), asyncHandler(getOrderDetails));
+router.get("/:orderId/tracking", requireRole(ROLES.CUSTOMER, ROLES.STORE_OWNER, ROLES.ADMIN), asyncHandler(async (req, res) => {
   const { rows } = await query(
     `
       select
@@ -145,13 +153,13 @@ router.post(
 );
 router.patch(
   "/:orderId/status",
-  requireRole(ROLES.CUSTOMER, ROLES.STORE_OWNER, ROLES.THELA_VENDOR, ROLES.LOCAL_MOBILITY_PROVIDER, ROLES.ADMIN),
+  requireRole(ROLES.CUSTOMER, ROLES.STORE_OWNER, ROLES.LOCAL_MOBILITY_PROVIDER, ROLES.ADMIN),
   validate({ body: updateOrderStatusSchema }),
   asyncHandler(patchOrderStatus)
 );
 router.post(
   "/:orderId/proofs",
-  requireRole(ROLES.STORE_OWNER, ROLES.THELA_VENDOR, ROLES.LOCAL_MOBILITY_PROVIDER, ROLES.ADMIN),
+  requireRole(ROLES.STORE_OWNER, ROLES.LOCAL_MOBILITY_PROVIDER, ROLES.ADMIN),
   proofUpload.single("file"),
   validate({ body: addOrderProofSchema }),
   asyncHandler(uploadOrderProof)

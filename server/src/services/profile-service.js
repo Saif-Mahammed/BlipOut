@@ -250,7 +250,11 @@ export async function anonymizeUserProfile(client, userId) {
      set deleted_at=coalesce(deleted_at, now()), is_active=false, wallet_enabled=false,
          full_name='Deleted user',
          email=('deleted+' || id::text || '@deleted.blipout.local')::citext,
-         phone=null, avatar_url=null, password_hash=null, updated_at=now()
+         phone=null, avatar_url=null, password_hash=null,
+         is_broadcasting=false, broadcast_lat=null, broadcast_lon=null,
+         broadcast_at=null, broadcast_started_at=null,
+         last_latitude=null, last_longitude=null, last_location_at=null,
+         updated_at=now()
      where id=$1 and deleted_at is null
      returning id`,
     [userId],
