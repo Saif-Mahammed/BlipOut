@@ -44,6 +44,50 @@ export async function getActiveCart(client, { actor }) {
 export async function replaceActiveCart(client, { actor, items = [] }) {
   await assertCartEnabled(client);
   const cart = await getOrCreateCart(client, actor.profile.id);
+
+  const productIds = [...new Set(items.map((item) => item.productId).filter(Boolean))].sort();
+  const products = productIds.length
+    ? await client.query(
+      `
+        select p.id, p.name, p.stock_qty, p.store_id
+        from products p
+        join stores s on s.id = p.store_id and s.deleted_at is null
+        where p.id = any($1::uuid[])
+          and p.deleted_at is null
+          and p.is_active = true
+        order by p.id
+        for update of p
+      `,
+      [productIds],
+    )
+    : { rows: [] };
+  const productById = new Map(products.rows.map((product) => [product.id, product]));
+
+  for (const item of items) {
+    const quantity = Number(item.quantity ?? 1);
+    if (!Number.isInteger(quantity) || quantity < 1) {
+      throw new AppError("Cart quantity must be a positive whole number.", 400, "CART_QUANTITY_INVALID");
+    }
+    if (!item.productId) continue;
+
+    const product = productById.get(item.productId);
+    if (!product) {
+      throw new AppError("This product is no longer available.", 409, "PRODUCT_UNAVAILABLE");
+    }
+    const available = Number(product.stock_qty || 0);
+    if (quantity > available) {
+      throw new AppError(
+        `${product.name} has only ${available} available.`,
+        409,
+        "OUT_OF_STOCK",
+        { productId: product.id, available },
+      );
+    }
+    if (item.storeId && item.storeId !== product.store_id) {
+      throw new AppError("The product does not belong to the selected store.", 400, "CART_STORE_MISMATCH");
+    }
+  }
+
   await client.query("delete from user_cart_items where cart_id = $1", [cart.id]);
 
   for (const item of items) {
@@ -63,7 +107,7 @@ export async function replaceActiveCart(client, { actor, items = [] }) {
         cart.id,
         item.productId || null,
         item.storeId || null,
-        Math.max(1, Number(item.quantity || 1)),
+        Number(item.quantity ?? 1),
         Number(item.unitPrice || item.price || 0),
         JSON.stringify(item.metadata || {}),
       ],
