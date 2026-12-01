@@ -184,29 +184,27 @@ function buildOpenAIHistory(recentConversation) {
 
 async function tryOpenAI({ systemPrompt, message, history }) {
   if (!env.openaiApiKey) return null;
-  const res = await fetchWithTimeout("https://api.openai.com/v1/responses", {
+  const res = await fetchWithTimeout("https://api.openai.com/v1/chat/completions", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${env.openaiApiKey}`,
     },
     body: JSON.stringify({
-      model: env.openaiModel,
-      instructions: systemPrompt,
-      input: [...buildOpenAIHistory(history), { role: "user", content: message }],
-      max_output_tokens: 900,
+      model: env.openaiModel || "gpt-4o-mini",
+      messages: [
+        { role: "system", content: systemPrompt },
+        ...buildOpenAIHistory(history),
+        { role: "user", content: message },
+      ],
+      max_tokens: 900,
+      temperature: 0.4,
     }),
   });
   if (!res || !res.ok) return null;
   const json = await res.json();
-  const text = json?.output_text?.trim()
-    || json?.output?.flatMap((item) => item.content || [])
-      .filter((item) => item.type === "output_text")
-      .map((item) => item.text || "")
-      .join("\n")
-      .trim()
-    || "";
-  return text ? { text, model: env.openaiModel, provider: "openai" } : null;
+  const text = json?.choices?.[0]?.message?.content?.trim() || "";
+  return text ? { text, model: env.openaiModel || "gpt-4o-mini", provider: "openai" } : null;
 }
 
 async function tryGemini({ systemPrompt, message, history }) {
