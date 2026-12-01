@@ -227,9 +227,12 @@ async function findOrCreateWidgetProfile(identifier) {
     }
 
     if (!profile) {
+      const uniqueSuffix = identifier.phone
+        ? String(identifier.phone).slice(-4)
+        : crypto.randomBytes(2).toString("hex").toUpperCase();
       const fullName = identifier.type === "email"
-        ? identifier.email.split("@")[0].slice(0, 120) || "BlipOut User"
-        : "BlipOut User";
+        ? identifier.email.split("@")[0].slice(0, 120) || `User #${uniqueSuffix}`
+        : `User #${uniqueSuffix}`;
       const authSubject = `msg91:${crypto.randomUUID()}`;
       const defaultRole = isFounder ? ROLES.ADMIN : ROLES.CUSTOMER;
       const insertSql = identifier.type === "email"
