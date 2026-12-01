@@ -90,8 +90,6 @@ import {
   MessageSquare,
   Mic,
   Package,
-  MapPin,
-  RadioTower,
   ScanSearch,
   Send,
   ShieldOff,
@@ -122,7 +120,6 @@ import {
   getOrderDetails,
   getSessionBootstrap,
   getSessionProfile,
-  getThelaStatus,
   getProductReservations,
   getStorePayoutSetup,
   getStoreProducts as getBackendStoreProducts,
@@ -136,7 +133,6 @@ import {
   uploadStoreLogo,
   updateStore as updateBackendStore,
   updateStorePayoutSetup,
-  updateThelaBroadcast,
   updateStoreProduct as updateBackendStoreProduct,
   updateOrderStatus as updateBackendOrderStatus,
   requestWalletWithdrawal,
@@ -747,186 +743,7 @@ const COLORS = [
 ];
 
 // Store Owner Dashboard Component
-const ThelaSellerPanel = () => {
-  const { user } = useUser();
-  const { signOut } = useClerk();
-  const [isLoading, setIsLoading] = useState(true);
-  const [isSaving, setIsSaving] = useState(false);
-  const [isBroadcasting, setIsBroadcasting] = useState(false);
-  const [coordinates, setCoordinates] = useState(null);
-  const [error, setError] = useState("");
-  const watcherId = useRef(null);
-  const heartbeatTimer = useRef(null);
-  const currentCoordinates = useRef(null);
-  const lastLocationSentAt = useRef(0);
-
-  const stopLocationWatch = useCallback(() => {
-    if (watcherId.current !== null && navigator.geolocation) {
-      navigator.geolocation.clearWatch(watcherId.current);
-      watcherId.current = null;
-    }
-    if (heartbeatTimer.current !== null) {
-      window.clearInterval(heartbeatTimer.current);
-      heartbeatTimer.current = null;
-    }
-  }, []);
-
-  const startLocationWatch = useCallback(() => {
-    if (!navigator.geolocation || watcherId.current !== null) return;
-    watcherId.current = navigator.geolocation.watchPosition(
-      (position) => {
-        const lat = position.coords.latitude;
-        const lng = position.coords.longitude;
-        currentCoordinates.current = { lat, lng };
-        setCoordinates({ lat, lng, updatedAt: new Date().toISOString() });
-        if (Date.now() - lastLocationSentAt.current < 10_000) return;
-        lastLocationSentAt.current = Date.now();
-        updateThelaBroadcast({ isBroadcasting: true, lat, lng }).catch((requestError) => {
-          setError(getFriendlyErrorMessage(requestError, "Live location could not be updated."));
-        });
-      },
-      (locationError) => {
-        setError(locationError.message || "Location access was interrupted. Check your device settings.");
-      },
-      { enableHighAccuracy: true, maximumAge: 10_000, timeout: 20_000 },
-    );
-    heartbeatTimer.current = window.setInterval(() => {
-      const point = currentCoordinates.current;
-      if (!point) return;
-      lastLocationSentAt.current = Date.now();
-      updateThelaBroadcast({ isBroadcasting: true, ...point }).catch((requestError) => {
-        setError(getFriendlyErrorMessage(requestError, "Live location could not be updated."));
-      });
-    }, 60_000);
-  }, []);
-
-  useEffect(() => {
-    let mounted = true;
-    getThelaStatus()
-      .then((response) => {
-        if (!mounted) return;
-        const status = response?.data || {};
-        setIsBroadcasting(Boolean(status.isBroadcasting));
-        if (Number.isFinite(status.lat) && Number.isFinite(status.lng)) {
-          currentCoordinates.current = { lat: status.lat, lng: status.lng };
-          setCoordinates({ lat: status.lat, lng: status.lng, updatedAt: status.locationUpdatedAt });
-        }
-        if (status.isBroadcasting) startLocationWatch();
-      })
-      .catch((requestError) => {
-        if (mounted) setError(getFriendlyErrorMessage(requestError, "Could not load your Thela account."));
-      })
-      .finally(() => {
-        if (mounted) setIsLoading(false);
-      });
-    return () => {
-      mounted = false;
-      stopLocationWatch();
-    };
-  }, [startLocationWatch, stopLocationWatch]);
-
-  const handleBroadcastToggle = async () => {
-    setError("");
-    setIsSaving(true);
-    try {
-      if (isBroadcasting) {
-        await updateThelaBroadcast({ isBroadcasting: false });
-        stopLocationWatch();
-        setIsBroadcasting(false);
-        return;
-      }
-
-      if (!navigator.geolocation) {
-        throw new Error("This device does not support location sharing.");
-      }
-      const position = await new Promise((resolve, reject) => {
-        navigator.geolocation.getCurrentPosition(resolve, reject, {
-          enableHighAccuracy: true,
-          maximumAge: 5_000,
-          timeout: 20_000,
-        });
-      });
-      const lat = position.coords.latitude;
-      const lng = position.coords.longitude;
-      currentCoordinates.current = { lat, lng };
-      const response = await updateThelaBroadcast({ isBroadcasting: true, lat, lng });
-      setCoordinates({ lat, lng, updatedAt: response?.data?.locationUpdatedAt || new Date().toISOString() });
-      setIsBroadcasting(true);
-      lastLocationSentAt.current = Date.now();
-      startLocationWatch();
-    } catch (requestError) {
-      setError(getFriendlyErrorMessage(requestError, "Could not update your live location."));
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  const displayName = user?.fullName || user?.name || "Thela seller";
-
-  return (
-    <main className="min-h-screen bg-[#faf8ff] px-4 py-6 text-[#131b2e] sm:px-6 sm:py-10">
-      <div className="mx-auto max-w-3xl">
-        <header className="flex items-center justify-between gap-4">
-          <div>
-            <p className="text-sm font-semibold uppercase tracking-[0.18em] text-[#4f46e5]">BlipOut Seller</p>
-            <h1 className="mt-2 text-2xl font-bold sm:text-3xl">Thela workspace</h1>
-            <p className="mt-1 text-sm text-[#464555]">Welcome, {displayName}. Your account stays in the unified seller app.</p>
-          </div>
-          <Button variant="outline" className="min-h-11 rounded-xl" onClick={() => signOut()}>
-            Sign out
-          </Button>
-        </header>
-
-        <section className="mt-7 rounded-3xl bg-white p-5 shadow-[0_2px_8px_rgba(30,22,51,0.06)] sm:p-7" aria-labelledby="thela-live-title">
-          <div className="flex items-start gap-4">
-            <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-[#f0eeff] text-[#4f46e5]">
-              <RadioTower aria-hidden="true" />
-            </span>
-            <div className="min-w-0 flex-1">
-              <h2 id="thela-live-title" className="text-lg font-semibold">Live location</h2>
-              <p className="mt-1 text-sm leading-6 text-[#464555]">
-                Share your current location with customers who follow your street cart. Location sharing stops when you turn it off.
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-5 rounded-2xl border border-[#131b2e]/8 bg-[#faf8ff] p-4">
-            <p className="flex items-center gap-2 text-sm font-semibold">
-              <MapPin className="size-4 text-[#4f46e5]" aria-hidden="true" />
-              {isLoading ? "Checking your live status…" : isBroadcasting ? "You are sharing your location" : "Location sharing is off"}
-            </p>
-            {coordinates ? (
-              <p className="mt-2 pl-6 text-sm text-[#464555]">
-                {coordinates.lat.toFixed(5)}, {coordinates.lng.toFixed(5)}
-                {coordinates.updatedAt ? ` · Updated ${new Date(coordinates.updatedAt).toLocaleTimeString()}` : ""}
-              </p>
-            ) : null}
-          </div>
-
-          {error ? (
-            <p className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">
-              {error}
-            </p>
-          ) : null}
-
-          <Button
-            className={`mt-5 min-h-12 w-full rounded-xl font-semibold ${isBroadcasting ? "bg-red-600 text-white hover:bg-red-700" : "bg-[#4f46e5] text-white hover:bg-[#4338ca]"}`}
-            onClick={handleBroadcastToggle}
-            disabled={isLoading || isSaving}
-          >
-            {isSaving ? <Loader2 className="mr-2 size-4 animate-spin" aria-hidden="true" /> : null}
-            {isSaving ? "Updating…" : isBroadcasting ? "Stop sharing location" : "Start sharing location"}
-          </Button>
-          <p className="mt-3 text-xs leading-5 text-[#464555]">
-            Location permission is requested only when you start sharing. Use HTTPS and allow location access on your device.
-          </p>
-        </section>
-      </div>
-    </main>
-  );
-};
-
-const StoreOwnerDashboardContent = () => {
+const StoreOwnerDashboard = () => {
   const { t } = useTranslation();
   const { tx } = useAutoTranslate();
   const { user } = useUser();
@@ -6423,6 +6240,29 @@ const StoreOwnerDashboardContent = () => {
           </CardContent>
         </Card>
 
+        <section className="rounded-2xl border border-red-200 bg-red-50 p-5 sm:p-6" aria-labelledby="delete-store-account-title">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-white text-red-700">
+                <Trash2 className="size-5" aria-hidden="true" />
+              </span>
+              <div>
+                <h3 id="delete-store-account-title" className="font-bold text-red-900">Delete Store account</h3>
+                <p className="mt-1 max-w-xl text-sm leading-6 text-red-800">
+                  This immediately deactivates your account and removes your Store from customer discovery. Required payment and order records are retained.
+                </p>
+              </div>
+            </div>
+            <Button
+              variant="destructive"
+              className="min-h-11 shrink-0 rounded-xl bg-red-700 px-5 font-bold text-white hover:bg-red-800"
+              onClick={() => navigate(ROUTES.DELETE_ACCOUNT)}
+            >
+              Delete Store account
+            </Button>
+          </div>
+        </section>
+
       </div>
     );
   };
@@ -9359,15 +9199,6 @@ const StoreOwnerDashboardContent = () => {
       <BackToTop />
     </div>
   );
-};
-
-const StoreOwnerDashboard = () => {
-  const { user } = useUser();
-  const storedRole = typeof window === "undefined" ? null : localStorage.getItem(STORAGE_KEYS.USER_ROLE);
-  const role = normalizeRole(user?.role || user?.publicMetadata?.role || storedRole);
-
-  if (role === USER_ROLES.THELA_VENDOR) return <ThelaSellerPanel />;
-  return <StoreOwnerDashboardContent />;
 };
 
 export default StoreOwnerDashboard;

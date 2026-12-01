@@ -26,6 +26,7 @@ import {
 const App = React.lazy(() => import("./App"));
 const RoleHome = React.lazy(() => import("./pages/RoleHome"));
 const StoreOwnerDashboard = React.lazy(() => import("./pages/StoreOwnerDashboard"));
+const ThelaDashboard = React.lazy(() => import("./pages/ThelaDashboard"));
 const UserDashboard = React.lazy(() => import("./pages/UserDashboard"));
 const Login = React.lazy(() => import("./pages/Login"));
 const Signup = React.lazy(() => import("./pages/Signup"));
@@ -375,9 +376,8 @@ const UnifiedDashboard = () => {
       ? normalizeRole(snapshotRole)
       : normalizeRole(safeStorageGet(window.localStorage, STORAGE_KEYS.USER_ROLE));
 
-  if (userRole === USER_ROLES.STORE_OWNER || userRole === USER_ROLES.THELA_VENDOR) {
-    return <StoreOwnerDashboard />;
-  }
+  if (userRole === USER_ROLES.THELA_VENDOR) return <SafeNavigate to={ROUTES.THELA_DASHBOARD} replace />;
+  if (userRole === USER_ROLES.STORE_OWNER) return <StoreOwnerDashboard />;
   return <UserDashboard />;
 };
 
@@ -463,6 +463,19 @@ ReactDOM.createRoot(document.getElementById("root")).render(
           <Route
             path={ROUTES.MERCHANT_HOME}
             element={<RoleHome role={USER_ROLES.STORE_OWNER} />}
+          />
+          <Route path={ROUTES.THELA_HOME} element={<SafeNavigate to={ROUTES.THELA_LOGIN} replace />} />
+          <Route
+            path={ROUTES.THELA_LOGIN}
+            element={<AuthRoute element={<Login role={USER_ROLES.THELA_VENDOR} />} />}
+          />
+          <Route
+            path={ROUTES.THELA_DASHBOARD}
+            element={
+              <ProtectedRoute requiredRole={USER_ROLES.THELA_VENDOR}>
+                <ThelaDashboard />
+              </ProtectedRoute>
+            }
           />
           <Route
             path={ROUTES.MERCHANT_LOGIN}
@@ -568,7 +581,6 @@ ReactDOM.createRoot(document.getElementById("root")).render(
               <ProtectedRoute allowedRoles={[
                 USER_ROLES.CUSTOMER,
                 USER_ROLES.STORE_OWNER,
-                USER_ROLES.THELA_VENDOR,
               ]}>
                 <UnifiedDashboard />
               </ProtectedRoute>

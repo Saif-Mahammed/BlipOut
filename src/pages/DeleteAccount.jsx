@@ -3,18 +3,18 @@ import { Link, useNavigate } from "react-router-dom";
 import { AlertTriangle, CheckCircle2, ShieldCheck, Trash2 } from "lucide-react";
 import { apiRequest } from "@/lib/api";
 import { ROUTES, STORAGE_KEYS, USER_ROLES, normalizeRole } from "@/lib/app-config";
-import { useAuth, useUser } from "@/lib/auth-hooks";
+import { useAuth, useClerk, useUser } from "@/lib/auth-hooks";
 
 export default function DeleteAccount() {
   const navigate = useNavigate();
   const { isLoaded, isSignedIn } = useAuth();
+  const { signOut } = useClerk();
   const { user } = useUser();
   const [reason, setReason] = useState("");
-  const [emailConfirmation, setEmailConfirmation] = useState("");
+  const [identityConfirmation, setIdentityConfirmation] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [cancelLoading, setCancelLoading] = useState(false);
-  const [scheduledDeletionAt, setScheduledDeletionAt] = useState(null);
+  const [accountDeleted, setAccountDeleted] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
@@ -25,14 +25,21 @@ export default function DeleteAccount() {
       USER_ROLES.CUSTOMER,
   );
   const signedInEmail = user?.email || user?.primaryEmailAddress?.emailAddress || "";
+  const signedInPhone = user?.phone || "";
+  const confirmationTarget = signedInEmail || signedInPhone;
+  const confirmationMatches = signedInEmail
+    ? identityConfirmation.trim().toLowerCase() === signedInEmail.toLowerCase()
+    : signedInPhone
+      ? identityConfirmation.replace(/\D/g, "") === signedInPhone.replace(/\D/g, "")
+      : false;
 
   const submitRequest = async () => {
     if (!confirmed) {
-      setError("Please confirm that you understand deletion is reviewed by BlipOut support.");
+      setError("Confirm that you understand this action immediately disables your account and Store.");
       return;
     }
-    if (signedInEmail && emailConfirmation.trim().toLowerCase() !== signedInEmail.toLowerCase()) {
-      setError("Please type your email address to confirm this deletion request.");
+    if (!confirmationMatches) {
+      setError(`Type your ${signedInEmail ? "email address" : "phone number"} exactly to confirm deletion.`);
       return;
     }
 
@@ -46,32 +53,18 @@ export default function DeleteAccount() {
         body: { reason },
         role,
       });
-      const ticket = response.data;
-      setScheduledDeletionAt(ticket.scheduled_deletion_at || ticket.deletion_cooling_off_until || null);
-      setMessage(
-        `Deletion request received. Your support ticket is ${ticket.ticket_number}. A 48-hour cooling-off window is active before deletion processing.`,
-      );
+      if (response?.data?.deleted !== true) {
+        throw new Error("BlipOut did not confirm account deletion. Your account is still active.");
+      }
+      setAccountDeleted(true);
+      setMessage("Your account is disabled and your personal profile has been anonymized. Any Store you own has been removed from discovery. Required payment, order, tax, dispute, and support records remain.");
+      window.setTimeout(() => {
+        void signOut();
+      }, 1500);
     } catch (err) {
-      setError(err.message || "Could not submit the deletion request. Please try again.");
+      setError(err.message || "Could not delete the account. Your account is still active; please try again.");
     } finally {
       setLoading(false);
-    }
-  };
-
-  const cancelRequest = async () => {
-    setCancelLoading(true);
-    setError("");
-    try {
-      await apiRequest("/api/v1/support/account-deletion/cancel", {
-        method: "POST",
-        role,
-      });
-      setScheduledDeletionAt(null);
-      setMessage("Deletion request cancelled. Your account remains active.");
-    } catch (err) {
-      setError(err.message || "Could not cancel the deletion request right now.");
-    } finally {
-      setCancelLoading(false);
     }
   };
 
@@ -96,20 +89,20 @@ export default function DeleteAccount() {
             Account deletion
           </p>
           <h1 className="mt-3 text-4xl font-semibold tracking-[-0.04em] text-[#131b2e] sm:text-5xl">
-            Request deletion of your BlipOut account
+            Delete your BlipOut account
           </h1>
           <p className="mt-4 text-base leading-8 text-[#464555]">
-            You can request deletion of your BlipOut account and personal data
-            from this page. BlipOut support will verify the account owner and
-            process the request according to payment, dispute, tax, safety, and
-            legal retention requirements.
+            Confirmed deletion immediately disables your account, anonymizes
+            your personal profile, and removes any Store you own from customer
+            discovery. Financial and legal records required for operations or
+            compliance are retained.
           </p>
 
           <div className="mt-7 grid gap-3">
             {[
-              "We remove or anonymize personal data that is no longer required.",
+              "Your account is deactivated and your profile is anonymized immediately.",
               "Some order, payment reference, support, dispute, fraud-prevention, tax, or legal records may be retained where required.",
-              "Active wallet, refund, delivery, or dispute matters may need to be resolved before final deletion.",
+              "Remaining wallet balances are not erased; customer care may need to follow up about settlement.",
             ].map((item) => (
               <div
                 className="flex gap-3 rounded-lg border border-[#131b2e]/8 bg-[#ffffff] p-4 text-sm leading-6 text-[#4c4863]"
@@ -127,16 +120,23 @@ export default function DeleteAccount() {
             <div className="rounded-lg bg-[#ffffff] p-5 text-sm font-semibold text-[#464555]">
               Checking your session...
             </div>
-          ) : isSignedIn ? (
+          ) : isSignedIn ? accountDeleted ? (
+            <div role="status" className="rounded-2xl border border-[#9be7c2] bg-[#f0fff7] p-6 text-[#14532d]">
+              <CheckCircle2 className="size-8" aria-hidden="true" />
+              <h2 className="mt-4 text-xl font-bold">Account deleted</h2>
+              <p className="mt-2 text-sm leading-6">{message}</p>
+              <p className="mt-3 text-xs">Signing you out…</p>
+            </div>
+          ) : (
             <div>
               <div className="flex size-12 items-center justify-center rounded-2xl bg-[#e2e7ff] text-[#4f46e5]">
                 <Trash2 size={22} />
               </div>
               <h2 className="mt-5 text-2xl font-semibold tracking-[-0.03em] text-[#131b2e]">
-                Submit deletion request
+                Delete your {role === USER_ROLES.THELA_VENDOR ? "Thela" : role === USER_ROLES.STORE_OWNER ? "Store" : "BlipOut"} account
               </h2>
               <p className="mt-2 text-sm leading-6 text-[#464555]">
-                Signed in as {signedInEmail || "your BlipOut account"}.
+                Signed in as {confirmationTarget || "your BlipOut account"}.
               </p>
 
               <label className="mt-5 block">
@@ -154,14 +154,15 @@ export default function DeleteAccount() {
 
               <label className="mt-4 block">
                 <span className="text-sm font-semibold text-[#464555]">
-                  Type your email to confirm
+                  Type {signedInEmail ? "your email address" : "your phone number"} to confirm
                 </span>
                 <input
                   className="mt-2 h-12 w-full rounded-2xl border border-[#131b2e]/10 px-4 text-sm focus:border-[#4f46e5] focus:outline-none"
-                  onChange={(event) => setEmailConfirmation(event.target.value)}
-                  placeholder={signedInEmail || "you@blipout.com"}
-                  type="email"
-                  value={emailConfirmation}
+                  onChange={(event) => setIdentityConfirmation(event.target.value)}
+                  placeholder={confirmationTarget || "Confirm your account identity"}
+                  type="text"
+                  autoComplete="off"
+                  value={identityConfirmation}
                 />
               </label>
 
@@ -173,9 +174,9 @@ export default function DeleteAccount() {
                   type="checkbox"
                 />
                 <span>
-                  I understand this creates an account deletion request and that
-                  BlipOut may retain records required for legal, payment, safety,
-                  tax, dispute, or fraud-prevention reasons.
+                  I understand this immediately disables my account and Store,
+                  cannot be undone, and BlipOut may retain records required for
+                  payment, safety, tax, dispute, or legal reasons.
                 </span>
               </label>
 
@@ -192,31 +193,16 @@ export default function DeleteAccount() {
                     <CheckCircle2 className="mt-0.5 shrink-0" size={16} />
                     <span>{message}</span>
                   </div>
-                  {scheduledDeletionAt ? (
-                    <div className="mt-3 rounded-lg bg-white/80 px-3 py-2 text-[#14532d]">
-                      <p className="font-semibold">
-                        Scheduled after {new Date(scheduledDeletionAt).toLocaleString("en-IN")}
-                      </p>
-                      <button
-                        className="mt-3 min-h-11 w-full rounded-xl border border-[#127447]/20 bg-white px-4 font-bold text-[#127447] disabled:opacity-60"
-                        disabled={cancelLoading}
-                        onClick={cancelRequest}
-                        type="button"
-                      >
-                        {cancelLoading ? "Cancelling..." : "Cancel deletion request"}
-                      </button>
-                    </div>
-                  ) : null}
                 </div>
               ) : null}
 
               <button
-                className="mt-5 min-h-12 w-full rounded-2xl bg-[#131b2e] px-5 font-bold text-white transition hover:bg-[#283044] disabled:cursor-not-allowed disabled:opacity-55"
-                disabled={loading || !confirmed || (signedInEmail && emailConfirmation.trim().toLowerCase() !== signedInEmail.toLowerCase())}
+                className="mt-5 min-h-12 w-full rounded-2xl bg-red-700 px-5 font-bold text-white transition hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-55"
+                disabled={loading || !confirmed || !confirmationMatches}
                 onClick={submitRequest}
                 type="button"
               >
-                {loading ? "Submitting..." : "Request account deletion"}
+                {loading ? "Deleting account…" : "Delete account now"}
               </button>
             </div>
           ) : (
@@ -236,7 +222,7 @@ export default function DeleteAccount() {
               <div className="mt-5 grid gap-3">
                 <Link
                   className="inline-flex min-h-12 items-center justify-center rounded-2xl bg-[#4f46e5] px-5 font-bold text-white"
-                  to={ROUTES.LOGIN_CUSTOMER}
+                  to={role === USER_ROLES.THELA_VENDOR ? ROUTES.THELA_LOGIN : role === USER_ROLES.STORE_OWNER ? ROUTES.LOGIN_STORE : ROUTES.LOGIN_CUSTOMER}
                 >
                   Sign in to request deletion
                 </Link>
