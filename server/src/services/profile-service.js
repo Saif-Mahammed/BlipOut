@@ -253,6 +253,7 @@ export async function anonymizeUserProfile(client, userId) {
          phone=null, avatar_url=null, password_hash=null,
          is_broadcasting=false, broadcast_lat=null, broadcast_lon=null,
          broadcast_at=null, broadcast_started_at=null,
+         thela_area=null, thela_address=null,
          last_latitude=null, last_longitude=null, last_location_at=null,
          updated_at=now()
      where id=$1 and deleted_at is null
@@ -262,11 +263,26 @@ export async function anonymizeUserProfile(client, userId) {
   if (!profile.rowCount) return false;
 
   await client.query(
+    `update products
+     set is_active=false, deleted_at=coalesce(deleted_at, now()), updated_at=now()
+     where store_id in (select id from stores where owner_user_id=$1)
+       and deleted_at is null`,
+    [userId],
+  );
+  await client.query(
     `update stores
      set is_active=false, visibility_active=false, deleted_at=coalesce(deleted_at, now()), updated_at=now()
      where owner_user_id=$1 and deleted_at is null`,
     [userId],
   );
+  await client.query(
+    `update thela_items
+     set is_active=false, deleted_at=coalesce(deleted_at, now()), updated_at=now()
+     where thela_user_id=$1 and deleted_at is null`,
+    [userId],
+  );
+  await client.query("delete from thela_followers where thela_user_id=$1 or follower_user_id=$1", [userId]);
+  await client.query("delete from user_carts where user_id=$1", [userId]);
   await client.query(
     `update user_addresses
      set deleted_at=coalesce(deleted_at, now()), is_default=false,
