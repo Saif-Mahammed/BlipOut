@@ -9,6 +9,7 @@ import { useClerk, useUser } from "@/lib/auth-hooks";
 import { updateLocalAuthSnapshot } from "@/lib/auth-storage";
 import { useNavigate } from "react-router-dom";
 import { APP_NAME, ROUTES, STORAGE_KEYS } from "@/lib/app-config";
+import NearbyThelasSection from "@/components/customer/NearbyThelasSection";
 import {
   apiRequest,
   addOrderComment,
@@ -3194,6 +3195,13 @@ const UserDashboard = () => {
       return;
     }
 
+    const rawStock = product.stockQty ?? product.stock;
+    const availableStock = rawStock != null ? Number(rawStock) : null;
+    if (availableStock !== null && (!Number.isFinite(availableStock) || availableStock <= 0)) {
+      showToast(`${product.name} is currently out of stock.`, "error");
+      return;
+    }
+
     if (
       ageVerificationEnabled &&
       product.ageRestricted === true &&
@@ -3207,17 +3215,29 @@ const UserDashboard = () => {
       sessionStorage.setItem("blipout_age_verified", "true");
     }
 
+    let stockBlockedMessage = "";
+    let addedSuccessfully = false;
+
     triggerLightHaptic();
     setCartItems((prev) => {
       const cartKey = `${product.storeId}:${product.id}`;
       const existingIndex = prev.findIndex(
         (item) => (item.cartKey || `${item.storeId}:${item.productId}`) === cartKey
       );
+      const existingQty = existingIndex >= 0 ? Number(prev[existingIndex].quantity || 0) : 0;
+      const requestedTotal = existingQty + quantity;
+      if (availableStock !== null && requestedTotal > availableStock) {
+        stockBlockedMessage = `Only ${availableStock} unit${availableStock === 1 ? "" : "s"} of ${product.name} available in stock.`;
+        return prev;
+      }
+
+      addedSuccessfully = true;
       if (existingIndex >= 0) {
         const next = [...prev];
         next[existingIndex] = {
           ...next[existingIndex],
-          quantity: next[existingIndex].quantity + quantity,
+          quantity: requestedTotal,
+          ...(availableStock !== null ? { stockQty: availableStock } : {}),
         };
         return next;
       }
@@ -3230,6 +3250,7 @@ const UserDashboard = () => {
           name: product.name,
           price: product.price,
           quantity,
+          ...(availableStock !== null ? { stockQty: availableStock } : {}),
           emoji: product.emoji || "🛍️",
           image: product.image,
           storeId: product.storeId,
@@ -3240,6 +3261,12 @@ const UserDashboard = () => {
         },
       ];
     });
+
+    if (stockBlockedMessage) {
+      showToast(stockBlockedMessage, "error");
+      return;
+    }
+    if (!addedSuccessfully) return;
 
     setShowProductModal(false);
     setSelectedProduct(null);
@@ -3321,16 +3348,26 @@ const UserDashboard = () => {
   }, [cartCouponCode, cartGroups, cartSubtotal, showToast]);
 
   const updateCartItemQuantity = useCallback((productId, nextQuantity) => {
+    let limitError = "";
     setCartItems((prev) =>
       prev
-        .map((item) =>
-          (item.cartKey || `${item.storeId}:${item.productId}`) === productId
-            ? { ...item, quantity: Math.max(0, nextQuantity) }
-            : item
-        )
+        .map((item) => {
+          if ((item.cartKey || `${item.storeId}:${item.productId}`) !== productId) {
+            return item;
+          }
+          const maxStock = item.stockQty != null ? Number(item.stockQty) : null;
+          if (maxStock !== null && nextQuantity > maxStock) {
+            limitError = `Only ${maxStock} unit${maxStock === 1 ? "" : "s"} of ${item.name} available.`;
+            return { ...item, quantity: Math.max(0, maxStock) };
+          }
+          return { ...item, quantity: Math.max(0, nextQuantity) };
+        })
         .filter((item) => item.quantity > 0)
     );
-  }, []);
+    if (limitError) {
+      showToast(limitError, "error");
+    }
+  }, [showToast]);
 
   const removeCartItem = useCallback((productId) => {
     setCartItems((prev) =>
@@ -4641,20 +4678,30 @@ const UserDashboard = () => {
               </div>
 
               <div className="flex flex-col gap-2 pt-4">
+                {product.stockQty != null && Number(product.stockQty) <= 0 ? (
+                  <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-center text-sm font-semibold text-red-700">
+                    Out of stock right now
+                  </div>
+                ) : null}
+
                 {/* Primary: Razorpay */}
                 <button
                   type="button"
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#4f46e5] px-4 py-3.5 text-sm font-semibold text-white shadow-[0_8px_24px_rgba(108,92,231,0.28)] transition-all hover:-translate-y-0.5 hover:bg-[#3525cd] active:translate-y-0"
+                  disabled={product.stockQty != null && Number(product.stockQty) <= 0}
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#4f46e5] px-4 py-3.5 text-sm font-semibold text-white shadow-[0_8px_24px_rgba(108,92,231,0.28)] transition-all hover:-translate-y-0.5 hover:bg-[#3525cd] active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50"
                   onClick={() => placeProductOrderWithRazorpay(product, quantity)}
                 >
                   <Zap size={16} />
-                  {`Buy Now · ₹${(parsePriceString(product.price) * quantity).toLocaleString("en-IN")} via Razorpay`}
+                  {product.stockQty != null && Number(product.stockQty) <= 0
+                    ? "Out of Stock"
+                    : `Buy Now · ₹${(parsePriceString(product.price) * quantity).toLocaleString("en-IN")} via Razorpay`}
                 </button>
 
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <button
                     type="button"
-                    className="flex min-h-11 items-center justify-center gap-1.5 rounded-2xl border border-[#4f46e5]/20 bg-[#f2f3ff] px-3 py-2.5 text-center text-sm font-semibold leading-tight text-[#4f46e5] transition-colors hover:bg-[#ece8ff]"
+                    disabled={product.stockQty != null && Number(product.stockQty) <= 0}
+                    className="flex min-h-11 items-center justify-center gap-1.5 rounded-2xl border border-[#4f46e5]/20 bg-[#f2f3ff] px-3 py-2.5 text-center text-sm font-semibold leading-tight text-[#4f46e5] transition-colors hover:bg-[#ece8ff] disabled:cursor-not-allowed disabled:opacity-50"
                     onClick={() => placeWalletOrder(product, quantity)}
                   >
                     <Wallet size={15} />
@@ -4662,7 +4709,8 @@ const UserDashboard = () => {
                   </button>
                   <button
                     type="button"
-                    className="flex min-h-11 items-center justify-center gap-1.5 rounded-2xl border border-[#4f46e5]/20 bg-white px-3 py-2.5 text-center text-sm font-semibold leading-tight text-[#4f46e5] transition-colors hover:bg-[#f2f3ff]"
+                    disabled={product.stockQty != null && Number(product.stockQty) <= 0}
+                    className="flex min-h-11 items-center justify-center gap-1.5 rounded-2xl border border-[#4f46e5]/20 bg-white px-3 py-2.5 text-center text-sm font-semibold leading-tight text-[#4f46e5] transition-colors hover:bg-[#f2f3ff] disabled:cursor-not-allowed disabled:opacity-50"
                     onClick={() => addToCart(product, quantity)}
                   >
                     <ShoppingCart size={15} />
@@ -4815,7 +4863,8 @@ const UserDashboard = () => {
                                   {item.quantity}
                                 </span>
                                 <button
-                                  className="flex h-11 w-11 items-center justify-center rounded-full border border-[#d8c7b8] text-[#5b4a40]"
+                                  className="flex h-11 w-11 items-center justify-center rounded-full border border-[#d8c7b8] text-[#5b4a40] disabled:cursor-not-allowed disabled:opacity-40"
+                                  disabled={item.stockQty != null && item.quantity >= Number(item.stockQty)}
                                   onClick={() =>
                                     updateCartItemQuantity(itemKey, item.quantity + 1)
                                   }
@@ -7130,6 +7179,11 @@ const UserDashboard = () => {
             </div>
           </Card>
         )}
+
+        <NearbyThelasSection
+          userCoords={userCoords}
+          showToast={showToast}
+        />
 
         <div className="mb-6 grid grid-cols-1 gap-4 md:grid-cols-3">
           <Card variant="secondary" className="p-5 col-span-1 relative overflow-hidden">

@@ -1,58 +1,119 @@
+import crypto from "crypto";
 import { Router } from "express";
 import { query } from "../db/pool.js";
+import { withTransaction } from "../db/transaction.js";
 import { requireRole } from "../middleware/require-role.js";
 import { notifyNearbyThela, notifyThelaStop } from "../services/notification-service.js";
-import { ROLES } from "../config/constants.js";
+import { debitWallet } from "../services/wallet-service.js";
+import {
+  assertRazorpayConfigured,
+  createRazorpayOrder,
+  fetchPaidRazorpayOrder,
+  verifyRazorpaySignature,
+} from "../services/razorpay-service.js";
+import { env } from "../config/env.js";
+import { ROLES, WALLET_TRANSACTION_TYPE } from "../config/constants.js";
 import { AppError } from "../utils/app-error.js";
 import { asyncHandler } from "../utils/async-handler.js";
 
 const router = Router();
+const THELA_RESERVATION_FEE_PAISE = 500; // ₹5 flat BlipOut reservation fee
+const THELA_RESERVATION_FEE_RUPEES = 5;
+
 const validCoordinate = (value, min, max) => value !== null && value !== ""
   && Number.isFinite(Number(value)) && Number(value) >= min && Number(value) <= max;
 
+function generate4DigitOtp() {
+  return String(crypto.randomInt(1000, 10000));
+}
+
+function serializeThelaItem(row) {
+  return {
+    id: row.id,
+    thelaUserId: row.thela_user_id,
+    name: row.name,
+    description: row.description || "",
+    category: row.category || "Vegetables",
+    pricePaise: Number(row.price_paise || 0),
+    priceRupees: Number((Number(row.price_paise || 0) / 100).toFixed(2)),
+    unit: row.unit || "kg",
+    stockQty: Number(row.stock_qty || 0),
+    imageUrl: row.image_url || null,
+    isActive: Boolean(row.is_active),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
 router.get("/status", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (req, res) => {
   const { rows } = await query(
-    `select (is_broadcasting and broadcast_at > now() - interval '3 minutes') as is_broadcasting,
-            broadcast_lat, broadcast_lon, broadcast_at, broadcast_started_at
+    `select (is_broadcasting and broadcast_at > now() - interval '15 minutes') as is_broadcasting,
+            broadcast_lat, broadcast_lon, broadcast_at, broadcast_started_at,
+            thela_area, thela_address
        from profiles where id=$1 and default_role=$2 and deleted_at is null`,
     [req.auth.profile.id, ROLES.THELA_VENDOR],
   );
   if (!rows[0]) throw new AppError("Thela profile not found.", 404, "THELA_PROFILE_NOT_FOUND");
   const status = rows[0];
-  res.json({ success: true, data: {
-    isBroadcasting: status.is_broadcasting,
-    lat: status.broadcast_lat == null ? null : Number(status.broadcast_lat),
-    lng: status.broadcast_lon == null ? null : Number(status.broadcast_lon),
-    locationUpdatedAt: status.broadcast_at,
-    broadcastStartedAt: status.broadcast_started_at,
-  } });
+  res.json({
+    success: true,
+    data: {
+      isBroadcasting: status.is_broadcasting,
+      lat: status.broadcast_lat == null ? null : Number(status.broadcast_lat),
+      lng: status.broadcast_lon == null ? null : Number(status.broadcast_lon),
+      locationUpdatedAt: status.broadcast_at,
+      broadcastStartedAt: status.broadcast_started_at,
+      area: status.thela_area || "",
+      address: status.thela_address || "",
+    },
+  });
 }));
 
 router.patch("/broadcast", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (req, res) => {
-  const isBroadcasting = req.body?.isBroadcasting;
+  const { isBroadcasting, lat, lng, area, address } = req.body || {};
   if (typeof isBroadcasting !== "boolean") {
     throw new AppError("isBroadcasting must be true or false.", 400, "THELA_BROADCAST_STATE_REQUIRED");
   }
 
+  const cleanArea = area !== undefined ? String(area || "").trim().slice(0, 120) : undefined;
+  const cleanAddress = address !== undefined ? String(address || "").trim().slice(0, 240) : undefined;
+
   if (!isBroadcasting) {
     const { rows } = await query(
-      `update profiles set is_broadcasting=false, broadcast_started_at=null, updated_at=now()
-       where id=$1 and default_role=$2 and deleted_at is null returning id`,
-      [req.auth.profile.id, ROLES.THELA_VENDOR],
+      `update profiles
+          set is_broadcasting=false,
+              broadcast_started_at=null,
+              thela_area=coalesce($3, thela_area),
+              thela_address=coalesce($4, thela_address),
+              updated_at=now()
+        where id=$1 and default_role=$2 and deleted_at is null
+        returning id, thela_area, thela_address`,
+      [req.auth.profile.id, ROLES.THELA_VENDOR, cleanArea ?? null, cleanAddress ?? null],
     );
     if (!rows[0]) throw new AppError("Thela profile not found.", 404, "THELA_PROFILE_NOT_FOUND");
-    return res.json({ success: true, data: { isBroadcasting: false } });
+    return res.json({
+      success: true,
+      data: {
+        isBroadcasting: false,
+        area: rows[0].thela_area || "",
+        address: rows[0].thela_address || "",
+      },
+    });
   }
 
-  const { lat, lng } = req.body;
-  if (!validCoordinate(lat, -90, 90) || !validCoordinate(lng, -180, 180)) {
-    throw new AppError("A valid GPS location is required to start live sharing.", 400, "THELA_LOCATION_INVALID");
+  const hasCoords = validCoordinate(lat, -90, 90) && validCoordinate(lng, -180, 180);
+  if (!hasCoords && !cleanArea && !cleanAddress) {
+    throw new AppError("Share GPS coordinates or enter your street/area to go live.", 400, "THELA_LOCATION_INVALID");
   }
-  const { rows: current } = await query("select (is_broadcasting and broadcast_at > now() - interval '3 minutes') as is_broadcasting from profiles where id=$1 and default_role=$2 and deleted_at is null", [
-    req.auth.profile.id,
-    ROLES.THELA_VENDOR,
-  ]);
+
+  const { rows: current } = await query(
+    "select (is_broadcasting and broadcast_at > now() - interval '15 minutes') as is_broadcasting, broadcast_lat, broadcast_lon from profiles where id=$1 and default_role=$2 and deleted_at is null",
+    [req.auth.profile.id, ROLES.THELA_VENDOR],
+  );
   if (!current[0]) throw new AppError("Thela profile not found.", 404, "THELA_PROFILE_NOT_FOUND");
+
+  const nextLat = hasCoords ? Number(lat) : (current[0].broadcast_lat != null ? Number(current[0].broadcast_lat) : null);
+  const nextLng = hasCoords ? Number(lng) : (current[0].broadcast_lon != null ? Number(current[0].broadcast_lon) : null);
 
   const { rows } = await query(
     `update profiles
@@ -61,21 +122,20 @@ router.patch("/broadcast", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (
            broadcast_lon=$4,
            broadcast_at=now(),
            broadcast_started_at=case
-             when is_broadcasting and broadcast_at > now() - interval '3 minutes' then coalesce(broadcast_started_at, now())
+             when is_broadcasting and broadcast_at > now() - interval '15 minutes' then coalesce(broadcast_started_at, now())
              else now()
            end,
-           last_latitude=$3,
-           last_longitude=$4,
-           last_location_at=now(),
+           last_latitude=coalesce($3, last_latitude),
+           last_longitude=coalesce($4, last_longitude),
+           last_location_at=case when $3 is not null then now() else last_location_at end,
+           thela_area=coalesce($5, thela_area),
+           thela_address=coalesce($6, thela_address),
            updated_at=now()
      where id=$1 and default_role=$2 and deleted_at is null
-       and (broadcast_at is null or broadcast_at < now() - interval '5 seconds')
-     returning is_broadcasting, broadcast_lat, broadcast_lon, broadcast_at, broadcast_started_at`,
-    [req.auth.profile.id, ROLES.THELA_VENDOR, Number(lat), Number(lng)],
+     returning is_broadcasting, broadcast_lat, broadcast_lon, broadcast_at, broadcast_started_at, thela_area, thela_address`,
+    [req.auth.profile.id, ROLES.THELA_VENDOR, nextLat, nextLng, cleanArea ?? null, cleanAddress ?? null],
   );
-  if (!rows[0]) {
-    throw new AppError("Location is updating too quickly. Please wait a moment and try again.", 429, "THELA_LOCATION_RATE_LIMITED");
-  }
+
   if (!current[0].is_broadcasting) {
     const { rows: followers } = await query(
       "select follower_user_id from thela_followers where thela_user_id=$1",
@@ -87,13 +147,373 @@ router.patch("/broadcast", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (
       customerIds: followers.map((row) => row.follower_user_id),
     }).catch(() => null);
   }
-  res.json({ success: true, data: {
-    isBroadcasting: rows[0].is_broadcasting,
-    lat: Number(rows[0].broadcast_lat),
-    lng: Number(rows[0].broadcast_lon),
-    locationUpdatedAt: rows[0].broadcast_at,
-    broadcastStartedAt: rows[0].broadcast_started_at,
-  } });
+
+  res.json({
+    success: true,
+    data: {
+      isBroadcasting: rows[0].is_broadcasting,
+      lat: rows[0].broadcast_lat == null ? null : Number(rows[0].broadcast_lat),
+      lng: rows[0].broadcast_lon == null ? null : Number(rows[0].broadcast_lon),
+      locationUpdatedAt: rows[0].broadcast_at,
+      broadcastStartedAt: rows[0].broadcast_started_at,
+      area: rows[0].thela_area || "",
+      address: rows[0].thela_address || "",
+    },
+  });
+}));
+
+// ── Thela Inventory (separate from stores/products) ──────────────────────────
+router.get("/items", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (req, res) => {
+  const { rows } = await query(
+    `select * from thela_items
+      where thela_user_id=$1 and deleted_at is null
+      order by created_at desc`,
+    [req.auth.profile.id],
+  );
+  res.json({ success: true, data: rows.map(serializeThelaItem) });
+}));
+
+router.post("/items", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (req, res) => {
+  const name = String(req.body?.name || "").trim().slice(0, 120);
+  if (name.length < 2) {
+    throw new AppError("Item name must be at least 2 characters.", 400, "THELA_ITEM_NAME_REQUIRED");
+  }
+  const priceRupees = Number(req.body?.priceRupees ?? req.body?.price ?? 0);
+  if (!Number.isFinite(priceRupees) || priceRupees < 0) {
+    throw new AppError("Enter a valid item price.", 400, "THELA_ITEM_PRICE_INVALID");
+  }
+  const pricePaise = Math.round(priceRupees * 100);
+  const stockQty = Math.max(0, Math.floor(Number(req.body?.stockQty ?? req.body?.stock_qty ?? 0)));
+  const unit = String(req.body?.unit || "kg").trim().slice(0, 32) || "kg";
+  const category = String(req.body?.category || "Vegetables").trim().slice(0, 80) || "Vegetables";
+  const description = String(req.body?.description || "").trim().slice(0, 400) || null;
+  const imageUrl = req.body?.imageUrl ? String(req.body.imageUrl).trim().slice(0, 2000000) : null;
+
+  const { rows } = await query(
+    `insert into thela_items (thela_user_id, name, description, category, price_paise, unit, stock_qty, image_url)
+     values ($1, $2, $3, $4, $5, $6, $7, $8)
+     returning *`,
+    [req.auth.profile.id, name, description, category, pricePaise, unit, stockQty, imageUrl],
+  );
+  res.status(201).json({ success: true, data: serializeThelaItem(rows[0]) });
+}));
+
+router.patch("/items/:itemId", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (req, res) => {
+  const { itemId } = req.params;
+  const updates = [];
+  const params = [itemId, req.auth.profile.id];
+  const pushUpdate = (column, value) => {
+    params.push(value);
+    updates.push(`${column} = $${params.length}`);
+  };
+
+  if (req.body?.name !== undefined) {
+    const cleanName = String(req.body.name).trim().slice(0, 120);
+    if (cleanName.length < 2) throw new AppError("Item name must be at least 2 characters.", 400, "THELA_ITEM_NAME_REQUIRED");
+    pushUpdate("name", cleanName);
+  }
+  if (req.body?.priceRupees !== undefined || req.body?.price !== undefined) {
+    const priceRupees = Number(req.body.priceRupees ?? req.body.price);
+    if (!Number.isFinite(priceRupees) || priceRupees < 0) throw new AppError("Invalid item price.", 400, "THELA_ITEM_PRICE_INVALID");
+    pushUpdate("price_paise", Math.round(priceRupees * 100));
+  }
+  if (req.body?.stockQty !== undefined || req.body?.stock_qty !== undefined) {
+    const stockQty = Math.max(0, Math.floor(Number(req.body.stockQty ?? req.body.stock_qty)));
+    pushUpdate("stock_qty", stockQty);
+  }
+  if (req.body?.unit !== undefined) pushUpdate("unit", String(req.body.unit).trim().slice(0, 32) || "kg");
+  if (req.body?.category !== undefined) pushUpdate("category", String(req.body.category).trim().slice(0, 80) || "Vegetables");
+  if (req.body?.description !== undefined) pushUpdate("description", String(req.body.description).trim().slice(0, 400) || null);
+  if (req.body?.isActive !== undefined) pushUpdate("is_active", Boolean(req.body.isActive));
+
+  if (!updates.length) throw new AppError("No updates provided.", 400, "THELA_ITEM_NO_UPDATES");
+
+  const { rows } = await query(
+    `update thela_items set ${updates.join(", ")}, updated_at = now()
+      where id = $1 and thela_user_id = $2 and deleted_at is null
+      returning *`,
+    params,
+  );
+  if (!rows[0]) throw new AppError("Thela item not found.", 404, "THELA_ITEM_NOT_FOUND");
+  res.json({ success: true, data: serializeThelaItem(rows[0]) });
+}));
+
+router.delete("/items/:itemId", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (req, res) => {
+  const { rows } = await query(
+    `update thela_items set deleted_at = now(), is_active = false, updated_at = now()
+      where id = $1 and thela_user_id = $2 and deleted_at is null
+      returning id`,
+    [req.params.itemId, req.auth.profile.id],
+  );
+  if (!rows[0]) throw new AppError("Thela item not found.", 404, "THELA_ITEM_NOT_FOUND");
+  res.json({ success: true, data: { id: rows[0].id, deleted: true } });
+}));
+
+// ── Thela Reservations & OTP Verification (NO orders for Thelas) ─────────────
+router.get("/reservations", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (req, res) => {
+  const { rows } = await query(
+    `select
+       tr.id,
+       tr.thela_item_id,
+       tr.quantity,
+       tr.item_price_paise,
+       tr.reservation_fee_paise,
+       tr.status,
+       tr.payment_method,
+       tr.customer_note,
+       tr.fulfilled_at,
+       tr.expires_at,
+       tr.created_at,
+       ti.name as item_name,
+       ti.unit as item_unit,
+       c.full_name as customer_name,
+       c.phone as customer_phone
+     from thela_reservations tr
+     join thela_items ti on ti.id = tr.thela_item_id
+     join profiles c on c.id = tr.customer_user_id
+     where tr.thela_user_id = $1
+     order by
+       case when tr.status = 'reserved' then 0 else 1 end,
+       tr.created_at desc
+     limit 100`,
+    [req.auth.profile.id],
+  );
+  res.json({ success: true, data: rows });
+}));
+
+router.post("/reservations/lookup-otp", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (req, res) => {
+  const otp = String(req.body?.otp || "").trim();
+  if (!/^\d{4,6}$/.test(otp)) {
+    throw new AppError("Enter the 4-digit customer OTP.", 400, "THELA_OTP_INVALID");
+  }
+  const { rows } = await query(
+    `select
+       tr.id,
+       tr.thela_item_id,
+       tr.quantity,
+       tr.item_price_paise,
+       tr.reservation_fee_paise,
+       tr.status,
+       tr.customer_note,
+       tr.expires_at,
+       tr.created_at,
+       ti.name as item_name,
+       ti.unit as item_unit,
+       c.full_name as customer_name,
+       c.phone as customer_phone
+     from thela_reservations tr
+     join thela_items ti on ti.id = tr.thela_item_id
+     join profiles c on c.id = tr.customer_user_id
+     where tr.thela_user_id = $1
+       and tr.otp_code = $2
+       and tr.status = 'reserved'
+       and tr.expires_at > now()
+     order by tr.created_at desc`,
+    [req.auth.profile.id, otp],
+  );
+  if (!rows.length) {
+    throw new AppError("No active reservation matches that OTP.", 404, "THELA_OTP_NOT_FOUND");
+  }
+  res.json({ success: true, data: rows });
+}));
+
+router.post("/reservations/verify-otp", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (req, res) => {
+  const otp = String(req.body?.otp || "").trim();
+  const reservationId = req.body?.reservationId ? String(req.body.reservationId).trim() : null;
+  if (!/^\d{4,6}$/.test(otp)) {
+    throw new AppError("Enter the 4-digit customer OTP.", 400, "THELA_OTP_INVALID");
+  }
+  const { rows } = await query(
+    `update thela_reservations
+        set status = 'fulfilled',
+            fulfilled_at = now(),
+            updated_at = now()
+      where thela_user_id = $1
+        and otp_code = $2
+        and status = 'reserved'
+        and expires_at > now()
+        and ($3::uuid is null or id = $3)
+      returning *`,
+    [req.auth.profile.id, otp, reservationId],
+  );
+  if (!rows[0]) {
+    throw new AppError("No active reservation matches that OTP.", 404, "THELA_OTP_NOT_FOUND");
+  }
+  res.json({ success: true, data: rows[0] });
+}));
+
+// ── Customer Reservation Flows (₹5 flat BlipOut fee) ─────────────────────────
+router.get("/my-reservations", requireRole(ROLES.CUSTOMER), asyncHandler(async (req, res) => {
+  const { rows } = await query(
+    `select
+       tr.*,
+       ti.name as item_name,
+       ti.unit as item_unit,
+       v.full_name as thela_name,
+       v.thela_area as thela_area
+     from thela_reservations tr
+     join thela_items ti on ti.id = tr.thela_item_id
+     join profiles v on v.id = tr.thela_user_id
+     where tr.customer_user_id = $1
+     order by tr.created_at desc
+     limit 50`,
+    [req.auth.profile.id],
+  );
+  res.json({ success: true, data: rows });
+}));
+
+router.post("/items/:itemId/reserve/razorpay-order", requireRole(ROLES.CUSTOMER), asyncHandler(async (req, res) => {
+  assertRazorpayConfigured();
+  const quantity = Math.floor(Number(req.body?.quantity ?? 1));
+  if (!Number.isInteger(quantity) || quantity < 1) {
+    throw new AppError("Quantity must be at least 1.", 400, "THELA_RESERVE_QUANTITY_INVALID");
+  }
+  const { rows } = await query(
+    `select ti.*, v.full_name as thela_name
+       from thela_items ti
+       join profiles v on v.id = ti.thela_user_id
+      where ti.id = $1 and ti.deleted_at is null and ti.is_active = true
+        and v.default_role = $2 and v.deleted_at is null`,
+    [req.params.itemId, ROLES.THELA_VENDOR],
+  );
+  if (!rows[0]) throw new AppError("Thela item not found.", 404, "THELA_ITEM_NOT_FOUND");
+  if (Number(rows[0].stock_qty) < quantity) {
+    throw new AppError(`Only ${rows[0].stock_qty} ${rows[0].unit} available to reserve.`, 409, "OUT_OF_STOCK");
+  }
+
+  const order = await createRazorpayOrder({
+    amount: THELA_RESERVATION_FEE_PAISE,
+    currency: "INR",
+    receipt: `thl_${Date.now()}`,
+    notes: {
+      purpose: "thela_reservation_fee",
+      thelaItemId: rows[0].id,
+      customerId: req.auth.profile.id,
+      quantity: String(quantity),
+    },
+  });
+
+  res.status(201).json({
+    success: true,
+    data: {
+      razorpayOrderId: order.id,
+      amountPaise: THELA_RESERVATION_FEE_PAISE,
+      keyId: env.razorpayKeyId,
+      itemName: rows[0].name,
+      thelaName: rows[0].thela_name || "Street Cart",
+    },
+  });
+}));
+
+router.post("/items/:itemId/reserve", requireRole(ROLES.CUSTOMER), asyncHandler(async (req, res) => {
+  const quantity = Math.floor(Number(req.body?.quantity ?? 1));
+  if (!Number.isInteger(quantity) || quantity < 1) {
+    throw new AppError("Quantity must be at least 1.", 400, "THELA_RESERVE_QUANTITY_INVALID");
+  }
+  const paymentMethod = req.body?.paymentMethod === "razorpay" ? "razorpay" : "wallet";
+  const note = req.body?.note ? String(req.body.note).trim().slice(0, 300) : null;
+
+  let gatewayOrderId = null;
+  let gatewayPaymentId = null;
+
+  if (paymentMethod === "razorpay") {
+    const { razorpayOrderId, razorpayPaymentId, razorpaySignature } = req.body || {};
+    if (!razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
+      throw new AppError("Razorpay payment verification fields are required.", 400, "PAYMENT_VERIFICATION_REQUIRED");
+    }
+    const validSig = verifyRazorpaySignature({
+      orderId: razorpayOrderId,
+      paymentId: razorpayPaymentId,
+      signature: razorpaySignature,
+    });
+    if (!validSig) {
+      throw new AppError("Payment signature could not be verified.", 400, "PAYMENT_SIGNATURE_INVALID");
+    }
+    const paidOrder = await fetchPaidRazorpayOrder(razorpayOrderId);
+    if (!paidOrder || Number(paidOrder.amount) < THELA_RESERVATION_FEE_PAISE) {
+      throw new AppError("Razorpay payment is not settled for the ₹5 reservation fee.", 402, "PAYMENT_NOT_CAPTURED");
+    }
+    gatewayOrderId = razorpayOrderId;
+    gatewayPaymentId = razorpayPaymentId;
+  }
+
+  const result = await withTransaction(async (client) => {
+    const itemRes = await client.query(
+      `select ti.*, v.full_name as thela_name
+         from thela_items ti
+         join profiles v on v.id = ti.thela_user_id
+        where ti.id = $1 and ti.deleted_at is null and ti.is_active = true
+          and v.default_role = $2 and v.deleted_at is null
+        for update of ti`,
+      [req.params.itemId, ROLES.THELA_VENDOR],
+    );
+    if (!itemRes.rowCount) {
+      throw new AppError("This street cart item is no longer available.", 404, "THELA_ITEM_NOT_FOUND");
+    }
+    const item = itemRes.rows[0];
+    if (Number(item.stock_qty) < quantity) {
+      throw new AppError(
+        `Only ${item.stock_qty} ${item.unit} of ${item.name} left to reserve.`,
+        409,
+        "OUT_OF_STOCK",
+      );
+    }
+
+    const reservationId = crypto.randomUUID();
+    if (paymentMethod === "wallet") {
+      await debitWallet(client, {
+        userId: req.auth.profile.id,
+        amount: THELA_RESERVATION_FEE_RUPEES,
+        transactionType: WALLET_TRANSACTION_TYPE.ORDER_PAYMENT,
+        referenceType: "thela_reservation",
+        referenceId: reservationId,
+        note: `BlipOut Thela reservation fee (₹5) for ${item.name}`,
+      });
+    }
+
+    await client.query(
+      `update thela_items set stock_qty = stock_qty - $2, updated_at = now() where id = $1`,
+      [item.id, quantity],
+    );
+
+    const otpCode = generate4DigitOtp();
+    const expiresAt = new Date(Date.now() + 12 * 60 * 60 * 1000);
+
+    const inserted = await client.query(
+      `insert into thela_reservations (
+         id, thela_user_id, thela_item_id, customer_user_id, quantity,
+         item_price_paise, reservation_fee_paise, otp_code, status,
+         payment_method, gateway_order_id, gateway_payment_id, customer_note, expires_at
+       )
+       values ($1,$2,$3,$4,$5,$6,$7,$8,'reserved',$9,$10,$11,$12,$13)
+       returning *`,
+      [
+        reservationId,
+        item.thela_user_id,
+        item.id,
+        req.auth.profile.id,
+        quantity,
+        Number(item.price_paise),
+        THELA_RESERVATION_FEE_PAISE,
+        otpCode,
+        paymentMethod,
+        gatewayOrderId,
+        gatewayPaymentId,
+        note,
+        expiresAt,
+      ],
+    );
+
+    return {
+      reservation: inserted.rows[0],
+      otpCode,
+      reservationFeeRupees: THELA_RESERVATION_FEE_RUPEES,
+      itemName: item.name,
+      thelaName: item.thela_name || "Street Cart",
+    };
+  });
+
+  res.status(201).json({ success: true, data: result });
 }));
 
 router.post("/:thelaUserId/follow", requireRole(ROLES.CUSTOMER), asyncHandler(async (req, res) => {
@@ -130,13 +550,8 @@ router.post("/:thelaUserId/stop-requests", requireRole(ROLES.CUSTOMER), asyncHan
   const { rows: nearby } = await query(
     `select p.id from profiles p
       where p.id=$1 and p.default_role=$2 and p.is_broadcasting=true
-        and p.broadcast_at > now() - interval '3 minutes'
-        and 6371 * 2 * asin(sqrt(
-          power(sin(radians((p.broadcast_lat::numeric-$3::numeric)/2)),2) +
-          cos(radians($3::numeric))*cos(radians(p.broadcast_lat::numeric))*
-          power(sin(radians((p.broadcast_lon::numeric-$4::numeric)/2)),2)
-        )) <= 10`,
-    [req.params.thelaUserId, ROLES.THELA_VENDOR, Number(latitude), Number(longitude)],
+        and p.broadcast_at > now() - interval '15 minutes'`,
+    [req.params.thelaUserId, ROLES.THELA_VENDOR],
   );
   if (!nearby[0]) throw new AppError("This street cart is no longer broadcasting nearby.", 409, "THELA_NOT_NEARBY");
 

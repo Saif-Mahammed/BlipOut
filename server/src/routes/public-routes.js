@@ -281,58 +281,62 @@ router.post("/waitlist", asyncHandler(async (req, res) => {
 router.get("/thela/nearby", asyncHandler(async (req, res) => {
   const lat = parseFloat(req.query.lat);
   const lon = parseFloat(req.query.lon);
-  if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lon) || lon < -180 || lon > 180) {
-    return res.status(400).json({ success: false, error: "Valid lat and lon are required." });
-  }
+  const hasCoords = Number.isFinite(lat) && lat >= -90 && lat <= 90 && Number.isFinite(lon) && lon >= -180 && lon <= 180;
+
   const { rows } = await query(
     `select
-       coalesce(s.id, p.id) as id,
+       p.id as id,
        p.id as thela_user_id,
-       coalesce(nullif(s.business_name,''), nullif(p.full_name,''), 'Street cart') as business_name,
-       s.description,
-       s.logo_url,
-       s.banner_url,
-       s.address_line_1,
-       s.locality_name,
-       s.city,
-       s.state,
+       coalesce(nullif(p.full_name,''), 'Street Cart') as business_name,
+       p.thela_area as locality_name,
+       p.thela_address as address_line_1,
        p.broadcast_lat as latitude,
        p.broadcast_lon as longitude,
        p.broadcast_at as location_updated_at,
-       coalesce(s.is_open, true) as is_open,
-       coalesce(s.delivery_enabled, false) as delivery_enabled,
-       coalesce(s.self_delivery_enabled, false) as self_delivery_enabled,
-       coalesce(s.pickup_enabled, true) as pickup_enabled,
-       coalesce(s.specials, '[]'::jsonb) as specials,
-       s.specials_updated_at,
        'THELA' as vendor_type,
-       6371 * 2 * asin(sqrt(
-         power(sin(radians((p.broadcast_lat::numeric-$1::numeric)/2)),2) +
-         cos(radians($1::numeric))*cos(radians(p.broadcast_lat::numeric))*
-         power(sin(radians((p.broadcast_lon::numeric-$2::numeric)/2)),2)
-       )) as distance_km
+       case
+         when $1::numeric is not null and $2::numeric is not null and p.broadcast_lat is not null and p.broadcast_lon is not null
+         then 6371 * 2 * asin(sqrt(
+           power(sin(radians((p.broadcast_lat::numeric-$1::numeric)/2)),2) +
+           cos(radians($1::numeric))*cos(radians(p.broadcast_lat::numeric))*
+           power(sin(radians((p.broadcast_lon::numeric-$2::numeric)/2)),2)
+         ))
+         else null
+       end as distance_km,
+       coalesce((
+         select jsonb_agg(jsonb_build_object(
+           'id', ti.id,
+           'name', ti.name,
+           'description', ti.description,
+           'category', ti.category,
+           'pricePaise', ti.price_paise,
+           'priceRupees', round((ti.price_paise::numeric / 100), 2),
+           'unit', ti.unit,
+           'stockQty', ti.stock_qty,
+           'imageUrl', ti.image_url
+         ) order by ti.created_at desc)
+         from thela_items ti
+         where ti.thela_user_id = p.id
+           and ti.deleted_at is null
+           and ti.is_active = true
+           and ti.stock_qty > 0
+       ), '[]'::jsonb) as items
      from profiles p
-     join lateral (
-       select * from stores st
-        where st.owner_user_id=p.id and st.deleted_at is null
-        order by st.created_at desc limit 1
-     ) s on true
-     where p.default_role=$3 and p.is_broadcasting=true
-       and p.deleted_at is null and p.is_active=true
-       and p.broadcast_at > now() - interval '3 minutes'
-       and p.broadcast_lat is not null and p.broadcast_lon is not null
-       and s.is_active=true
-       and s.kyc_status='VERIFIED'
-       and s.onboarding_status='approved'
-       and coalesce(s.is_blocklisted, false)=false
-       and not (s.required_photos_uploaded is true and s.photos_approved is false)
-       and 6371 * 2 * asin(sqrt(
-         power(sin(radians((p.broadcast_lat::numeric-$1::numeric)/2)),2) +
-         cos(radians($1::numeric))*cos(radians(p.broadcast_lat::numeric))*
-         power(sin(radians((p.broadcast_lon::numeric-$2::numeric)/2)),2)
-       )) <= 10
-     order by distance_km asc`,
-    [lat, lon, ROLES.THELA_VENDOR],
+     where p.default_role = $3
+       and p.is_broadcasting = true
+       and p.deleted_at is null
+       and coalesce(p.is_active, true) = true
+       and p.broadcast_at > now() - interval '15 minutes'
+       and (
+         $1::numeric is null or $2::numeric is null or p.broadcast_lat is null or p.broadcast_lon is null
+         or 6371 * 2 * asin(sqrt(
+           power(sin(radians((p.broadcast_lat::numeric-$1::numeric)/2)),2) +
+           cos(radians($1::numeric))*cos(radians(p.broadcast_lat::numeric))*
+           power(sin(radians((p.broadcast_lon::numeric-$2::numeric)/2)),2)
+         )) <= 10
+       )
+     order by distance_km asc nulls last, p.broadcast_at desc`,
+    [hasCoords ? lat : null, hasCoords ? lon : null, ROLES.THELA_VENDOR],
   );
   return res.json({ success: true, data: { data: rows } });
 }));

@@ -26,22 +26,25 @@ async function ollamaGenerate({ model, prompt, images }) {
 
 async function geminiAnalyzeImage({ imageBase64, mimeType }) {
   if (!env.geminiApiKey) return null;
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 20000);
-  try {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${env.geminiApiKey}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{
-            parts: [
-              {
-                inline_data: { mime_type: mimeType || "image/jpeg", data: imageBase64 },
-              },
-              {
-                text: `You are a product catalog assistant for a hyperlocal Indian grocery/retail store.
+  const cleanBase64 = String(imageBase64 || "").replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/i, "");
+  const modelsToTry = [...new Set([env.geminiModel, "gemini-2.5-flash", "gemini-2.0-flash"].filter(Boolean))];
+  for (const model of modelsToTry) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 20000);
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${env.geminiApiKey}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{
+              parts: [
+                {
+                  inline_data: { mime_type: mimeType || "image/jpeg", data: cleanBase64 },
+                },
+                {
+                  text: `You are a product catalog assistant for a hyperlocal Indian grocery, street-cart (thela), and retail store.
 
 Analyze this product image and extract the following details. Return ONLY a valid JSON object with these exact fields:
 {
@@ -54,25 +57,27 @@ Analyze this product image and extract the following details. Return ONLY a vali
 
 If the price is not visible on the product, estimate a reasonable retail price in Indian Rupees.
 Return only the JSON object, no other text.`,
-              },
-            ],
-          }],
-          generationConfig: { maxOutputTokens: 300, temperature: 0.2 },
-        }),
-        signal: controller.signal,
-      }
-    );
-    if (!res.ok) return null;
-    const json = await res.json();
-    const text = json?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
-    const match = text.match(/\{[\s\S]*\}/);
-    if (!match) return null;
-    return JSON.parse(match[0]);
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timeout);
+                },
+              ],
+            }],
+            generationConfig: { maxOutputTokens: 350, temperature: 0.2 },
+          }),
+          signal: controller.signal,
+        },
+      );
+      if (!res.ok) continue;
+      const json = await res.json();
+      const text = json?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
+      const match = text.match(/\{[\s\S]*\}/);
+      if (!match) continue;
+      return JSON.parse(match[0]);
+    } catch {
+      // Try next fallback model
+    } finally {
+      clearTimeout(timeout);
+    }
   }
+  return null;
 }
 
 export async function analyzeProductImage(req, res) {

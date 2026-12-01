@@ -1,0 +1,297 @@
+import { useCallback, useEffect, useState } from "react";
+import { KeyRound, Loader2, MapPin, RadioTower, Wallet, Zap } from "lucide-react";
+import {
+  createThelaReservationRazorpayOrder,
+  getMyThelaReservations,
+  getNearbyThelas,
+  reserveThelaItem,
+} from "@/lib/api";
+import { getFriendlyErrorMessage } from "@/lib/error-utils";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+
+function loadRazorpayCheckoutScript() {
+  if (typeof window === "undefined") return Promise.reject(new Error("Browser required"));
+  if (window.Razorpay) return Promise.resolve(window.Razorpay);
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector('script[src="https://checkout.razorpay.com/v1/checkout.js"]');
+    if (existing) {
+      existing.addEventListener("load", () => resolve(window.Razorpay));
+      existing.addEventListener("error", () => reject(new Error("Could not load Razorpay")));
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.async = true;
+    script.onload = () => resolve(window.Razorpay);
+    script.onerror = () => reject(new Error("Could not load Razorpay"));
+    document.body.appendChild(script);
+  });
+}
+
+export default function NearbyThelasSection({ userCoords, onWalletChanged, showToast }) {
+  const [thelas, setThelas] = useState([]);
+  const [myReservations, setMyReservations] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [reservingItemId, setReservingItemId] = useState(null);
+  const [quantities, setQuantities] = useState({});
+  const [latestOtpBanner, setLatestOtpBanner] = useState(null);
+
+  const loadData = useCallback(async () => {
+    try {
+      const [nearbyRes, myRes] = await Promise.all([
+        getNearbyThelas(userCoords?.lat, userCoords?.lng),
+        getMyThelaReservations().catch(() => ({ data: [] })),
+      ]);
+      const list = Array.isArray(nearbyRes?.data?.data) ? nearbyRes.data.data : [];
+      setThelas(list);
+      setMyReservations(Array.isArray(myRes?.data) ? myRes.data : []);
+    } catch {
+      // Keep quiet if none live
+    } finally {
+      setLoading(false);
+    }
+  }, [userCoords?.lat, userCoords?.lng]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const getQty = (itemId, maxStock) => {
+    const raw = Number(quantities[itemId] ?? 1);
+    return Math.min(Math.max(1, raw), Math.max(1, Number(maxStock || 1)));
+  };
+
+  const handleReserveWallet = async (item) => {
+    const qty = getQty(item.id, item.stockQty);
+    setReservingItemId(item.id);
+    try {
+      const res = await reserveThelaItem(item.id, { quantity: qty, paymentMethod: "wallet" });
+      const data = res?.data;
+      setLatestOtpBanner({
+        otpCode: data?.otpCode,
+        itemName: data?.itemName || item.name,
+        thelaName: data?.thelaName || "Street Cart",
+        quantity: qty,
+        unit: item.unit,
+      });
+      showToast?.(`Reserved! Share OTP ${data?.otpCode} with the Thela seller at your door.`);
+      onWalletChanged?.();
+      await loadData();
+    } catch (err) {
+      showToast?.(getFriendlyErrorMessage(err, "Could not reserve with wallet."), "error");
+    } finally {
+      setReservingItemId(null);
+    }
+  };
+
+  const handleReserveRazorpay = async (item) => {
+    const qty = getQty(item.id, item.stockQty);
+    setReservingItemId(item.id);
+    try {
+      const orderRes = await createThelaReservationRazorpayOrder(item.id, qty);
+      const orderData = orderRes?.data;
+      const RazorpayCtor = await loadRazorpayCheckoutScript();
+      await new Promise((resolve, reject) => {
+        const rzp = new RazorpayCtor({
+          key: orderData.keyId,
+          amount: orderData.amountPaise,
+          currency: "INR",
+          name: "BlipOut Thela Reservation",
+          description: `₹5 reservation fee for ${qty} ${item.unit} ${item.name}`,
+          order_id: orderData.razorpayOrderId,
+          handler: async (payment) => {
+            try {
+              const verifyRes = await reserveThelaItem(item.id, {
+                quantity: qty,
+                paymentMethod: "razorpay",
+                razorpayOrderId: payment.razorpay_order_id,
+                razorpayPaymentId: payment.razorpay_payment_id,
+                razorpaySignature: payment.razorpay_signature,
+              });
+              const data = verifyRes?.data;
+              setLatestOtpBanner({
+                otpCode: data?.otpCode,
+                itemName: data?.itemName || item.name,
+                thelaName: data?.thelaName || "Street Cart",
+                quantity: qty,
+                unit: item.unit,
+              });
+              showToast?.(`Reserved! Share OTP ${data?.otpCode} with the Thela seller.`);
+              await loadData();
+              resolve();
+            } catch (err) {
+              reject(err);
+            }
+          },
+          modal: {
+            ondismiss: () => reject(new Error("Payment cancelled.")),
+          },
+        });
+        rzp.open();
+      });
+    } catch (err) {
+      if (err?.message !== "Payment cancelled.") {
+        showToast?.(getFriendlyErrorMessage(err, "Could not complete ₹5 reservation."), "error");
+      }
+    } finally {
+      setReservingItemId(null);
+    }
+  };
+
+  const activeReservations = myReservations.filter((r) => r.status === "reserved");
+
+  if (!loading && thelas.length === 0 && activeReservations.length === 0 && !latestOtpBanner) {
+    return null;
+  }
+
+  return (
+    <section className="mb-8 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5">
+          <span className="grid size-9 place-items-center rounded-xl bg-[#f0eeff] text-[#4f46e5]">
+            <RadioTower className="size-4" />
+          </span>
+          <div>
+            <h2 className="text-lg font-bold text-[#131b2e]" style={{ fontFamily: "var(--font-display)" }}>
+              Live Street Carts (Thelas)
+            </h2>
+            <p className="text-xs text-[#464555]">
+              Reserve fresh items for ₹5 · Pay the seller at your doorstep with OTP
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {latestOtpBanner ? (
+        <div className="rounded-3xl border border-[#4f46e5]/25 bg-[#f5f3ff] p-5 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#4f46e5]">
+                Reservation Confirmed (₹5 BlipOut Fee Paid)
+              </p>
+              <p className="mt-1 text-base font-bold text-[#131b2e]">
+                {latestOtpBanner.quantity} {latestOtpBanner.unit} × {latestOtpBanner.itemName} ({latestOtpBanner.thelaName})
+              </p>
+              <p className="mt-1 text-sm text-[#464555]">
+                Share this OTP when the Thela seller arrives at your door:
+              </p>
+            </div>
+            <div className="flex items-center gap-2 rounded-2xl bg-[#4f46e5] px-5 py-3 text-white">
+              <KeyRound className="size-5" />
+              <span className="text-2xl font-extrabold tracking-[0.25em]">{latestOtpBanner.otpCode}</span>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {activeReservations.length > 0 ? (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {activeReservations.map((res) => (
+            <div key={res.id} className="flex items-center justify-between gap-3 rounded-2xl border border-[#4f46e5]/15 bg-white p-4 shadow-sm">
+              <div>
+                <p className="text-sm font-bold text-[#131b2e]">
+                  {res.quantity} {res.item_unit} × {res.item_name}
+                </p>
+                <p className="text-xs text-[#464555]">
+                  {res.thela_name} {res.thela_area ? `· ${res.thela_area}` : ""}
+                </p>
+              </div>
+              <Badge className="rounded-xl bg-[#f0eeff] px-3 py-1.5 text-sm font-extrabold tracking-widest text-[#4f46e5]">
+                OTP: {res.otp_code}
+              </Badge>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
+      {thelas.length > 0 ? (
+        <div className="grid gap-4 md:grid-cols-2">
+          {thelas.map((thela) => (
+            <div key={thela.thela_user_id} className="rounded-3xl border border-[#131b2e]/8 bg-white p-5 shadow-[0_2px_10px_rgba(30,22,51,0.06)]">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-base font-bold text-[#131b2e]">{thela.business_name}</h3>
+                    <Badge className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
+                      LIVE
+                    </Badge>
+                  </div>
+                  <p className="mt-1 flex items-center gap-1 text-xs text-[#464555]">
+                    <MapPin className="size-3.5 text-[#4f46e5]" />
+                    {thela.locality_name || thela.address_line_1 || "Broadcasting nearby"}
+                    {thela.distance_km != null ? ` · ${Number(thela.distance_km).toFixed(1)} km` : ""}
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-4 space-y-3">
+                {(Array.isArray(thela.items) ? thela.items : []).length === 0 ? (
+                  <p className="rounded-2xl bg-[#faf8ff] p-3 text-xs text-[#464555]">
+                    No items listed on this cart yet.
+                  </p>
+                ) : (
+                  thela.items.map((item) => {
+                    const qty = getQty(item.id, item.stockQty);
+                    const isBusy = reservingItemId === item.id;
+                    return (
+                      <div key={item.id} className="rounded-2xl border border-[#131b2e]/8 bg-[#faf8ff] p-3.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <p className="font-semibold text-[#131b2e]">{item.name}</p>
+                            <p className="text-xs text-[#464555]">
+                              ₹{Number(item.priceRupees || 0).toLocaleString("en-IN")} / {item.unit} · {item.stockQty} {item.unit} available
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setQuantities((p) => ({ ...p, [item.id]: Math.max(1, qty - 1) }))}
+                              className="grid size-8 place-items-center rounded-lg border border-[#131b2e]/12 bg-white text-sm font-bold"
+                            >
+                              -
+                            </button>
+                            <span className="min-w-6 text-center text-sm font-bold">{qty}</span>
+                            <button
+                              type="button"
+                              onClick={() => setQuantities((p) => ({ ...p, [item.id]: Math.min(item.stockQty, qty + 1) }))}
+                              className="grid size-8 place-items-center rounded-lg border border-[#131b2e]/12 bg-white text-sm font-bold"
+                            >
+                              +
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="mt-3 grid grid-cols-2 gap-2">
+                          <Button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => handleReserveRazorpay(item)}
+                            className="min-h-10 rounded-xl bg-[#4f46e5] text-xs font-semibold text-white hover:bg-[#4338ca]"
+                          >
+                            {isBusy ? <Loader2 className="mr-1.5 size-3.5 animate-spin" /> : <Zap className="mr-1.5 size-3.5" />}
+                            Reserve · ₹5
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={isBusy}
+                            onClick={() => handleReserveWallet(item)}
+                            className="min-h-10 rounded-xl border-[#4f46e5]/25 text-xs font-semibold text-[#4f46e5] hover:bg-[#f0eeff]"
+                          >
+                            <Wallet className="mr-1.5 size-3.5" />
+                            Wallet · ₹5
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </section>
+  );
+}

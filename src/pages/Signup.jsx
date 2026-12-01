@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useAutoTranslate } from "@/hooks/useAutoTranslate";
 import { Link, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { CheckCircle2, Eye, EyeOff, FileText, Gift, ShieldCheck, ShoppingBag, Store } from "lucide-react";
+import { CheckCircle2, Eye, EyeOff, FileText, Gift, MapPin, ShieldCheck, ShoppingBag, Store } from "lucide-react";
 import { useAuth, useHostedAuthActions } from "@/lib/auth-hooks";
 import { acceptTnc, sendPhoneOtp } from "@/lib/api";
 import { getFriendlyErrorMessage } from "@/lib/error-utils";
@@ -42,6 +42,11 @@ const SIGNUP_TERMS_BY_ROLE = {
     "Stores manage their own fulfilment and decide whether to offer delivery. BlipOut does not arrange, manage, monitor, or guarantee delivery. Commission, payout settlement timelines, and refund rules apply to platform transactions.",
     "Stores may be hidden or removed for fake content, unsafe goods, repeated disputes, non-fulfilment, or serious policy violations.",
   ],
+  [USER_ROLES.THELA_VENDOR]: [
+    "Thela (street cart) accounts are strictly for mobile push-cart sellers and are separate from fixed-location stores.",
+    "Customers pay a ₹5 BlipOut reservation fee to hold items; you collect the item price directly at the customer's doorstep after verifying their 4-digit OTP.",
+    "Thela accounts do not use store order dispatch or store onboarding.",
+  ],
 };
 
 const SIGNUP_META_BY_ROLE = {
@@ -60,6 +65,14 @@ const SIGNUP_META_BY_ROLE = {
     panelLabel: "Store access",
     panelTitle: "Set up your store account.",
     panelBody: "Your account opens the store onboarding and owner dashboard.",
+  },
+  [USER_ROLES.THELA_VENDOR]: {
+    eyebrow: "Thela seller signup",
+    title: "Create your street cart account.",
+    description: "Share your live street location, list daily stock, and verify ₹5 reservations with OTP.",
+    panelLabel: "Thela access",
+    panelTitle: "Run your street cart on BlipOut.",
+    panelBody: "Your account opens the dedicated Thela workspace — completely separate from regular stores.",
   },
 };
 
@@ -444,10 +457,11 @@ export default function Signup({ initialRole }) {
 
                 <div className="mt-5">
                   <p className="mb-2 text-xs font-bold uppercase tracking-[0.14em] text-[#9896ad]">{tx("Account type")}</p>
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-3 gap-2.5">
                     {[
                       { id: USER_ROLES.CUSTOMER, label: "Customer", desc: "Browse & shop", Icon: ShoppingBag },
                       { id: USER_ROLES.STORE_OWNER, label: "Store", desc: "Sell & manage", Icon: Store },
+                      { id: USER_ROLES.THELA_VENDOR, label: "Thela", desc: "Cart & reserve", Icon: MapPin },
                     ].map(({ id, label, desc, Icon }) => (
                       <button
                         key={id}

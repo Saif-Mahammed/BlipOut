@@ -144,13 +144,14 @@ export async function scanProduct({ actor, imageBase64, mimeType, storeId }) {
     throw new AppError("AI product scan is disabled.", 403, "AI_SCAN_DISABLED");
   }
   const vendor = await getVendorForActor(actor, storeId);
-  if (!vendor) throw new AppError("Vendor profile not found.", 404, "VENDOR_NOT_FOUND");
+  const vendorId = vendor?.id || (actor?.profile?.default_role === "thela_vendor" ? actor.profile.id : null);
+  if (!vendorId) throw new AppError("Vendor profile not found.", 404, "VENDOR_NOT_FOUND");
 
   const normalizedImage = String(imageBase64 || "").replace(/^data:image\/[a-zA-Z+.-]+;base64,/i, "");
   if (!normalizedImage || normalizedImage.length > 12_000_000) {
     throw new AppError("The product image is empty or too large.", 413, "AI_SCAN_IMAGE_INVALID");
   }
-  const usage = await getRemainingScans(vendor.id);
+  const usage = await getRemainingScans(vendorId);
   const paidEnabled = await getConfigBoolean("ai_scan_paid_enabled", true);
   if (usage.remaining <= 0 || (usage.freeRemaining <= 0 && !paidEnabled)) {
     throw new AppError("No AI product scans are available for this month.", 402, "AI_SCAN_LIMIT_REACHED");
@@ -158,8 +159,8 @@ export async function scanProduct({ actor, imageBase64, mimeType, storeId }) {
 
   const wasFree = usage.freeRemaining > 0;
   const amountCharged = wasFree ? 0 : await getConfigNumber("ai_scan_price_per_scan", 1);
-  const provider = await getConfigValue("ai_scan_provider", "openai");
-  const fallback = await getConfigValue("ai_scan_fallback_provider", "gemini");
+  const provider = await getConfigValue("ai_scan_provider", "gemini");
+  const fallback = await getConfigValue("ai_scan_fallback_provider", env.openaiApiKey ? "openai" : "gemini");
   const scanWithProvider = (selectedProvider) => selectedProvider === "openai"
     ? callOpenAIVision(normalizedImage, mimeType)
     : callGeminiVision(normalizedImage, mimeType);
@@ -188,8 +189,8 @@ export async function scanProduct({ actor, imageBase64, mimeType, storeId }) {
         values ($1,$2,$3,$4,$5,$6,$7,$8)
       `,
       [
-        vendor.id,
-        vendor.vendor_type || "KIRANA",
+        vendorId,
+        vendor?.vendor_type || (actor?.profile?.default_role === "thela_vendor" ? "THELA" : "KIRANA"),
         providerUsed,
         wasFree,
         amountCharged,

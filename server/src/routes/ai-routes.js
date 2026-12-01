@@ -18,7 +18,7 @@ router.post(
     max: env.rateLimitAiMax,
   }),
   requireAuth,
-  requireRole(ROLES.CUSTOMER, ROLES.STORE_OWNER),
+  requireRole(ROLES.CUSTOMER, ROLES.STORE_OWNER, ROLES.THELA_VENDOR),
   validate({ body: chatRequestSchema }),
   asyncHandler(postAssistantChat),
 );

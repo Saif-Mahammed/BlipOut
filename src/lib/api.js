@@ -807,6 +807,83 @@ export function updateThelaBroadcast(payload) {
   });
 }
 
+export function getThelaItems() {
+  return apiRequest("/api/v1/thela/items", { role: USER_ROLES.THELA_VENDOR });
+}
+
+export function createThelaItem(payload) {
+  return apiRequest("/api/v1/thela/items", {
+    method: "POST",
+    body: payload,
+    role: USER_ROLES.THELA_VENDOR,
+  });
+}
+
+export function updateThelaItem(itemId, payload) {
+  return apiRequest(`/api/v1/thela/items/${itemId}`, {
+    method: "PATCH",
+    body: payload,
+    role: USER_ROLES.THELA_VENDOR,
+  });
+}
+
+export function deleteThelaItem(itemId) {
+  return apiRequest(`/api/v1/thela/items/${itemId}`, {
+    method: "DELETE",
+    role: USER_ROLES.THELA_VENDOR,
+  });
+}
+
+export function getThelaReservations() {
+  return apiRequest("/api/v1/thela/reservations", { role: USER_ROLES.THELA_VENDOR });
+}
+
+export function lookupThelaOtp(otp) {
+  return apiRequest("/api/v1/thela/reservations/lookup-otp", {
+    method: "POST",
+    body: { otp },
+    role: USER_ROLES.THELA_VENDOR,
+  });
+}
+
+export function verifyThelaOtp(otp, reservationId = null) {
+  return apiRequest("/api/v1/thela/reservations/verify-otp", {
+    method: "POST",
+    body: reservationId ? { otp, reservationId } : { otp },
+    role: USER_ROLES.THELA_VENDOR,
+  });
+}
+
+export function getMyThelaReservations() {
+  return apiRequest("/api/v1/thela/my-reservations", { role: USER_ROLES.CUSTOMER });
+}
+
+export function getNearbyThelas(lat, lon) {
+  const params = new URLSearchParams();
+  if (Number.isFinite(lat) && Number.isFinite(lon)) {
+    params.set("lat", String(lat));
+    params.set("lon", String(lon));
+  }
+  const qs = params.toString();
+  return apiRequest(`/api/v1/public/thela/nearby${qs ? `?${qs}` : ""}`, { skipAuth: true });
+}
+
+export function createThelaReservationRazorpayOrder(itemId, quantity = 1) {
+  return apiRequest(`/api/v1/thela/items/${itemId}/reserve/razorpay-order`, {
+    method: "POST",
+    body: { quantity },
+    role: USER_ROLES.CUSTOMER,
+  });
+}
+
+export function reserveThelaItem(itemId, payload) {
+  return apiRequest(`/api/v1/thela/items/${itemId}/reserve`, {
+    method: "POST",
+    body: payload,
+    role: USER_ROLES.CUSTOMER,
+  });
+}
+
 export function sendAssistantChat(payload, role) {
   const cleanedContext = payload?.context
     ? Object.fromEntries(

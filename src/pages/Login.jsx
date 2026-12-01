@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useAutoTranslate } from "@/hooks/useAutoTranslate";
 import { Link, useNavigate } from "react-router-dom";
 import { Building2, Compass, Eye, EyeOff, Loader2 } from "lucide-react";
-import { useAuth, useHostedAuthActions } from "@/lib/auth-hooks";
+import { useAuth, useHostedAuthActions, useUser } from "@/lib/auth-hooks";
 import { getFriendlyErrorMessage } from "@/lib/error-utils";
 import { AuthShell } from "@/components/brand/AuthShell";
 import { Badge } from "@/components/ui/badge";
@@ -71,11 +71,19 @@ function safeLocalStorageSet(key, value) {
 export default function Login({ role: initialRole }) {
   const { tx } = useAutoTranslate();
 
-  const { isSignedIn } = useAuth();
+  const { isLoaded, isSignedIn } = useAuth();
+  const { user } = useUser();
   const { login } = useHostedAuthActions();
   const navigate = useNavigate();
   const role = normalizeRole(initialRole) || USER_ROLES.CUSTOMER;
   const [isRedirecting, setIsRedirecting] = useState(false);
+
+  useEffect(() => {
+    if (isLoaded && isSignedIn && !isRedirecting) {
+      const signedInRole = normalizeRole(user?.role || user?.publicMetadata?.role || role);
+      navigate(getDashboardRoute(signedInRole), { replace: true });
+    }
+  }, [isLoaded, isSignedIn, isRedirecting, navigate, role, user]);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);

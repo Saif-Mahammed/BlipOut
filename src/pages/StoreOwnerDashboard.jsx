@@ -7019,6 +7019,14 @@ const StoreOwnerDashboardContent = () => {
               <Separator className="my-3 sm:my-4" />
 
               <Button
+                variant="outline"
+                className="mb-2 w-full justify-center gap-2 border-red-200 bg-red-50 p-2 text-xs font-semibold text-red-700 hover:bg-red-100 sm:p-3"
+                onClick={() => navigate(ROUTES.DELETE_ACCOUNT)}
+              >
+                Delete Store Account
+              </Button>
+
+              <Button
                 variant="destructive"
                 className="w-full justify-center bg-[#efe0d2] p-2 text-[#171b1a] hover:bg-[#e7d3c2] sm:p-3"
                 onClick={async () => {

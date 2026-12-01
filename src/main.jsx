@@ -26,6 +26,7 @@ import {
 const App = React.lazy(() => import("./App"));
 const RoleHome = React.lazy(() => import("./pages/RoleHome"));
 const StoreOwnerDashboard = React.lazy(() => import("./pages/StoreOwnerDashboard"));
+const ThelaDashboard = React.lazy(() => import("./pages/ThelaDashboard"));
 const UserDashboard = React.lazy(() => import("./pages/UserDashboard"));
 const Login = React.lazy(() => import("./pages/Login"));
 const Signup = React.lazy(() => import("./pages/Signup"));
@@ -375,15 +376,31 @@ const UnifiedDashboard = () => {
       ? normalizeRole(snapshotRole)
       : normalizeRole(safeStorageGet(window.localStorage, STORAGE_KEYS.USER_ROLE));
 
-  if (userRole === USER_ROLES.STORE_OWNER || userRole === USER_ROLES.THELA_VENDOR) {
+  if (userRole === USER_ROLES.THELA_VENDOR) {
+    return <ThelaDashboard />;
+  }
+  if (userRole === USER_ROLES.STORE_OWNER) {
     return <StoreOwnerDashboard />;
+  }
+  if (userRole === USER_ROLES.ADMIN) {
+    return <SafeNavigate to={ROUTES.ADMIN} replace />;
   }
   return <UserDashboard />;
 };
 
 const HostAwareHome = () => {
+  const { isLoaded, isSignedIn } = useAuth();
+  const { user } = useUser();
   const roleForHost =
     typeof window !== "undefined" ? getRoleForProductHost(window.location.hostname) : null;
+
+  if (isLoaded && isSignedIn) {
+    const snapshotRole = user?.role || user?.publicMetadata?.role;
+    const activeRole = snapshotRole
+      ? normalizeRole(snapshotRole)
+      : normalizeRole(safeStorageGet(window.localStorage, STORAGE_KEYS.USER_ROLE));
+    return <SafeNavigate to={getDashboardRoute(activeRole)} replace />;
+  }
 
   if (roleForHost) {
     return <RoleHome role={roleForHost} />;
