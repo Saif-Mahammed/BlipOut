@@ -6,7 +6,8 @@ import {
   Polyline,
   useJsApiLoader,
 } from "@react-google-maps/api";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { getPublicMapsConfig } from "@/lib/api";
 
 const LIBRARIES = ["places"];
 const DEFAULT_MAP_OPTIONS = {
@@ -49,21 +50,89 @@ export default function GoogleMap({
   zoom = 15,
   className = "w-full h-64 rounded-2xl",
 }) {
-  const [activeMarkerIndex, setActiveMarkerIndex] = useState(null);
-  const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "";
-  const { isLoaded } = useJsApiLoader({
-    googleMapsApiKey: apiKey,
-    libraries: LIBRARIES,
-  });
+  const configuredApiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY?.trim() || "";
+  const hasCenter = Boolean(center);
+  const [apiKey, setApiKey] = useState(configuredApiKey);
+  const [isLoadingKey, setIsLoadingKey] = useState(!configuredApiKey);
+  const [keyError, setKeyError] = useState("");
+
+  useEffect(() => {
+    if (configuredApiKey || !hasCenter) return undefined;
+
+    let isCurrent = true;
+    getPublicMapsConfig()
+      .then((response) => {
+        const runtimeKey = response?.data?.apiKey?.trim();
+        if (!isCurrent) return;
+        if (runtimeKey) {
+          setApiKey(runtimeKey);
+        } else {
+          setKeyError("Google Maps is not configured for this app.");
+        }
+      })
+      .catch(() => {
+        if (isCurrent) setKeyError("Could not load Google Maps configuration. Please try again later.");
+      })
+      .finally(() => {
+        if (isCurrent) setIsLoadingKey(false);
+      });
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [configuredApiKey, hasCenter]);
 
   if (!center) {
     return <div className={`grid place-items-center bg-gray-100 text-sm text-gray-500 ${className}`}>Map unavailable</div>;
   }
 
   if (!apiKey) {
+    const message = isLoadingKey ? "Loading map…" : keyError || "Google Maps is not configured for this app.";
     return (
       <div className={`grid place-items-center bg-[#f2f3ff] px-4 text-center text-sm text-[#464555] ${className}`}>
-        <span>Map key missing. Location: {center.lat.toFixed(5)}, {center.lng.toFixed(5)}</span>
+        <span>{message} Location: {center.lat.toFixed(5)}, {center.lng.toFixed(5)}</span>
+      </div>
+    );
+  }
+
+  return (
+    <LoadedGoogleMap
+      center={center}
+      children={children}
+      circles={circles}
+      markers={markers}
+      polylines={polylines}
+      draggableMarker={draggableMarker}
+      onMarkerDrag={onMarkerDrag}
+      zoom={zoom}
+      className={className}
+      apiKey={apiKey}
+    />
+  );
+}
+
+function LoadedGoogleMap({
+  center,
+  children,
+  circles,
+  markers,
+  polylines,
+  draggableMarker,
+  onMarkerDrag,
+  zoom,
+  className,
+  apiKey,
+}) {
+  const [activeMarkerIndex, setActiveMarkerIndex] = useState(null);
+  const { isLoaded, loadError } = useJsApiLoader({
+    googleMapsApiKey: apiKey,
+    libraries: LIBRARIES,
+  });
+
+  if (loadError) {
+    return (
+      <div className={`grid place-items-center bg-[#f2f3ff] px-4 text-center text-sm text-[#464555] ${className}`}>
+        <span>Google Maps could not load. Check the API key and website restrictions.</span>
       </div>
     );
   }

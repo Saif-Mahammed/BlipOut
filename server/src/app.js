@@ -198,9 +198,15 @@ app.use((req, res, next) => {
 app.post("/webhooks/telegram", express.json({ limit: "20kb" }), asyncHandler(receiveTelegramUpdate));
 app.use("/webhooks", express.raw({ type: "application/json", limit: "512kb" }), razorpayWebhook);
 app.post("/api/razorpay/webhook", express.raw({ type: "application/json", limit: "512kb" }), razorpayWebhookLimiter, handleRazorpayWebhook);
-// Vision routes handle their own body parsing (15mb for images); skip global parser for them
+// Vision and thela routes handle their own body parsing (for images); skip global parser for them
 app.use((req, _res, next) => {
-  if (req.path.startsWith("/api/v1/vision") || req.path.startsWith("/api/v1/vendor/ai-scan")) return next();
+  if (
+    req.path.startsWith("/api/v1/vision") ||
+    req.path.startsWith("/api/v1/vendor/ai-scan") ||
+    req.path.startsWith("/api/v1/thela")
+  ) {
+    return next();
+  }
   express.json({ limit: "100kb" })(req, _res, next);
 });
 app.use(cookieParser());

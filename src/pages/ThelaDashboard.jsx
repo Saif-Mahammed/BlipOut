@@ -9,8 +9,10 @@ import {
   MapPin,
   Minus,
   Package,
+  Pencil,
   Plus,
   RadioTower,
+  Save,
   Sparkles,
   Trash2,
 } from "lucide-react";
@@ -25,15 +27,70 @@ import {
   lookupThelaOtp,
   updateThelaBroadcast,
   updateThelaItem,
+  updateSessionProfile,
   verifyThelaOtp,
 } from "@/lib/api";
 import { ROUTES } from "@/lib/app-config";
+import { updateLocalAuthSnapshot } from "@/lib/auth-storage";
 import { getFriendlyErrorMessage } from "@/lib/error-utils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
 const UNIT_OPTIONS = ["kg", "g", "piece", "dozen", "litre", "pack"];
 const CATEGORY_OPTIONS = ["Vegetables", "Fruits", "Groceries", "Snacks", "Beverages", "Dairy", "Other"];
+const MAX_PRODUCT_PHOTO_BYTES = 1_400_000;
+
+async function compressProductPhoto(file) {
+  let image;
+  let objectUrl;
+  try {
+    if (typeof createImageBitmap === "function") {
+      image = await createImageBitmap(file);
+    } else {
+      objectUrl = URL.createObjectURL(file);
+      image = await new Promise((resolve, reject) => {
+        const element = new Image();
+        element.onload = () => resolve(element);
+        element.onerror = () => reject(new Error("Could not read this image."));
+        element.src = objectUrl;
+      });
+    }
+
+    const originalWidth = image.width;
+    const originalHeight = image.height;
+    if (!originalWidth || !originalHeight) throw new Error("Choose a valid image file.");
+    let scale = Math.min(1, 1280 / Math.max(originalWidth, originalHeight));
+    const qualities = [0.84, 0.74, 0.64];
+
+    for (let resizeAttempt = 0; resizeAttempt < 4; resizeAttempt += 1) {
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(originalWidth * scale));
+      canvas.height = Math.max(1, Math.round(originalHeight * scale));
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("Photo processing is unavailable in this browser.");
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+
+      for (const quality of qualities) {
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+        if (!blob) continue;
+        if (blob.size <= MAX_PRODUCT_PHOTO_BYTES) {
+          return await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : "");
+            reader.onerror = () => reject(new Error("Could not prepare this image."));
+            reader.readAsDataURL(blob);
+          });
+        }
+      }
+      scale *= 0.78;
+    }
+
+    throw new Error("This image is too large to save. Choose a smaller photo.");
+  } finally {
+    image?.close?.();
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+  }
+}
 
 export default function ThelaDashboard() {
   const { user } = useUser();
@@ -42,6 +99,12 @@ export default function ThelaDashboard() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSavingLocation, setIsSavingLocation] = useState(false);
   const [isBroadcasting, setIsBroadcasting] = useState(false);
+  const [displayName, setDisplayName] = useState(user?.fullName || user?.name || "Thela Seller");
+  const [nameDraft, setNameDraft] = useState(user?.fullName || user?.name || "");
+  const [isEditingName, setIsEditingName] = useState(false);
+  const [isSavingName, setIsSavingName] = useState(false);
+  const [nameError, setNameError] = useState("");
+  const [nameMessage, setNameMessage] = useState("");
   const [coordinates, setCoordinates] = useState(null);
   const [area, setArea] = useState("");
   const [address, setAddress] = useState("");
@@ -228,13 +291,13 @@ export default function ThelaDashboard() {
     if (!file) return;
     setItemError("");
     setIsScanningPhoto(true);
-    const reader = new FileReader();
-    reader.onload = async () => {
-      const dataUrl = typeof reader.result === "string" ? reader.result : "";
-      const base64 = dataUrl.split(",")[1];
+    try {
+      if (!file.type.startsWith("image/")) throw new Error("Choose an image file for the product photo.");
+      const dataUrl = await compressProductPhoto(file);
       setNewItem((prev) => ({ ...prev, imageUrl: dataUrl }));
       try {
-        const res = await analyzeProductImage(base64, file.type || "image/jpeg");
+        const base64 = dataUrl.split(",")[1];
+        const res = await analyzeProductImage(base64, "image/jpeg");
         const detected = res?.data;
         if (detected) {
           setNewItem((prev) => ({
@@ -247,12 +310,14 @@ export default function ThelaDashboard() {
           }));
         }
       } catch (err) {
-        setItemError(getFriendlyErrorMessage(err, "AI could not read the photo. You can fill in the fields manually."));
-      } finally {
-        setIsScanningPhoto(false);
+        setItemError(getFriendlyErrorMessage(err, "Photo added. AI could not read it, so enter the item details manually."));
       }
-    };
-    reader.readAsDataURL(file);
+    } catch (err) {
+      setItemError(getFriendlyErrorMessage(err, "Could not prepare this product photo."));
+    } finally {
+      setIsScanningPhoto(false);
+      event.target.value = "";
+    }
   };
 
   const handleAddItem = async (e) => {
@@ -356,7 +421,32 @@ export default function ThelaDashboard() {
     }
   };
 
-  const displayName = user?.fullName || user?.name || "Thela Seller";
+  const handleSaveName = async (event) => {
+    event.preventDefault();
+    const nextName = nameDraft.trim();
+    setNameError("");
+    setNameMessage("");
+    if (nextName.length < 2 || nextName.length > 120) {
+      setNameError("Enter a name between 2 and 120 characters.");
+      return;
+    }
+
+    setIsSavingName(true);
+    try {
+      const response = await updateSessionProfile({ fullName: nextName }, "thela_vendor");
+      const savedName = response?.data?.profile?.full_name || nextName;
+      updateLocalAuthSnapshot({ fullName: savedName, name: savedName });
+      setDisplayName(savedName);
+      setNameDraft(savedName);
+      setIsEditingName(false);
+      setNameMessage("Your name has been updated.");
+    } catch (error) {
+      setNameError(getFriendlyErrorMessage(error, "Could not update your name."));
+    } finally {
+      setIsSavingName(false);
+    }
+  };
+
   const activeReservations = reservations.filter((r) => r.status === "reserved");
 
   return (
@@ -368,12 +458,52 @@ export default function ThelaDashboard() {
             <Badge className="rounded-full bg-[#f0eeff] px-3 py-1 text-xs font-bold uppercase tracking-[0.14em] text-[#4f46e5]">
               BlipOut Thela
             </Badge>
-            <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl" style={{ fontFamily: "var(--font-display)" }}>
-              {displayName}&apos;s Street Cart
-            </h1>
+            <div className="mt-2 flex flex-wrap items-center gap-2.5">
+              <h1 className="text-2xl font-bold tracking-tight sm:text-3xl" style={{ fontFamily: "var(--font-display)" }}>
+                {displayName}&apos;s Street Cart
+              </h1>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setNameDraft(displayName);
+                  setNameError("");
+                  setNameMessage("");
+                  setIsEditingName((open) => !open);
+                }}
+                className="min-h-10 rounded-xl px-3 text-sm font-semibold"
+              >
+                <Pencil className="mr-2 size-4" />
+                Edit name
+              </Button>
+            </div>
             <p className="mt-1 text-sm text-[#464555]">
               Share your live location, list daily stock, and verify ₹5 reservations at the doorstep.
             </p>
+            {isEditingName ? (
+              <form onSubmit={handleSaveName} className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-start">
+                <div className="min-w-0 flex-1">
+                  <label htmlFor="thela-display-name" className="sr-only">Street cart name</label>
+                  <input
+                    id="thela-display-name"
+                    type="text"
+                    autoComplete="name"
+                    maxLength={120}
+                    value={nameDraft}
+                    onChange={(event) => setNameDraft(event.target.value)}
+                    placeholder="Your name"
+                    className="min-h-11 w-full rounded-xl border border-[#131b2e]/15 bg-white px-3 text-base text-[#131b2e] focus:border-[#4f46e5] focus:outline-none focus:ring-2 focus:ring-[#4f46e5]/20"
+                    disabled={isSavingName}
+                  />
+                  {nameError ? <p className="mt-1 text-sm text-red-700" role="alert">{nameError}</p> : null}
+                </div>
+                <Button type="submit" disabled={isSavingName} className="min-h-11 rounded-xl bg-[#4f46e5] px-4 font-semibold text-white hover:bg-[#4338ca]">
+                  {isSavingName ? <Loader2 className="mr-2 size-4 animate-spin" /> : <Save className="mr-2 size-4" />}
+                  Save name
+                </Button>
+              </form>
+            ) : null}
+            {nameMessage && !isEditingName ? <p className="mt-2 text-sm font-medium text-emerald-700" role="status">{nameMessage}</p> : null}
           </div>
           <div className="flex items-center gap-2.5">
             <Link
@@ -549,11 +679,12 @@ export default function ThelaDashboard() {
 
             <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-2xl border border-[#4f46e5]/25 bg-[#f0eeff] px-4 text-sm font-semibold text-[#4f46e5] transition hover:bg-[#e4e0ff]">
               {isScanningPhoto ? <Loader2 className="size-4 animate-spin" /> : <Camera className="size-4" />}
-              <span>{isScanningPhoto ? "AI Reading Photo…" : "AI Photo Auto-Fill"}</span>
-              <Sparkles className="size-3.5" />
-              <input type="file" accept="image/*" capture="environment" className="hidden" onChange={handlePhotoScan} />
+              <span>{isScanningPhoto ? "Processing photo…" : "Add product photo"}</span>
+              <Sparkles className="size-3.5" aria-hidden="true" />
+              <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={handlePhotoScan} aria-label="Add product photo and auto-fill details" />
             </label>
           </div>
+          <p className="mt-2 text-sm text-[#464555]">Customers will see this photo with your item. AI can also fill in the item details.</p>
 
           <form onSubmit={handleAddItem} className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <input
@@ -601,6 +732,19 @@ export default function ThelaDashboard() {
             </Button>
           </form>
 
+          {newItem.imageUrl ? (
+            <div className="mt-4 flex items-center gap-3 rounded-2xl bg-[#faf8ff] p-3">
+              <img src={newItem.imageUrl} alt={`${newItem.name || "Product"} photo preview`} className="size-16 rounded-xl object-cover" />
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-[#131b2e]">Product photo ready</p>
+                <p className="text-xs text-[#464555]">It will appear to customers after you add the item.</p>
+              </div>
+              <Button type="button" variant="outline" onClick={() => setNewItem((prev) => ({ ...prev, imageUrl: "" }))} className="min-h-10 rounded-xl px-3">
+                Remove photo
+              </Button>
+            </div>
+          ) : null}
+
           {itemError ? (
             <p className="mt-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{itemError}</p>
           ) : null}
@@ -608,7 +752,7 @@ export default function ThelaDashboard() {
           <div className="mt-5 space-y-3">
             {items.length === 0 ? (
               <p className="rounded-2xl bg-[#faf8ff] p-5 text-center text-sm text-[#464555]">
-                No items added yet. Use &ldquo;AI Photo Auto-Fill&rdquo; or add an item above.
+                No items added yet. Add a product photo or enter the item details above.
               </p>
             ) : (
               items.map((item) => (
@@ -616,6 +760,9 @@ export default function ThelaDashboard() {
                   key={item.id}
                   className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#131b2e]/8 bg-[#faf8ff] p-4"
                 >
+                  {item.imageUrl ? (
+                    <img src={item.imageUrl} alt={`${item.name} photo`} loading="lazy" className="size-16 rounded-xl object-cover" />
+                  ) : null}
                   <div className="min-w-0 flex-1">
                     <p className="font-bold text-[#131b2e]">{item.name}</p>
                     <p className="mt-0.5 text-sm text-[#464555]">

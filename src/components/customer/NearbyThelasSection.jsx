@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { KeyRound, Loader2, MapPin, RadioTower, Wallet, Zap } from "lucide-react";
+import { KeyRound, Loader2, MapPin, Package, RadioTower, Wallet, Zap } from "lucide-react";
 import {
   createThelaReservationRazorpayOrder,
   getMyThelaReservations,
@@ -237,11 +237,20 @@ export default function NearbyThelasSection({ userCoords, onWalletChanged, showT
                     return (
                       <div key={item.id} className="rounded-2xl border border-[#131b2e]/8 bg-[#faf8ff] p-3.5">
                         <div className="flex items-center justify-between gap-2">
-                          <div>
-                            <p className="font-semibold text-[#131b2e]">{item.name}</p>
-                            <p className="text-xs text-[#464555]">
-                              ₹{Number(item.priceRupees || 0).toLocaleString("en-IN")} / {item.unit} · {item.stockQty} {item.unit} available
-                            </p>
+                          <div className="flex min-w-0 items-center gap-3">
+                            {item.imageUrl ? (
+                              <img src={item.imageUrl} alt={`${item.name} photo`} loading="lazy" className="size-16 shrink-0 rounded-xl object-cover" />
+                            ) : (
+                              <div aria-hidden="true" className="grid size-16 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-[#f0eeff] to-[#e0d9ff] text-lg font-bold text-[#4f46e5]">
+                                {item.name?.charAt(0)?.toUpperCase() || <Package className="size-5" />}
+                              </div>
+                            )}
+                            <div className="min-w-0">
+                              <p className="font-semibold text-[#131b2e]">{item.name}</p>
+                              <p className="text-xs text-[#464555]">
+                                ₹{Number(item.priceRupees || 0).toLocaleString("en-IN")} / {item.unit} · {item.stockQty} {item.unit} available
+                              </p>
+                            </div>
                           </div>
                           <div className="flex items-center gap-1.5">
                             <button

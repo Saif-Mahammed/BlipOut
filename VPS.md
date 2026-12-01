@@ -46,6 +46,7 @@ REDIS_PREFIX=blipout
 RAZORPAY_KEY_ID=replace
 RAZORPAY_KEY_SECRET=replace
 RAZORPAY_WEBHOOK_SECRET=replace
+GOOGLE_MAPS_API_KEY=replace
 ```
 
 Do not commit `.env` files.

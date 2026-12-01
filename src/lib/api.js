@@ -427,6 +427,10 @@ export function getPublicConfig() {
   return apiRequest("/api/v1/public/config");
 }
 
+export function getPublicMapsConfig() {
+  return apiRequest("/api/v1/public/maps/config");
+}
+
 export function getPublicServiceAreas() {
   return apiRequest("/api/v1/public/service-areas");
 }

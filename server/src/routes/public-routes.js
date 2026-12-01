@@ -59,6 +59,14 @@ router.get("/auth/widget-config", asyncHandler(async (_req, res) => {
   });
 }));
 
+router.get("/maps/config", asyncHandler(async (_req, res) => {
+  res.set("Cache-Control", "no-store");
+  res.json({
+    success: true,
+    data: { apiKey: env.googleMapsApiKey || "" },
+  });
+}));
+
 router.use("/auth", authRoutes);
 router.get("/stores", asyncHandler(getPublicStores));
 router.get("/products", asyncHandler(getPublicProducts));

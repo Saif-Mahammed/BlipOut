@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { Router } from "express";
+import express, { Router } from "express";
 import { query } from "../db/pool.js";
 import { withTransaction } from "../db/transaction.js";
 import { requireRole } from "../middleware/require-role.js";
@@ -17,6 +17,7 @@ import { AppError } from "../utils/app-error.js";
 import { asyncHandler } from "../utils/async-handler.js";
 
 const router = Router();
+router.use(express.json({ limit: "3mb" }));
 const THELA_RESERVATION_FEE_PAISE = 500; // ₹5 flat BlipOut reservation fee
 const THELA_RESERVATION_FEE_RUPEES = 5;
 
