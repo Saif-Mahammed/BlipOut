@@ -40,9 +40,23 @@ router.post(
 );
 router.post(
   "/",
-  requireRole(ROLES.STORE_OWNER, ROLES.ADMIN),
+  requireRole(ROLES.CUSTOMER, ROLES.STORE_OWNER, ROLES.THELA_VENDOR, ROLES.ADMIN),
   validate({ body: createStoreSchema }),
-  asyncHandler(registerStore)
+  asyncHandler(async (req, res) => {
+    if (req.auth.profile.default_role === ROLES.THELA_VENDOR) {
+      return res.status(201).json({
+        success: true,
+        data: {
+          id: req.auth.profile.id,
+          owner_user_id: req.auth.profile.id,
+          business_name: req.body.businessName || req.auth.profile.full_name || "Street Cart",
+          vendor_type: "THELA",
+          onboarding_status: "approved",
+        },
+      });
+    }
+    return registerStore(req, res);
+  })
 );
 router.post(
   "/:storeId/logo",

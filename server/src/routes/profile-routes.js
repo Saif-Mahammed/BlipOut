@@ -49,13 +49,12 @@ router.post("/role", asyncHandler(async (req, res) => {
     const { rows } = await client.query(
       `update profiles set default_role=$2, updated_at=now()
        where id=$1 and default_role=$3
-         and created_at >= now() - interval '15 minutes'
          and (phone_verified=true or email_verified=true)
          and deleted_at is null and coalesce(is_active,true)=true
        returning id`,
       [profile.id, requestedRole, ROLES.CUSTOMER],
     );
-    if (!rows[0]) throw new AppError("Account type can only be selected during the first 15 minutes after verified signup.", 403, "PROFILE_ROLE_WINDOW_EXPIRED");
+    if (!rows[0]) throw new AppError("Account type is locked and cannot be changed.", 403, "PROFILE_ROLE_LOCKED");
     await client.query("delete from user_roles where user_id=$1", [profile.id]);
     await client.query(
       `insert into user_roles (user_id, role_id)
