@@ -90,10 +90,10 @@ export async function createStore(client, { actor, input }) {
 
   await client.query(
     `update profiles
-     set default_role = case when default_role = $2 then default_role else $3 end,
+     set default_role = case when default_role = any($2::text[]) then default_role else $3 end,
          updated_at = now()
      where id = $1`,
-    [actor.profile.id, ROLES.ADMIN, ROLES.STORE_OWNER],
+    [actor.profile.id, [ROLES.ADMIN, ROLES.THELA_VENDOR], ROLES.STORE_OWNER],
   );
 
   await client.query(
@@ -104,7 +104,7 @@ export async function createStore(client, { actor, input }) {
       where roles.key = $2
       on conflict (user_id, role_id) do nothing
     `,
-    [actor.profile.id, ROLES.STORE_OWNER]
+    [actor.profile.id, actor.profile.default_role === ROLES.THELA_VENDOR ? ROLES.THELA_VENDOR : ROLES.STORE_OWNER]
   );
 
   const onboardingFee = calculateOperationalFee({
@@ -201,6 +201,7 @@ export async function listPublicStores(client, filters = {}) {
     `
       select
         s.*,
+        case when owner_profile.default_role = 'thela_vendor' then 'THELA' else s.vendor_type end as public_vendor_type,
         case
           when $2::numeric is null or $3::numeric is null or s.latitude is null or s.longitude is null
           then null
@@ -216,6 +217,7 @@ export async function listPublicStores(client, filters = {}) {
           )
         end as distance_meters
       from stores s
+      left join profiles owner_profile on owner_profile.id = s.owner_user_id
       ${whereClause}
       order by
         case when $2::numeric is null or $3::numeric is null or s.latitude is null or s.longitude is null then 0
@@ -249,7 +251,7 @@ export async function listPublicStores(client, filters = {}) {
     delivery_enabled: store.delivery_enabled,
     self_delivery_enabled: store.self_delivery_enabled,
     pickup_enabled: store.pickup_enabled,
-    vendor_type: store.vendor_type,
+    vendor_type: store.public_vendor_type || store.vendor_type,
     store_hours: store.store_hours,
     specials: store.specials,
     specials_updated_at: store.specials_updated_at,

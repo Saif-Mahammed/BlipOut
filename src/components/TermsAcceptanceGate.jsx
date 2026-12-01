@@ -5,7 +5,7 @@ import { ROUTES, STORAGE_KEYS, USER_ROLES, normalizeRole } from "@/lib/app-confi
 import { useAuth, useUser } from "@/lib/auth-hooks";
 
 function termsRouteForRole(role) {
-  if (role === USER_ROLES.STORE_OWNER) return ROUTES.TERMS_STORE;
+  if (role === USER_ROLES.STORE_OWNER || role === USER_ROLES.THELA_VENDOR) return ROUTES.TERMS_STORE;
   return ROUTES.TERMS_CUSTOMER;
 }
 

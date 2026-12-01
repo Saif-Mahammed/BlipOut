@@ -3,6 +3,7 @@ export const APP_NAME = "BlipOut";
 export const USER_ROLES = {
   CUSTOMER: "customer",
   STORE_OWNER: "store_owner",
+  THELA_VENDOR: "thela_vendor",
   ADMIN: "admin",
 };
 
@@ -93,6 +94,7 @@ export const ROUTES = {
 export function getHomeRoute(role) {
   switch (normalizeRole(role)) {
     case USER_ROLES.STORE_OWNER:
+    case USER_ROLES.THELA_VENDOR:
       return ROUTES.STORE_OWNER_HOME;
     case USER_ROLES.CUSTOMER:
     default:
@@ -103,6 +105,7 @@ export function getHomeRoute(role) {
 export function getLoginRoute(role) {
   switch (normalizeRole(role)) {
     case USER_ROLES.STORE_OWNER:
+    case USER_ROLES.THELA_VENDOR:
       return ROUTES.LOGIN_STORE;
     case USER_ROLES.CUSTOMER:
     default:
@@ -113,6 +116,7 @@ export function getLoginRoute(role) {
 export function getSignupRoute(role) {
   switch (normalizeRole(role)) {
     case USER_ROLES.STORE_OWNER:
+    case USER_ROLES.THELA_VENDOR:
       return ROUTES.SIGNUP_STORE;
     case USER_ROLES.CUSTOMER:
     default:
@@ -222,6 +226,7 @@ export function getDashboardRoute(role) {
     case USER_ROLES.ADMIN:
       return ROUTES.ADMIN_DASHBOARD;
     case USER_ROLES.STORE_OWNER:
+    case USER_ROLES.THELA_VENDOR:
     case USER_ROLES.CUSTOMER:
     default:
       return ROUTES.DASHBOARD;

@@ -22,6 +22,7 @@ import vendorRoutes from "./vendor-routes.js";
 import visionRoutes from "./vision-routes.js";
 import walletRoutes from "./wallet-routes.js";
 import waitlistRoutes from "./waitlist-routes.js";
+import thelaRoutes from "./thela-routes.js";
 import { query } from "../db/pool.js";
 import { logoutLocalSession, refreshLocalSession } from "../controllers/auth-controller.js";
 import { asyncHandler } from "../utils/async-handler.js";
@@ -53,6 +54,7 @@ router.use("/loyalty", loyaltyRoutes);
 router.use("/wishlist", wishlistRoutes);
 router.use("/support", supportRoutes);
 router.use("/vendor", vendorRoutes);
+router.use("/thela", thelaRoutes);
 router.use("/partner", (_req, res) => res.status(410).json({
   success: false,
   error: { code: "DELIVERY_OPERATIONS_RETIRED", message: "BlipOut no longer manages delivery-partner workflows." },

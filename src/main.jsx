@@ -375,7 +375,9 @@ const UnifiedDashboard = () => {
       ? normalizeRole(snapshotRole)
       : normalizeRole(safeStorageGet(window.localStorage, STORAGE_KEYS.USER_ROLE));
 
-  if (userRole === USER_ROLES.STORE_OWNER) return <StoreOwnerDashboard />;
+  if (userRole === USER_ROLES.STORE_OWNER || userRole === USER_ROLES.THELA_VENDOR) {
+    return <StoreOwnerDashboard />;
+  }
   return <UserDashboard />;
 };
 
@@ -566,6 +568,7 @@ ReactDOM.createRoot(document.getElementById("root")).render(
               <ProtectedRoute allowedRoles={[
                 USER_ROLES.CUSTOMER,
                 USER_ROLES.STORE_OWNER,
+                USER_ROLES.THELA_VENDOR,
               ]}>
                 <UnifiedDashboard />
               </ProtectedRoute>

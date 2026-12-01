@@ -90,12 +90,15 @@ import {
   MessageSquare,
   Mic,
   Package,
+  MapPin,
+  RadioTower,
   ScanSearch,
   Send,
   ShieldOff,
   Sparkles,
   Star,
   Store,
+  Trash2,
   Wand2,
   X,
 } from "lucide-react";
@@ -119,6 +122,7 @@ import {
   getOrderDetails,
   getSessionBootstrap,
   getSessionProfile,
+  getThelaStatus,
   getProductReservations,
   getStorePayoutSetup,
   getStoreProducts as getBackendStoreProducts,
@@ -132,6 +136,7 @@ import {
   uploadStoreLogo,
   updateStore as updateBackendStore,
   updateStorePayoutSetup,
+  updateThelaBroadcast,
   updateStoreProduct as updateBackendStoreProduct,
   updateOrderStatus as updateBackendOrderStatus,
   requestWalletWithdrawal,
@@ -742,7 +747,186 @@ const COLORS = [
 ];
 
 // Store Owner Dashboard Component
-const StoreOwnerDashboard = () => {
+const ThelaSellerPanel = () => {
+  const { user } = useUser();
+  const { signOut } = useClerk();
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isBroadcasting, setIsBroadcasting] = useState(false);
+  const [coordinates, setCoordinates] = useState(null);
+  const [error, setError] = useState("");
+  const watcherId = useRef(null);
+  const heartbeatTimer = useRef(null);
+  const currentCoordinates = useRef(null);
+  const lastLocationSentAt = useRef(0);
+
+  const stopLocationWatch = useCallback(() => {
+    if (watcherId.current !== null && navigator.geolocation) {
+      navigator.geolocation.clearWatch(watcherId.current);
+      watcherId.current = null;
+    }
+    if (heartbeatTimer.current !== null) {
+      window.clearInterval(heartbeatTimer.current);
+      heartbeatTimer.current = null;
+    }
+  }, []);
+
+  const startLocationWatch = useCallback(() => {
+    if (!navigator.geolocation || watcherId.current !== null) return;
+    watcherId.current = navigator.geolocation.watchPosition(
+      (position) => {
+        const lat = position.coords.latitude;
+        const lng = position.coords.longitude;
+        currentCoordinates.current = { lat, lng };
+        setCoordinates({ lat, lng, updatedAt: new Date().toISOString() });
+        if (Date.now() - lastLocationSentAt.current < 10_000) return;
+        lastLocationSentAt.current = Date.now();
+        updateThelaBroadcast({ isBroadcasting: true, lat, lng }).catch((requestError) => {
+          setError(getFriendlyErrorMessage(requestError, "Live location could not be updated."));
+        });
+      },
+      (locationError) => {
+        setError(locationError.message || "Location access was interrupted. Check your device settings.");
+      },
+      { enableHighAccuracy: true, maximumAge: 10_000, timeout: 20_000 },
+    );
+    heartbeatTimer.current = window.setInterval(() => {
+      const point = currentCoordinates.current;
+      if (!point) return;
+      lastLocationSentAt.current = Date.now();
+      updateThelaBroadcast({ isBroadcasting: true, ...point }).catch((requestError) => {
+        setError(getFriendlyErrorMessage(requestError, "Live location could not be updated."));
+      });
+    }, 60_000);
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    getThelaStatus()
+      .then((response) => {
+        if (!mounted) return;
+        const status = response?.data || {};
+        setIsBroadcasting(Boolean(status.isBroadcasting));
+        if (Number.isFinite(status.lat) && Number.isFinite(status.lng)) {
+          currentCoordinates.current = { lat: status.lat, lng: status.lng };
+          setCoordinates({ lat: status.lat, lng: status.lng, updatedAt: status.locationUpdatedAt });
+        }
+        if (status.isBroadcasting) startLocationWatch();
+      })
+      .catch((requestError) => {
+        if (mounted) setError(getFriendlyErrorMessage(requestError, "Could not load your Thela account."));
+      })
+      .finally(() => {
+        if (mounted) setIsLoading(false);
+      });
+    return () => {
+      mounted = false;
+      stopLocationWatch();
+    };
+  }, [startLocationWatch, stopLocationWatch]);
+
+  const handleBroadcastToggle = async () => {
+    setError("");
+    setIsSaving(true);
+    try {
+      if (isBroadcasting) {
+        await updateThelaBroadcast({ isBroadcasting: false });
+        stopLocationWatch();
+        setIsBroadcasting(false);
+        return;
+      }
+
+      if (!navigator.geolocation) {
+        throw new Error("This device does not support location sharing.");
+      }
+      const position = await new Promise((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(resolve, reject, {
+          enableHighAccuracy: true,
+          maximumAge: 5_000,
+          timeout: 20_000,
+        });
+      });
+      const lat = position.coords.latitude;
+      const lng = position.coords.longitude;
+      currentCoordinates.current = { lat, lng };
+      const response = await updateThelaBroadcast({ isBroadcasting: true, lat, lng });
+      setCoordinates({ lat, lng, updatedAt: response?.data?.locationUpdatedAt || new Date().toISOString() });
+      setIsBroadcasting(true);
+      lastLocationSentAt.current = Date.now();
+      startLocationWatch();
+    } catch (requestError) {
+      setError(getFriendlyErrorMessage(requestError, "Could not update your live location."));
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const displayName = user?.fullName || user?.name || "Thela seller";
+
+  return (
+    <main className="min-h-screen bg-[#faf8ff] px-4 py-6 text-[#131b2e] sm:px-6 sm:py-10">
+      <div className="mx-auto max-w-3xl">
+        <header className="flex items-center justify-between gap-4">
+          <div>
+            <p className="text-sm font-semibold uppercase tracking-[0.18em] text-[#4f46e5]">BlipOut Seller</p>
+            <h1 className="mt-2 text-2xl font-bold sm:text-3xl">Thela workspace</h1>
+            <p className="mt-1 text-sm text-[#464555]">Welcome, {displayName}. Your account stays in the unified seller app.</p>
+          </div>
+          <Button variant="outline" className="min-h-11 rounded-xl" onClick={() => signOut()}>
+            Sign out
+          </Button>
+        </header>
+
+        <section className="mt-7 rounded-3xl bg-white p-5 shadow-[0_2px_8px_rgba(30,22,51,0.06)] sm:p-7" aria-labelledby="thela-live-title">
+          <div className="flex items-start gap-4">
+            <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-[#f0eeff] text-[#4f46e5]">
+              <RadioTower aria-hidden="true" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <h2 id="thela-live-title" className="text-lg font-semibold">Live location</h2>
+              <p className="mt-1 text-sm leading-6 text-[#464555]">
+                Share your current location with customers who follow your street cart. Location sharing stops when you turn it off.
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-5 rounded-2xl border border-[#131b2e]/8 bg-[#faf8ff] p-4">
+            <p className="flex items-center gap-2 text-sm font-semibold">
+              <MapPin className="size-4 text-[#4f46e5]" aria-hidden="true" />
+              {isLoading ? "Checking your live status…" : isBroadcasting ? "You are sharing your location" : "Location sharing is off"}
+            </p>
+            {coordinates ? (
+              <p className="mt-2 pl-6 text-sm text-[#464555]">
+                {coordinates.lat.toFixed(5)}, {coordinates.lng.toFixed(5)}
+                {coordinates.updatedAt ? ` · Updated ${new Date(coordinates.updatedAt).toLocaleTimeString()}` : ""}
+              </p>
+            ) : null}
+          </div>
+
+          {error ? (
+            <p className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">
+              {error}
+            </p>
+          ) : null}
+
+          <Button
+            className={`mt-5 min-h-12 w-full rounded-xl font-semibold ${isBroadcasting ? "bg-red-600 text-white hover:bg-red-700" : "bg-[#4f46e5] text-white hover:bg-[#4338ca]"}`}
+            onClick={handleBroadcastToggle}
+            disabled={isLoading || isSaving}
+          >
+            {isSaving ? <Loader2 className="mr-2 size-4 animate-spin" aria-hidden="true" /> : null}
+            {isSaving ? "Updating…" : isBroadcasting ? "Stop sharing location" : "Start sharing location"}
+          </Button>
+          <p className="mt-3 text-xs leading-5 text-[#464555]">
+            Location permission is requested only when you start sharing. Use HTTPS and allow location access on your device.
+          </p>
+        </section>
+      </div>
+    </main>
+  );
+};
+
+const StoreOwnerDashboardContent = () => {
   const { t } = useTranslation();
   const { tx } = useAutoTranslate();
   const { user } = useUser();
@@ -750,6 +934,7 @@ const StoreOwnerDashboard = () => {
   const navigate = useNavigate();
   const [backendProfile, setBackendProfile] = useState(null);
   const [backendOnline, setBackendOnline] = useState(false);
+  const [deletingProductId, setDeletingProductId] = useState(null);
   const [backendStoreId, setBackendStoreId] = useState(null);
   const [ownerSyncStamp, setOwnerSyncStamp] = useState(null);
   const [ownerWalletBalance, setOwnerWalletBalance] = useState(0);
@@ -2466,29 +2651,32 @@ const StoreOwnerDashboard = () => {
 
   const handleDeleteProduct = useCallback(
     async (product) => {
-      const nextInventory = inventory.filter((item) => item.id !== product.id);
-      syncInventoryState(nextInventory);
-
-      if (selectedProduct?.id === product.id) {
-        setSelectedProduct(null);
-        setShowEditProductModal(false);
+      if (!backendOnline || !product.backendProductId) {
+        showNotificationMsg("Could not reach the live inventory. The product was not deleted.", "error");
+        return;
       }
 
-      if (backendOnline && product.backendProductId) {
-        try {
-          await deleteBackendStoreProduct(product.backendProductId, "store_owner");
-          await syncOwnerBackendData();
-        } catch (error) {
-          console.error("Could not persist product delete to backend.", error);
-          showNotificationMsg(
-            "Deleted locally, but the live backend delete did not complete.",
-            "error"
-          );
-          return;
+      setDeletingProductId(product.id);
+      try {
+        await deleteBackendStoreProduct(product.backendProductId, USER_ROLES.STORE_OWNER);
+        syncInventoryState(inventory.filter((item) => item.id !== product.id));
+        if (selectedProduct?.id === product.id) {
+          setSelectedProduct(null);
+          setShowEditProductModal(false);
         }
+        showNotificationMsg(`${product.name} deleted successfully.`, "success");
+        syncOwnerBackendData().catch((refreshError) => {
+          console.error("Product was deleted, but the inventory refresh failed.", refreshError);
+        });
+      } catch (error) {
+        console.error("Could not persist product delete to backend.", error);
+        showNotificationMsg(
+          getFriendlyErrorMessage(error, "The product could not be deleted. Please try again."),
+          "error",
+        );
+      } finally {
+        setDeletingProductId(null);
       }
-
-      showNotificationMsg(`${product.name} deleted successfully.`, "success");
     },
     [
       backendOnline,
@@ -4955,9 +5143,10 @@ const StoreOwnerDashboard = () => {
                                 <Button
                                   size="sm"
                                   variant="outline"
-                                  className="h-10 rounded-2xl border-rose-200 text-xs text-rose-600 hover:bg-rose-50"
+                                  className="h-11 rounded-xl border border-red-600 bg-red-600 px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:border-red-700 hover:bg-red-700 active:scale-[0.98]"
                                 >
-                                  Delete
+                                  <Trash2 className="mr-2 size-4" aria-hidden="true" />
+                                  Delete product
                                 </Button>
                               </AlertDialogTrigger>
                               <AlertDialogContent>
@@ -4969,8 +5158,13 @@ const StoreOwnerDashboard = () => {
                                 </AlertDialogHeader>
                                 <AlertDialogFooter>
                                   <AlertDialogCancel>{tx("Cancel")}</AlertDialogCancel>
-                                  <AlertDialogAction onClick={() => handleDeleteProduct(product)}>
-                                    Confirm
+                                  <AlertDialogAction
+                                    className="min-h-11 rounded-xl bg-red-600 px-5 font-semibold text-white hover:bg-red-700 focus-visible:ring-red-500"
+                                    disabled={deletingProductId === product.id}
+                                    onClick={() => handleDeleteProduct(product)}
+                                  >
+                                    <Trash2 className="mr-2 size-4" aria-hidden="true" />
+                                    {deletingProductId === product.id ? "Deleting…" : "Delete product"}
                                   </AlertDialogAction>
                                 </AlertDialogFooter>
                               </AlertDialogContent>
@@ -5183,9 +5377,10 @@ const StoreOwnerDashboard = () => {
                                 <Button
                                   size="sm"
                                   variant="outline"
-                                  className="h-8 sm:h-9 px-2 sm:px-3 text-xs sm:text-sm border-rose-200 text-rose-600 hover:bg-rose-50"
+                                  className="h-11 rounded-xl border border-red-600 bg-red-600 px-3 text-xs font-semibold text-white shadow-sm transition-colors hover:border-red-700 hover:bg-red-700 active:scale-[0.98] sm:px-4 sm:text-sm"
                                 >
-                                  Delete
+                                  <Trash2 className="mr-2 size-4" aria-hidden="true" />
+                                  Delete product
                                 </Button>
                               </AlertDialogTrigger>
                               <AlertDialogContent>
@@ -5197,8 +5392,13 @@ const StoreOwnerDashboard = () => {
                                 </AlertDialogHeader>
                                 <AlertDialogFooter>
                                   <AlertDialogCancel>{tx("Cancel")}</AlertDialogCancel>
-                                  <AlertDialogAction onClick={() => handleDeleteProduct(product)}>
-                                    Confirm
+                                  <AlertDialogAction
+                                    className="min-h-11 rounded-xl bg-red-600 px-5 font-semibold text-white hover:bg-red-700 focus-visible:ring-red-500"
+                                    disabled={deletingProductId === product.id}
+                                    onClick={() => handleDeleteProduct(product)}
+                                  >
+                                    <Trash2 className="mr-2 size-4" aria-hidden="true" />
+                                    {deletingProductId === product.id ? "Deleting…" : "Delete product"}
                                   </AlertDialogAction>
                                 </AlertDialogFooter>
                               </AlertDialogContent>
@@ -9159,6 +9359,15 @@ const StoreOwnerDashboard = () => {
       <BackToTop />
     </div>
   );
+};
+
+const StoreOwnerDashboard = () => {
+  const { user } = useUser();
+  const storedRole = typeof window === "undefined" ? null : localStorage.getItem(STORAGE_KEYS.USER_ROLE);
+  const role = normalizeRole(user?.role || user?.publicMetadata?.role || storedRole);
+
+  if (role === USER_ROLES.THELA_VENDOR) return <ThelaSellerPanel />;
+  return <StoreOwnerDashboardContent />;
 };
 
 export default StoreOwnerDashboard;

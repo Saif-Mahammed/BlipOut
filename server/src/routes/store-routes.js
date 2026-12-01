@@ -31,7 +31,7 @@ router.post("/:storeId/inquiries", requireRole(ROLES.CUSTOMER, ROLES.ADMIN), asy
 router.get("/:storeId/inquiries", requireRole(ROLES.STORE_OWNER, ROLES.ADMIN), asyncHandler(getStoreInquiries));
 router.post("/:storeId/inquiries/:inquiryId/reply", requireRole(ROLES.STORE_OWNER, ROLES.ADMIN), asyncHandler(postStoreInquiryReply));
 router.post("/:storeId/subscription", requireRole(ROLES.STORE_OWNER, ROLES.ADMIN), asyncHandler(postStoreSubscription));
-router.get("/mine", requireRole(ROLES.STORE_OWNER, ROLES.ADMIN), asyncHandler(getMyStores));
+router.get("/mine", requireRole(ROLES.STORE_OWNER, ROLES.THELA_VENDOR, ROLES.ADMIN), asyncHandler(getMyStores));
 router.post(
   "/:storeId/kyc",
   requireRole(ROLES.STORE_OWNER),
@@ -40,13 +40,13 @@ router.post(
 );
 router.post(
   "/",
-  requireRole(ROLES.CUSTOMER, ROLES.STORE_OWNER, ROLES.ADMIN),
+  requireRole(ROLES.CUSTOMER, ROLES.STORE_OWNER, ROLES.THELA_VENDOR, ROLES.ADMIN),
   validate({ body: createStoreSchema }),
   asyncHandler(registerStore)
 );
 router.post(
   "/:storeId/logo",
-  requireRole(ROLES.STORE_OWNER, ROLES.ADMIN),
+  requireRole(ROLES.STORE_OWNER, ROLES.THELA_VENDOR, ROLES.ADMIN),
   storeAssetUpload.single("image"),
   asyncHandler(uploadStoreLogo)
 );
@@ -84,7 +84,7 @@ router.patch(
 );
 router.patch(
   "/:storeId",
-  requireRole(ROLES.STORE_OWNER, ROLES.ADMIN),
+  requireRole(ROLES.STORE_OWNER, ROLES.THELA_VENDOR, ROLES.ADMIN),
   validate({ body: updateStoreSchema }),
   asyncHandler(updateMyStore)
 );

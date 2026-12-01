@@ -85,6 +85,7 @@ function titleForRole(role) {
   return {
     [USER_ROLES.CUSTOMER]: "Customer Terms",
     [USER_ROLES.STORE_OWNER]: "Store Owner Terms",
+    [USER_ROLES.THELA_VENDOR]: "Thela Seller Terms",
   }[role] || "Terms";
 }
 
@@ -92,6 +93,7 @@ function termsRouteForRole(role) {
   return {
     [USER_ROLES.CUSTOMER]: ROUTES.TERMS_CUSTOMER,
     [USER_ROLES.STORE_OWNER]: ROUTES.TERMS_STORE,
+    [USER_ROLES.THELA_VENDOR]: ROUTES.TERMS_STORE,
   }[normalizeRole(role)] || ROUTES.TERMS_CUSTOMER;
 }
 
@@ -122,8 +124,6 @@ export default function TermsAndConditions({ role }) {
     if (typeof window === "undefined") return true;
     return Boolean(window.localStorage.getItem(COOKIE_CONSENT_KEY));
   });
-  const text = useMemo(() => TERMS[role] || TERMS[USER_ROLES.CUSTOMER], [role]);
-  const parsedTerms = useMemo(() => parseTerms(text), [text]);
   const showAcceptance = Boolean(user?.id);
   const reserveCookieSpace = !hasCookieConsent;
   const signedInRole = useMemo(() => {
@@ -135,6 +135,10 @@ export default function TermsAndConditions({ role }) {
         USER_ROLES.CUSTOMER,
     );
   }, [user]);
+  const titleRole = signedInRole || role;
+  const termsContentRole = titleRole === USER_ROLES.THELA_VENDOR ? USER_ROLES.STORE_OWNER : titleRole;
+  const text = useMemo(() => TERMS[termsContentRole] || TERMS[USER_ROLES.CUSTOMER], [termsContentRole]);
+  const parsedTerms = useMemo(() => parseTerms(text), [text]);
 
   useEffect(() => {
     if (!signedInRole || signedInRole === role) return;
@@ -164,14 +168,15 @@ export default function TermsAndConditions({ role }) {
   };
 
   const accept = async () => {
+    const acceptanceRole = signedInRole || role;
     await apiRequest("/api/v1/public/auth/tnc/accept", {
       method: "POST",
-      body: { userId: user?.id, role, version: termsVersion },
+      body: { userId: user?.id, role: acceptanceRole, version: termsVersion },
     });
-    localStorage.setItem(`${STORAGE_KEYS.TNC_ACCEPTED}_${role}`, "true");
-    localStorage.setItem(`${STORAGE_KEYS.TNC_ACCEPTED}_${role}_version`, termsVersion);
-    localStorage.setItem(`${STORAGE_KEYS.PRIVACY_ACCEPTED}_${role}`, "true");
-    navigate(getDashboardRoute(role), { replace: true });
+    localStorage.setItem(`${STORAGE_KEYS.TNC_ACCEPTED}_${acceptanceRole}`, "true");
+    localStorage.setItem(`${STORAGE_KEYS.TNC_ACCEPTED}_${acceptanceRole}_version`, termsVersion);
+    localStorage.setItem(`${STORAGE_KEYS.PRIVACY_ACCEPTED}_${acceptanceRole}`, "true");
+    navigate(getDashboardRoute(acceptanceRole), { replace: true });
   };
 
   return (
@@ -181,7 +186,7 @@ export default function TermsAndConditions({ role }) {
           <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-sm text-[#464555]">
             <Link to="/" className="shrink-0 rounded-full px-2 py-1 transition-colors hover:bg-[#e2e7ff] hover:text-[#4f46e5]">Home</Link>
           <span>/</span>
-            <span className="truncate font-semibold text-[#131b2e]">{titleForRole(role)}</span>
+            <span className="truncate font-semibold text-[#131b2e]">{titleForRole(titleRole)}</span>
           </nav>
         </div>
 
@@ -199,7 +204,7 @@ export default function TermsAndConditions({ role }) {
               Terms 1.1 · Privacy 1.2
             </p>
             <h1 className="mt-2 text-3xl font-semibold leading-tight tracking-[-0.02em] text-[#131b2e] sm:mt-3 sm:text-4xl lg:text-[42px]">
-              {titleForRole(role)}
+              {titleForRole(titleRole)}
             </h1>
             <p className="mt-3 text-sm leading-6 text-[#464555] sm:mt-4">
               {showAcceptance

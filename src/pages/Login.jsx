@@ -33,23 +33,23 @@ const roleMeta = {
     primaryCta: "Continue as customer",
   },
   [USER_ROLES.STORE_OWNER]: {
-    eyebrow: "Store owner sign in",
-    title: "Back to your store operations.",
-    description: "Open the store dashboard without another setup screen.",
-    panelLabel: "Store access",
+    eyebrow: "Seller sign in",
+    title: "Back to your seller workspace.",
+    description: "Store owners and Thela sellers use this secure sign-in.",
+    panelLabel: "Seller access",
     panelTitle: "Sign in and get back to work.",
-    panelBody: "Products, visibility, and local orders stay behind one clean route.",
+    panelBody: "Store tools and Thela live location are part of the unified seller app.",
     icon: Building2,
     bullets: ["Products", "Visibility", "Orders"],
     alternateRoute: ROUTES.LOGIN_CUSTOMER,
     alternateCta: "Need customer access?",
-    primaryCta: "Continue as store owner",
+    primaryCta: "Continue as seller",
   },
 };
 
 const loginTabs = [
   { role: USER_ROLES.CUSTOMER, label: "Customer", shortLabel: "Customer", route: ROUTES.LOGIN_CUSTOMER },
-  { role: USER_ROLES.STORE_OWNER, label: "Store", shortLabel: "Store", route: ROUTES.LOGIN_STORE },
+  { role: USER_ROLES.STORE_OWNER, label: "Seller", shortLabel: "Seller", route: ROUTES.LOGIN_STORE },
 ];
 
 function safeLocalStorageGet(key) {
@@ -165,7 +165,7 @@ export default function Login({ role: initialRole }) {
 
             <nav
               aria-label="Choose sign in role"
-              className="mt-4 grid grid-cols-4 gap-1 rounded-2xl bg-[#f2f3ff] p-1 text-[0.72rem] font-bold leading-none shadow-inner shadow-[#131b2e]/5 sm:text-[0.78rem]"
+              className="mt-4 grid grid-cols-2 gap-1 rounded-2xl bg-[#f2f3ff] p-1 text-[0.72rem] font-bold leading-none shadow-inner shadow-[#131b2e]/5 sm:text-[0.78rem]"
             >
               {loginTabs.map((item) => (
                 <Link

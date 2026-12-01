@@ -36,7 +36,7 @@ function isProtectedApiPath(path) {
 
 function getLoginRouteForStoredRole() {
   const role = normalizeRole(localStorage.getItem(STORAGE_KEYS.USER_ROLE));
-  if (role === USER_ROLES.STORE_OWNER) return ROUTES.LOGIN_STORE;
+  if (role === USER_ROLES.STORE_OWNER || role === USER_ROLES.THELA_VENDOR) return ROUTES.LOGIN_STORE;
   return ROUTES.LOGIN_CUSTOMER;
 }
 
@@ -91,6 +91,11 @@ function buildDevAuthHeaders(roleOverride) {
       userId: "local-store_owner",
       email: "owner@blipout.local",
       name: snapshot?.fullName || snapshot?.name || "BlipOut Store Owner",
+    },
+    [USER_ROLES.THELA_VENDOR]: {
+      userId: "local-thela_vendor",
+      email: "thela@blipout.local",
+      name: snapshot?.fullName || snapshot?.name || "BlipOut Thela Seller",
     },
   };
   const devIdentity = devIdentityByRole[role] || devIdentityByRole[USER_ROLES.CUSTOMER];
@@ -787,6 +792,18 @@ export function deleteStoreProduct(productId, role) {
   return apiRequest(`/api/v1/products/${productId}`, {
     method: "DELETE",
     role,
+  });
+}
+
+export function getThelaStatus() {
+  return apiRequest("/api/v1/thela/status", { role: USER_ROLES.THELA_VENDOR });
+}
+
+export function updateThelaBroadcast(payload) {
+  return apiRequest("/api/v1/thela/broadcast", {
+    method: "PATCH",
+    body: payload,
+    role: USER_ROLES.THELA_VENDOR,
   });
 }
 

@@ -23,6 +23,9 @@ import { getPlatformConfigRows } from "../services/platform-config-service.js";
 import { lookupPublicTicket } from "../services/order-ticket-service.js";
 import { notifyCriticalErrorTelegram } from "../services/alert-service.js";
 import { redactOperationsText } from "../services/operations-incident-service.js";
+import { requireAuth } from "../middleware/auth.js";
+import { requireRole } from "../middleware/require-role.js";
+import { ROLES } from "../config/constants.js";
 import {
   createCommunityPost,
   getCommunityPost,
@@ -278,25 +281,75 @@ router.post("/waitlist", asyncHandler(async (req, res) => {
 router.get("/thela/nearby", asyncHandler(async (req, res) => {
   const lat = parseFloat(req.query.lat);
   const lon = parseFloat(req.query.lon);
-  if (Number.isNaN(lat) || Number.isNaN(lon)) {
-    return res.status(400).json({ success: false, error: "lat and lon required" });
+  if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lon) || lon < -180 || lon > 180) {
+    return res.status(400).json({ success: false, error: "Valid lat and lon are required." });
   }
   const { rows } = await query(
-    "select id, full_name, broadcast_lat, broadcast_lon from profiles where default_role='thela_vendor' and is_broadcasting=true",
-    [],
+    `select
+       coalesce(s.id, p.id) as id,
+       p.id as thela_user_id,
+       coalesce(nullif(s.business_name,''), nullif(p.full_name,''), 'Street cart') as business_name,
+       s.description,
+       s.logo_url,
+       s.banner_url,
+       s.address_line_1,
+       s.locality_name,
+       s.city,
+       s.state,
+       p.broadcast_lat as latitude,
+       p.broadcast_lon as longitude,
+       p.broadcast_at as location_updated_at,
+       coalesce(s.is_open, true) as is_open,
+       coalesce(s.delivery_enabled, false) as delivery_enabled,
+       coalesce(s.self_delivery_enabled, false) as self_delivery_enabled,
+       coalesce(s.pickup_enabled, true) as pickup_enabled,
+       coalesce(s.specials, '[]'::jsonb) as specials,
+       s.specials_updated_at,
+       'THELA' as vendor_type,
+       6371 * 2 * asin(sqrt(
+         power(sin(radians((p.broadcast_lat::numeric-$1::numeric)/2)),2) +
+         cos(radians($1::numeric))*cos(radians(p.broadcast_lat::numeric))*
+         power(sin(radians((p.broadcast_lon::numeric-$2::numeric)/2)),2)
+       )) as distance_km
+     from profiles p
+     join lateral (
+       select * from stores st
+        where st.owner_user_id=p.id and st.deleted_at is null
+        order by st.created_at desc limit 1
+     ) s on true
+     where p.default_role=$3 and p.is_broadcasting=true
+       and p.deleted_at is null and p.is_active=true
+       and p.broadcast_at > now() - interval '3 minutes'
+       and p.broadcast_lat is not null and p.broadcast_lon is not null
+       and s.is_active=true
+       and s.kyc_status='VERIFIED'
+       and s.onboarding_status='approved'
+       and coalesce(s.is_blocklisted, false)=false
+       and not (s.required_photos_uploaded is true and s.photos_approved is false)
+       and 6371 * 2 * asin(sqrt(
+         power(sin(radians((p.broadcast_lat::numeric-$1::numeric)/2)),2) +
+         cos(radians($1::numeric))*cos(radians(p.broadcast_lat::numeric))*
+         power(sin(radians((p.broadcast_lon::numeric-$2::numeric)/2)),2)
+       )) <= 10
+     order by distance_km asc`,
+    [lat, lon, ROLES.THELA_VENDOR],
   );
-  const nearby = rows.filter((row) => {
-    const dLat = (row.broadcast_lat - lat) * 111000;
-    const dLon = (row.broadcast_lon - lon) * 111000 * Math.cos((lat * Math.PI) / 180);
-    return Math.sqrt(dLat * dLat + dLon * dLon) <= 75;
-  });
-  return res.json({ success: true, data: nearby });
+  return res.json({ success: true, data: { data: rows } });
 }));
 
-router.post("/thela/:thelaUserId/follow", asyncHandler(async (req, res) => {
-  const authHeader = req.headers.authorization;
-  if (!authHeader) return res.status(401).json({ success: false, error: "Auth required" });
-  return res.status(501).json({ success: false, error: "Use authenticated /api/v1/thela endpoint" });
+router.post("/thela/:thelaUserId/follow", requireAuth, requireRole(ROLES.CUSTOMER), asyncHandler(async (req, res) => {
+  if (String(req.auth.profile.id) === String(req.params.thelaUserId)) {
+    return res.status(400).json({ success: false, error: "You cannot follow your own street cart." });
+  }
+  const { rows } = await query(
+    `insert into thela_followers(thela_user_id, follower_user_id)
+     select p.id,$2 from profiles p where p.id=$1 and p.default_role=$3 and p.deleted_at is null
+     on conflict(thela_user_id, follower_user_id) do update set thela_user_id=excluded.thela_user_id
+     returning id, thela_user_id, follower_user_id, created_at`,
+    [req.params.thelaUserId, req.auth.profile.id, ROLES.THELA_VENDOR],
+  );
+  if (!rows[0]) return res.status(404).json({ success: false, error: "Street cart not found." });
+  return res.status(201).json({ success: true, data: rows[0] });
 }));
 
 export default router;
