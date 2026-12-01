@@ -4426,14 +4426,16 @@ const UserDashboard = () => {
             <span className="text-xs text-[#777587] truncate">{product.storeName}</span>
           </div>
           <button
-            className="mt-3 flex w-full items-center justify-center rounded-xl bg-[#243430] px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-[#314641]"
+            type="button"
+            disabled={product.stockQty != null && Number(product.stockQty) <= 0}
+            className="mt-3 flex min-h-11 w-full items-center justify-center rounded-xl bg-[#4f46e5] px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#3525cd] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
             onClick={(event) => {
               event.stopPropagation();
               addToCart(product, 1);
             }}
           >
             <ShoppingCart size={15} className="mr-2" />
-            Add to Cart
+            {product.stockQty != null && Number(product.stockQty) <= 0 ? "Out of Stock" : "Add to Cart"}
           </button>
         </div>
       </motion.div>

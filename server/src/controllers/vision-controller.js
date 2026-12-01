@@ -80,12 +80,59 @@ Return only the JSON object, no other text.`,
   return null;
 }
 
+async function groqAnalyzeImage({ imageBase64, mimeType }) {
+  if (!env.groqApiKey) return null;
+  const cleanBase64 = String(imageBase64 || "").replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/i, "");
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 20000);
+  try {
+    const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${env.groqApiKey}`,
+      },
+      body: JSON.stringify({
+        model: process.env.GROQ_VISION_MODEL || "meta-llama/llama-4-scout-17b-16e-instruct",
+        messages: [{
+          role: "user",
+          content: [
+            {
+              type: "text",
+              text: "Analyze this retail/grocery/street-cart product image. Return ONLY a JSON object with fields: name, price (number in INR), description (one sentence), category (Groceries, Vegetables, Fruits, Dairy, Snacks, Beverages, Personal Care, Household, Electronics, Clothing, Other), unit (piece, kg, g, litre, ml, dozen, pack).",
+            },
+            {
+              type: "image_url",
+              image_url: { url: `data:${mimeType || "image/jpeg"};base64,${cleanBase64}` },
+            },
+          ],
+        }],
+        max_tokens: 350,
+        temperature: 0.2,
+      }),
+      signal: controller.signal,
+    });
+    if (!res.ok) return null;
+    const json = await res.json();
+    const text = json?.choices?.[0]?.message?.content?.trim() || "";
+    const match = text.match(/\{[\s\S]*\}/);
+    return match ? JSON.parse(match[0]) : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 export async function analyzeProductImage(req, res) {
   const { imageBase64, mimeType } = req.body;
   if (!imageBase64) throw new AppError("imageBase64 is required", 400);
 
-  // Try Gemini first (better at product extraction), fall back to Ollama/moondream
+  // Try Gemini first, then Groq Vision, then local Ollama/moondream
   let product = await geminiAnalyzeImage({ imageBase64, mimeType });
+  if (!product) {
+    product = await groqAnalyzeImage({ imageBase64, mimeType });
+  }
 
   if (!product) {
     // Fallback: use Ollama moondream
