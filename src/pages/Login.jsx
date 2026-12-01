@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useAutoTranslate } from "@/hooks/useAutoTranslate";
 import { Link, useNavigate } from "react-router-dom";
-import { Building2, Compass, Eye, EyeOff, Loader2, RadioTower } from "lucide-react";
-import { useAuth, useHostedAuthActions, useUser } from "@/lib/auth-hooks";
+import { Building2, Compass, Eye, EyeOff, Loader2 } from "lucide-react";
+import { useAuth, useHostedAuthActions } from "@/lib/auth-hooks";
 import { getFriendlyErrorMessage } from "@/lib/error-utils";
 import { AuthShell } from "@/components/brand/AuthShell";
 import { Badge } from "@/components/ui/badge";
@@ -33,37 +33,23 @@ const roleMeta = {
     primaryCta: "Continue as customer",
   },
   [USER_ROLES.STORE_OWNER]: {
-    eyebrow: "Store owner sign in",
-    title: "Back to your store.",
-    description: "Sign in to manage your store, products, and orders.",
-    panelLabel: "Store access",
+    eyebrow: "Seller sign in",
+    title: "Back to your seller workspace.",
+    description: "Store owners and Thela sellers use this secure sign-in.",
+    panelLabel: "Seller access",
     panelTitle: "Sign in and get back to work.",
-    panelBody: "Your store tools and orders stay in the Store workspace.",
+    panelBody: "Store tools and Thela live location are part of the unified seller app.",
     icon: Building2,
     bullets: ["Products", "Visibility", "Orders"],
     alternateRoute: ROUTES.LOGIN_CUSTOMER,
     alternateCta: "Need customer access?",
-    primaryCta: "Continue as store owner",
-  },
-  [USER_ROLES.THELA_VENDOR]: {
-    eyebrow: "Thela seller sign in",
-    title: "Take your cart live.",
-    description: "Sign in to share your live location with nearby customers.",
-    panelLabel: "Thela access",
-    panelTitle: "Your route, your customers.",
-    panelBody: "Use the Thela workspace to start and manage live location sharing.",
-    icon: RadioTower,
-    bullets: ["Live location", "Nearby discovery", "Your Thela account"],
-    alternateRoute: ROUTES.LOGIN_STORE,
-    alternateCta: "Need store owner sign-in?",
-    primaryCta: "Continue to Thela",
+    primaryCta: "Continue as seller",
   },
 };
 
 const loginTabs = [
   { role: USER_ROLES.CUSTOMER, label: "Customer", shortLabel: "Customer", route: ROUTES.LOGIN_CUSTOMER },
-  { role: USER_ROLES.STORE_OWNER, label: "Store", shortLabel: "Store", route: ROUTES.LOGIN_STORE },
-  { role: USER_ROLES.THELA_VENDOR, label: "Thela", shortLabel: "Thela", route: ROUTES.THELA_LOGIN },
+  { role: USER_ROLES.STORE_OWNER, label: "Seller", shortLabel: "Seller", route: ROUTES.LOGIN_STORE },
 ];
 
 function safeLocalStorageGet(key) {
@@ -86,7 +72,6 @@ export default function Login({ role: initialRole }) {
   const { tx } = useAutoTranslate();
 
   const { isSignedIn } = useAuth();
-  const { user } = useUser();
   const { login } = useHostedAuthActions();
   const navigate = useNavigate();
   const role = normalizeRole(initialRole) || USER_ROLES.CUSTOMER;
@@ -105,13 +90,6 @@ export default function Login({ role: initialRole }) {
   useEffect(() => {
     setIsRedirecting(false);
   }, [role]);
-
-  useEffect(() => {
-    const signedInRole = normalizeRole(user?.role || user?.publicMetadata?.role);
-    if (isSignedIn && user && signedInRole !== role) {
-      navigate(getDashboardRoute(signedInRole), { replace: true });
-    }
-  }, [isSignedIn, navigate, role, user]);
 
   const currentMeta = useMemo(() => roleMeta[role], [role]);
 
@@ -187,7 +165,7 @@ export default function Login({ role: initialRole }) {
 
             <nav
               aria-label="Choose sign in role"
-              className="mt-4 grid grid-cols-3 gap-1 rounded-2xl bg-[#f2f3ff] p-1 text-[0.72rem] font-bold leading-none shadow-inner shadow-[#131b2e]/5 sm:text-[0.78rem]"
+              className="mt-4 grid grid-cols-2 gap-1 rounded-2xl bg-[#f2f3ff] p-1 text-[0.72rem] font-bold leading-none shadow-inner shadow-[#131b2e]/5 sm:text-[0.78rem]"
             >
               {loginTabs.map((item) => (
                 <Link

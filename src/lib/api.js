@@ -36,8 +36,7 @@ function isProtectedApiPath(path) {
 
 function getLoginRouteForStoredRole() {
   const role = normalizeRole(localStorage.getItem(STORAGE_KEYS.USER_ROLE));
-  if (role === USER_ROLES.THELA_VENDOR) return ROUTES.THELA_LOGIN;
-  if (role === USER_ROLES.STORE_OWNER) return ROUTES.LOGIN_STORE;
+  if (role === USER_ROLES.STORE_OWNER || role === USER_ROLES.THELA_VENDOR) return ROUTES.LOGIN_STORE;
   return ROUTES.LOGIN_CUSTOMER;
 }
 

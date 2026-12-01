@@ -61,9 +61,6 @@ export const ROUTES = {
   MERCHANT_APP: "/merchant/app",
   CUSTOMER_HOME: "/customers",
   STORE_OWNER_HOME: "/store-owners",
-  THELA_HOME: "/thela",
-  THELA_LOGIN: "/thela/login",
-  THELA_DASHBOARD: "/thela/dashboard",
   CALLBACK: "/callback",
   LOGIN_CUSTOMER: "/login-customer",
   LOGIN_STORE: "/login-store",
@@ -97,9 +94,8 @@ export const ROUTES = {
 export function getHomeRoute(role) {
   switch (normalizeRole(role)) {
     case USER_ROLES.STORE_OWNER:
-      return ROUTES.STORE_OWNER_HOME;
     case USER_ROLES.THELA_VENDOR:
-      return ROUTES.THELA_HOME;
+      return ROUTES.STORE_OWNER_HOME;
     case USER_ROLES.CUSTOMER:
     default:
       return ROUTES.CUSTOMER_HOME;
@@ -109,9 +105,8 @@ export function getHomeRoute(role) {
 export function getLoginRoute(role) {
   switch (normalizeRole(role)) {
     case USER_ROLES.STORE_OWNER:
-      return ROUTES.LOGIN_STORE;
     case USER_ROLES.THELA_VENDOR:
-      return ROUTES.THELA_LOGIN;
+      return ROUTES.LOGIN_STORE;
     case USER_ROLES.CUSTOMER:
     default:
       return ROUTES.LOGIN_CUSTOMER;
@@ -182,24 +177,20 @@ export function getProductBaseRoute(role) {
 }
 
 export function getProductHomeRoute(role) {
-  if (normalizeRole(role) === USER_ROLES.THELA_VENDOR) return ROUTES.THELA_HOME;
   return getProductBaseRoute(role);
 }
 
 export function getProductLoginRoute(role) {
-  if (normalizeRole(role) === USER_ROLES.THELA_VENDOR) return ROUTES.THELA_LOGIN;
   const base = getProductBaseRoute(role);
   return base === "/" ? ROUTES.PRODUCT_LOGIN : `${base}/login`;
 }
 
 export function getProductSignupRoute(role) {
-  if (normalizeRole(role) === USER_ROLES.THELA_VENDOR) return ROUTES.SIGNUP_STORE;
   const base = getProductBaseRoute(role);
   return base === "/" ? ROUTES.PRODUCT_SIGNUP : `${base}/signup`;
 }
 
 export function getProductAppRoute(role) {
-  if (normalizeRole(role) === USER_ROLES.THELA_VENDOR) return ROUTES.THELA_DASHBOARD;
   const base = getProductBaseRoute(role);
   return base === "/" ? ROUTES.PRODUCT_APP : `${base}/app`;
 }
@@ -234,9 +225,8 @@ export function getDashboardRoute(role) {
   switch (normalizeRole(role)) {
     case USER_ROLES.ADMIN:
       return ROUTES.ADMIN_DASHBOARD;
-    case USER_ROLES.THELA_VENDOR:
-      return ROUTES.THELA_DASHBOARD;
     case USER_ROLES.STORE_OWNER:
+    case USER_ROLES.THELA_VENDOR:
     case USER_ROLES.CUSTOMER:
     default:
       return ROUTES.DASHBOARD;
