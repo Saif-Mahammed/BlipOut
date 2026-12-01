@@ -159,8 +159,8 @@ export async function scanProduct({ actor, imageBase64, mimeType, storeId }) {
 
   const wasFree = usage.freeRemaining > 0;
   const amountCharged = wasFree ? 0 : await getConfigNumber("ai_scan_price_per_scan", 1);
-  const provider = await getConfigValue("ai_scan_provider", "gemini");
-  const fallback = await getConfigValue("ai_scan_fallback_provider", env.openaiApiKey ? "openai" : "gemini");
+  const provider = env.openaiApiKey ? "openai" : await getConfigValue("ai_scan_provider", "gemini");
+  const fallback = await getConfigValue("ai_scan_fallback_provider", env.openaiApiKey ? "gemini" : "openai");
   const scanWithProvider = (selectedProvider) => selectedProvider === "openai"
     ? callOpenAIVision(normalizedImage, mimeType)
     : callGeminiVision(normalizedImage, mimeType);
