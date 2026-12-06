@@ -80,6 +80,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   AlertTriangle,
   Ban,
+  Bell,
   Camera,
   CheckCircle,
   FileText,
@@ -87,6 +88,7 @@ import {
   Inbox,
   Languages,
   Loader2,
+  Menu,
   MessageSquare,
   Mic,
   Package,
@@ -99,6 +101,7 @@ import {
   Star,
   Store,
   Trash2,
+  User,
   Wand2,
   X,
 } from "lucide-react";
@@ -6682,7 +6685,128 @@ const StoreOwnerDashboardContent = () => {
 
   return (
     <div className="store-owner-dashboard min-h-screen max-w-[100vw] overflow-x-hidden bg-[linear-gradient(180deg,#f2f3ff_0%,#eef1ff_100%)] font-['Instrument_Sans',sans-serif] text-[#171b1a] safe-area-inset-bottom touch-manipulation">
-      <AppShellTopBar />
+      <AppShellTopBar
+        rightContent={(
+          <>
+            <button
+              type="button"
+              onClick={() => setIsSidebarOpen((open) => !open)}
+              className="flex size-11 items-center justify-center rounded-full border border-[#131b2e]/10 bg-white text-[#131b2e]"
+              aria-label="Toggle menu"
+              aria-expanded={isSidebarOpen}
+            >
+              <Menu size={18} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setOwnerChatOpen(true)}
+              className="flex size-11 items-center justify-center rounded-full border border-[#131b2e]/10 bg-white text-[#131b2e]"
+              aria-label="Open assistant"
+            >
+              <MessageSquare size={18} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowNotificationPanel((open) => !open)}
+              className="relative flex size-11 items-center justify-center rounded-full border border-[#131b2e]/10 bg-white text-[#131b2e]"
+              aria-label="Notifications"
+            >
+              <Bell size={18} />
+              {notificationCount > 0 && (
+                <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#4f46e5] px-1 text-[10px] font-bold text-white">
+                  {notificationCount}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("settings")}
+              className="flex size-11 items-center justify-center rounded-full bg-[#e2e7ff] text-[#4f46e5]"
+              aria-label="Store settings"
+            >
+              <User size={19} />
+            </button>
+          </>
+        )}
+      />
+      {isMobile && showNotificationPanel && (
+        <>
+          <div
+            className="fixed inset-0 z-40 bg-black/20 backdrop-blur-[1px] sm:hidden"
+            onClick={() => setShowNotificationPanel(false)}
+          />
+          <Card className="fixed left-3 right-3 top-[74px] z-50 overflow-hidden rounded-[1.4rem] border border-[#4f46e5]/10 bg-[linear-gradient(180deg,rgba(255,255,255,0.98),rgba(245,246,250,0.94))] shadow-[0_24px_60px_rgba(30,22,51,0.16)] sm:hidden">
+            <CardHeader className="pb-2">
+              <div className="flex items-center justify-between gap-2">
+                <CardTitle className="text-base font-semibold">{tx("Notifications")}</CardTitle>
+                <div className="flex items-center gap-1">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={markAllNotificationsAsRead}
+                    className="h-8 px-3 py-1 text-xs"
+                  >
+                    {tx("Mark all read")}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => setShowNotificationPanel(false)}
+                    className="h-8 w-8"
+                    aria-label="Close notifications"
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent className="max-h-[65vh] overflow-y-auto p-0 scrollbar-thin">
+              {systemNotifications.length > 0 ? (
+                <div>
+                  {systemNotifications.map((notification) => (
+                    <div
+                      key={notification.id}
+                      className={`p-3 ${
+                        notification.read ? "" : "bg-[#f5f2ff]"
+                      } border-b ${theme.border}`}
+                    >
+                      <div className="flex items-start gap-2.5">
+                        <div
+                          className={`mt-0.5 rounded-full p-1.5 text-xs text-white ${
+                            notification.type === "maintenance"
+                              ? "bg-rose-500"
+                              : notification.type === "weather"
+                                ? "bg-amber-500"
+                                : notification.type === "system"
+                                  ? "bg-orange-500"
+                                  : "bg-green-500"
+                          }`}
+                        >
+                          {notification.type === "maintenance" && "MT"}
+                          {notification.type === "weather" && "WX"}
+                          {notification.type === "system" && "SY"}
+                          {notification.type === "order" && "OR"}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <h4 className={`text-xs font-medium ${notification.priority === "high" ? "text-rose-500" : ""}`}>
+                            {notification.title}
+                          </h4>
+                          <p className="text-xs text-muted-foreground">{notification.message}</p>
+                          <p className="mt-1 text-xs text-muted-foreground">{notification.time}</p>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="p-4 text-center text-muted-foreground">
+                  <p className="text-xs">{tx("No notifications")}</p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </>
+      )}
       {/* Header - Mobile Optimized */}
       <header className="safe-area-inset-top sticky top-0 z-40 hidden border-b border-[#131b2e]/8 bg-[rgba(245,246,250,0.92)] px-3 py-2 shadow-[0_18px_45px_rgba(30,22,51,0.08)] backdrop-blur-xl sm:block sm:p-4">
         <div className="mx-auto flex max-w-[1680px] flex-wrap items-center justify-between gap-3">
@@ -6913,10 +7037,10 @@ const StoreOwnerDashboardContent = () => {
         {/* Sidebar */}
         <div
           className={`${
-            isSidebarOpen ? "w-40 sm:w-64" : "w-0 md:w-12 lg:w-16"
+            isSidebarOpen ? "w-64" : "w-0 md:w-12 lg:w-16"
           } ${
             isMobile
-              ? "fixed left-0 top-[73px] z-40 h-[calc(100vh-73px)]"
+              ? "fixed left-0 top-[69px] z-40 h-[calc(100vh-69px)] overflow-y-auto"
               : "min-h-[calc(100vh-56px)] sm:min-h-[calc(100vh-64px)]"
           } bg-[linear-gradient(180deg,#f2f3ff_0%,#eef1ff_100%)] shadow-[18px_0_45px_rgba(30,22,51,0.05)] transition-all duration-300 ${
             isMobile && !isSidebarOpen ? "hidden" : ""

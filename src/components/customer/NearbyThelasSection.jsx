@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { KeyRound, Loader2, MapPin, Package, RadioTower, Wallet, Zap } from "lucide-react";
+import { KeyRound, Loader2, MapPin, Package, RadioTower, RefreshCw, Wallet, Zap } from "lucide-react";
 import {
   createThelaReservationRazorpayOrder,
   getMyThelaReservations,
@@ -179,6 +179,19 @@ export default function NearbyThelasSection({ userCoords, onWalletChanged, showT
             </p>
           </div>
         </div>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => {
+            setLoading(true);
+            loadData();
+          }}
+          disabled={loading}
+          className="min-h-10 rounded-xl border-[#4f46e5]/20 bg-white px-3 text-xs font-semibold text-[#4f46e5] hover:bg-[#f0eeff]"
+        >
+          <RefreshCw className={`mr-1.5 size-3.5 ${loading ? "animate-spin" : ""}`} />
+          Refresh
+        </Button>
       </div>
 
       {latestOtpBanner ? (
@@ -285,7 +298,8 @@ export default function NearbyThelasSection({ userCoords, onWalletChanged, showT
                             <button
                               type="button"
                               onClick={() => setQuantities((p) => ({ ...p, [item.id]: Math.max(1, qty - 1) }))}
-                              className="grid size-8 place-items-center rounded-lg border border-[#131b2e]/12 bg-white text-sm font-bold"
+                              className="grid size-10 place-items-center rounded-xl border border-[#131b2e]/12 bg-white text-sm font-bold hover:bg-[#f0eeff]"
+                              aria-label={`Decrease ${item.name} quantity`}
                             >
                               -
                             </button>
@@ -293,7 +307,8 @@ export default function NearbyThelasSection({ userCoords, onWalletChanged, showT
                             <button
                               type="button"
                               onClick={() => setQuantities((p) => ({ ...p, [item.id]: Math.min(item.stockQty, qty + 1) }))}
-                              className="grid size-8 place-items-center rounded-lg border border-[#131b2e]/12 bg-white text-sm font-bold"
+                              className="grid size-10 place-items-center rounded-xl border border-[#131b2e]/12 bg-white text-sm font-bold hover:bg-[#f0eeff]"
+                              aria-label={`Increase ${item.name} quantity`}
                             >
                               +
                             </button>

@@ -20,6 +20,7 @@ import adminRoutes from "./routes/admin-routes.js";
 import authRoutes from "./routes/auth-routes.js";
 import { verifyWidgetOtp } from "./controllers/auth-controller.js";
 import publicRoutes from "./routes/public-routes.js";
+import waitlistRoutes from "./routes/waitlist-routes.js";
 import { requireAuth } from "./middleware/auth.js";
 import { errorHandler } from "./middleware/error-handler.js";
 import { notFoundHandler } from "./middleware/not-found.js";
@@ -311,6 +312,7 @@ app.post(
   asyncHandler(verifyWidgetOtp),
 );
 app.use("/api/v1/public", publicRoutes);
+app.use("/api/waitlist", waitlistRoutes);
 app.use("/api/v1/auth", authRoutes);
 app.use("/api/admin", requireAuth, adminRoutes);
 app.use("/api/v1", requireAuth, apiRoutes);

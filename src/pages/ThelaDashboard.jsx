@@ -12,6 +12,7 @@ import {
   Pencil,
   Plus,
   RadioTower,
+  RefreshCw,
   Save,
   Sparkles,
   Trash2,
@@ -25,6 +26,7 @@ import {
   getThelaItems,
   getThelaReservations,
   getThelaStatus,
+  getThelaStopRequests,
   lookupThelaOtp,
   updateThelaBroadcast,
   updateThelaItem,
@@ -34,6 +36,8 @@ import {
 import { ROUTES } from "@/lib/app-config";
 import { updateLocalAuthSnapshot } from "@/lib/auth-storage";
 import { getFriendlyErrorMessage } from "@/lib/error-utils";
+import { MobileBottomNav } from "@/components/AppShell";
+import GoogleMap from "@/components/GoogleMap";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
@@ -129,12 +133,19 @@ export default function ThelaDashboard() {
 
   // Reservations & OTP state
   const [reservations, setReservations] = useState([]);
+  const [stopRequests, setStopRequests] = useState([]);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [activeNav, setActiveNav] = useState("otp");
   const [otpInput, setOtpInput] = useState("");
   const [otpLookupResults, setOtpLookupResults] = useState([]);
   const [otpLoading, setOtpLoading] = useState(false);
   const [otpError, setOtpError] = useState("");
   const [otpSuccess, setOtpSuccess] = useState("");
 
+  const otpSectionRef = useRef(null);
+  const liveSectionRef = useRef(null);
+  const stockSectionRef = useRef(null);
+  const queueSectionRef = useRef(null);
   const watcherId = useRef(null);
   const heartbeatTimer = useRef(null);
   const currentCoordinates = useRef(null);
@@ -176,10 +187,11 @@ export default function ThelaDashboard() {
 
   const loadWorkspace = useCallback(async () => {
     try {
-      const [statusRes, itemsRes, resRes, profileRes] = await Promise.all([
+      const [statusRes, itemsRes, resRes, stopRes, profileRes] = await Promise.all([
         getThelaStatus(),
         getThelaItems(),
         getThelaReservations(),
+        getThelaStopRequests().catch(() => ({ data: [] })),
         getSessionProfile("thela_vendor").catch(() => null),
       ]);
       const profileName = profileRes?.data?.profile?.full_name;
@@ -198,6 +210,7 @@ export default function ThelaDashboard() {
       if (status.isBroadcasting) startLocationWatch();
       setItems(Array.isArray(itemsRes?.data) ? itemsRes.data : []);
       setReservations(Array.isArray(resRes?.data) ? resRes.data : []);
+      setStopRequests(Array.isArray(stopRes?.data) ? stopRes.data : []);
     } catch (err) {
       setLocationError(getFriendlyErrorMessage(err, "Could not load your Thela workspace."));
     } finally {
@@ -207,8 +220,42 @@ export default function ThelaDashboard() {
 
   useEffect(() => {
     loadWorkspace();
-    return () => stopLocationWatch();
+    const refreshTimer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        Promise.all([
+          getThelaReservations().catch(() => null),
+          getThelaStopRequests().catch(() => null),
+        ]).then(([resRes, stopRes]) => {
+          if (Array.isArray(resRes?.data)) setReservations(resRes.data);
+          if (Array.isArray(stopRes?.data)) setStopRequests(stopRes.data);
+        });
+      }
+    }, 30_000);
+    return () => {
+      window.clearInterval(refreshTimer);
+      stopLocationWatch();
+    };
   }, [loadWorkspace, stopLocationWatch]);
+
+  const handleRefresh = async () => {
+    setIsRefreshing(true);
+    try {
+      await loadWorkspace();
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
+
+  const scrollToSection = (sectionId) => {
+    setActiveNav(sectionId);
+    const refMap = {
+      otp: otpSectionRef,
+      live: liveSectionRef,
+      stock: stockSectionRef,
+      queue: queueSectionRef,
+    };
+    refMap[sectionId]?.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   const handleBroadcastToggle = async () => {
     setLocationError("");
@@ -457,14 +504,19 @@ export default function ThelaDashboard() {
   const activeReservations = reservations.filter((r) => r.status === "reserved");
 
   return (
-    <main className="min-h-screen bg-[#faf8ff] px-4 py-6 text-[#131b2e] sm:px-6 sm:py-10">
-      <div className="mx-auto max-w-4xl space-y-6">
+    <main className="min-h-screen overflow-x-hidden bg-[#faf8ff] px-4 pb-24 pt-5 text-[#131b2e] sm:px-6 sm:py-10">
+      <div className="mx-auto max-w-4xl space-y-5 sm:space-y-6">
         {/* Header */}
-        <header className="flex flex-wrap items-center justify-between gap-4 rounded-3xl bg-white p-5 shadow-[0_2px_10px_rgba(30,22,51,0.06)] sm:p-6">
-          <div>
-            <Badge className="rounded-full bg-[#f0eeff] px-3 py-1 text-xs font-bold uppercase tracking-[0.14em] text-[#4f46e5]">
-              BlipOut Thela
-            </Badge>
+        <header className="flex flex-wrap items-start justify-between gap-4 rounded-3xl bg-white p-5 shadow-[0_2px_10px_rgba(30,22,51,0.06)] sm:items-center sm:p-6">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge className="rounded-full bg-[#f0eeff] px-3 py-1 text-xs font-bold uppercase tracking-[0.14em] text-[#4f46e5]">
+                BlipOut Thela
+              </Badge>
+              <Badge className={`rounded-full px-3 py-1 text-xs font-bold ${isBroadcasting ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-600"}`}>
+                {isBroadcasting ? "LIVE" : "OFFLINE"}
+              </Badge>
+            </div>
             <div className="mt-2 flex flex-wrap items-center gap-2.5">
               <h1 className="text-2xl font-bold tracking-tight sm:text-3xl" style={{ fontFamily: "var(--font-display)" }}>
                 {displayName}&apos;s Street Cart
@@ -512,13 +564,18 @@ export default function ThelaDashboard() {
             ) : null}
             {nameMessage && !isEditingName ? <p className="mt-2 text-sm font-medium text-emerald-700" role="status">{nameMessage}</p> : null}
           </div>
-          <div className="flex items-center gap-2.5">
-            <Link
-              to={ROUTES.DELETE_ACCOUNT}
-              className="inline-flex min-h-11 items-center rounded-xl border border-red-200 bg-red-50 px-4 text-sm font-semibold text-red-700 transition hover:bg-red-100"
+          <div className="flex w-full items-center justify-end gap-2.5 sm:w-auto">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleRefresh}
+              disabled={isRefreshing || isLoading}
+              className="min-h-11 rounded-xl gap-2 px-3.5"
+              aria-label="Refresh workspace"
             >
-              Delete Account
-            </Link>
+              <RefreshCw className={`size-4 ${isRefreshing ? "animate-spin" : ""}`} />
+              <span>Refresh</span>
+            </Button>
             <Button variant="outline" className="min-h-11 rounded-xl gap-2" onClick={() => signOut()}>
               <LogOut className="size-4" />
               Sign out
@@ -527,7 +584,7 @@ export default function ThelaDashboard() {
         </header>
 
         {/* Doorstep OTP Verification */}
-        <section className="rounded-3xl border border-[#4f46e5]/15 bg-white p-5 shadow-[0_8px_24px_rgba(79,70,229,0.08)] sm:p-7">
+        <section ref={otpSectionRef} className="scroll-mt-4 rounded-3xl border border-[#4f46e5]/15 bg-white p-5 shadow-[0_8px_24px_rgba(79,70,229,0.08)] sm:p-7">
           <div className="flex items-start gap-3.5">
             <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-[#4f46e5] text-white">
               <KeyRound className="size-5" />
@@ -602,7 +659,7 @@ export default function ThelaDashboard() {
         </section>
 
         {/* Live Location & Manual Area Fallback */}
-        <section className="rounded-3xl bg-white p-5 shadow-[0_2px_10px_rgba(30,22,51,0.06)] sm:p-7">
+        <section ref={liveSectionRef} className="scroll-mt-4 rounded-3xl bg-white p-5 shadow-[0_2px_10px_rgba(30,22,51,0.06)] sm:p-7">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex items-start gap-3.5">
               <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-[#f0eeff] text-[#4f46e5]">
@@ -625,11 +682,21 @@ export default function ThelaDashboard() {
           </div>
 
           {coordinates ? (
-            <p className="mt-4 flex items-center gap-2 rounded-2xl bg-[#faf8ff] px-4 py-3 text-sm text-[#464555]">
-              <MapPin className="size-4 text-[#4f46e5]" />
-              GPS: {coordinates.lat.toFixed(5)}, {coordinates.lng.toFixed(5)}
-              {coordinates.updatedAt ? ` · Updated ${new Date(coordinates.updatedAt).toLocaleTimeString()}` : ""}
-            </p>
+            <div className="mt-4 space-y-3">
+              <p className="flex items-center gap-2 rounded-2xl bg-[#faf8ff] px-4 py-3 text-sm text-[#464555]">
+                <MapPin className="size-4 shrink-0 text-[#4f46e5]" />
+                <span className="truncate">
+                  GPS: {coordinates.lat.toFixed(5)}, {coordinates.lng.toFixed(5)}
+                  {coordinates.updatedAt ? ` · Updated ${new Date(coordinates.updatedAt).toLocaleTimeString()}` : ""}
+                </span>
+              </p>
+              <GoogleMap
+                center={{ lat: coordinates.lat, lng: coordinates.lng }}
+                zoom={15}
+                markers={[{ lat: coordinates.lat, lng: coordinates.lng, title: `${displayName}'s Street Cart` }]}
+                className="h-44 w-full rounded-2xl border border-[#131b2e]/10"
+              />
+            </div>
           ) : null}
 
           <Button
@@ -672,7 +739,7 @@ export default function ThelaDashboard() {
         </section>
 
         {/* Add & Manage Cart Items */}
-        <section className="rounded-3xl bg-white p-5 shadow-[0_2px_10px_rgba(30,22,51,0.06)] sm:p-7">
+        <section ref={stockSectionRef} className="scroll-mt-4 rounded-3xl bg-white p-5 shadow-[0_2px_10px_rgba(30,22,51,0.06)] sm:p-7">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <span className="grid size-11 place-items-center rounded-2xl bg-[#f0eeff] text-[#4f46e5]">
@@ -701,6 +768,16 @@ export default function ThelaDashboard() {
               placeholder="Item name (e.g. Tomatoes)"
               className="min-h-12 rounded-2xl border border-[#131b2e]/12 bg-[#faf8ff] px-4 text-base sm:col-span-2"
             />
+            <select
+              value={newItem.category}
+              onChange={(e) => setNewItem((p) => ({ ...p, category: e.target.value }))}
+              aria-label="Item category"
+              className="min-h-12 rounded-2xl border border-[#131b2e]/12 bg-[#faf8ff] px-3 text-base"
+            >
+              {CATEGORY_OPTIONS.map((cat) => (
+                <option key={cat} value={cat}>{cat}</option>
+              ))}
+            </select>
             <input
               type="number"
               min="1"
@@ -710,7 +787,7 @@ export default function ThelaDashboard() {
               placeholder="Price (₹)"
               className="min-h-12 rounded-2xl border border-[#131b2e]/12 bg-[#faf8ff] px-4 text-base"
             />
-            <div className="flex gap-2">
+            <div className="flex gap-2 sm:col-span-2 lg:col-span-2">
               <input
                 type="number"
                 min="0"
@@ -722,6 +799,7 @@ export default function ThelaDashboard() {
               <select
                 value={newItem.unit}
                 onChange={(e) => setNewItem((p) => ({ ...p, unit: e.target.value }))}
+                aria-label="Item unit"
                 className="min-h-12 flex-1 rounded-2xl border border-[#131b2e]/12 bg-[#faf8ff] px-3 text-base"
               >
                 {UNIT_OPTIONS.map((u) => (
@@ -732,7 +810,7 @@ export default function ThelaDashboard() {
             <Button
               type="submit"
               disabled={isAddingItem}
-              className="min-h-12 rounded-2xl bg-[#4f46e5] font-semibold text-white hover:bg-[#4338ca] sm:col-span-2 lg:col-span-4"
+              className="min-h-12 rounded-2xl bg-[#4f46e5] font-semibold text-white hover:bg-[#4338ca] sm:col-span-2 lg:col-span-2"
             >
               {isAddingItem ? <Loader2 className="mr-2 size-4 animate-spin" /> : <Plus className="mr-2 size-4" />}
               Add Item to Cart
@@ -813,11 +891,30 @@ export default function ThelaDashboard() {
         </section>
 
         {/* Active Reservations Queue */}
-        <section className="rounded-3xl bg-white p-5 shadow-[0_2px_10px_rgba(30,22,51,0.06)] sm:p-7">
-          <div className="flex items-center justify-between">
+        <section ref={queueSectionRef} className="scroll-mt-4 rounded-3xl bg-white p-5 shadow-[0_2px_10px_rgba(30,22,51,0.06)] sm:p-7">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-lg font-bold">Customer Reservations ({activeReservations.length} active)</h2>
             <span className="text-xs font-semibold text-[#4f46e5]">₹5 BlipOut fee per reservation</span>
           </div>
+          {stopRequests.length > 0 ? (
+            <div className="mt-4 rounded-2xl border border-[#4f46e5]/15 bg-[#f5f3ff] p-4">
+              <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#4f46e5]">
+                Nearby Stop Requests ({stopRequests.length})
+              </p>
+              <div className="mt-2 space-y-2">
+                {stopRequests.map((req) => (
+                  <div key={req.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-3 py-2 text-sm">
+                    <span className="font-semibold text-[#131b2e]">
+                      {req.customer_name || "Nearby customer"} requested a stop
+                    </span>
+                    <span className="text-xs text-[#464555]">
+                      {new Date(req.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
           <div className="mt-4 space-y-3">
             {reservations.length === 0 ? (
               <p className="rounded-2xl bg-[#faf8ff] p-5 text-center text-sm text-[#464555]">
@@ -842,7 +939,29 @@ export default function ThelaDashboard() {
             )}
           </div>
         </section>
+
+        <footer className="flex flex-wrap items-center justify-between gap-3 px-2 pt-2 text-xs text-[#777587]">
+          <span>BlipOut Thela Seller Workspace</span>
+          <Link
+            to={ROUTES.DELETE_ACCOUNT}
+            className="inline-flex min-h-11 items-center font-semibold text-red-600 hover:underline"
+          >
+            Delete Account
+          </Link>
+        </footer>
       </div>
+
+      <MobileBottomNav
+        label="Thela seller quick navigation"
+        activeId={activeNav}
+        onSelect={scrollToSection}
+        items={[
+          { id: "otp", label: "OTP", icon: <KeyRound className="size-5" /> },
+          { id: "live", label: "Live", icon: <RadioTower className="size-5" /> },
+          { id: "stock", label: "Stock", icon: <Package className="size-5" /> },
+          { id: "queue", label: `Queue (${activeReservations.length})`, icon: <CheckCircle2 className="size-5" /> },
+        ]}
+      />
     </main>
   );
 }

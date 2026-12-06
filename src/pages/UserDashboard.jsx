@@ -8844,6 +8844,19 @@ const UserDashboard = () => {
           <>
             <button
               type="button"
+              onClick={() => setShowCartSheet(true)}
+              className="relative flex size-11 items-center justify-center rounded-full border border-[#131b2e]/10 bg-white text-[#131b2e]"
+              aria-label="Open cart"
+            >
+              <ShoppingCart size={18} />
+              {cartItems.length > 0 && (
+                <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#4f46e5] px-1 text-[10px] font-bold text-white">
+                  {cartItems.reduce((sum, item) => sum + (Number(item.quantity) || 1), 0)}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
               onClick={() => setShowNotifications(true)}
               className="relative flex size-11 items-center justify-center rounded-full border border-[#131b2e]/10 bg-white text-[#131b2e]"
               aria-label="Notifications"

@@ -803,6 +803,10 @@ export function getThelaStatus() {
   return apiRequest("/api/v1/thela/status", { role: USER_ROLES.THELA_VENDOR });
 }
 
+export function getThelaStopRequests() {
+  return apiRequest("/api/v1/thela/stop-requests", { role: USER_ROLES.THELA_VENDOR });
+}
+
 export function updateThelaBroadcast(payload) {
   return apiRequest("/api/v1/thela/broadcast", {
     method: "PATCH",

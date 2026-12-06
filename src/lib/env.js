@@ -15,8 +15,7 @@ const isProductionHost =
   typeof window !== "undefined" &&
   !isLocalDevHost;
 const configuredApiIsLocal =
-  import.meta.env.DEV &&
-  (configuredApiUrl.includes("localhost") || configuredApiUrl.includes("127.0.0.1"));
+  configuredApiUrl.includes("localhost") || configuredApiUrl.includes("127.0.0.1");
 
 export const env = {
   appUrl: import.meta.env.VITE_APP_URL || origin,

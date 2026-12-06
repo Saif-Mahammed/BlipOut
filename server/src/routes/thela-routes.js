@@ -225,6 +225,9 @@ router.patch("/items/:itemId", requireRole(ROLES.THELA_VENDOR), asyncHandler(asy
   if (req.body?.unit !== undefined) pushUpdate("unit", String(req.body.unit).trim().slice(0, 32) || "kg");
   if (req.body?.category !== undefined) pushUpdate("category", String(req.body.category).trim().slice(0, 80) || "Vegetables");
   if (req.body?.description !== undefined) pushUpdate("description", String(req.body.description).trim().slice(0, 400) || null);
+  if (req.body?.imageUrl !== undefined) {
+    pushUpdate("image_url", req.body.imageUrl ? String(req.body.imageUrl).trim().slice(0, 2000000) : null);
+  }
   if (req.body?.isActive !== undefined) pushUpdate("is_active", Boolean(req.body.isActive));
 
   if (!updates.length) throw new AppError("No updates provided.", 400, "THELA_ITEM_NO_UPDATES");
@@ -277,6 +280,27 @@ router.get("/reservations", requireRole(ROLES.THELA_VENDOR), asyncHandler(async 
        case when tr.status = 'reserved' then 0 else 1 end,
        tr.created_at desc
      limit 100`,
+    [req.auth.profile.id],
+  );
+  res.json({ success: true, data: rows });
+}));
+
+router.get("/stop-requests", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (req, res) => {
+  const { rows } = await query(
+    `select
+       sr.id,
+       sr.customer_lat,
+       sr.customer_lon,
+       sr.status,
+       sr.created_at,
+       c.full_name as customer_name
+     from thela_stop_requests sr
+     join profiles c on c.id = sr.customer_user_id
+     where sr.thela_user_id = $1
+       and sr.status = 'pending'
+       and sr.created_at > now() - interval '60 minutes'
+     order by sr.created_at desc
+     limit 20`,
     [req.auth.profile.id],
   );
   res.json({ success: true, data: rows });

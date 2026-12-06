@@ -5,6 +5,7 @@ import { useNavigate } from "react-router-dom";
 import { createRazorpayOrder, createStore, createStoreProduct, getPublicConfig, searchGeocoding, verifyStoreOnboarding } from "@/lib/api";
 import { ROUTES } from "@/lib/app-config";
 import { useUser } from "@/lib/auth-hooks";
+import { getFriendlyErrorMessage } from "@/lib/error-utils";
 import { useToast } from "@/components/toast-context";
 import GoogleMap from "@/components/GoogleMap";
 
@@ -70,17 +71,21 @@ async function loadRazorpayCheckout() {
     return true;
   }
 
-  const existingScript = document.querySelector('script[data-razorpay-checkout="true"]');
+  const existingScript = document.querySelector('script[src="https://checkout.razorpay.com/v1/checkout.js"]');
   if (existingScript) {
-    await new Promise((resolve, reject) => {
-      if (window.Razorpay) {
-        resolve();
-        return;
-      }
-      existingScript.addEventListener("load", resolve, { once: true });
-      existingScript.addEventListener("error", reject, { once: true });
-    });
-    return Boolean(window.Razorpay);
+    if (existingScript.dataset.loaded === "error") {
+      existingScript.remove();
+    } else {
+      await new Promise((resolve, reject) => {
+        if (window.Razorpay) {
+          resolve();
+          return;
+        }
+        existingScript.addEventListener("load", resolve, { once: true });
+        existingScript.addEventListener("error", () => reject(new Error("Razorpay checkout failed to load.")), { once: true });
+      });
+      return Boolean(window.Razorpay);
+    }
   }
 
   await new Promise((resolve, reject) => {
@@ -88,8 +93,14 @@ async function loadRazorpayCheckout() {
     script.src = "https://checkout.razorpay.com/v1/checkout.js";
     script.async = true;
     script.dataset.razorpayCheckout = "true";
-    script.onload = resolve;
-    script.onerror = () => reject(new Error("Razorpay checkout failed to load."));
+    script.onload = () => {
+      script.dataset.loaded = "true";
+      resolve();
+    };
+    script.onerror = () => {
+      script.dataset.loaded = "error";
+      reject(new Error("Razorpay checkout failed to load. Check your internet connection and try again."));
+    };
     document.body.appendChild(script);
   });
 
@@ -362,15 +373,32 @@ export default function StoreOwnerOnboarding() {
         name: "BlipOut",
         description: "Store Activation",
         handler: async (payment) => {
-          await verifyStoreOnboarding({ ...payment, storeData }, "store_owner");
-          showToast({ message: "Store activated. Opening your dashboard now.", type: "success" });
-          navigate(ROUTES.STORE_DASHBOARD, { replace: true });
+          try {
+            await verifyStoreOnboarding({ ...payment, storeData }, "store_owner");
+            showToast({ message: "Store activated. Opening your dashboard now.", type: "success" });
+            navigate(ROUTES.STORE_DASHBOARD, { replace: true });
+          } catch (verifyError) {
+            showToast({
+              message: getFriendlyErrorMessage(verifyError, "Payment succeeded, but store activation failed. Please contact support."),
+              type: "error",
+            });
+            setSubmitting(false);
+          }
         },
+        modal: {
+          ondismiss: () => {
+            setSubmitting(false);
+          },
+        },
+      });
+      checkout.on?.("payment.failed", (response) => {
+        const reason = response?.error?.description || response?.error?.reason || "Payment failed. Please try again.";
+        showToast({ message: reason, type: "error" });
+        setSubmitting(false);
       });
       checkout.open();
     } catch (error) {
-      showToast({ message: error.message || "Could not start payment.", type: "error" });
-    } finally {
+      showToast({ message: getFriendlyErrorMessage(error, "Could not start payment."), type: "error" });
       setSubmitting(false);
     }
   };
