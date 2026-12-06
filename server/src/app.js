@@ -95,6 +95,8 @@ const corsOptions = {
     "Authorization",
     "Accept",
     "Accept-Language",
+    "Idempotency-Key",
+    "x-idempotency-key",
     "x-requested-with",
     ...(env.nodeEnv !== "production"
       ? ["x-dev-role", "x-dev-user", "x-dev-user-id", "x-dev-email", "x-dev-name", "x-dev-auth"]
