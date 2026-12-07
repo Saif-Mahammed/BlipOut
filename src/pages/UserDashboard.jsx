@@ -4707,14 +4707,19 @@ const UserDashboard = () => {
                 {/* Primary: Razorpay */}
                 <button
                   type="button"
-                  disabled={product.stockQty != null && Number(product.stockQty) <= 0}
+                  disabled={
+                    Boolean(quickPayProductId) ||
+                    (product.stockQty != null && Number(product.stockQty) <= 0)
+                  }
                   className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#4f46e5] px-4 py-3.5 text-sm font-semibold text-white shadow-[0_8px_24px_rgba(108,92,231,0.28)] transition-all hover:-translate-y-0.5 hover:bg-[#3525cd] active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50"
                   onClick={() => placeProductOrderWithRazorpay(product, quantity)}
                 >
                   <Zap size={16} />
                   {product.stockQty != null && Number(product.stockQty) <= 0
                     ? "Out of Stock"
-                    : `Buy Now · ₹${(parsePriceString(product.price) * quantity).toLocaleString("en-IN")} via Razorpay`}
+                    : quickPayProductId
+                      ? "Opening Razorpay..."
+                      : `Buy Now · ₹${(parsePriceString(product.price) * quantity).toLocaleString("en-IN")} via Razorpay`}
                 </button>
 
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -4789,6 +4794,7 @@ const UserDashboard = () => {
     placeProductOrderWithRazorpay,
     placeWalletOrder,
     productModalQuantity,
+    quickPayProductId,
     handleReserveProduct,
     reservationLoadingProductId,
     storeListings,
@@ -4817,7 +4823,7 @@ const UserDashboard = () => {
             </SheetDescription>
           </SheetHeader>
 
-          <ScrollArea className="flex-1 overscroll-none">
+          <ScrollArea className="min-h-0 flex-1 overscroll-none">
             <div className="space-y-3 px-4 py-4">
               {cartItems.length ? (
                 cartGroups.map((group) => (
@@ -4985,7 +4991,7 @@ const UserDashboard = () => {
             </div>
           </ScrollArea>
 
-          <SheetFooter className="border-t border-[#4f46e5]/10 bg-white/95 px-4 pb-safe-or-4 pt-3">
+          <SheetFooter className="shrink-0 border-t border-[#4f46e5]/10 bg-white/95 px-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] pt-3">
             <div className="w-full space-y-2">
               {walletEnabled && cartShortfall > 0 ? (
                 <div className="flex items-start gap-2 rounded-xl border border-[#d88d73] bg-[#fff0ea] px-3 py-2 text-xs text-[#8a4f3a]">
@@ -5003,11 +5009,14 @@ const UserDashboard = () => {
                 <>
                   <button
                     type="button"
-                    className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#4f46e5] px-4 py-3 text-sm font-semibold text-white shadow-[0_8px_24px_rgba(108,92,231,0.28)] transition-all hover:bg-[#3525cd] active:scale-[0.98]"
+                    disabled={cartGatewayCheckoutLoading}
+                    className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#4f46e5] px-4 py-3 text-sm font-semibold text-white shadow-[0_8px_24px_rgba(108,92,231,0.28)] transition-all hover:bg-[#3525cd] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
                     onClick={placeCartOrderWithRazorpay}
                   >
                     <Zap size={16} />
-                    {tf("PAY_WITH_RAZORPAY", { amount: cartPayableTotal.toLocaleString("en-IN") }, currentLanguageCode)}
+                    {cartGatewayCheckoutLoading
+                      ? "Opening Razorpay..."
+                      : tf("PAY_WITH_RAZORPAY", { amount: cartPayableTotal.toLocaleString("en-IN") }, currentLanguageCode)}
                   </button>
                   {walletEnabled ? (
                     <button
@@ -5046,6 +5055,7 @@ const UserDashboard = () => {
     cartCouponCode,
     cartCouponResult,
     cartDiscount,
+    cartGatewayCheckoutLoading,
     cartPayableTotal,
     cartSubtotal,
     currentLanguageCode,
@@ -5121,6 +5131,8 @@ const UserDashboard = () => {
 
       const razorpayReady = await loadRazorpayCheckout();
       if (razorpayReady && window.Razorpay) {
+        // Close Radix Sheet before opening Razorpay so body pointer-events & focus trap don't block mobile taps.
+        setShowWalletSheet(false);
         const rzp = new window.Razorpay(options);
         rzp.open();
       } else {

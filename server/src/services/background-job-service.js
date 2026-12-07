@@ -446,11 +446,126 @@ async function releaseDueSellerSettlements() {
   return { processed };
 }
 
+export async function runAutoRefundUndeliveredOrdersOnce() {
+  if (!(await getConfigBoolean("auto_refund_undelivered_orders_enabled", true))) {
+    return { processed: 0, skipped: "disabled" };
+  }
+  const minutes = Math.max(
+    15,
+    Math.min(1440, await getConfigNumber("auto_refund_undelivered_minutes", 120)),
+  );
+  const terminalStatuses = [
+    ORDER_STATUS.DELIVERED,
+    ORDER_STATUS.CANCELLED,
+    ORDER_STATUS.RETURNED,
+    ORDER_STATUS.DISPUTED,
+  ];
+  const { rows } = await query(
+    `select id from orders
+     where payment_status = $1
+       and status <> all($2::text[])
+       and delivered_at is null
+       and coalesce(fulfillment_type, 'delivery') = 'delivery'
+       and created_at <= now() - ($3 * interval '1 minute')
+     order by created_at asc
+     limit 50`,
+    [PAYMENT_STATUS.PAID, terminalStatuses, minutes],
+  );
+
+  let processed = 0;
+  for (const candidate of rows) {
+    const refundedOrder = await withTransaction(async (client) => {
+      const locked = await client.query(
+        `select o.*, s.owner_user_id
+         from orders o join stores s on s.id = o.store_id
+         where o.id = $1
+           and o.payment_status = $2
+           and o.status <> all($3::text[])
+           and o.delivered_at is null
+           and coalesce(o.fulfillment_type, 'delivery') = 'delivery'
+           and o.created_at <= now() - ($4 * interval '1 minute')
+         for update of o skip locked`,
+        [candidate.id, PAYMENT_STATUS.PAID, terminalStatuses, minutes],
+      );
+      if (!locked.rowCount) return null;
+      const order = locked.rows[0];
+
+      await refundCustomerAndReversePayout(
+        client,
+        order,
+        `Automatic refund because the order was not delivered within ${minutes} minutes`,
+        `auto_refund_undelivered_${order.id}`,
+        { reverseAllTransfers: true, fullRefund: true },
+      );
+
+      const updated = await client.query(
+        `update orders
+         set status = $2,
+             payment_status = $3,
+             protection_state = case
+               when protection_state in ('CREATED', 'PAID_HELD', 'SELLER_ACCEPTED', 'OUT_FOR_DELIVERY')
+                 then 'CANCELLED_TIMEOUT'
+               else protection_state
+             end,
+             cancellation_source = 'system',
+             cancellation_reason = 'undelivered_within_2_hours',
+             auto_cancelled_at = now(),
+             updated_at = now()
+         where id = $1
+         returning *`,
+        [order.id, ORDER_STATUS.CANCELLED, PAYMENT_STATUS.REFUNDED],
+      );
+      await client.query(
+        `insert into order_status_history (order_id, status, note, changed_by)
+         values ($1, $2, $3, null)`,
+        [
+          order.id,
+          ORDER_STATUS.CANCELLED,
+          `Automatically cancelled and refunded because the order was not delivered within ${minutes} minutes.`,
+        ],
+      );
+      return { ...updated.rows[0], owner_user_id: order.owner_user_id };
+    });
+
+    if (!refundedOrder) continue;
+    processed += 1;
+    const notifications = [
+      notifyOrderStatus({
+        order: refundedOrder,
+        customerId: refundedOrder.user_id,
+        status: ORDER_STATUS.CANCELLED,
+      }),
+      refundedOrder.owner_user_id
+        ? sendNotification("VENDOR", refundedOrder.owner_user_id, {
+            title: "Order auto-refunded (2h SLA)",
+            body: `Order #${refundedOrder.order_number} was automatically cancelled and refunded because it was not delivered within ${minutes} minutes.`,
+            type: "order_auto_refunded_undelivered",
+            data: { event: "order_auto_refunded_undelivered", orderId: refundedOrder.id },
+          })
+        : Promise.resolve(),
+    ];
+    const results = await Promise.allSettled(notifications);
+    for (const result of results) {
+      if (result.status === "rejected") {
+        console.error("[auto-refund-undelivered:notification-error]", result.reason?.message || result.reason);
+      }
+    }
+  }
+
+  return { processed, timeoutMinutes: minutes };
+}
+
 export async function runSellerOrderProtectionOnce() {
   const aiTickets = await processAiTicketResolutions();
+  const undeliveredRefunds = await runAutoRefundUndeliveredOrdersOnce();
   const defaults = await processSellerSlaDefaults();
   const settlements = await releaseDueSellerSettlements();
-  return { aiTickets, defaults: defaults.processed, settlements: settlements.processed };
+  return {
+    aiTickets,
+    undeliveredRefunds: undeliveredRefunds.processed,
+    defaults: defaults.processed,
+    settlements: settlements.processed,
+  };
 }
 
 export async function runBackgroundJobsOnce() {

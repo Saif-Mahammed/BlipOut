@@ -655,3 +655,11 @@ select {
 .store-owner-dashboard [class*="bg-[linear-gradient(180deg,#ffffff_0%,#faf8ff_100%)]"] {
   background: linear-gradient(180deg, #ffffff 0%, #ffffff 100%) !important;
 }
+
+/* Ensure Razorpay Checkout modal/iframe is always interactive above Radix Sheet/Dialog overlays on mobile */
+.razorpay-container,
+.razorpay-backdrop,
+.razorpay-checkout-frame {
+  pointer-events: auto !important;
+  z-index: 2147483647 !important;
+}
