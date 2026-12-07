@@ -5131,8 +5131,12 @@ const UserDashboard = () => {
 
       const razorpayReady = await loadRazorpayCheckout();
       if (razorpayReady && window.Razorpay) {
-        // Close Radix Sheet before opening Razorpay so body pointer-events & focus trap don't block mobile taps.
+        // Close Radix Sheet and wait for its 300ms close animation + focus trap teardown before opening Razorpay.
         setShowWalletSheet(false);
+        await new Promise((resolve) => window.setTimeout(resolve, 350));
+        if (typeof document !== "undefined" && document.body) {
+          document.body.style.pointerEvents = "";
+        }
         const rzp = new window.Razorpay(options);
         rzp.open();
       } else {
@@ -10186,7 +10190,7 @@ const UserDashboard = () => {
         </DialogContent>
       </Dialog>
 
-      <CartSheet />
+      {CartSheet()}
       {ChatWidget()}
 
       {/* Enhanced Footer */}

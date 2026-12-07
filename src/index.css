@@ -658,8 +658,10 @@ select {
 
 /* Ensure Razorpay Checkout modal/iframe is always interactive above Radix Sheet/Dialog overlays on mobile */
 .razorpay-container,
+.razorpay-container *,
 .razorpay-backdrop,
 .razorpay-checkout-frame {
   pointer-events: auto !important;
+  touch-action: auto !important;
   z-index: 2147483647 !important;
 }
