@@ -324,7 +324,7 @@ async function sendThreeHourBriefing(redis, { force = false } = {}) {
          count(*) filter (where status = 'delivered')::int as delivered_orders,
          count(*) filter (where status = 'cancelled')::int as cancelled_orders,
          count(*) filter (where status in ('pending', 'placed', 'new'))::int as waiting_orders,
-         coalesce(sum(total_amount), 0)::bigint as total_paise
+         coalesce(sum(grand_total), 0)::numeric as total_inr
        from orders
        where created_at >= now() - interval '3 hours'`,
     ),
@@ -360,7 +360,7 @@ async function sendThreeHourBriefing(redis, { force = false } = {}) {
     ordersDelivered: orderStats.delivered_orders || 0,
     ordersWaitingForStore: orderStats.waiting_orders || 0,
     ordersCancelled: orderStats.cancelled_orders || 0,
-    orderVolumeInr: Math.round(Number(orderStats.total_paise || 0) / 100),
+    orderVolumeInr: Math.round(Number(orderStats.total_inr || 0)),
     openSupportTickets: openTickets,
     openIssues: openIncidents,
     recentIncidents: rows.slice(0, 8).map((r) => `${r.severity}: ${redact(r.title)} (${r.occurrences || 1}x)`),
