@@ -189,9 +189,8 @@ export async function ensureProfileFromClaims(claims) {
       values ($1, $2, $3, $4)
       on conflict (auth_subject)
       do update set
-        email = excluded.email,
-        full_name = excluded.full_name,
-        updated_at = now()
+        email = coalesce(nullif(profiles.email, ''), excluded.email),
+        full_name = coalesce(nullif(profiles.full_name, ''), excluded.full_name)
       where profiles.deleted_at is null
         and coalesce(profiles.is_active, true) = true
       returning *
