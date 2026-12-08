@@ -397,6 +397,21 @@ export async function updateProfile(profileId, input) {
         );
       }
 
+      if (typeof input.fullName !== "undefined") {
+        await client.query(
+          `
+            update stores
+            set business_name = $1, updated_at = now()
+            where owner_user_id = $2
+              and exists (
+                select 1 from profiles p
+                where p.id = $2 and p.default_role = 'thela_vendor'
+              )
+          `,
+          [input.fullName, profileId],
+        );
+      }
+
       if (
         typeof input.address !== "undefined" ||
         typeof input.savedLocations !== "undefined"
