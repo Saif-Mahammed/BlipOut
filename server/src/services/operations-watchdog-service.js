@@ -98,7 +98,16 @@ async function sendCriticalErrorSummary(redis) {
      limit 50`,
     [ERROR_LOOKBACK_MINUTES],
   );
-  const batch = await takeUnsent(redis, "error", result.rows, ERROR_DEDUPE_SECONDS);
+  // Deduplicate by error signature so the same error is reported only once per 24h.
+  const seenSigs = new Set();
+  const uniqueRows = [];
+  for (const row of result.rows) {
+    const sig = `${row.status_code}:${row.code || "SERVER_ERROR"}:${row.path || ""}:${String(row.message || "").slice(0, 120)}`;
+    if (seenSigs.has(sig)) continue;
+    seenSigs.add(sig);
+    uniqueRows.push({ ...row, id: sig });
+  }
+  const batch = await takeUnsent(redis, "error", uniqueRows, ERROR_DEDUPE_SECONDS);
   if (!batch.selected.length) return;
 
   const events = batch.selected.map(({ row }) => row);
@@ -137,7 +146,7 @@ async function sendCriticalErrorSummary(redis) {
   );
 }
 
-async function sendStuckOrderAlerts(redis) {
+export async function sendStuckOrderAlerts(redis) {
   const result = await query(
     `select id, order_number, status,
             floor(extract(epoch from (now() - updated_at)) / 60)::integer as age_minutes
@@ -176,7 +185,7 @@ async function sendStuckOrderAlerts(redis) {
   );
 }
 
-async function sendRefundApprovalAlerts(redis) {
+export async function sendRefundApprovalAlerts(redis) {
   const result = await query(
     `select rr.id, rr.order_id, rr.refund_amount, rr.created_at, o.order_number
      from return_requests rr
@@ -212,7 +221,7 @@ async function sendRefundApprovalAlerts(redis) {
   );
 }
 
-async function sendSellerAndTicketAlerts(redis) {
+export async function sendSellerAndTicketAlerts(redis) {
   const [kyc, tickets] = await Promise.all([
     query(`select id,business_name,created_at from stores where kyc_status='PENDING_VERIFICATION' and deleted_at is null order by created_at asc limit 50`),
     query(`select id,ticket_number,category,status,sla_deadline,created_at from support_tickets
@@ -422,13 +431,36 @@ export async function runOperationsWatchdogOnce() {
     acquired = (await redis.set(LOCK_KEY, lockToken, "PX", 300000, "NX")) === "OK";
     if (!acquired) return { skipped: "another_instance_holds_lock" };
 
-    await Promise.all([
-      sendCriticalErrorSummary(redis),
-      sendStuckOrderAlerts(redis),
-      sendRefundApprovalAlerts(redis),
-      sendSellerAndTicketAlerts(redis),
-      sendThreeHourBriefing(redis),
-    ]);
+    // Only alert when an actual error or failed service check appears (sent once per unique error).
+    await sendCriticalErrorSummary(redis);
+    const readiness = await getReadinessStatus().catch((error) => ({
+      ready: false,
+      checks: { backend: { ready: false, status: "error", message: error?.message || "Readiness check failed." } },
+    }));
+    const failedChecks = Object.entries(readiness.checks || {}).filter(([, check]) => check.ready === false);
+    if (failedChecks.length) {
+      const checkRows = failedChecks.map(([name, check]) => ({
+        id: `readiness:${name}:${check.status || "failed"}`,
+        name,
+        check,
+      }));
+      const checkBatch = await takeUnsent(redis, "readiness", checkRows, ERROR_DEDUPE_SECONDS);
+      if (checkBatch.selected.length) {
+        await Promise.all(checkBatch.selected.map(({ row }) => recordOperationsIncident({
+          source: "readiness_check",
+          severity: "critical",
+          code: `READINESS_${row.name.toUpperCase()}`,
+          title: `Service check failed: ${row.name}`,
+          summary: row.check.message || row.check.status || "The service reported not ready.",
+          details: { check: row.name, status: row.check.status },
+        }).catch(() => null)));
+        await sendAndRemember(
+          redis,
+          checkBatch,
+          `🚨 BlipOut service error\n\nFailed check(s): ${checkBatch.selected.map(({ row }) => `${row.name} (${redact(row.check.message || row.check.status)})`).join(", ")}`,
+        );
+      }
+    }
     return { completed: true };
   } finally {
     if (acquired && redis) {

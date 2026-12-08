@@ -17,7 +17,7 @@ import { processAiTicketResolutions } from "./ai-ticket-resolution-service.js";
 import { anonymizeUserProfile } from "./profile-service.js";
 
 const JOB_INTERVAL_MS = 30 * 60 * 1000;
-const WATCHDOG_INTERVAL_MS = 2 * 60 * 1000;
+const WATCHDOG_INTERVAL_MS = 10 * 60 * 1000;
 const AUTO_CANCEL_INTERVAL_MS = 2 * 60 * 1000;
 const PROTECTION_INTERVAL_MS = 2 * 60 * 1000;
 let jobTimer = null;
