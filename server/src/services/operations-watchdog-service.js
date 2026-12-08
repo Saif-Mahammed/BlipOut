@@ -14,7 +14,7 @@ const ERROR_DEDUPE_SECONDS = 24 * 60 * 60;
 const ORDER_DEDUPE_SECONDS = 30 * 60;
 const REFUND_DEDUPE_SECONDS = 6 * 60 * 60;
 const TICKET_DEDUPE_SECONDS = 6 * 60 * 60;
-const DIGEST_INTERVAL_SECONDS = 6 * 60 * 60;
+const DIGEST_INTERVAL_SECONDS = 3 * 60 * 60;
 const DIGEST_KEY = `${env.redisPrefix}:operations-watchdog:last-digest`;
 let localRunActive = false;
 
@@ -254,16 +254,88 @@ async function sendSellerAndTicketAlerts(redis) {
   }
 }
 
-async function sendSixHourDigest(redis) {
-  if (await redis.get(DIGEST_KEY)) return;
-  const { rows } = await query(
-    `select source, severity, status, title, summary, occurrences, details_json
-     from operations_incidents
-     where last_seen_at >= now() - interval '6 hours'
-     order by case severity when 'critical' then 0 when 'warning' then 1 else 2 end,
-              last_seen_at desc
-     limit 100`,
-  );
+async function summarizeHumanBriefing(snapshot) {
+  const prompt = [
+    "You are BlipOut's operations assistant writing a 3-hour Telegram briefing for the founder.",
+    "Write in plain, natural, human English ONLY — NO code, NO stack traces, NO JSON, NO technical jargon.",
+    "Keep it concise (2 to 4 short sentences): how the app and orders are doing, whether everything is healthy, and if anything needs attention.",
+    JSON.stringify(snapshot),
+  ].join("\n\n");
+
+  if (env.openaiApiKey) {
+    try {
+      const res = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.openaiApiKey}` },
+        body: JSON.stringify({
+          model: env.openaiModel || "gpt-4o-mini",
+          messages: [{ role: "user", content: prompt }],
+          max_tokens: 220,
+          temperature: 0.3,
+        }),
+        signal: AbortSignal.timeout(10000),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const text = data.choices?.[0]?.message?.content?.trim();
+        if (text) return redact(text).slice(0, 750);
+      }
+    } catch { /* fall through to Gemini */ }
+  }
+
+  if (env.geminiApiKey) {
+    const model = encodeURIComponent(env.geminiModel);
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": env.geminiApiKey },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text: prompt }] }],
+          generationConfig: { maxOutputTokens: 220, temperature: 0.3 },
+        }),
+        signal: AbortSignal.timeout(10000),
+      },
+    );
+    if (response.ok) {
+      const result = await response.json();
+      const text = result.candidates?.[0]?.content?.parts?.map((part) => part.text || "").join(" ").trim();
+      if (text) return redact(text).slice(0, 750);
+    }
+  }
+  throw new Error("AI briefing unavailable");
+}
+
+async function sendThreeHourBriefing(redis, { force = false } = {}) {
+  if (!force && (await redis.get(DIGEST_KEY))) return { skipped: "cooldown" };
+  const [incidentsResult, openResult, ordersResult, ticketsResult] = await Promise.all([
+    query(
+      `select source, severity, status, title, summary, occurrences
+       from operations_incidents
+       where last_seen_at >= now() - interval '3 hours'
+       order by case severity when 'critical' then 0 when 'warning' then 1 else 2 end,
+                last_seen_at desc
+       limit 50`,
+    ),
+    query("select count(*)::int as count from operations_incidents where status='open'"),
+    query(
+      `select
+         count(*)::int as total_orders,
+         count(*) filter (where status = 'delivered')::int as delivered_orders,
+         count(*) filter (where status = 'cancelled')::int as cancelled_orders,
+         count(*) filter (where status in ('pending', 'placed', 'new'))::int as waiting_orders,
+         coalesce(sum(total_amount), 0)::bigint as total_paise
+       from orders
+       where created_at >= now() - interval '3 hours'`,
+    ),
+    query("select count(*)::int as open_tickets from support_tickets where status in ('open', 'escalated')"),
+  ]);
+
+  const rows = incidentsResult.rows;
+  const orderStats = ordersResult.rows[0] || {};
+  const openIncidents = openResult.rows[0]?.count || 0;
+  const openTickets = ticketsResult.rows[0]?.open_tickets || 0;
+
   const readiness = await getReadinessStatus().catch((error) => ({
     ready: false,
     checks: { backend: { ready: false, status: "error", message: error?.message || "Readiness check failed." } },
@@ -280,36 +352,55 @@ async function sendSixHourDigest(redis) {
     }).catch(() => null);
   }
 
-  let aiSummary = "No new internal incidents were recorded in the last six hours.";
-  if (rows.length || failedChecks.length) {
-    try {
-      aiSummary = await summarizeErrors(rows.map((row) => ({
-        status_code: row.severity,
-        code: row.source,
-        path: row.title,
-        message: row.summary,
-        stack: JSON.stringify(row.details_json || {}),
-      })));
-    } catch {
-      aiSummary = "AI summary is unavailable. Review the incident list and service checks below.";
-    }
+  const snapshot = {
+    window: "last 3 hours",
+    systemHealthy: readiness.ready,
+    failedServices: failedChecks.map(([name]) => name),
+    ordersPlaced: orderStats.total_orders || 0,
+    ordersDelivered: orderStats.delivered_orders || 0,
+    ordersWaitingForStore: orderStats.waiting_orders || 0,
+    ordersCancelled: orderStats.cancelled_orders || 0,
+    orderVolumeInr: Math.round(Number(orderStats.total_paise || 0) / 100),
+    openSupportTickets: openTickets,
+    openIssues: openIncidents,
+    recentIncidents: rows.slice(0, 8).map((r) => `${r.severity}: ${redact(r.title)} (${r.occurrences || 1}x)`),
+  };
+
+  let humanBrief;
+  try {
+    humanBrief = await summarizeHumanBriefing(snapshot);
+  } catch {
+    humanBrief = readiness.ready && !rows.length
+      ? `Everything on BlipOut is running smoothly. In the last 3 hours, ${snapshot.ordersPlaced} orders were placed (₹${snapshot.orderVolumeInr}), with ${openTickets} open support tickets and no system issues.`
+      : `BlipOut needs a quick look: ${failedChecks.length ? `some services reported issues (${failedChecks.map(([n]) => n).join(", ")})` : `${rows.length} recent issue(s) were logged`}. ${snapshot.ordersPlaced} orders were placed in the last 3 hours.`;
   }
-  const openResult = await query("select count(*)::int as count from operations_incidents where status='open'");
-  const issueLines = rows.slice(0, 12).map((row) =>
-    `• ${redact(row.severity).toUpperCase()} ${redact(row.title)} · ${Number(row.occurrences || 1)} occurrence(s)`,
+
+  const issueLines = rows.slice(0, 6).map((row) =>
+    `• ${redact(row.title)} (${Number(row.occurrences || 1)}x)`,
   );
-  const readinessLine = readiness.ready
-    ? "Service checks: database, Redis, and auth ready."
-    : `Service checks need attention: ${failedChecks.map(([name]) => name).join(", ") || "backend readiness"}.`;
+  const statusLine = readiness.ready
+    ? "System health: All core services (database, Redis, auth) are online."
+    : `System health: Needs attention (${failedChecks.map(([name]) => name).join(", ") || "backend readiness"}).`;
   const message = [
-    "🧭 BlipOut six-hour operations summary",
-    `Open issues: ${openResult.rows[0]?.count || 0} · New/updated in this window: ${rows.length}`,
-    readinessLine,
-    `AI root-cause summary: ${redact(aiSummary)}`,
-    ...(issueLines.length ? ["Recent issues:", ...issueLines] : []),
+    "🧭 BlipOut 3-Hour Briefing",
+    humanBrief,
+    `Orders (3h): ${snapshot.ordersPlaced} placed · ${snapshot.ordersDelivered} delivered · ${snapshot.ordersWaitingForStore} waiting · ₹${snapshot.orderVolumeInr}`,
+    `Support & Issues: ${openTickets} open tickets · ${openIncidents} open alerts`,
+    statusLine,
+    ...(issueLines.length ? ["Items to note:", ...issueLines] : []),
   ].join("\n\n");
   await sendOperationsAlert(message);
   await redis.set(DIGEST_KEY, String(Date.now()), "EX", DIGEST_INTERVAL_SECONDS);
+  return { sent: true };
+}
+
+export async function runThreeHourBriefingNow() {
+  if (!env.telegramBotToken || !env.telegramAdminChatId) {
+    return { skipped: "operations_alerts_not_configured" };
+  }
+  const redis = await ensureRedisConnection();
+  if (!redis) throw new AppError("Redis is required for Telegram briefings.", 503, "WATCHDOG_REDIS_UNAVAILABLE");
+  return sendThreeHourBriefing(redis, { force: true });
 }
 
 export async function runOperationsWatchdogOnce() {
@@ -336,7 +427,7 @@ export async function runOperationsWatchdogOnce() {
       sendStuckOrderAlerts(redis),
       sendRefundApprovalAlerts(redis),
       sendSellerAndTicketAlerts(redis),
-      sendSixHourDigest(redis),
+      sendThreeHourBriefing(redis),
     ]);
     return { completed: true };
   } finally {
