@@ -892,6 +892,68 @@ export function reserveThelaItem(itemId, payload) {
   });
 }
 
+export function updateThelaSpecials(specials) {
+  return apiRequest("/api/v1/thela/specials", {
+    method: "PATCH",
+    body: { specials },
+    role: USER_ROLES.THELA_VENDOR,
+  });
+}
+
+export function getFollowingThelas() {
+  return apiRequest("/api/v1/thela/following", { role: USER_ROLES.CUSTOMER });
+}
+
+export function followThela(thelaUserId) {
+  return apiRequest(`/api/v1/thela/${thelaUserId}/follow`, {
+    method: "POST",
+    role: USER_ROLES.CUSTOMER,
+  });
+}
+
+export function unfollowThela(thelaUserId) {
+  return apiRequest(`/api/v1/thela/${thelaUserId}/follow`, {
+    method: "DELETE",
+    role: USER_ROLES.CUSTOMER,
+  });
+}
+
+export function requestThelaStop(thelaUserId, coords) {
+  return apiRequest(`/api/v1/thela/${thelaUserId}/stop-requests`, {
+    method: "POST",
+    body: coords,
+    role: USER_ROLES.CUSTOMER,
+  });
+}
+
+export function getThelaMessagesForCustomer(thelaUserId) {
+  return apiRequest(`/api/v1/thela/${thelaUserId}/messages`, { role: USER_ROLES.CUSTOMER });
+}
+
+export function sendThelaMessageForCustomer(thelaUserId, payload) {
+  return apiRequest(`/api/v1/thela/${thelaUserId}/messages`, {
+    method: "POST",
+    body: payload,
+    role: USER_ROLES.CUSTOMER,
+  });
+}
+
+export function getThelaThreadsForVendor() {
+  return apiRequest("/api/v1/thela/messages", { role: USER_ROLES.THELA_VENDOR });
+}
+
+export function getThelaMessagesForVendor(customerUserId) {
+  return apiRequest(`/api/v1/thela/messages/${customerUserId}`, { role: USER_ROLES.THELA_VENDOR });
+}
+
+export function sendThelaMessageForVendor(customerUserId, payload) {
+  return apiRequest(`/api/v1/thela/messages/${customerUserId}`, {
+    method: "POST",
+    body: payload,
+    role: USER_ROLES.THELA_VENDOR,
+  });
+}
+
 export function sendAssistantChat(payload, role) {
   const cleanedContext = payload?.context
     ? Object.fromEntries(

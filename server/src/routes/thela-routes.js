@@ -3,7 +3,7 @@ import express, { Router } from "express";
 import { query } from "../db/pool.js";
 import { withTransaction } from "../db/transaction.js";
 import { requireRole } from "../middleware/require-role.js";
-import { notifyNearbyThela, notifyThelaStop } from "../services/notification-service.js";
+import { notifyNearbyThela, notifyThelaStop, sendPushToUser } from "../services/notification-service.js";
 import { debitWallet } from "../services/wallet-service.js";
 import {
   assertRazorpayConfigured,
@@ -28,6 +28,17 @@ function generate4DigitOtp() {
   return String(crypto.randomInt(1000, 10000));
 }
 
+function distanceMetersBetween(lat1, lon1, lat2, lon2) {
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const R = 6371000;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
 function serializeThelaItem(row) {
   return {
     id: row.id,
@@ -50,7 +61,9 @@ router.get("/status", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (req, 
   const { rows } = await query(
     `select (is_broadcasting and broadcast_at > now() - interval '15 minutes') as is_broadcasting,
             broadcast_lat, broadcast_lon, broadcast_at, broadcast_started_at,
-            thela_area, thela_address
+            thela_area, thela_address,
+            coalesce(thela_specials, '[]'::jsonb) as thela_specials,
+            thela_specials_updated_at
        from profiles where id=$1 and default_role=$2 and deleted_at is null`,
     [req.auth.profile.id, ROLES.THELA_VENDOR],
   );
@@ -66,6 +79,40 @@ router.get("/status", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (req, 
       broadcastStartedAt: status.broadcast_started_at,
       area: status.thela_area || "",
       address: status.thela_address || "",
+      specials: Array.isArray(status.thela_specials) ? status.thela_specials : [],
+      specialsUpdatedAt: status.thela_specials_updated_at || null,
+    },
+  });
+}));
+
+router.patch("/specials", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (req, res) => {
+  const rawList = Array.isArray(req.body?.specials) ? req.body.specials : [];
+  const specials = rawList
+    .slice(0, 12)
+    .map((entry) => ({
+      name: String(entry?.name || "").trim().slice(0, 80),
+      price: entry?.price != null && entry.price !== "" && Number.isFinite(Number(entry.price))
+        ? Math.max(0, Number(entry.price))
+        : null,
+      note: String(entry?.note || "").trim().slice(0, 120),
+    }))
+    .filter((entry) => entry.name.length >= 2);
+
+  const { rows } = await query(
+    `update profiles
+        set thela_specials = $2::jsonb,
+            thela_specials_updated_at = now(),
+            updated_at = now()
+      where id = $1 and default_role = $3 and deleted_at is null
+      returning thela_specials, thela_specials_updated_at`,
+    [req.auth.profile.id, JSON.stringify(specials), ROLES.THELA_VENDOR],
+  );
+  if (!rows[0]) throw new AppError("Thela profile not found.", 404, "THELA_PROFILE_NOT_FOUND");
+  res.json({
+    success: true,
+    data: {
+      specials: rows[0].thela_specials || [],
+      specialsUpdatedAt: rows[0].thela_specials_updated_at,
     },
   });
 }));
@@ -137,16 +184,74 @@ router.patch("/broadcast", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (
     [req.auth.profile.id, ROLES.THELA_VENDOR, nextLat, nextLng, cleanArea ?? null, cleanAddress ?? null],
   );
 
-  if (!current[0].is_broadcasting) {
+  if (nextLat != null && nextLng != null) {
     const { rows: followers } = await query(
-      "select follower_user_id from thela_followers where thela_user_id=$1",
+      `select tf.id,
+              tf.follower_user_id,
+              coalesce(tf.notify_radius_meters, 100) as notify_radius_meters,
+              tf.last_notified_at,
+              coalesce(p.last_latitude, ua.latitude) as customer_lat,
+              coalesce(p.last_longitude, ua.longitude) as customer_lon
+         from thela_followers tf
+         join profiles p on p.id = tf.follower_user_id and p.deleted_at is null
+         left join lateral (
+           select latitude, longitude
+             from user_addresses
+            where user_id = p.id and deleted_at is null and latitude is not null and longitude is not null
+            order by is_default desc, updated_at desc
+            limit 1
+         ) ua on true
+        where tf.thela_user_id = $1
+          and (tf.last_notified_at is null or tf.last_notified_at < now() - interval '15 minutes')`,
       [req.auth.profile.id],
     );
-    await notifyNearbyThela({
-      thelaUserId: req.auth.profile.id,
-      thelaName: req.auth.profile.full_name || "A street cart you follow",
-      customerIds: followers.map((row) => row.follower_user_id),
-    }).catch(() => null);
+
+    const nearbyFollowerIds = followers
+      .filter((row) => {
+        const cLat = row.customer_lat != null ? Number(row.customer_lat) : null;
+        const cLon = row.customer_lon != null ? Number(row.customer_lon) : null;
+        if (!Number.isFinite(cLat) || !Number.isFinite(cLon)) {
+          // If follower has no saved coordinates yet, only notify on initial go-live
+          return !current[0].is_broadcasting;
+        }
+        const distMeters = distanceMetersBetween(nextLat, nextLng, cLat, cLon);
+        return distMeters <= Number(row.notify_radius_meters || 100);
+      })
+      .map((row) => row.follower_user_id);
+
+    if (nearbyFollowerIds.length > 0) {
+      await query(
+        `update thela_followers
+            set last_notified_at = now()
+          where thela_user_id = $1
+            and follower_user_id = any($2::uuid[])`,
+        [req.auth.profile.id, nearbyFollowerIds],
+      );
+      await notifyNearbyThela({
+        thelaUserId: req.auth.profile.id,
+        thelaName: req.auth.profile.full_name || "A street cart you follow",
+        customerIds: nearbyFollowerIds,
+      }).catch(() => null);
+    }
+  } else if (!current[0].is_broadcasting) {
+    const { rows: followers } = await query(
+      `select follower_user_id from thela_followers
+        where thela_user_id=$1
+          and (last_notified_at is null or last_notified_at < now() - interval '15 minutes')`,
+      [req.auth.profile.id],
+    );
+    const ids = followers.map((row) => row.follower_user_id);
+    if (ids.length > 0) {
+      await query(
+        `update thela_followers set last_notified_at=now() where thela_user_id=$1 and follower_user_id=any($2::uuid[])`,
+        [req.auth.profile.id, ids],
+      );
+      await notifyNearbyThela({
+        thelaUserId: req.auth.profile.id,
+        thelaName: req.auth.profile.full_name || "A street cart you follow",
+        customerIds: ids,
+      }).catch(() => null);
+    }
   }
 
   res.json({
@@ -590,6 +695,160 @@ router.post("/:thelaUserId/stop-requests", requireRole(ROLES.CUSTOMER), asyncHan
   );
   if (!rows[0]) throw new AppError("You already have a stop request waiting for this cart.", 409, "THELA_STOP_REQUEST_PENDING");
   await notifyThelaStop({ thelaUserId: req.params.thelaUserId, customerName: req.auth.profile.full_name || "A nearby customer" }).catch(() => null);
+  res.status(201).json({ success: true, data: rows[0] });
+}));
+
+// ── Customer followed Thela IDs ──────────────────────────────────────────────
+router.get("/following", requireRole(ROLES.CUSTOMER), asyncHandler(async (req, res) => {
+  const { rows } = await query(
+    `select thela_user_id, coalesce(notify_radius_meters, 100) as notify_radius_meters
+       from thela_followers
+      where follower_user_id = $1`,
+    [req.auth.profile.id],
+  );
+  res.json({ success: true, data: rows });
+}));
+
+// ── Customer <-> Thela Chat & WebRTC Voice Call Signaling ────────────────────
+const ALLOWED_MESSAGE_TYPES = new Set([
+  "text",
+  "call_offer",
+  "call_answer",
+  "call_ice",
+  "call_end",
+  "call_reject",
+]);
+
+router.get("/messages", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (req, res) => {
+  const { rows } = await query(
+    `select distinct on (m.customer_user_id)
+            m.customer_user_id,
+            coalesce(nullif(c.full_name, ''), 'Customer') as customer_name,
+            m.message_type,
+            m.message_text,
+            m.sender_role,
+            m.created_at,
+            (
+              select count(*)::int
+                from thela_messages um
+               where um.thela_user_id = $1
+                 and um.customer_user_id = m.customer_user_id
+                 and um.sender_role = 'customer'
+                 and um.read_at is null
+            ) as unread_count
+       from thela_messages m
+       join profiles c on c.id = m.customer_user_id
+      where m.thela_user_id = $1
+      order by m.customer_user_id, m.created_at desc`,
+    [req.auth.profile.id],
+  );
+  rows.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  res.json({ success: true, data: rows });
+}));
+
+router.get("/messages/:customerUserId", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (req, res) => {
+  const { rows } = await query(
+    `select *
+       from thela_messages
+      where thela_user_id = $1
+        and customer_user_id = $2
+      order by created_at asc
+      limit 120`,
+    [req.auth.profile.id, req.params.customerUserId],
+  );
+  await query(
+    `update thela_messages
+        set read_at = now()
+      where thela_user_id = $1
+        and customer_user_id = $2
+        and sender_role = 'customer'
+        and read_at is null`,
+    [req.auth.profile.id, req.params.customerUserId],
+  ).catch(() => null);
+  res.json({ success: true, data: rows });
+}));
+
+router.post("/messages/:customerUserId", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (req, res) => {
+  const messageType = ALLOWED_MESSAGE_TYPES.has(req.body?.messageType) ? req.body.messageType : "text";
+  const messageText = String(req.body?.messageText || "").trim().slice(0, 1000);
+  const payloadJson = req.body?.payload && typeof req.body.payload === "object" ? req.body.payload : {};
+
+  if (messageType === "text" && !messageText) {
+    throw new AppError("Message cannot be empty.", 400, "MESSAGE_EMPTY");
+  }
+
+  const { rows } = await query(
+    `insert into thela_messages (
+       thela_user_id, customer_user_id, sender_user_id, sender_role, message_type, message_text, payload_json
+     )
+     values ($1, $2, $1, 'thela_vendor', $3, $4, $5::jsonb)
+     returning *`,
+    [req.auth.profile.id, req.params.customerUserId, messageType, messageText || null, JSON.stringify(payloadJson)],
+  );
+
+  if (messageType === "text" || messageType === "call_offer") {
+    await sendPushToUser(req.params.customerUserId, {
+      title: messageType === "call_offer"
+        ? `Incoming voice call from ${req.auth.profile.full_name || "Street Cart"}`
+        : `Message from ${req.auth.profile.full_name || "Street Cart"}`,
+      body: messageType === "call_offer" ? "Tap to answer in BlipOut." : messageText.slice(0, 120),
+      data: { event: messageType === "call_offer" ? "thela_call" : "thela_message", thelaId: req.auth.profile.id },
+    }).catch(() => null);
+  }
+
+  res.status(201).json({ success: true, data: rows[0] });
+}));
+
+router.get("/:thelaUserId/messages", requireRole(ROLES.CUSTOMER), asyncHandler(async (req, res) => {
+  const { rows } = await query(
+    `select *
+       from thela_messages
+      where thela_user_id = $1
+        and customer_user_id = $2
+      order by created_at asc
+      limit 120`,
+    [req.params.thelaUserId, req.auth.profile.id],
+  );
+  await query(
+    `update thela_messages
+        set read_at = now()
+      where thela_user_id = $1
+        and customer_user_id = $2
+        and sender_role = 'thela_vendor'
+        and read_at is null`,
+    [req.params.thelaUserId, req.auth.profile.id],
+  ).catch(() => null);
+  res.json({ success: true, data: rows });
+}));
+
+router.post("/:thelaUserId/messages", requireRole(ROLES.CUSTOMER), asyncHandler(async (req, res) => {
+  const messageType = ALLOWED_MESSAGE_TYPES.has(req.body?.messageType) ? req.body.messageType : "text";
+  const messageText = String(req.body?.messageText || "").trim().slice(0, 1000);
+  const payloadJson = req.body?.payload && typeof req.body.payload === "object" ? req.body.payload : {};
+
+  if (messageType === "text" && !messageText) {
+    throw new AppError("Message cannot be empty.", 400, "MESSAGE_EMPTY");
+  }
+
+  const { rows } = await query(
+    `insert into thela_messages (
+       thela_user_id, customer_user_id, sender_user_id, sender_role, message_type, message_text, payload_json
+     )
+     values ($1, $2, $2, 'customer', $3, $4, $5::jsonb)
+     returning *`,
+    [req.params.thelaUserId, req.auth.profile.id, messageType, messageText || null, JSON.stringify(payloadJson)],
+  );
+
+  if (messageType === "text" || messageType === "call_offer") {
+    await sendPushToUser(req.params.thelaUserId, {
+      title: messageType === "call_offer"
+        ? `Incoming voice call from ${req.auth.profile.full_name || "Customer"}`
+        : `Message from ${req.auth.profile.full_name || "Customer"}`,
+      body: messageType === "call_offer" ? "Open your Thela Workspace to answer." : messageText.slice(0, 120),
+      data: { event: messageType === "call_offer" ? "thela_call" : "thela_message", customerId: req.auth.profile.id },
+    }).catch(() => null);
+  }
+
   res.status(201).json({ success: true, data: rows[0] });
 }));
 

@@ -29,12 +29,12 @@ function slugify(value) {
 
 async function buildUniqueProductSlug(client, storeId, name) {
   const baseSlug = slugify(name) || "product";
+  // Include soft-deleted rows because products_store_id_slug_key spans all rows.
   const existing = await client.query(
     `
       select slug
       from products
       where store_id = $1
-        and deleted_at is null
         and (
           slug = $2
           or slug like $3

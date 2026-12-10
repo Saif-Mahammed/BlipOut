@@ -110,9 +110,7 @@ export async function refundCustomerAndReversePayout(
   );
   const gatewayRefunded = Number(priorRefunds.rows[0]?.gateway_refunded || 0);
   const walletRefunded = Number(priorRefunds.rows[0]?.wallet_refunded || 0);
-  const refundBase = fullRefund
-    ? roundMoney(Number(currentOrder.grand_total || 0))
-    : calculateRefundableOrderAmount(currentOrder);
+  const refundBase = calculateRefundableOrderAmount(currentOrder);
   const remainingRefundable = roundMoney(Math.max(0, refundBase - gatewayRefunded - walletRefunded));
   if (remainingRefundable <= 0) return { duplicate: true, refundedAmount: 0 };
   const requestedRefund = refundAmount == null ? remainingRefundable : Number(refundAmount);
@@ -1098,6 +1096,16 @@ export async function placeOrder(client, { actor, input, verifiedGatewayPayment 
         `Insufficient stock for ${item.product.name}.`,
         422,
         "OUT_OF_STOCK",
+      );
+    } else {
+      await client.query(
+        `
+          update products
+          set stock_qty = greatest(0, stock_qty - $2),
+              updated_at = now()
+          where id = $1
+        `,
+        [item.product.id, item.quantity],
       );
     }
   }

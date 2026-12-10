@@ -3175,18 +3175,21 @@ const UserDashboard = () => {
       return backendCatalog.addressId;
     }
 
-    const addressText =
+    const rawAddress =
       formatAddress(currentUserProfile?.address, "") ||
       formatAddress(currentUserProfile?.savedLocations?.[0], "") ||
       locationLabel ||
-      "Current location";
+      "Current local delivery address";
+    const addressText = String(rawAddress || "").trim().length >= 3
+      ? String(rawAddress).trim()
+      : "Current local delivery address";
 
     await updateSessionProfile(
       {
         address: addressText,
         savedLocations: [
           {
-            name: locationLabel || "Current location",
+            name: String(locationLabel || "Home").trim() || "Home",
             address: addressText,
           },
         ],
@@ -3539,6 +3542,8 @@ const UserDashboard = () => {
       } catch (error) {
         setWalletBalanceState(availableWalletBalance);
         console.error("Backend cart order failed.", error);
+        showToast(getFriendlyErrorMessage(error, "Could not place your order. Please try again."), "error");
+        return false;
       }
     }
 
@@ -4089,14 +4094,14 @@ const UserDashboard = () => {
     const baseClasses = "rounded-2xl transition-all duration-150 flex items-center justify-center focus:outline-none focus:ring-2 focus:ring-offset-2";
 
     const variantClasses = {
-      primary: "bg-[#4f46e5] hover:bg-[#5847dc] text-white shadow-sm focus:ring-[#4f46e5]",
-      secondary: "bg-[linear-gradient(180deg,#ffffff_0%,#f2efff_100%)] hover:bg-[#e2dfff] text-[#131b2e] border border-[#c7c4d8] focus:ring-[#4f46e5]",
+      primary: "bg-[#1c1915] hover:bg-[#332d26] text-white shadow-sm focus:ring-[#1c1915]",
+      secondary: "bg-[linear-gradient(180deg,#ffffff_0%,#faf7f2_100%)] hover:bg-[#f3e7db] text-[#1c1915] border border-[#d8c7b8] focus:ring-[#1c1915]",
       success: "bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm focus:ring-emerald-500",
-      outlined: "bg-white/90 hover:bg-[#f2efff] text-[#131b2e] border border-[#131b2e]/14 focus:ring-[#4f46e5]",
-      danger: "bg-red-500 hover:bg-red-600 text-white shadow-sm focus:ring-red-500",
-      ghost: "bg-transparent hover:bg-[#f3efff] text-[#131b2e]",
-      accent1: "bg-[#f3efff] hover:bg-[#e8e2ff] text-[#4f46e5] focus:ring-[#4f46e5]",
-      accent2: "bg-[#eef3ff] hover:bg-[#e2ebff] text-[#06b6d4] focus:ring-[#06b6d4]",
+      outlined: "bg-white/90 hover:bg-[#f3e7db] text-[#1c1915] border border-[#d8c7b8] focus:ring-[#1c1915]",
+      danger: "bg-red-600 hover:bg-red-700 text-white shadow-sm focus:ring-red-500",
+      ghost: "bg-transparent hover:bg-[#f3e7db] text-[#1c1915]",
+      accent1: "bg-[#f3e7db] hover:bg-[#ead7c3] text-[#1c1915] focus:ring-[#1c1915]",
+      accent2: "bg-[#faf7f2] hover:bg-[#f3e7db] text-[#5b4a40] focus:ring-[#5b4a40]",
     };
 
     const sizeClasses = {
@@ -4868,11 +4873,13 @@ const UserDashboard = () => {
                                 </div>
                               </div>
                               <button
-                                className="flex h-11 w-11 items-center justify-center rounded-full text-[#7b6558] transition-colors hover:bg-[#f3e7db]"
+                                type="button"
+                                className="flex h-11 w-11 items-center justify-center rounded-full border border-red-200 bg-red-50 text-red-600 transition-colors hover:bg-red-100 hover:text-red-700"
                                 onClick={() => removeCartItem(itemKey)}
-                                aria-label={`Remove ${item.name}`}
+                                aria-label={`Delete ${item.name}`}
+                                title={`Delete ${item.name}`}
                               >
-                                <Trash2 size={16} />
+                                <Trash2 size={17} />
                               </button>
                             </div>
                             <div className="mt-3 flex items-center justify-between">
@@ -5035,10 +5042,10 @@ const UserDashboard = () => {
                   ) : null}
                   <button
                     type="button"
-                    className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#d8c7b8] px-4 py-2 text-xs font-medium text-[#8a7060] transition-colors hover:bg-[#f9f6f3]"
+                    className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50/80 px-4 py-2 text-xs font-semibold text-red-600 transition-colors hover:bg-red-100 hover:text-red-700"
                     onClick={() => setCartItems([])}
                   >
-                    <Trash2 size={13} />
+                    <Trash2 size={14} />
                     {t("CLEAR_CART", currentLanguageCode)}
                   </button>
                 </>
@@ -7248,6 +7255,125 @@ const UserDashboard = () => {
           </Card>
         </div>
 
+        {/* Today's Offers (Emergent UI, fully interactive ordering) */}
+        {(() => {
+          const offerItems = visibleStores.flatMap((store) => {
+            const products = Array.isArray(store.products) ? store.products : [];
+            const discounted = products.filter(
+              (p) =>
+                (p.comparePrice && parsePriceString(p.comparePrice) > parsePriceString(p.price)) ||
+                Boolean(p.flashPricePaise) ||
+                Boolean(store.offers) ||
+                (Array.isArray(store.discounts) && store.discounts.length > 0)
+            );
+            return discounted.slice(0, 2).map((p) => ({
+              ...p,
+              storeId: p.storeId || store.id,
+              storeName: p.storeName || store.name,
+              storeDistance: p.storeDistance || store.distance,
+              offerLabel: store.offers || store.discounts?.[0] || "Today's Offer",
+            }));
+          }).slice(0, 6);
+
+          if (!offerItems.length) return null;
+
+          return (
+            <section className="mb-8">
+              <div className="mb-4 flex items-center justify-between">
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#7b6558]">
+                    Fresh local deals
+                  </p>
+                  <h2 className="text-2xl font-semibold text-[#1c1915]">
+                    Today&apos;s Offers
+                  </h2>
+                </div>
+                <Button
+                  variant="secondary"
+                  className="rounded-full border border-[#d8c7b8] bg-[#faf7f2] px-4 py-2 text-xs font-semibold text-[#1c1915] hover:bg-[#f3e7db]"
+                  onClick={() => setActiveTab("stores")}
+                >
+                  View all stores
+                </Button>
+              </div>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {offerItems.map((offer) => {
+                  const inCart = cartItems.find(
+                    (c) => String(c.id || c.productId) === String(offer.id || offer.productId)
+                  );
+                  const isOutOfStock = offer.stockQty != null && Number(offer.stockQty) <= 0;
+                  return (
+                    <div
+                      key={`${offer.storeId}-${offer.id}`}
+                      className="flex flex-col justify-between rounded-3xl border border-[#d8c7b8]/80 bg-white p-4 shadow-[0_4px_20px_-2px_rgba(28,25,21,0.06)] transition hover:shadow-[0_10px_28px_-6px_rgba(28,25,21,0.12)]"
+                    >
+                      <div>
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#f3e7db] px-2.5 py-1 text-[11px] font-bold text-[#5b4a40]">
+                            <Zap size={12} className="text-amber-600" />
+                            {offer.offerLabel}
+                          </span>
+                          <span className="text-xs font-medium text-[#7b6558]">{offer.storeName}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => viewProductDetails(offer)}
+                          className="mt-3 block w-full text-left"
+                        >
+                          <h3 className="truncate text-base font-bold text-[#1c1915] hover:underline">
+                            {offer.name}
+                          </h3>
+                          <div className="mt-1 flex items-baseline gap-2">
+                            <span className="text-lg font-extrabold text-[#1c1915]">{offer.price}</span>
+                            {offer.comparePrice ? (
+                              <span className="text-xs text-[#8a7060] line-through">{offer.comparePrice}</span>
+                            ) : null}
+                            {offer.stockQty != null ? (
+                              <span className="ml-auto text-xs text-[#7b6558]">
+                                {isOutOfStock ? "Out of stock" : `${offer.stockQty} left`}
+                              </span>
+                            ) : null}
+                          </div>
+                        </button>
+                      </div>
+                      <div className="mt-4 flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={isOutOfStock}
+                          onClick={() => addToCart(offer, 1)}
+                          className="flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-full border border-[#d8c7b8] bg-[#faf7f2] px-3 text-xs font-semibold text-[#1c1915] transition hover:bg-[#f3e7db] disabled:opacity-40"
+                        >
+                          <ShoppingBag size={14} />
+                          Add to Cart
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isOutOfStock || quickPayProductId === (offer.id || offer.productId || offer.name)}
+                          onClick={() => placeProductOrderWithRazorpay(offer, 1)}
+                          className="flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-full bg-[#1c1915] px-3 text-xs font-semibold text-white transition hover:bg-[#332d26] disabled:opacity-40"
+                        >
+                          Order Now
+                        </button>
+                        {inCart ? (
+                          <button
+                            type="button"
+                            onClick={() => removeCartItem(inCart.id || inCart.productId)}
+                            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-red-200 bg-red-50 text-red-600 transition hover:bg-red-100 hover:text-red-700"
+                            aria-label={`Delete ${offer.name} from cart`}
+                            title="Remove from cart"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })()}
+
         <div className="mb-8">
           <div className="flex justify-between items-center mb-4">
             <h2 className="text-2xl font-semibold text-[#131b2e]">
@@ -8433,10 +8559,13 @@ const UserDashboard = () => {
                         <Pencil size={14} />
                       </button>
                       <button
-                        className="p-2 rounded-lg hover:bg-white text-[#777587]"
+                        type="button"
+                        className="flex h-9 w-9 items-center justify-center rounded-full border border-red-200 bg-red-50 text-red-600 transition-colors hover:bg-red-100 hover:text-red-700"
                         onClick={() => handleDeleteSavedLocation(index)}
+                        aria-label={`Delete ${location.name}`}
+                        title={`Delete ${location.name}`}
                       >
-                        <Trash2 size={14} />
+                        <Trash2 size={15} />
                       </button>
                     </div>
                   </div>

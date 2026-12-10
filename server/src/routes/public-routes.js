@@ -301,6 +301,8 @@ router.get("/thela/nearby", asyncHandler(async (req, res) => {
        p.broadcast_lat as latitude,
        p.broadcast_lon as longitude,
        p.broadcast_at as location_updated_at,
+       coalesce(p.thela_specials, '[]'::jsonb) as specials,
+       p.thela_specials_updated_at as specials_updated_at,
        'THELA' as vendor_type,
        case
          when $1::numeric is not null and $2::numeric is not null and p.broadcast_lat is not null and p.broadcast_lon is not null

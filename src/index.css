@@ -3,12 +3,12 @@
   --font-sans: 'Inter', system-ui, sans-serif;
   --font-display: 'Space Grotesk', 'Inter', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
-  --color-primary: #4f46e5;
-  --color-bg: #faf8ff;
+  --color-primary: #1c1915;
+  --color-bg: #faf7f2;
   --color-surface: #ffffff;
-  --color-text: #131b2e;
-  --color-muted: #464555;
-  --color-border: rgba(30,22,51,0.08);
+  --color-text: #1c1915;
+  --color-muted: #7b6558;
+  --color-border: rgba(28, 25, 21, 0.12);
   color-scheme: light;
 }
 body { font-family: var(--font-sans); background: var(--color-bg); color: var(--color-text); -webkit-font-smoothing: antialiased; }
@@ -36,7 +36,7 @@ summary {
 
 @media (max-width: 639px) {
   .user-dashboard {
-    background: #f4f5ff;
+    background: #faf7f2;
   }
 
   .user-dashboard .container {

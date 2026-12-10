@@ -1,0 +1,381 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Loader2, Mic, MicOff, Phone, PhoneIncoming, PhoneOff, Send, X } from "lucide-react";
+import {
+  getThelaMessagesForCustomer,
+  getThelaMessagesForVendor,
+  sendThelaMessageForCustomer,
+  sendThelaMessageForVendor,
+} from "@/lib/api";
+import { getFriendlyErrorMessage } from "@/lib/error-utils";
+
+const ICE_SERVERS = [{ urls: "stun:stun.l.google.com:19302" }];
+
+export default function ThelaChatCallModal({
+  open,
+  onClose,
+  mode = "customer", // "customer" | "vendor"
+  peerId,
+  peerName = "Street Cart",
+  showToast,
+}) {
+  const [messages, setMessages] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [draft, setDraft] = useState("");
+  const [sending, setSending] = useState(false);
+
+  // Voice call state
+  const [callState, setCallState] = useState("idle"); // idle | calling | incoming | connected
+  const [muted, setMuted] = useState(false);
+  const [callSeconds, setCallSeconds] = useState(0);
+  const [pendingOffer, setPendingOffer] = useState(null);
+
+  const pcRef = useRef(null);
+  const localStreamRef = useRef(null);
+  const remoteAudioRef = useRef(null);
+  const handledSignalIdsRef = useRef(new Set());
+  const listEndRef = useRef(null);
+
+  const fetchThread = useCallback(async () => {
+    if (!peerId) return [];
+    const res = mode === "vendor"
+      ? await getThelaMessagesForVendor(peerId)
+      : await getThelaMessagesForCustomer(peerId);
+    return Array.isArray(res?.data) ? res.data : [];
+  }, [mode, peerId]);
+
+  const sendPayload = useCallback(async (payload) => {
+    if (!peerId) return null;
+    return mode === "vendor"
+      ? sendThelaMessageForVendor(peerId, payload)
+      : sendThelaMessageForCustomer(peerId, payload);
+  }, [mode, peerId]);
+
+  const cleanupCall = useCallback(() => {
+    if (pcRef.current) {
+      try { pcRef.current.close(); } catch { /* ignore */ }
+      pcRef.current = null;
+    }
+    if (localStreamRef.current) {
+      localStreamRef.current.getTracks().forEach((t) => t.stop());
+      localStreamRef.current = null;
+    }
+    setCallState("idle");
+    setMuted(false);
+    setCallSeconds(0);
+    setPendingOffer(null);
+  }, []);
+
+  const createPeerConnection = useCallback(() => {
+    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+    pc.onicecandidate = (event) => {
+      if (event.candidate) {
+        sendPayload({ messageType: "call_ice", payload: { candidate: event.candidate.toJSON() } }).catch(() => null);
+      }
+    };
+    pc.ontrack = (event) => {
+      if (remoteAudioRef.current && event.streams?.[0]) {
+        remoteAudioRef.current.srcObject = event.streams[0];
+      }
+    };
+    pc.onconnectionstatechange = () => {
+      if (["disconnected", "failed", "closed"].includes(pc.connectionState)) {
+        cleanupCall();
+      }
+    };
+    pcRef.current = pc;
+    return pc;
+  }, [cleanupCall, sendPayload]);
+
+  const startVoiceCall = async () => {
+    if (callState !== "idle") return;
+    if (!navigator?.mediaDevices?.getUserMedia || typeof RTCPeerConnection === "undefined") {
+      showToast?.("Voice calling is not supported in this browser.", "error");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      localStreamRef.current = stream;
+      const pc = createPeerConnection();
+      stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      setCallState("calling");
+      await sendPayload({ messageType: "call_offer", payload: { sdp: offer } });
+    } catch (err) {
+      cleanupCall();
+      showToast?.(getFriendlyErrorMessage(err, "Could not start voice call. Check microphone permission."), "error");
+    }
+  };
+
+  const acceptIncomingCall = async () => {
+    if (!pendingOffer?.sdp) return;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      localStreamRef.current = stream;
+      const pc = createPeerConnection();
+      stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+      await pc.setRemoteDescription(new RTCSessionDescription(pendingOffer.sdp));
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      setCallState("connected");
+      setPendingOffer(null);
+      await sendPayload({ messageType: "call_answer", payload: { sdp: answer } });
+    } catch (err) {
+      cleanupCall();
+      showToast?.(getFriendlyErrorMessage(err, "Could not answer voice call."), "error");
+    }
+  };
+
+  const endVoiceCall = async (reject = false) => {
+    await sendPayload({ messageType: reject ? "call_reject" : "call_end", payload: {} }).catch(() => null);
+    cleanupCall();
+  };
+
+  const toggleMute = () => {
+    const next = !muted;
+    localStreamRef.current?.getAudioTracks().forEach((track) => {
+      track.enabled = !next;
+    });
+    setMuted(next);
+  };
+
+  useEffect(() => {
+    if (callState !== "connected") return undefined;
+    const timer = window.setInterval(() => setCallSeconds((s) => s + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [callState]);
+
+  useEffect(() => {
+    if (!open || !peerId) {
+      cleanupCall();
+      return undefined;
+    }
+    let active = true;
+    const myRole = mode === "vendor" ? "thela_vendor" : "customer";
+
+    const poll = async () => {
+      try {
+        const list = await fetchThread();
+        if (!active) return;
+        const textMessages = list.filter((m) => m.message_type === "text");
+        setMessages(textMessages);
+
+        // Process recent call signals from peer
+        const recentThreshold = Date.now() - 60_000;
+        for (const msg of list) {
+          if (msg.sender_role === myRole) continue;
+          if (msg.message_type === "text") continue;
+          if (handledSignalIdsRef.current.has(msg.id)) continue;
+          handledSignalIdsRef.current.add(msg.id);
+
+          if (new Date(msg.created_at).getTime() < recentThreshold) continue;
+
+          if (msg.message_type === "call_offer" && callState === "idle" && msg.payload_json?.sdp) {
+            setPendingOffer(msg.payload_json);
+            setCallState("incoming");
+          } else if (msg.message_type === "call_answer" && pcRef.current && msg.payload_json?.sdp) {
+            await pcRef.current.setRemoteDescription(new RTCSessionDescription(msg.payload_json.sdp)).catch(() => null);
+            setCallState("connected");
+          } else if (msg.message_type === "call_ice" && pcRef.current && msg.payload_json?.candidate) {
+            await pcRef.current.addIceCandidate(new RTCIceCandidate(msg.payload_json.candidate)).catch(() => null);
+          } else if (msg.message_type === "call_end" || msg.message_type === "call_reject") {
+            cleanupCall();
+          }
+        }
+      } catch {
+        // ignore transient poll errors
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
+    poll();
+    const interval = window.setInterval(poll, 2000);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, [open, peerId, mode, fetchThread, cleanupCall, callState]);
+
+  useEffect(() => {
+    listEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages.length]);
+
+  const handleSendText = async (e) => {
+    e.preventDefault();
+    const clean = draft.trim();
+    if (!clean || sending) return;
+    setSending(true);
+    try {
+      const res = await sendPayload({ messageType: "text", messageText: clean });
+      if (res?.data) {
+        setMessages((prev) => [...prev, res.data]);
+      }
+      setDraft("");
+    } catch (err) {
+      showToast?.(getFriendlyErrorMessage(err, "Could not send message."), "error");
+    } finally {
+      setSending(false);
+    }
+  };
+
+  if (!open) return null;
+
+  const myRole = mode === "vendor" ? "thela_vendor" : "customer";
+  const formatTime = (sec) => `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={`Chat with ${peerName}`}>
+      <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />
+      <div className="flex h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border border-[#d8c7b8] bg-[#faf7f2] text-[#221814] shadow-2xl sm:h-[600px] sm:rounded-3xl">
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-[#d8c7b8]/70 bg-white px-5 py-4">
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#7b6558]">
+              {mode === "vendor" ? "Customer Chat & Call" : "Direct Street Cart Chat"}
+            </p>
+            <h3 className="truncate text-base font-bold text-[#1c1915]">{peerName}</h3>
+          </div>
+          <div className="flex items-center gap-2">
+            {callState === "idle" ? (
+              <button
+                type="button"
+                onClick={startVoiceCall}
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-[#1c1915] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#332d26]"
+                aria-label="Start voice call"
+              >
+                <Phone className="size-3.5" />
+                Voice Call
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={onClose}
+              className="grid size-10 place-items-center rounded-full border border-[#d8c7b8] bg-[#faf7f2] text-[#5b4a40] hover:bg-[#f3e7db]"
+              aria-label="Close chat"
+            >
+              <X className="size-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Active Call Banner */}
+        {callState !== "idle" ? (
+          <div className="flex items-center justify-between gap-3 border-b border-[#d8c7b8] bg-[#f3e7db] px-5 py-3">
+            <div className="flex items-center gap-2.5">
+              <span className="grid size-9 place-items-center rounded-full bg-[#1c1915] text-white">
+                {callState === "incoming" ? <PhoneIncoming className="size-4 animate-bounce" /> : <Phone className="size-4" />}
+              </span>
+              <div>
+                <p className="text-xs font-bold text-[#1c1915]">
+                  {callState === "calling" && `Calling ${peerName}…`}
+                  {callState === "incoming" && `Incoming voice call from ${peerName}`}
+                  {callState === "connected" && `Connected · ${formatTime(callSeconds)}`}
+                </p>
+                <p className="text-[11px] text-[#5b4a40]">In-app BlipOut voice audio</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              {callState === "incoming" ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={acceptIncomingCall}
+                    className="rounded-full bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+                  >
+                    Answer
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => endVoiceCall(true)}
+                    className="rounded-full bg-red-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-red-700"
+                  >
+                    Decline
+                  </button>
+                </>
+              ) : (
+                <>
+                  {callState === "connected" ? (
+                    <button
+                      type="button"
+                      onClick={toggleMute}
+                      className="grid size-9 place-items-center rounded-full border border-[#d8c7b8] bg-white text-[#1c1915]"
+                      aria-label={muted ? "Unmute microphone" : "Mute microphone"}
+                    >
+                      {muted ? <MicOff className="size-4 text-red-600" /> : <Mic className="size-4" />}
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => endVoiceCall(false)}
+                    className="inline-flex items-center gap-1 rounded-full bg-red-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-red-700"
+                  >
+                    <PhoneOff className="size-3.5" />
+                    End
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        ) : null}
+
+        {/* Message List */}
+        <div className="flex-1 space-y-3 overflow-y-auto px-5 py-4">
+          {loading ? (
+            <div className="flex h-full items-center justify-center text-sm text-[#7b6558]">
+              <Loader2 className="mr-2 size-4 animate-spin" /> Loading messages…
+            </div>
+          ) : messages.length === 0 ? (
+            <div className="flex h-full flex-col items-center justify-center text-center">
+              <p className="text-sm font-semibold text-[#1c1915]">No messages yet</p>
+              <p className="mt-1 max-w-xs text-xs text-[#7b6558]">
+                Ask about today&apos;s fresh stock, prices, or tap Voice Call above to speak directly.
+              </p>
+            </div>
+          ) : (
+            messages.map((msg) => {
+              const mine = msg.sender_role === myRole;
+              return (
+                <div key={msg.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
+                  <div
+                    className={`max-w-[80%] rounded-2xl px-4 py-2.5 text-sm shadow-sm ${
+                      mine
+                        ? "rounded-br-sm bg-[#1c1915] text-white"
+                        : "rounded-bl-sm border border-[#d8c7b8]/70 bg-white text-[#221814]"
+                    }`}
+                  >
+                    <p className="whitespace-pre-wrap break-words">{msg.message_text}</p>
+                    <p className={`mt-1 text-[10px] ${mine ? "text-white/70" : "text-[#7b6558]"}`}>
+                      {new Date(msg.created_at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}
+                    </p>
+                  </div>
+                </div>
+              );
+            })
+          )}
+          <div ref={listEndRef} />
+        </div>
+
+        {/* Input */}
+        <form onSubmit={handleSendText} className="flex items-center gap-2 border-t border-[#d8c7b8]/70 bg-white px-4 py-3">
+          <input
+            type="text"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            placeholder={`Message ${peerName}…`}
+            maxLength={1000}
+            className="min-h-11 flex-1 rounded-full border border-[#d8c7b8] bg-[#faf7f2] px-4 text-sm text-[#1c1915] placeholder:text-[#8a7060] focus:border-[#1c1915] focus:outline-none"
+          />
+          <button
+            type="submit"
+            disabled={sending || !draft.trim()}
+            className="grid size-11 shrink-0 place-items-center rounded-full bg-[#1c1915] text-white transition hover:bg-[#332d26] disabled:opacity-40"
+            aria-label="Send message"
+          >
+            {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
