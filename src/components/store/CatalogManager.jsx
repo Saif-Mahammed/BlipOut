@@ -28,8 +28,8 @@ const Row = ({ p, onPatch, onDelete, deleting }) => {
           <p className="mt-0.5 truncate text-xs text-slate-500">{[p.unit, p.category].filter(Boolean).join(" · ") || "Product"}</p>
         </div>
         <label className="flex shrink-0 items-center gap-2 rounded-lg bg-slate-50 px-2.5 py-2 sm:contents">
-          <span className={`text-xs font-medium sm:hidden ${p.inStock ? "text-violet-700" : "text-slate-500"}`}>{p.inStock ? "In stock" : "Out"}</span>
-          <Switch data-testid={`stock-toggle-${p.id}`} aria-label={`${p.inStock ? "Mark" : "Put"} ${p.name} ${p.inStock ? "out of stock" : "in stock"}`} checked={p.inStock} onCheckedChange={(v) => onPatch(p, { stockQty: v ? Math.max(1, p.stockQty) : 0 })} className="data-[state=checked]:bg-violet-600 sm:order-last" />
+          <span className={`text-xs font-medium sm:hidden ${p.inStock ? "text-emerald-700" : "text-slate-500"}`}>{p.inStock ? "In stock" : "Out"}</span>
+          <Switch data-testid={`stock-toggle-${p.id}`} aria-label={`${p.inStock ? "Mark" : "Put"} ${p.name} ${p.inStock ? "out of stock" : "in stock"}`} checked={p.inStock} onCheckedChange={(v) => onPatch(p, { stockQty: v ? Math.max(1, p.stockQty) : 0 })} className="data-[state=checked]:bg-slate-900 sm:order-last" />
         </label>
       </div>
       <label className="min-w-0"><span className="mb-1 block text-[11px] font-medium text-slate-500">Price (₹)</span><input aria-label={`${p.name} price in rupees`} data-testid={`price-input-${p.id}`} inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} onKeyDown={(e) => e.key === "Enter" && dirty && save()} placeholder="Price" className={inputCls} /></label>

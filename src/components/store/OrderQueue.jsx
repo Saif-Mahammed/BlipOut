@@ -77,7 +77,7 @@ const OrderCard = ({ o, onChanged }) => {
   };
 
   return (
-    <li data-testid={`queue-order-${o.id}`} className={`space-y-3 p-4 sm:p-5 ${NEW.includes(o.status) ? "bg-violet-50/50" : "bg-white"}`}>
+    <li data-testid={`queue-order-${o.id}`} className={`space-y-3 p-4 sm:p-5 ${NEW.includes(o.status) ? "bg-indigo-50/60" : "bg-white"}`}>
       <div className="flex flex-wrap items-center gap-2">
         <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-slate-900">Order #{o.code}</p><p className="mt-0.5 flex items-center gap-1 text-xs text-slate-500"><Clock3 className="h-3 w-3" />{when(o.createdAt)}</p></div>
         <KindBadge kind={kind} />
@@ -92,7 +92,7 @@ const OrderCard = ({ o, onChanged }) => {
       {(o.customerName || o.customerPhone || o.addressLabel) && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-slate-600">
           {o.customerName && <span className="font-medium text-slate-800">{o.customerName}</span>}
-          {o.customerPhone && <a href={`tel:${o.customerPhone}`} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 hover:border-violet-300 hover:text-violet-700"><Phone className="h-3.5 w-3.5" />Call customer</a>}
+          {o.customerPhone && <a href={`tel:${o.customerPhone}`} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 hover:border-indigo-300 hover:text-indigo-700"><Phone className="h-3.5 w-3.5" />Call customer</a>}
           {kind === "delivery" && o.addressLabel && <span className="w-full break-words text-slate-500">Customer location: {o.addressLabel}</span>}
         </div>
       )}

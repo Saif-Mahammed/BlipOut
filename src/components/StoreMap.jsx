@@ -51,17 +51,17 @@ const LeafletStreetMap = ({ center, stores, onPick }) => {
 
     L.circle([center.lat, center.lng], {
       radius: 10000,
-      color: "#4f46e5",
+      color: "#C2620C",
       weight: 1.5,
       opacity: 0.35,
-      fillColor: "#4f46e5",
+      fillColor: "#C2620C",
       fillOpacity: 0.04,
       dashArray: "6 6",
     }).addTo(map);
 
     const userIcon = L.divIcon({
       className: "",
-      html: `<div style="width:16px;height:16px;border-radius:9999px;background:#0f172a;border:3px solid #ffffff;box-shadow:0 2px 8px rgba(15,23,42,0.35);"></div>`,
+      html: `<div style="width:16px;height:16px;border-radius:9999px;background:#1C1915;border:3px solid #ffffff;box-shadow:0 2px 8px rgba(28,25,21,0.35);"></div>`,
       iconSize: [16, 16],
       iconAnchor: [8, 8],
     });
@@ -69,11 +69,11 @@ const LeafletStreetMap = ({ center, stores, onPick }) => {
 
     stores.filter((s) => s.lat != null && s.lng != null).forEach((s) => {
       const isThela = s.vendorType === "thela";
-      const pinColor = isThela ? "#4f46e5" : "#0f172a";
+      const pinColor = isThela ? "#C2620C" : "#1C1915";
       const badgeText = isThela ? "T" : "S";
       const markerIcon = L.divIcon({
         className: "",
-        html: `<div style="position:relative;display:grid;place-items:center;width:32px;height:32px;border-radius:9999px;background:${pinColor};color:#fff;font-weight:700;font-size:12px;border:3px solid #ffffff;box-shadow:0 4px 12px rgba(15,23,42,0.28);cursor:pointer;">${badgeText}</div>`,
+        html: `<div style="position:relative;display:grid;place-items:center;width:32px;height:32px;border-radius:9999px;background:${pinColor};color:#fff;font-weight:700;font-size:12px;border:3px solid #ffffff;box-shadow:0 4px 12px rgba(28,25,21,0.28);cursor:pointer;">${badgeText}</div>`,
         iconSize: [32, 32],
         iconAnchor: [16, 16],
       });
@@ -82,7 +82,7 @@ const LeafletStreetMap = ({ center, stores, onPick }) => {
 
       if (s.route?.length > 1) {
         L.polyline([...s.route.map((p) => [p.lat, p.lng]), [s.lat, s.lng]], {
-          color: "#4f46e5",
+          color: "#C2620C",
           weight: 3,
           opacity: 0.8,
           dashArray: "6 6",

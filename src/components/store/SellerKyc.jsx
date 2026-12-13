@@ -20,7 +20,7 @@ export default function SellerKyc({ storeId, store, onSubmitted }) {
   const [busy, setBusy] = useState(false);
   const [f, setF] = useState({ legalName: store?.legal_name || store?.name || "", businessType: "proprietorship", panNumber: "", gstRegistered: false, gstin: "", bankAccountName: "", bankAccountNumber: "", bankIfsc: "", addressLine1: store?.address_line_1 || "", addressLine2: "", locality: store?.locality_name || "", city: store?.city || "", state: store?.state || "", pincode: store?.pincode || "", latitude: store?.lat ?? "", longitude: store?.lng ?? "", razorpayTermsAccepted: false });
   const set = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value }));
-  const [Icon, title, text, tone] = STATE[status] || [ShieldAlert, "Verify your store", "Verification is required before customers can discover you and payouts can start.", "border-violet-200 bg-violet-50 text-violet-900"];
+  const [Icon, title, text, tone] = STATE[status] || [ShieldAlert, "Verify your store", "Verification is required before customers can discover you and payouts can start.", "border-indigo-200 bg-indigo-50 text-indigo-900"];
 
   const locate = () => navigator.geolocation?.getCurrentPosition(({ coords }) => setF((s) => ({ ...s, latitude: coords.latitude.toFixed(6), longitude: coords.longitude.toFixed(6) })), () => toast.error("Allow location access to fill coordinates"));
   const submit = async (e) => {
