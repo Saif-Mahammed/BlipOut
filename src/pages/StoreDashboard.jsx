@@ -83,6 +83,16 @@ export default function StoreDashboard() {
           <div className="sticky top-[65px] z-30 -mx-4 mt-5 border-b border-slate-200/70 bg-[#FAF7F2]/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-2xl sm:border sm:px-3">
             <SubTabs prefix="store-tab" value={tab} onChange={setTab} tabs={[["orders", "Orders", needsAction], ["messages", "Messages", unreadInquiries], ["storefront", "Store info"], ["catalog", "Products"], ["settlements", "Payouts & returns"]]} />
           </div>
+          {unreadInquiries > 0 && tab !== "messages" && (
+            <button
+              type="button"
+              onClick={() => setTab("messages")}
+              className="mt-4 flex w-full items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-left text-sm font-medium text-indigo-900 transition-colors hover:bg-indigo-100/80"
+            >
+              <span>💬 {unreadInquiries} customer {unreadInquiries === 1 ? "message" : "messages"} waiting for your reply</span>
+              <span className="shrink-0 font-semibold underline underline-offset-4">Open Messages</span>
+            </button>
+          )}
           <div className="mt-5 space-y-4">
             {tab === "orders" && (
               <>

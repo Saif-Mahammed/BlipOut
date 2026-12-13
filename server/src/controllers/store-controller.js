@@ -143,12 +143,19 @@ export async function postStoreInquiry(req, res) {
     actor: req.auth, storeId: req.params.storeId, question,
     latitude: req.body?.latitude, longitude: req.body?.longitude,
   }));
-  if (inquiry.status === "NEEDS_SELLER") {
-    await Promise.allSettled([
-      notifyLifecycle({ userId: inquiry.owner_user_id, storeId: inquiry.store_id, event: "STORE_INQUIRY", title: "A buyer needs a store answer", body: "A customer asked for current stock confirmation.", metadata: { inquiryId: inquiry.id, storeId: inquiry.store_id } }),
-      notifyLifecycle({ userId: req.auth.profile.id, storeId: inquiry.store_id, event: "STORE_INQUIRY", title: "Store owner notified", body: "The store owner has been asked to confirm current availability.", metadata: { inquiryId: inquiry.id } }),
-    ]);
-  }
+  await Promise.allSettled([
+    notifyLifecycle({
+      userId: inquiry.owner_user_id,
+      storeId: inquiry.store_id,
+      event: "STORE_INQUIRY",
+      title: "New customer message",
+      body: question.slice(0, 140),
+      metadata: { inquiryId: inquiry.id, storeId: inquiry.store_id },
+    }),
+    ...(inquiry.status === "NEEDS_SELLER"
+      ? [notifyLifecycle({ userId: req.auth.profile.id, storeId: inquiry.store_id, event: "STORE_INQUIRY", title: "Store owner notified", body: "The store owner has been asked to confirm current availability.", metadata: { inquiryId: inquiry.id } })]
+      : []),
+  ]);
   res.status(201).json({ success: true, data: inquiry });
 }
 

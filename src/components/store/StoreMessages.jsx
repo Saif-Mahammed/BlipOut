@@ -28,7 +28,7 @@ export default function StoreMessages({ storeId, inquiries }) {
   return (
     <Panel
       title={<span className="flex items-center gap-2"><MessageCircleQuestion className="h-4 w-4 text-indigo-600" />Customer Messages &amp; Questions</span>}
-      meta={`${rows.filter((r) => r.status === "NEEDS_SELLER").length} awaiting reply`}
+      meta={`${rows.filter((r) => !r.seller_reply).length} awaiting reply`}
       testid="store-messages-panel"
     >
       {inquiries.error ? (
