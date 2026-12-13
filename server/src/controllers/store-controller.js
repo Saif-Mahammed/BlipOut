@@ -18,7 +18,7 @@ import {
 import { translateArray } from "../services/translation-service.js";
 import { sanitizeText } from "../lib/sanitize.js";
 import { submitSellerKyc, sanitizeStoreForClient, tryAutoApproveSellerKyc, refreshKycReviewSummary } from "../services/seller-kyc-service.js";
-import { createProDiscoveryOrder, confirmProDiscoveryPayment, createStoreInquiry, listStoreInquiries, replyToStoreInquiry } from "../services/store-engagement-service.js";
+import { createProDiscoveryOrder, confirmProDiscoveryPayment, createStoreInquiry, listMyStoreInquiries, listStoreInquiries, replyToStoreInquiry } from "../services/store-engagement-service.js";
 import { notifyLifecycle } from "../services/notification-service.js";
 import { sendOperationsAlert } from "../services/alert-service.js";
 import { notifySellerKycNeedsReview } from "../services/operations-approval-service.js";
@@ -161,6 +161,11 @@ export async function postStoreInquiry(req, res) {
 
 export async function getStoreInquiries(req, res) {
   const data = await withTransaction((client) => listStoreInquiries(client, { actor: req.auth, storeId: req.params.storeId }));
+  res.json({ success: true, data });
+}
+
+export async function getMyStoreInquiries(req, res) {
+  const data = await withTransaction((client) => listMyStoreInquiries(client, { actor: req.auth, storeId: req.params.storeId }));
   res.json({ success: true, data });
 }
 

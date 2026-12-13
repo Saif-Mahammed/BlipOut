@@ -21,14 +21,30 @@ const AskStore = ({ s }) => {
   const { isAuthed } = useAuth();
   const { location } = useShop();
   const [q, setQ] = useState("");
-  const [answer, setAnswer] = useState("");
   const [busy, setBusy] = useState(false);
+  const [thread, setThread] = useState([]);
+
+  useEffect(() => {
+    if (!isAuthed || !s?.id) { setThread([]); return; }
+    let alive = true;
+    const load = () => {
+      api.myStoreInquiries(s.id)
+        .then((rows) => { if (alive) setThread(asList(rows, "inquiries")); })
+        .catch(() => {});
+    };
+    load();
+    const timer = setInterval(load, 15000);
+    return () => { alive = false; clearInterval(timer); };
+  }, [isAuthed, s?.id]);
+
   const send = async () => {
     if (!isAuthed) return toast.error("Sign in to ask this store a question.");
     setBusy(true);
     try {
       const r = await api.createStoreInquiry(s.id, { question: q, latitude: location?.lat, longitude: location?.lng });
-      setAnswer(r?.ai_reply || "Your question was sent to the store."); setQ("");
+      setQ("");
+      if (r?.id) setThread((prev) => [r, ...prev.filter((x) => x.id !== r.id)]);
+      toast.success("Question sent to the store");
     } catch (e) { toast.error(errorMessage(e)); }
     setBusy(false);
   };
@@ -38,7 +54,22 @@ const AskStore = ({ s }) => {
       <label htmlFor="ask-store" className="sr-only">Your question</label>
       <textarea id="ask-store" data-testid="ask-store-input" value={q} onChange={(e) => setQ(e.target.value)} maxLength={1000} rows={2} placeholder="Stock, timings, delivery…" className="mt-3 w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm outline-none focus:border-slate-400 focus:bg-white" />
       <Btn data-testid="ask-store-send" disabled={busy || q.trim().length < 3} onClick={send} className="mt-2 h-10 w-full">{busy ? "Sending…" : "Send question"}</Btn>
-      {answer && <p data-testid="ask-store-answer" className="mt-3 rounded-xl bg-indigo-50 p-3 text-sm text-slate-700">{answer}</p>}
+      {thread.length > 0 && (
+        <div className="mt-4 space-y-2.5 border-t border-slate-100 pt-3">
+          {thread.slice(0, 5).map((item) => (
+            <div key={item.id} data-testid="ask-store-answer" className="space-y-1.5 rounded-xl bg-[#FAF7F2] p-3 text-xs">
+              <p className="font-semibold text-slate-900">You: <span className="font-normal text-slate-700">{item.question}</span></p>
+              {item.seller_reply ? (
+                <p className="rounded-lg border border-emerald-200 bg-emerald-50/80 px-2.5 py-2 font-medium text-emerald-900">
+                  Store replied: {item.seller_reply}
+                </p>
+              ) : item.ai_reply ? (
+                <p className="text-slate-500">{item.ai_reply}</p>
+              ) : null}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 };

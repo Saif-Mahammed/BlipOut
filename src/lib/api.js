@@ -173,6 +173,7 @@ export const api = {
   createStore: (body) => data(http.post("/api/v1/stores", body)),
   submitStoreKyc: (id, body) => data(http.post(`/api/v1/stores/${id}/kyc`, body)),
   createStoreInquiry: (id, body) => data(http.post(`/api/v1/stores/${id}/inquiries`, body)),
+  myStoreInquiries: (id) => data(http.get(`/api/v1/stores/${id}/my-inquiries`)),
   storeInquiries: (id) => data(http.get(`/api/v1/stores/${id}/inquiries`)),
   replyStoreInquiry: (id, inquiryId, reply) => data(http.post(`/api/v1/stores/${id}/inquiries/${inquiryId}/reply`, { reply })),
   createProDiscoverySubscription: async (id) => {

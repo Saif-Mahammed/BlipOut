@@ -13,6 +13,7 @@ import {
   uploadStoreBanner,
   uploadStoreLogo,
   postStoreInquiry,
+  getMyStoreInquiries,
   getStoreInquiries,
   postStoreInquiryReply,
   postStoreSubscription,
@@ -28,6 +29,7 @@ const router = Router();
 
 router.get("/public", asyncHandler(getPublicStores));
 router.post("/:storeId/inquiries", requireRole(ROLES.CUSTOMER, ROLES.ADMIN), asyncHandler(postStoreInquiry));
+router.get("/:storeId/my-inquiries", requireRole(ROLES.CUSTOMER, ROLES.ADMIN), asyncHandler(getMyStoreInquiries));
 router.get("/:storeId/inquiries", requireRole(ROLES.STORE_OWNER, ROLES.ADMIN), asyncHandler(getStoreInquiries));
 router.post("/:storeId/inquiries/:inquiryId/reply", requireRole(ROLES.STORE_OWNER, ROLES.ADMIN), asyncHandler(postStoreInquiryReply));
 router.post("/:storeId/subscription", requireRole(ROLES.STORE_OWNER, ROLES.ADMIN), asyncHandler(postStoreSubscription));

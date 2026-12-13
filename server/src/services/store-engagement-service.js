@@ -69,6 +69,19 @@ export async function listStoreInquiries(client, { actor, storeId }) {
   return rows;
 }
 
+export async function listMyStoreInquiries(client, { actor, storeId }) {
+  const { rows } = await client.query(
+    `select id, store_id, question, ai_reply, seller_reply, status, created_at, updated_at
+       from store_inquiries
+      where store_id = $1
+        and buyer_id = $2
+      order by created_at desc
+      limit 20`,
+    [storeId, actor.profile.id],
+  );
+  return rows;
+}
+
 export async function replyToStoreInquiry(client, { actor, storeId, inquiryId, reply }) {
   const result = await client.query(
     `update store_inquiries i set seller_reply=$4,status='SELLER_REPLIED',updated_at=now()

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { MessageCircleQuestion, Send, CheckCircle2, Clock } from "lucide-react";
+import { MessageCircleQuestion, Send, CheckCircle2, Clock, Phone } from "lucide-react";
 import { api, errorMessage } from "@/lib/api";
 import { Panel, when } from "@/components/Dash";
 import { Btn, EmptyState, ErrorState } from "@/components/Primitives";
@@ -27,7 +27,7 @@ export default function StoreMessages({ storeId, inquiries }) {
 
   return (
     <Panel
-      title={<span className="flex items-center gap-2"><MessageCircleQuestion className="h-4 w-4 text-indigo-600" />Customer Messages &amp; Questions</span>}
+      title={<span className="flex items-center gap-2"><MessageCircleQuestion className="h-4 w-4 text-indigo-600" />Customer Messages</span>}
       meta={`${rows.filter((r) => !r.seller_reply).length} awaiting reply`}
       testid="store-messages-panel"
     >
@@ -41,64 +41,77 @@ export default function StoreMessages({ storeId, inquiries }) {
           />
         </div>
       ) : (
-        <ul className="divide-y divide-slate-100">
+        <div className="space-y-3 p-4 sm:p-5">
           {rows.map((inq) => {
             const replied = Boolean(inq.seller_reply);
+            const sender = inq.buyer_name || "Customer";
+            const initial = sender.trim().charAt(0).toUpperCase() || "C";
             return (
-              <li key={inq.id} data-testid={`store-inquiry-${inq.id}`} className="space-y-3 p-4 sm:p-5">
+              <div
+                key={inq.id}
+                data-testid={`store-inquiry-${inq.id}`}
+                className="rounded-2xl border border-slate-200/90 bg-[#FAF7F2]/60 p-4 transition-colors"
+              >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-semibold text-slate-900">{inq.buyer_name || "Customer"}</span>
-                    {inq.buyer_phone && <span className="text-xs text-slate-500">· {inq.buyer_phone}</span>}
-                    <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${replied ? "bg-emerald-50 text-emerald-700" : "bg-indigo-50 text-indigo-700"}`}>
-                      {replied ? <CheckCircle2 className="h-3 w-3" /> : <Clock className="h-3 w-3" />}
-                      {replied ? "Replied" : "Needs your reply"}
+                  <div className="flex items-center gap-2.5">
+                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-slate-900 text-xs font-bold text-white">
+                      {initial}
                     </span>
+                    <div>
+                      <p className="text-sm font-semibold text-slate-900">{sender}</p>
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                        {inq.buyer_phone && (
+                          <a href={`tel:${inq.buyer_phone}`} className="inline-flex items-center gap-1 hover:text-slate-900 hover:underline">
+                            <Phone className="h-3 w-3" />
+                            {inq.buyer_phone}
+                          </a>
+                        )}
+                        {inq.created_at && <span>· {when(inq.created_at)}</span>}
+                      </div>
+                    </div>
                   </div>
-                  {inq.created_at && <span className="text-xs text-slate-400">{when(inq.created_at)}</span>}
+                  <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${replied ? "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200" : "bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-200"}`}>
+                    {replied ? <CheckCircle2 className="h-3 w-3" /> : <Clock className="h-3 w-3" />}
+                    {replied ? "Replied" : "Awaiting reply"}
+                  </span>
                 </div>
 
-                <div className="rounded-xl bg-slate-50 p-3">
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Customer asked</p>
-                  <p className="mt-1 text-sm font-medium text-slate-900">{inq.question}</p>
+                <div className="mt-3 rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+                  <p className="text-sm text-slate-900">{inq.question}</p>
                 </div>
-
-                {inq.ai_reply && !replied && (
-                  <p className="text-xs text-slate-500">Auto-reply shown to buyer: {inq.ai_reply}</p>
-                )}
 
                 {replied ? (
-                  <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3">
+                  <div className="mt-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5">
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700">Your reply</p>
-                    <p className="mt-1 text-sm text-slate-800">{inq.seller_reply}</p>
+                    <p className="mt-0.5 text-sm text-slate-900">{inq.seller_reply}</p>
                   </div>
                 ) : (
                   <form
                     onSubmit={(e) => { e.preventDefault(); sendReply(inq); }}
-                    className="flex flex-col gap-2 sm:flex-row"
+                    className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center"
                   >
                     <input
                       data-testid={`inquiry-reply-input-${inq.id}`}
                       value={drafts[inq.id] || ""}
                       onChange={(e) => setDrafts((d) => ({ ...d, [inq.id]: e.target.value }))}
-                      placeholder="Reply to customer (e.g. Yes, fresh stock available now)…"
-                      className="h-11 flex-1 rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none focus:border-slate-900"
+                      placeholder="Write a clear reply to the customer…"
+                      className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none focus:border-slate-900 sm:flex-1"
                     />
                     <Btn
                       type="submit"
                       data-testid={`inquiry-reply-send-${inq.id}`}
                       disabled={busyId === inq.id || (drafts[inq.id] || "").trim().length < 2}
-                      className="h-11 shrink-0 px-4"
+                      className="h-11 w-full shrink-0 px-5 sm:w-auto"
                     >
                       <Send className="h-4 w-4" />
                       {busyId === inq.id ? "Sending…" : "Send reply"}
                     </Btn>
                   </form>
                 )}
-              </li>
+              </div>
             );
           })}
-        </ul>
+        </div>
       )}
     </Panel>
   );
