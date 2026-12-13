@@ -12,14 +12,6 @@ export default [
       '.claude/',
       '.claude-flow/',
       '.codex/',
-      'src/App.jsx',
-      'src/pages/Login.jsx',
-      'src/pages/Signup.jsx',
-      'src/pages/UserDashboard.jsx',
-      'src/pages/StoreOwnerDashboard.jsx',
-      'src/pages/DeliveryPartnerDashboard.jsx',
-      'src/pages/ThelaDashboard.jsx',
-      'src/pages/ThelaVendorDashboard.jsx',
     ],
   },
   {
@@ -43,11 +35,17 @@ export default [
     rules: {
       ...js.configs.recommended.rules,
       ...reactHooks.configs.recommended.rules,
-      'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]' }],
+      'no-unused-vars': ['error', { varsIgnorePattern: '^(?:[A-Z_]|motion$)', argsIgnorePattern: '^[A-Z_]' }],
       'react-refresh/only-export-components': [
         'warn',
         { allowConstantExport: true },
       ],
+    },
+  },
+  {
+    files: ['src/components/**/*.{js,jsx}', 'src/context/**/*.{js,jsx}'],
+    rules: {
+      'react-refresh/only-export-components': 'off',
     },
   },
 ]

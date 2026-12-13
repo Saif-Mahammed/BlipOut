@@ -5,9 +5,8 @@ function Skeleton({
   ...props
 }) {
   return (
-    <span
-      data-slot="skeleton"
-      className={cn("rounded-md inline-block", className)}
+    <div
+      className={cn("animate-pulse rounded-md bg-primary/10", className)}
       {...props} />
   );
 }

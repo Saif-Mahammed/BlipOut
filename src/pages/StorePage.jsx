@@ -1,0 +1,157 @@
+import { useMemo, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { toast } from "sonner";
+import { Navigation, MapPin, Radio, MessageCircleQuestion, Clock, Search } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useAuth } from "@/context/AuthContext";
+import { useShop } from "@/context/ShopContext";
+import { api, asList, errorMessage } from "@/lib/api";
+import { toProduct } from "@/lib/normalize";
+import useLoad from "@/lib/useLoad";
+import useNearbyStores, { cachedStore } from "@/lib/useNearbyStores";
+import { Img, Btn, EmptyState, ErrorState } from "@/components/Primitives";
+import { FavButton, OpenBadge, VendorBadge, FulfillmentBadge, ProductCard, StoreCover, directionsUrl } from "@/components/Cards";
+import { SpecialsStrip } from "@/components/Specials";
+import StoreReviews, { RatingChip } from "@/components/StoreReviews";
+import ThelaItems from "@/components/ThelaItems";
+import BackButton from "@/components/BackButton";
+
+const AskStore = ({ s }) => {
+  const { isAuthed } = useAuth();
+  const { location } = useShop();
+  const [q, setQ] = useState("");
+  const [answer, setAnswer] = useState("");
+  const [busy, setBusy] = useState(false);
+  const send = async () => {
+    if (!isAuthed) return toast.error("Sign in to ask this store a question.");
+    setBusy(true);
+    try {
+      const r = await api.createStoreInquiry(s.id, { question: q, latitude: location?.lat, longitude: location?.lng });
+      setAnswer(r?.ai_reply || "Your question was sent to the store."); setQ("");
+    } catch (e) { toast.error(errorMessage(e)); }
+    setBusy(false);
+  };
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-card">
+      <p className="flex items-center gap-2 text-sm font-semibold text-slate-900"><MessageCircleQuestion className="h-4 w-4" />Ask the store</p>
+      <label htmlFor="ask-store" className="sr-only">Your question</label>
+      <textarea id="ask-store" data-testid="ask-store-input" value={q} onChange={(e) => setQ(e.target.value)} maxLength={1000} rows={2} placeholder="Stock, timings, delivery…" className="mt-3 w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm outline-none focus:border-slate-400 focus:bg-white" />
+      <Btn data-testid="ask-store-send" disabled={busy || q.trim().length < 3} onClick={send} className="mt-2 h-10 w-full">{busy ? "Sending…" : "Send question"}</Btn>
+      {answer && <p data-testid="ask-store-answer" className="mt-3 rounded-xl bg-indigo-50 p-3 text-sm text-slate-700">{answer}</p>}
+    </div>
+  );
+};
+
+const ThelaActions = ({ s }) => {
+  const { isAuthed } = useAuth();
+  const [following, setFollowing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const uid = s.thelaUserId || s.id;
+  const follow = async () => {
+    if (!isAuthed) return toast.error("Sign in to follow a street cart.");
+    setBusy(true);
+    try { following ? await api.unfollowThela(uid) : await api.followThela(uid); setFollowing(!following); toast.success(following ? "Unfollowed" : "Following — you'll get alerts when it's nearby"); }
+    catch (e) { toast.error(errorMessage(e)); }
+    setBusy(false);
+  };
+  const stop = () => {
+    if (!isAuthed) return toast.error("Sign in to request a stop.");
+    if (!navigator.geolocation) return toast.error("Location isn't available on this device");
+    setBusy(true);
+    navigator.geolocation.getCurrentPosition(async ({ coords }) => {
+      try { await api.requestThelaStop(uid, { latitude: coords.latitude, longitude: coords.longitude }); toast.success("Stop request sent"); }
+      catch (e) { toast.error(errorMessage(e)); }
+      setBusy(false);
+    }, () => { setBusy(false); toast.error("Allow location access to request a stop."); }, { enableHighAccuracy: true, timeout: 15000 });
+  };
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      <Btn data-testid="thela-follow" variant="secondary" disabled={busy} onClick={follow} className="h-11"><Radio className="h-4 w-4" />{following ? "Following" : "Follow cart"}</Btn>
+      <Btn data-testid="thela-stop" variant="secondary" disabled={busy} onClick={stop} className="h-11"><MapPin className="h-4 w-4" />Request a stop</Btn>
+    </div>
+  );
+};
+
+const Products = ({ s }) => {
+  const [q, setQ] = useState("");
+  const [cat, setCat] = useState("all");
+  const products = useLoad(() => api.products({ storeId: s.id }).then((d) => asList(d, "products").map(toProduct)), [s.id], true);
+  const cats = useMemo(() => [...new Set((products.data || []).map((p) => p.category).filter(Boolean))], [products.data]);
+  const shown = (products.data || []).filter((p) => (cat === "all" || p.category === cat) && (!q || p.name.toLowerCase().includes(q.toLowerCase())));
+  return (
+    <section className="mt-8">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <h2 className="text-base font-semibold tracking-tight text-slate-900 md:text-lg">Products {products.data && <span className="text-sm font-normal text-slate-500">· {products.data.length}</span>}</h2>
+        <label className="flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 sm:w-72">
+          <Search className="h-4 w-4 text-slate-400" /><span className="sr-only">Search this store</span>
+          <input data-testid="store-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search this store" className="w-full bg-transparent text-sm outline-none" />
+        </label>
+      </div>
+      {cats.length > 1 && (
+        <div className="no-scrollbar -mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1">
+          {["all", ...cats].map((c) => (
+            <button key={c} data-testid={`store-cat-${c}`} onClick={() => setCat(c)} className={`h-8 shrink-0 rounded-full px-3 text-xs font-semibold capitalize transition-colors ${cat === c ? "bg-slate-900 text-white" : "border border-slate-200 bg-white text-slate-600"}`}>{c === "all" ? "All" : c}</button>
+          ))}
+        </div>
+      )}
+      <div className="mt-4">
+        {products.loading ? <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">{[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="aspect-[3/4] rounded-2xl bg-slate-200/70" />)}</div>
+          : products.error ? <ErrorState testid="store-products-error" message={products.error} onRetry={products.reload} />
+          : !shown.length ? <EmptyState testid="store-products-empty" title={q || cat !== "all" ? "Nothing matches" : "No products listed yet"} text={q ? "Try another word." : "Check back soon or ask the store."} />
+          : <div data-testid="store-product-grid" className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-5">{shown.map((p) => <ProductCard key={p.id} p={p} store={s} />)}</div>}
+      </div>
+    </section>
+  );
+};
+
+export default function StorePage() {
+  const { storeId } = useParams();
+  const stores = useNearbyStores();
+  const [reviews, setReviews] = useState(false);
+  const s = (stores.data || []).find((x) => String(x.id) === String(storeId)) || cachedStore(storeId);
+
+  if (!s) {
+    if (stores.loading || (stores.hasLoc && !stores.data && !stores.error)) return <div className="mx-auto max-w-7xl px-4 pt-6"><Skeleton className="h-64 rounded-3xl bg-slate-200/70" /></div>;
+    return (
+      <div className="mx-auto max-w-2xl px-4 pb-28 pt-6">
+        <BackButton />
+        <div className="mt-4">{stores.error ? <ErrorState testid="store-error" message={stores.error} onRetry={stores.reload} />
+          : <EmptyState testid="store-not-found" title="Store not available" text={stores.hasLoc ? "This store isn't listed near your current location." : "Set your location to see this store."} action={<Link to="/shop" className="mt-4 inline-block text-sm font-semibold text-slate-900 underline-offset-4 hover:underline">Browse nearby stores</Link>} />}</div>
+      </div>
+    );
+  }
+  const thela = s.vendorType === "thela";
+  return (
+    <div data-testid="store-page" className="mx-auto max-w-7xl px-4 pb-36 pt-3 sm:px-6 lg:px-8 lg:pb-24">
+      <BackButton />
+      <div className="relative mt-2 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-card">
+        <Img src={s.image} name={s.name} className="aspect-[16/7] w-full sm:aspect-[16/5]" fallback={<StoreCover s={s} />} />
+        <span className="absolute right-3 top-3"><OpenBadge open={s.isOpen} testid="store-page-open" /></span>
+        <FavButton id={s.id} className="absolute left-3 top-3" />
+        <div className="p-4 sm:p-6">
+          <h1 data-testid="store-page-name" className="break-words text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">{s.name}</h1>
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-slate-500">
+            {s.distance != null && <span className="font-medium text-slate-700">{s.distance.toFixed(1)} km away</span>}
+            {s.eta != null && <span className="flex items-center gap-1"><Clock className="h-3.5 w-3.5" />{s.eta} min</span>}
+            <RatingChip s={s} onClick={() => setReviews(true)} />
+            {s.address && <span className="w-full break-words text-xs sm:w-auto">{s.address}</span>}
+          </div>
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            <VendorBadge type={s.vendorType} testid="store-page-vendor" />
+            <FulfillmentBadge deliveryEnabled={s.deliveryEnabled} testid="store-page-fulfillment" />
+          </div>
+          <SpecialsStrip s={s} max={6} testid="store-page-specials" />
+          <div className="mt-4 grid gap-2 sm:flex">
+            {s.lat != null && <a data-testid="store-page-directions" href={directionsUrl(s.lat, s.lng)} target="_blank" rel="noreferrer" className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 text-sm font-semibold text-white hover:bg-slate-800"><Navigation className="h-4 w-4" />Get directions</a>}
+            {thela && <ThelaActions s={s} />}
+          </div>
+        </div>
+      </div>
+      <div className="mt-2 grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="min-w-0">{thela ? (s.items?.length ? <ThelaItems thelas={[s]} title="Today's cart items" onReserved={stores.reload} /> : <div className="mt-8"><EmptyState testid="thela-no-items" title="Nothing on the cart right now" text="Follow this cart to get an alert when fresh items are posted." /></div>) : <Products s={s} />}</div>
+        <aside className="mt-8 lg:mt-10"><AskStore s={s} /></aside>
+      </div>
+      {reviews && <StoreReviews store={s} open={reviews} onOpenChange={setReviews} />}
+    </div>
+  );
+}
