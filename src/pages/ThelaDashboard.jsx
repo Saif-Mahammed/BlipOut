@@ -7,8 +7,10 @@ import {
   KeyRound,
   Loader2,
   MapPin,
+  MessageSquare,
   Minus,
   Package,
+  Phone,
   Plus,
   Radio,
   Settings,
@@ -23,6 +25,7 @@ import { EmptyState, ErrorState, Img } from "@/components/Primitives";
 import ThelaPin from "@/components/store/ThelaPin";
 import StoreMap from "@/components/StoreMap";
 import AccountDeletionZone from "@/components/AccountDeletionZone";
+import ThelaChatCallModal from "@/components/thela/ThelaChatCallModal";
 
 const UNITS = ["kg", "g", "piece", "dozen", "litre", "pack"];
 const CATEGORIES = ["Vegetables", "Fruits", "Groceries", "Snacks", "Beverages", "Dairy", "Other"];
@@ -76,16 +79,19 @@ export default function ThelaDashboard() {
   });
 
   const [reservations, setReservations] = useState([]);
+  const [inbox, setInbox] = useState([]);
+  const [activeChatCustomer, setActiveChatCustomer] = useState(null);
   const [otpInput, setOtpInput] = useState("");
   const [otpResults, setOtpResults] = useState([]);
   const [otpBusy, setOtpBusy] = useState(false);
 
   const loadWorkspace = useCallback(async () => {
     try {
-      const [statusRes, itemsRes, resRes] = await Promise.all([
+      const [statusRes, itemsRes, resRes, inboxRes] = await Promise.all([
         api.thelaStatus().catch(() => null),
         api.thelaItems().catch(() => []),
         api.thelaReservations().catch(() => []),
+        api.getThelaInbox().catch(() => []),
       ]);
       if (statusRes) {
         setStatus(statusRes);
@@ -94,6 +100,7 @@ export default function ThelaDashboard() {
       }
       setItems(Array.isArray(itemsRes) ? itemsRes : []);
       setReservations(Array.isArray(resRes) ? resRes : []);
+      setInbox(Array.isArray(inboxRes) ? inboxRes : Array.isArray(inboxRes?.data) ? inboxRes.data : []);
     } finally {
       setLoadingItems(false);
     }
@@ -297,6 +304,7 @@ export default function ThelaDashboard() {
           tabs={[
             ["reservations", "OTP & Reservations", activeReservations.length],
             ["stock", "My Cart Stock", items.length],
+            ["messages", "Chat & Calls", inbox.length || null],
             ["map", "Live Map & Area", null],
             ["account", "Account", null],
           ]}
@@ -489,6 +497,39 @@ export default function ThelaDashboard() {
         </div>
       )}
 
+      {tab === "messages" && (
+        <div className="mt-6 space-y-5">
+          <Panel title="Customer Messages & Voice Calls" meta="Reply or call nearby customers directly">
+            {inbox.length === 0 ? (
+              <EmptyState title="No customer messages yet" text="When a customer chats or calls your street cart, their thread appears here." />
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {inbox.map((thread) => (
+                  <div key={thread.customer_user_id} className="flex items-center justify-between gap-3 px-5 py-3.5">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-slate-900">{thread.customer_name || "Customer"}</p>
+                      <p className="truncate text-xs text-slate-500">
+                        {thread.message_text || (thread.message_type?.startsWith("call_") ? "Voice call activity" : "New message")}
+                        {thread.created_at ? ` · ${when(thread.created_at)}` : ""}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveChatCustomer({ id: thread.customer_user_id, name: thread.customer_name || "Customer" })}
+                      className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-slate-800"
+                    >
+                      <MessageSquare className="h-3.5 w-3.5" />
+                      <Phone className="h-3.5 w-3.5" />
+                      Open
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Panel>
+        </div>
+      )}
+
       {tab === "account" && (
         <div className="mt-6 space-y-5">
           <Panel title="Cart Display Name" meta="Shown to nearby customers on the map">
@@ -508,6 +549,14 @@ export default function ThelaDashboard() {
           <AccountDeletionZone accountLabel="Thela account" />
         </div>
       )}
+
+      <ThelaChatCallModal
+        open={Boolean(activeChatCustomer)}
+        onClose={() => { setActiveChatCustomer(null); loadWorkspace(); }}
+        mode="vendor"
+        peerId={activeChatCustomer?.id}
+        peerName={activeChatCustomer?.name || "Customer"}
+      />
     </Shell>
   );
 }

@@ -652,11 +652,20 @@ router.post("/:thelaUserId/follow", requireRole(ROLES.CUSTOMER), asyncHandler(as
     [req.params.thelaUserId, ROLES.THELA_VENDOR],
   );
   if (!vendor[0]) throw new AppError("Street cart not found.", 404, "THELA_NOT_FOUND");
+  const lat = Number(req.body?.latitude ?? req.body?.lat);
+  const lng = Number(req.body?.longitude ?? req.body?.lng);
+  const radius = Math.max(50, Math.min(5000, Math.round(Number(req.body?.notifyRadiusMeters || 100))));
+  if (Number.isFinite(lat) && Number.isFinite(lng)) {
+    await query(
+      `update profiles set last_latitude = $2, last_longitude = $3, updated_at = now() where id = $1`,
+      [req.auth.profile.id, lat, lng],
+    );
+  }
   const { rows } = await query(
-    `insert into thela_followers(thela_user_id, follower_user_id) values($1,$2)
-     on conflict(thela_user_id, follower_user_id) do update set thela_user_id=excluded.thela_user_id
-     returning id, thela_user_id, follower_user_id, created_at`,
-    [req.params.thelaUserId, req.auth.profile.id],
+    `insert into thela_followers(thela_user_id, follower_user_id, notify_radius_meters) values($1,$2,$3)
+     on conflict(thela_user_id, follower_user_id) do update set notify_radius_meters = excluded.notify_radius_meters
+     returning id, thela_user_id, follower_user_id, notify_radius_meters, created_at`,
+    [req.params.thelaUserId, req.auth.profile.id, radius],
   );
   res.status(201).json({ success: true, data: rows[0] });
 }));

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { Store, Bike, Lock } from "lucide-react";
+import { Store, Bike, Lock, Trash2 } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { useShop } from "@/context/ShopContext";
 import { useAuth } from "@/context/AuthContext";
@@ -49,7 +49,19 @@ const Group = ({ g, setQty, mode, setMode, onNavigate }) => (
             <p className="text-xs tabular-nums text-slate-500">{qty} × {inr(p.price)}</p>
             <p className="text-xs text-slate-500">{Number(p.stockQty) > 0 ? `${p.stockQty} available` : "Out of stock"}</p>
           </div>
-          <Stepper qty={qty} maxQty={Number(p.stockQty) || 0} onChange={(q) => setQty(p, q)} testid={`cart-${p.id}`} />
+          <div className="flex shrink-0 items-center gap-1.5">
+            <Stepper qty={qty} maxQty={Number(p.stockQty) || 0} onChange={(q) => setQty(p, q)} testid={`cart-${p.id}`} />
+            <button
+              type="button"
+              data-testid={`cart-remove-${p.id}`}
+              aria-label={`Remove ${p.name} from cart`}
+              title={`Remove ${p.name}`}
+              onClick={() => { setQty(p, 0); toast.success(`Removed ${p.name} from cart`); }}
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-rose-200 bg-rose-50 text-rose-600 transition-colors hover:bg-rose-100 hover:text-rose-700"
+            >
+              <Trash2 className="h-4 w-4" />
+            </button>
+          </div>
         </li>
       ))}
     </ul>

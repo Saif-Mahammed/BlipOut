@@ -1,7 +1,7 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { toast } from "sonner";
-import { Navigation, MapPin, Radio, MessageCircleQuestion, Clock, Search } from "lucide-react";
+import { Navigation, MapPin, Radio, MessageCircleQuestion, Clock, Search, Phone } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/context/AuthContext";
 import { useShop } from "@/context/ShopContext";
@@ -15,6 +15,7 @@ import { SpecialsStrip } from "@/components/Specials";
 import StoreReviews, { RatingChip } from "@/components/StoreReviews";
 import ThelaItems from "@/components/ThelaItems";
 import BackButton from "@/components/BackButton";
+import ThelaChatCallModal from "@/components/thela/ThelaChatCallModal";
 
 const AskStore = ({ s }) => {
   const { isAuthed } = useAuth();
@@ -46,12 +47,39 @@ const ThelaActions = ({ s }) => {
   const { isAuthed } = useAuth();
   const [following, setFollowing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
   const uid = s.thelaUserId || s.id;
+
+  useEffect(() => {
+    if (!isAuthed || !uid) return;
+    api.followingThelas().then((rows) => {
+      const list = Array.isArray(rows) ? rows : Array.isArray(rows?.following) ? rows.following : [];
+      if (list.some((r) => String(r.thela_user_id) === String(uid))) setFollowing(true);
+    }).catch(() => {});
+  }, [isAuthed, uid]);
+
   const follow = async () => {
-    if (!isAuthed) return toast.error("Sign in to follow a street cart.");
+    if (!isAuthed) return toast.error("Sign in to get 100m alerts for this street cart.");
     setBusy(true);
-    try { following ? await api.unfollowThela(uid) : await api.followThela(uid); setFollowing(!following); toast.success(following ? "Unfollowed" : "Following — you'll get alerts when it's nearby"); }
-    catch (e) { toast.error(errorMessage(e)); }
+    try {
+      if (following) {
+        await api.unfollowThela(uid);
+        setFollowing(false);
+        toast.success("Stopped 100m alerts for this cart");
+      } else {
+        const coords = await new Promise((resolve) => {
+          if (!navigator.geolocation) return resolve(null);
+          navigator.geolocation.getCurrentPosition(
+            (pos) => resolve({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }),
+            () => resolve(null),
+            { enableHighAccuracy: true, timeout: 6000 },
+          );
+        });
+        await api.followThela(uid, { ...(coords || {}), notifyRadiusMeters: 100 });
+        setFollowing(true);
+        toast.success("Subscribed — you'll be alerted when this cart is within 100m!");
+      }
+    } catch (e) { toast.error(errorMessage(e)); }
     setBusy(false);
   };
   const stop = () => {
@@ -65,17 +93,23 @@ const ThelaActions = ({ s }) => {
     }, () => { setBusy(false); toast.error("Allow location access to request a stop."); }, { enableHighAccuracy: true, timeout: 15000 });
   };
   return (
-    <div className="grid grid-cols-2 gap-2">
-      <Btn data-testid="thela-follow" variant="secondary" disabled={busy} onClick={follow} className="h-11"><Radio className="h-4 w-4" />{following ? "Following" : "Follow cart"}</Btn>
-      <Btn data-testid="thela-stop" variant="secondary" disabled={busy} onClick={stop} className="h-11"><MapPin className="h-4 w-4" />Request a stop</Btn>
-    </div>
+    <>
+      <div className="grid grid-cols-3 gap-2">
+        <Btn data-testid="thela-follow" variant="secondary" disabled={busy} onClick={follow} className="h-11 px-2 text-xs sm:px-3 sm:text-sm"><Radio className="h-4 w-4 shrink-0" />{following ? "100m Alerts On" : "Notify (100m)"}</Btn>
+        <Btn data-testid="thela-stop" variant="secondary" disabled={busy} onClick={stop} className="h-11 px-2 text-xs sm:px-3 sm:text-sm"><MapPin className="h-4 w-4 shrink-0" />Request stop</Btn>
+        <Btn data-testid="thela-chat-call" variant="secondary" onClick={() => {
+          if (!isAuthed) return toast.error("Sign in to chat or call this cart.");
+          setChatOpen(true);
+        }} className="h-11 px-2 text-xs sm:px-3 sm:text-sm"><Phone className="h-4 w-4 shrink-0" />Chat / Call</Btn>
+      </div>
+      <ThelaChatCallModal open={chatOpen} onClose={() => setChatOpen(false)} mode="customer" peerId={uid} peerName={s.name} />
+    </>
   );
 };
 
-const Products = ({ s }) => {
+const Products = ({ s, products }) => {
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("all");
-  const products = useLoad(() => api.products({ storeId: s.id }).then((d) => asList(d, "products").map(toProduct)), [s.id], true);
   const cats = useMemo(() => [...new Set((products.data || []).map((p) => p.category).filter(Boolean))], [products.data]);
   const shown = (products.data || []).filter((p) => (cat === "all" || p.category === cat) && (!q || p.name.toLowerCase().includes(q.toLowerCase())));
   return (
@@ -107,8 +141,35 @@ const Products = ({ s }) => {
 export default function StorePage() {
   const { storeId } = useParams();
   const stores = useNearbyStores();
+  const { isAuthed } = useAuth();
+  const { add, setCartOpen, location } = useShop();
   const [reviews, setReviews] = useState(false);
   const s = (stores.data || []).find((x) => String(x.id) === String(storeId)) || cachedStore(storeId);
+  const thela = s?.vendorType === "thela";
+  const products = useLoad(() => (s && !thela ? api.products({ storeId: s.id }).then((d) => asList(d, "products").map(toProduct)) : Promise.resolve([])), [s?.id, thela], Boolean(s && !thela));
+
+  const handleOrderSpecial = async (special, matchedProduct) => {
+    if (matchedProduct) {
+      add(matchedProduct, s);
+      setCartOpen(true);
+      toast.success(`${matchedProduct.name} added to cart`);
+      return;
+    }
+    if (!isAuthed) {
+      toast.error("Sign in to order this special from the store.");
+      return;
+    }
+    try {
+      await api.createStoreInquiry(s.id, {
+        question: `Order request for Today's Special: ${special.name}${special.price != null ? ` (₹${special.price})` : ""}`,
+        latitude: location?.lat,
+        longitude: location?.lng,
+      });
+      toast.success(`Order request for "${special.name}" sent to ${s.name}!`);
+    } catch (e) {
+      toast.error(errorMessage(e));
+    }
+  };
 
   if (!s) {
     if (stores.loading || (stores.hasLoc && !stores.data && !stores.error)) return <div className="mx-auto max-w-7xl px-4 pt-6"><Skeleton className="h-64 rounded-3xl bg-slate-200/70" /></div>;
@@ -120,7 +181,6 @@ export default function StorePage() {
       </div>
     );
   }
-  const thela = s.vendorType === "thela";
   return (
     <div data-testid="store-page" className="mx-auto max-w-7xl px-4 pb-36 pt-3 sm:px-6 lg:px-8 lg:pb-24">
       <BackButton />
@@ -140,7 +200,7 @@ export default function StorePage() {
             <VendorBadge type={s.vendorType} testid="store-page-vendor" />
             <FulfillmentBadge deliveryEnabled={s.deliveryEnabled} testid="store-page-fulfillment" />
           </div>
-          <SpecialsStrip s={s} max={6} testid="store-page-specials" />
+          <SpecialsStrip s={s} max={6} testid="store-page-specials" products={products.data} onOrderSpecial={handleOrderSpecial} />
           <div className="mt-4 grid gap-2 sm:flex">
             {s.lat != null && <a data-testid="store-page-directions" href={directionsUrl(s.lat, s.lng)} target="_blank" rel="noreferrer" className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 text-sm font-semibold text-white hover:bg-slate-800"><Navigation className="h-4 w-4" />Get directions</a>}
             {thela && <ThelaActions s={s} />}
@@ -148,7 +208,7 @@ export default function StorePage() {
         </div>
       </div>
       <div className="mt-2 grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="min-w-0">{thela ? (s.items?.length ? <ThelaItems thelas={[s]} title="Today's cart items" onReserved={stores.reload} /> : <div className="mt-8"><EmptyState testid="thela-no-items" title="Nothing on the cart right now" text="Follow this cart to get an alert when fresh items are posted." /></div>) : <Products s={s} />}</div>
+        <div className="min-w-0">{thela ? (s.items?.length ? <ThelaItems thelas={[s]} title="Today's cart items" onReserved={stores.reload} /> : <div className="mt-8"><EmptyState testid="thela-no-items" title="Nothing on the cart right now" text="Follow this cart to get an alert when fresh items are posted." /></div>) : <Products s={s} products={products} />}</div>
         <aside className="mt-8 lg:mt-10"><AskStore s={s} /></aside>
       </div>
       {reviews && <StoreReviews store={s} open={reviews} onOpenChange={setReviews} />}
