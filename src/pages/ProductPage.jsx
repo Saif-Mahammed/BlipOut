@@ -1,5 +1,6 @@
 import { Link, useParams } from "react-router-dom";
-import { Store as StoreIcon, ShieldCheck } from "lucide-react";
+import { toast } from "sonner";
+import { Store as StoreIcon, ShieldCheck, Trash2 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useShop } from "@/context/ShopContext";
 import { api, asList } from "@/lib/api";
@@ -43,7 +44,21 @@ export default function ProductPage() {
           <p data-testid="product-page-stock" className={`mt-2 text-sm font-medium ${stock > 0 ? "text-emerald-700" : "text-rose-700"}`}>{stock > 0 ? `${stock} in stock` : "Out of stock"}</p>
           {p.description && <p className="mt-4 whitespace-pre-line text-sm leading-6 text-slate-600">{p.description}</p>}
           <div className="mt-6 flex flex-wrap items-center gap-3">
-            {qty > 0 ? <Stepper qty={qty} maxQty={stock} onChange={(q) => setQty(p, q, store)} testid="product-page" /> : null}
+            {qty > 0 ? (
+              <>
+                <Stepper qty={qty} maxQty={stock} onChange={(q) => setQty(p, q, store)} testid="product-page" />
+                <button
+                  type="button"
+                  data-testid="product-page-remove"
+                  aria-label={`Remove ${p.name} from cart`}
+                  title={`Remove ${p.name}`}
+                  onClick={() => { setQty(p, 0, store); toast.success(`Removed ${p.name} from cart`); }}
+                  className="grid h-12 w-12 shrink-0 place-items-center rounded-xl border border-rose-200 bg-rose-50 text-rose-600 transition-colors hover:bg-rose-100 hover:text-rose-700"
+                >
+                  <Trash2 className="h-5 w-5" />
+                </button>
+              </>
+            ) : null}
             <Btn data-testid="product-page-add" disabled={!p.inStock || stock < 1} onClick={() => (qty > 0 ? setCartOpen(true) : setQty(p, 1, store))} className="h-12 flex-1 sm:flex-none sm:px-8">{stock < 1 ? "Out of stock" : qty > 0 ? "View cart" : "Add to cart"}</Btn>
           </div>
           {store && (

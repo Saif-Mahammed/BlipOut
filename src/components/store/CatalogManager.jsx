@@ -36,7 +36,7 @@ const Row = ({ p, onPatch, onDelete, deleting }) => {
       <label className="min-w-0"><span className="mb-1 block text-[11px] font-medium text-slate-500">MRP (₹)</span><input aria-label={`${p.name} MRP in rupees`} data-testid={`mrp-input-${p.id}`} inputMode="decimal" value={mrp} onChange={(e) => setMrp(e.target.value)} onKeyDown={(e) => e.key === "Enter" && dirty && save()} placeholder="Optional" className={inputCls} /></label>
       <div className="flex items-center gap-2">
         <Btn data-testid={`price-save-${p.id}`} disabled={!dirty || !Number.isFinite(Number(price)) || Number(price) <= 0} onClick={save} className={`h-11 flex-1 sm:flex-none ${dirty ? "" : "sm:invisible"}`}>Save changes</Btn>
-        <Btn data-testid={`delete-product-${p.id}`} variant="secondary" aria-label={`Delete ${p.name}`} disabled={deleting} onClick={() => onDelete(p)} className="h-11 w-11 shrink-0 px-0 text-rose-700 hover:bg-rose-50"><Trash2 className="h-4 w-4" /></Btn>
+        <Btn data-testid={`delete-product-${p.id}`} variant="secondary" aria-label={`Delete ${p.name}`} disabled={deleting} onClick={() => onDelete(p)} className="h-11 w-11 shrink-0 border-rose-200 bg-rose-50 px-0 text-rose-600 hover:bg-rose-100 hover:text-rose-700"><Trash2 className="h-4 w-4" /></Btn>
       </div>
     </li>
   );
