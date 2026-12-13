@@ -27,7 +27,6 @@ import ProductPage from "@/pages/ProductPage";
 import { NotFound } from "@/pages/SystemPages";
 import AdminDashboard from "@/pages/AdminDashboard";
 import { WalletPage, SupportPage } from "@/pages/AccountSections";
-import LegalConsentGate from "@/components/LegalConsentGate";
 import { PrivacyPolicy, TermsAndConditions, RefundCancellationPolicy, GrievancePortal } from "@/pages/LegalPages";
 
 const ScrollTop = () => {
@@ -145,7 +144,7 @@ function App() {
         <Route path="/refunds" element={<RefundCancellationPolicy />} />
         <Route path="/refund-policy" element={<Navigate to="/refunds" replace />} />
         <Route path="/grievance" element={<GrievancePortal />} />
-        <Route path="*" element={<LegalConsentGate><MainApp /></LegalConsentGate>} />
+        <Route path="*" element={<MainApp />} />
       </Routes>
     </BrowserRouter>
   );

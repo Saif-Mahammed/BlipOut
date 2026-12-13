@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
+import { Navigate, Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { ArrowLeft, ShieldCheck, ShoppingBag, Store, Radio, LocateFixed, Check } from "lucide-react";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
@@ -49,6 +49,12 @@ const PhoneStep = ({ phone, setPhone, busy, onSend, signup, setMode }) => (
           className="w-full bg-transparent text-base font-medium tracking-wide text-slate-900 outline-none placeholder:text-slate-300" />
       </label>
       <Btn data-testid="auth-send-otp-btn" type="submit" disabled={phone.length !== 10 || busy} className="h-12 w-full">{busy ? "Sending code…" : "Send OTP"}</Btn>
+      <p className="text-center text-xs leading-5 text-slate-500">
+        By continuing, you agree to BlipOut&apos;s{" "}
+        <Link to="/terms" className="font-medium text-slate-700 underline underline-offset-2 hover:text-slate-900">Terms</Link>
+        {" "}and{" "}
+        <Link to="/privacy" className="font-medium text-slate-700 underline underline-offset-2 hover:text-slate-900">Privacy Policy</Link>.
+      </p>
     </form>
   </>
 );
@@ -302,6 +308,7 @@ export default function Login() {
   const send = () => {
     if (busy) return;
     if (!ready || !window.sendOtp) return toast.error("Secure sign-in is still loading");
+    localStorage.setItem(LEGAL_ACCEPTANCE_KEY, LEGAL_ACCEPTANCE_VERSION);
     setBusy(true);
     window.sendOtp(`91${phone}`, (d) => { reqId.current = d?.message; setBusy(false); setOtp(""); setStep("otp"); setLeft(RESEND_SECS); toast.success("Code sent"); }, fail);
   };
@@ -321,11 +328,8 @@ export default function Login() {
         const token = pickToken(res);
         if (!token) throw new Error("No session returned");
         const user = pickUser(res);
-        const acceptedVersion = localStorage.getItem(LEGAL_ACCEPTANCE_KEY);
-        if (acceptedVersion !== LEGAL_ACCEPTANCE_VERSION) {
-          throw new Error("Please accept the Terms and Conditions and Privacy Policy before signing in.");
-        }
-        await api.acceptTnc({ role: user?.role || "customer", version: acceptedVersion }, token);
+        localStorage.setItem(LEGAL_ACCEPTANCE_KEY, LEGAL_ACCEPTANCE_VERSION);
+        await api.acceptTnc({ role: user?.role || "customer", version: LEGAL_ACCEPTANCE_VERSION }, token).catch(() => null);
         const isNew = res?.is_new_user ?? res?.isNewUser ?? res?.new_user ?? !user?.name;
         signIn(token, user);
         const isCustomer = !user?.role || user.role === "customer";
