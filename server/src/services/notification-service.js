@@ -20,7 +20,7 @@ export async function sendPushToUser(userId, payload) {
     [userId],
   );
 
-  if (webPush) {
+  if (webPush && rows.length > 0) {
     for (const row of rows) {
       try {
         await webPush.sendNotification(row.subscription_json, JSON.stringify(payload));
@@ -75,7 +75,7 @@ export async function sendNotification(entityType, entityId, payload) {
       ? entityId
       : null;
     if (userId) {
-      await sendPushToUser(userId, payload);
+      await sendPushToUser(userId, payload).catch(() => null);
       pushSent = true;
     }
   }
@@ -104,8 +104,8 @@ export async function listNotifications(entityType, entityId) {
     `
       select *
       from notifications
-      where entity_type = $1
-        and entity_id = $2
+      where (entity_type = $1 and entity_id = $2)
+         or user_id = $2
       order by created_at desc
       limit 50
     `,
@@ -116,7 +116,7 @@ export async function listNotifications(entityType, entityId) {
 
 export async function markAllNotificationsRead(entityType, entityId) {
   await query(
-    "update notifications set is_read=true where entity_type=$1 and entity_id=$2",
+    "update notifications set is_read=true where (entity_type=$1 and entity_id=$2) or user_id=$2",
     [entityType, entityId],
   );
 }

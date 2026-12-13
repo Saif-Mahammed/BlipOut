@@ -139,6 +139,7 @@ export const toNote = (n = {}) => {
     link: n.link ?? n.url ?? n.action_url ?? meta.link ?? meta.url ?? null,
     orderId: n.order_id ?? n.orderId ?? meta.order_id ?? meta.orderId ?? null,
     storeId: n.store_id ?? n.storeId ?? meta.store_id ?? meta.storeId ?? null,
+    thelaUserId: n.thela_user_id ?? n.thelaUserId ?? meta.thela_user_id ?? meta.thelaUserId ?? null,
     read: !!(n.read ?? n.is_read ?? n.seen),
     createdAt: n.created_at ?? n.createdAt ?? null,
   };

@@ -1,6 +1,11 @@
 function getNotificationUrl(data) {
+  const fallbackPath = data?.url
+    || (data?.orderId ? `/orders/${data.orderId}` : null)
+    || (data?.storeId ? `/s/${data.storeId}` : null)
+    || (data?.thelaUserId ? `/s/${data.thelaUserId}` : null)
+    || "/";
   try {
-    const candidate = new URL(data?.url || "/", self.location.origin);
+    const candidate = new URL(fallbackPath, self.location.origin);
     return candidate.origin === self.location.origin ? candidate.href : "/";
   } catch {
     return "/";

@@ -74,8 +74,10 @@ export default function NotificationBell({ dark = false }) {
     }
   };
 
-  const open = async (o) => {
-    if (o || !unread.length) return;
+  const [readAllBusy, setReadAllBusy] = useState(false);
+  const markAllRead = async () => {
+    if (!unread.length || readAllBusy) return;
+    setReadAllBusy(true);
     markLocalRead();
     if (isAuthed && server.some((n) => !n.read)) {
       try {
@@ -84,6 +86,7 @@ export default function NotificationBell({ dark = false }) {
         setServerError(null);
       } catch (e) { setServerError(errorMessage(e)); }
     }
+    setReadAllBusy(false);
   };
 
   const [isOpen, setIsOpen] = useState(false);
@@ -93,12 +96,24 @@ export default function NotificationBell({ dark = false }) {
     const path = raw.startsWith("http") ? (() => { try { const u = new URL(raw); return u.origin === window.location.origin ? u.pathname + u.search : null; } catch { return null; } })() : raw;
     const known = ["/shop", "/s/", "/orders", "/community", "/account", "/store", "/thela"];
     if (path && known.some((k) => path === k || path.startsWith(k.endsWith("/") ? k : `${k}/`) || path.startsWith(`${k}?`))) return path;
-    if (n.orderId) return ["store_owner", "thela_vendor"].includes(role) ? home : `/orders/${n.orderId}`;
-    if (n.storeId && role === "customer") return `/s/${n.storeId}`;
-    if (["order", "refund", "cancel", "dispute"].includes(n.kind)) return ["store_owner", "thela_vendor"].includes(role) ? home : "/orders";
+    if (role === "store_owner") {
+      if (n.kind === "store_inquiry" || n.kind.includes("inquiry")) return "/store?tab=messages";
+      if (n.kind.includes("kyc") || n.kind.includes("store_approved") || n.kind.includes("store_rejected")) return "/store?tab=storefront";
+      if (n.kind === "refund" || n.kind === "dispute") return "/store?tab=settlements";
+      return "/store?tab=orders";
+    }
+    if (role === "thela_vendor") {
+      if (n.kind.includes("message") || n.kind.includes("chat") || n.kind.includes("call")) return "/thela?tab=messages";
+      if (n.kind.includes("stop")) return "/thela?tab=map";
+      return "/thela";
+    }
+    if (n.orderId) return `/orders/${n.orderId}`;
+    if (n.storeId) return `/s/${n.storeId}`;
+    if (n.thelaUserId) return `/s/${n.thelaUserId}`;
+    if (["order", "refund", "cancel", "dispute"].includes(n.kind)) return "/orders";
     if (n.kind === "community") return "/community";
     if (raw.startsWith("/support")) return "/account";
-    return null;
+    return home;
   };
   const openNotification = async (notification) => {
     setIsOpen(false);
@@ -113,18 +128,31 @@ export default function NotificationBell({ dark = false }) {
   };
 
   return (
-    <Popover open={isOpen} onOpenChange={(o) => { setIsOpen(o); open(o); }}>
+    <Popover open={isOpen} onOpenChange={setIsOpen}>
       <PopoverTrigger data-testid="notif-bell" aria-label="Notifications"
         className={`relative grid h-10 w-10 place-items-center rounded-xl transition-colors ${dark ? "text-white hover:bg-white/10" : "text-slate-700 hover:bg-slate-100"}`}>
         {unread.length ? <BellRing className="h-[18px] w-[18px] origin-top animate-[ring_1.2s_ease-in-out_2]" /> : <Bell className="h-[18px] w-[18px]" />}
         {unread.length > 0 && <span data-testid="notif-count" className="absolute right-1.5 top-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white ring-2 ring-white">{unread.length > 9 ? "9+" : unread.length}</span>}
       </PopoverTrigger>
       <PopoverContent align="end" className="w-[22rem] max-w-[calc(100vw-1.5rem)] rounded-2xl p-0 shadow-card-hover">
-        <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+        <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
           <p className="text-sm font-semibold text-slate-900">Notifications</p>
-          {isAuthed && canPush && (perm === "default" || (perm === "granted" && !pushSubscribed)) && (
-            <button data-testid="notif-enable-push" disabled={pushBusy} onClick={enablePush} className="text-xs font-semibold text-indigo-700 hover:underline disabled:opacity-60">{pushBusy ? "Enabling…" : "Turn on phone alerts"}</button>
-          )}
+          <div className="flex items-center gap-3">
+            {unread.length > 0 && (
+              <button
+                type="button"
+                data-testid="notif-mark-all-read"
+                disabled={readAllBusy}
+                onClick={markAllRead}
+                className="text-xs font-semibold text-slate-700 hover:text-slate-900 hover:underline disabled:opacity-50"
+              >
+                {readAllBusy ? "Marking…" : "Mark all read"}
+              </button>
+            )}
+            {isAuthed && canPush && (perm === "default" || (perm === "granted" && !pushSubscribed)) && (
+              <button data-testid="notif-enable-push" disabled={pushBusy} onClick={enablePush} className="text-xs font-semibold text-indigo-700 hover:underline disabled:opacity-60">{pushBusy ? "Enabling…" : "Turn on alerts"}</button>
+            )}
+          </div>
         </div>
         <div data-testid="notif-list" className="max-h-96 overflow-y-auto">
           {serverError && <p role="alert" className="border-b border-rose-100 bg-rose-50 px-4 py-2 text-xs text-rose-700">{serverError}</p>}
