@@ -3,6 +3,7 @@ import { env } from "../config/env.js";
 import { sendOperationsAlert } from "../services/alert-service.js";
 import { answerTelegramCallback } from "../services/telegram-service.js";
 import { executeOperationsAction } from "../services/operations-approval-service.js";
+import { handleAdminTelegramCallback, handleAdminTelegramMessage } from "../services/telegram-admin-service.js";
 import { sendNotification } from "../services/notification-service.js";
 import { AppError } from "../utils/app-error.js";
 
@@ -18,6 +19,16 @@ export async function receiveTelegramUpdate(req, res) {
     return res.status(401).json({ success: false });
   }
 
+  const message = req.body?.message;
+  if (message) {
+    try {
+      await handleAdminTelegramMessage(message);
+    } catch (error) {
+      console.error("[telegram-message:error]", error?.code || "TELEGRAM_CMD_FAILED", error?.message || error);
+    }
+    return res.json({ success: true });
+  }
+
   const callback = req.body?.callback_query;
   if (callback) {
     const chatId = callback.message?.chat?.id;
@@ -25,6 +36,11 @@ export async function receiveTelegramUpdate(req, res) {
       return res.json({ success: true });
     }
     try {
+      if (String(callback.data || "").startsWith("adm:")) {
+        const msg = await handleAdminTelegramCallback(callback.data);
+        await answerTelegramCallback(callback.id, msg || "Done").catch(() => {});
+        return res.json({ success: true });
+      }
       const result = await executeOperationsAction({ callbackData: callback.data, chatId });
       await answerTelegramCallback(callback.id, "Action completed.").catch(() => {});
       await sendOperationsAlert(`✅ Operations action completed\n${result.action}${result.businessName ? ` · ${result.businessName}` : ""}${result.payoutSetupStatus === "pending" ? " · payout setup pending" : ""}${result.requestId ? ` · request ${result.requestId}` : ""}${result.incidentId ? ` · incident ${result.incidentId}` : ""}`).catch(() => {});
