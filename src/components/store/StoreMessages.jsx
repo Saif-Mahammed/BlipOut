@@ -47,10 +47,14 @@ export default function StoreMessages({ storeId, inquiries }) {
             return (
               <li key={inq.id} data-testid={`store-inquiry-${inq.id}`} className="space-y-3 p-4 sm:p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${replied ? "bg-emerald-50 text-emerald-700" : "bg-indigo-50 text-indigo-700"}`}>
-                    {replied ? <CheckCircle2 className="h-3 w-3" /> : <Clock className="h-3 w-3" />}
-                    {replied ? "Replied" : "Needs your reply"}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-semibold text-slate-900">{inq.buyer_name || "Customer"}</span>
+                    {inq.buyer_phone && <span className="text-xs text-slate-500">· {inq.buyer_phone}</span>}
+                    <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${replied ? "bg-emerald-50 text-emerald-700" : "bg-indigo-50 text-indigo-700"}`}>
+                      {replied ? <CheckCircle2 className="h-3 w-3" /> : <Clock className="h-3 w-3" />}
+                      {replied ? "Replied" : "Needs your reply"}
+                    </span>
+                  </div>
                   {inq.created_at && <span className="text-xs text-slate-400">{when(inq.created_at)}</span>}
                 </div>
 
