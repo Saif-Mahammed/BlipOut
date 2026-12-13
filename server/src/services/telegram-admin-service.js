@@ -1,9 +1,9 @@
 import os from "node:os";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { query, withTransaction } from "../db/pool.js";
+import { query } from "../db/pool.js";
 import { env } from "../config/env.js";
-import { getReadinessReport } from "./health-service.js";
+import { getReadinessStatus } from "./health-service.js";
 import { runOperationsWatchdogOnce } from "./operations-watchdog-service.js";
 import { sendTelegramMessage } from "./telegram-service.js";
 import { sendNotification } from "./notification-service.js";
@@ -98,7 +98,7 @@ async function getStatsText() {
 }
 
 async function getVpsText() {
-  const readiness = await getReadinessReport().catch(() => ({ ready: false, checks: {} }));
+  const readiness = await getReadinessStatus().catch(() => ({ ready: false, checks: {} }));
   const memTotalGb = (os.totalmem() / 1024 ** 3).toFixed(1);
   const memFreeGb = (os.freemem() / 1024 ** 3).toFixed(1);
   const load = os.loadavg().map((n) => n.toFixed(2)).join(", ");
@@ -399,23 +399,21 @@ export async function handleAdminTelegramCallback(callbackData) {
   }
   if (action === "store_approve" && parts[2]) {
     const storeId = parts[2];
-    const updated = await withTransaction(async (client) => {
-      const { rows } = await client.query(
-        `update stores
-            set onboarding_status = 'approved',
-                kyc_status = 'VERIFIED',
-                status = 'LIVE',
-                is_active = true,
-                visibility_active = true,
-                is_blocklisted = false,
-                seller_default_strikes = 0,
-                updated_at = now()
-          where id = $1
-          returning *`,
-        [storeId],
-      );
-      return rows[0];
-    });
+    const { rows } = await query(
+      `update stores
+          set onboarding_status = 'approved',
+              kyc_status = 'VERIFIED',
+              status = 'LIVE',
+              is_active = true,
+              visibility_active = true,
+              is_blocklisted = false,
+              seller_default_strikes = 0,
+              updated_at = now()
+        where id = $1
+        returning *`,
+      [storeId],
+    );
+    const updated = rows[0];
     if (!updated) return "Store not found";
     await sendNotification("VENDOR", updated.owner_user_id, {
       title: "Store is live!",

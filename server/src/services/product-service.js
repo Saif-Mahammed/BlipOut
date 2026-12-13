@@ -210,6 +210,54 @@ export async function createProduct(client, { actor, input }) {
   }
   await assertSellerStoreVerified(client, { actor, storeId: store.id });
 
+  if (!isAiScanDraft) {
+    const cleanName = String(input.name || "").trim();
+    const cleanBarcode = input.barcode ? String(input.barcode).trim() : null;
+    const existingMatch = await client.query(
+      `
+        select *
+        from products
+        where store_id = $1
+          and deleted_at is null
+          and is_active = true
+          and (
+            lower(trim(name)) = lower(trim($2))
+            or ($3::text is not null and barcode = $3::text)
+          )
+        order by created_at asc
+        limit 1
+        for update
+      `,
+      [store.id, cleanName, cleanBarcode]
+    );
+    if (existingMatch.rowCount > 0) {
+      const existing = existingMatch.rows[0];
+      const addedStock = Math.max(0, Math.floor(Number(input.stockQty || 0)));
+      const merged = await client.query(
+        `
+          update products
+          set stock_qty = stock_qty + $2,
+              price = coalesce($3, price),
+              compare_price = coalesce($4, compare_price),
+              unit = coalesce($5, unit),
+              description = coalesce($6, description),
+              updated_at = now()
+          where id = $1
+          returning *
+        `,
+        [
+          existing.id,
+          addedStock,
+          input.price ?? null,
+          input.comparePrice ?? null,
+          input.unit ?? null,
+          input.description ?? null,
+        ]
+      );
+      return { product: merged.rows[0], payment: null, stockMerged: true };
+    }
+  }
+
   const uniqueSlug = await buildUniqueProductSlug(client, store.id, input.name);
 
   let result;
@@ -465,6 +513,54 @@ export async function updateProductDetails(client, { actor, productId, input }) 
 
   const nextIsActive =
     input.isActive === undefined ? currentProduct.is_active : input.isActive;
+
+  if (currentProduct.ai_scan_status === "draft" && nextIsActive === true) {
+    const cleanName = String(input.name ?? currentProduct.name ?? "").trim();
+    const cleanBarcode = input.barcode ?? currentProduct.barcode ?? null;
+    const duplicate = await client.query(
+      `
+        select *
+        from products
+        where store_id = $1
+          and id <> $2
+          and deleted_at is null
+          and is_active = true
+          and (
+            lower(trim(name)) = lower(trim($3))
+            or ($4::text is not null and barcode = $4::text)
+          )
+        order by created_at asc
+        limit 1
+        for update
+      `,
+      [currentProduct.store_id, currentProduct.id, cleanName, cleanBarcode ? String(cleanBarcode).trim() : null]
+    );
+    if (duplicate.rowCount > 0) {
+      const target = duplicate.rows[0];
+      const addedStock = Math.max(0, Math.floor(Number(input.stockQty ?? currentProduct.stock_qty ?? 0)));
+      const merged = await client.query(
+        `
+          update products
+          set stock_qty = stock_qty + $2,
+              price = coalesce($3, price),
+              compare_price = coalesce($4, compare_price),
+              image_url = coalesce($5, image_url),
+              updated_at = now()
+          where id = $1
+          returning *
+        `,
+        [
+          target.id,
+          addedStock,
+          input.price ?? null,
+          input.comparePrice ?? null,
+          currentProduct.image_url || input.imageUrl || null,
+        ]
+      );
+      await client.query("update products set deleted_at = now(), updated_at = now() where id = $1", [currentProduct.id]);
+      return merged.rows[0];
+    }
+  }
   const nextVisibilityStatus =
     nextIsActive && currentProduct.listing_fee_paid ? "active" : "hidden";
 
