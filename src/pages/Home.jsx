@@ -84,7 +84,7 @@ export default function Home() {
   useEffect(() => {
     (stores.data || []).filter((s) => favs.includes(s.id)).forEach((s) => {
       const sp = todaysSpecials(s);
-      if (sp.length) pushNote({ id: `sp-${s.id}-${s.specialsUpdatedAt || new Date().toDateString()}`, kind: "special", title: `${s.name} posted today's menu`, body: sp.slice(0, 3).map((x) => x.name).join(" · "), link: "/shop" });
+      if (sp.length) pushNote({ id: `sp-${s.id}-${s.specialsUpdatedAt || new Date().toDateString()}`, kind: "special", storeId: s.id, title: `${s.name} posted today's menu`, body: sp.slice(0, 3).map((x) => x.name).join(" · "), link: `/s/${s.id}` });
     });
   }, [stores.data, favs, pushNote]);
 

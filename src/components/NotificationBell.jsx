@@ -117,11 +117,16 @@ export default function NotificationBell({ dark = false }) {
   };
   const openNotification = async (notification) => {
     setIsOpen(false);
-    if (!notification.read && isAuthed) {
-      try {
-        await api.markNotificationRead(notification.id);
-        setServer((items) => items.map((item) => item.id === notification.id ? { ...item, read: true } : item));
-      } catch (e) { setServerError(errorMessage(e)); }
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(notification.id || ""));
+    if (!notification.read) {
+      if (!isUuid) {
+        markLocalRead();
+      } else if (isAuthed) {
+        try {
+          await api.markNotificationRead(notification.id);
+          setServer((items) => items.map((item) => item.id === notification.id ? { ...item, read: true } : item));
+        } catch (e) { setServerError(errorMessage(e)); }
+      }
     }
     const to = destination(notification);
     if (to) nav(to);
