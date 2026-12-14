@@ -6,6 +6,10 @@ import {
   resolveDispute,
 } from "../services/dispute-service.js";
 import { sanitizeText } from "../lib/sanitize.js";
+import {
+  notifyDisputeCreatedToTelegram,
+  notifySupportMessageToTelegram,
+} from "../services/telegram-support-service.js";
 
 export async function openDispute(req, res) {
   const input = {
@@ -16,6 +20,8 @@ export async function openDispute(req, res) {
   const data = await withTransaction((client) =>
     createDispute(client, { actor: req.auth, input })
   );
+
+  notifyDisputeCreatedToTelegram(data.id).catch(() => {});
 
   res.status(201).json({ success: true, data });
 }
@@ -73,14 +79,22 @@ export async function getDisputeDetails(req, res) {
 }
 
 export async function postDisputeMessage(req, res) {
+  const cleanMessage = sanitizeText(req.body.message);
   const data = await withTransaction((client) =>
     addDisputeMessage(client, {
       actor: req.auth,
       disputeId: req.params.disputeId,
-      message: sanitizeText(req.body.message),
+      message: cleanMessage,
       attachmentUrl: req.body.attachmentUrl,
     })
   );
+
+  notifySupportMessageToTelegram({
+    kind: "D",
+    id: req.params.disputeId,
+    senderLabel: req.auth?.profile?.full_name || req.auth?.profile?.default_role || "User",
+    message: cleanMessage,
+  }).catch(() => {});
 
   res.status(201).json({ success: true, data });
 }

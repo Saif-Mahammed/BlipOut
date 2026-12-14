@@ -2,7 +2,7 @@ import { query } from "../db/pool.js";
 import { withTransaction } from "../db/transaction.js";
 import { createOrderTicket, resolveOrderTicket } from "../services/order-ticket-service.js";
 import { notifyLifecycle } from "../services/notification-service.js";
-import { sendOperationsAlert } from "../services/alert-service.js";
+import { notifyTicketCreatedToTelegram } from "../services/telegram-support-service.js";
 
 export async function postOrderTicket(req, res) {
   const description = String(req.body?.description || "").trim();
@@ -13,7 +13,7 @@ export async function postOrderTicket(req, res) {
   await Promise.allSettled([
     notifyLifecycle({ userId: req.auth.profile.id, storeId: ticket.store_id, event: "TICKET_CREATED", title: "Support request received", body: `Ticket ${ticket.ticket_number} is recorded. We will update you before ${new Date(ticket.sla_deadline).toLocaleString("en-IN")}.`, metadata: { ticketId: ticket.id, ticketNumber: ticket.ticket_number, orderId: req.params.orderId } }),
     ticket.owner_user_id ? notifyLifecycle({ userId: ticket.owner_user_id, storeId: ticket.store_id, event: "TICKET_CREATED", title: "Order issue needs attention", body: `A buyer opened ticket ${ticket.ticket_number} for an order from your store.`, metadata: { ticketId: ticket.id, ticketNumber: ticket.ticket_number, orderId: req.params.orderId } }) : Promise.resolve(),
-    sendOperationsAlert(`Order ticket ${ticket.ticket_number} created. AI recommends ${ticket.ai_recommended_action}. SLA: ${ticket.sla_deadline}.`, { eventKey: `ticket:${ticket.id}:created` }),
+    notifyTicketCreatedToTelegram(ticket.id),
   ]);
   res.status(201).json({ success: true, data: { ticket_number: ticket.ticket_number, created_at: ticket.created_at, sla_deadline: ticket.sla_deadline, status: ticket.status, ai_triage_summary: ticket.ai_triage_summary } });
 }

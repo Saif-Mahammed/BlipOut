@@ -150,6 +150,10 @@ export const env = {
   razorpayKeySecret: process.env.RAZORPAY_KEY_SECRET || "",
   telegramBotToken: process.env.TELEGRAM_BOT_TOKEN || "",
   telegramAdminChatId: process.env.TELEGRAM_ADMIN_CHAT_ID || "",
+  telegramSupportChatIds: String(process.env.TELEGRAM_SUPPORT_CHAT_IDS || "")
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean),
   telegramWebhookSecret: process.env.TELEGRAM_WEBHOOK_SECRET || "",
 };
 

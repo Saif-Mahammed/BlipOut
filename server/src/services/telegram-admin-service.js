@@ -7,6 +7,7 @@ import { getReadinessStatus } from "./health-service.js";
 import { runOperationsWatchdogOnce } from "./operations-watchdog-service.js";
 import { sendTelegramMessage } from "./telegram-service.js";
 import { sendNotification } from "./notification-service.js";
+import { listOpenCasesForTelegram } from "./telegram-support-service.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -23,14 +24,17 @@ function mainMenuKeyboard() {
       ],
       [
         { text: "📦 Recent Orders", callback_data: "adm:orders" },
-        { text: "🎫 Open Tickets", callback_data: "adm:tickets" },
+        { text: "⚖️ Open Disputes", callback_data: "sup:list:D" },
       ],
       [
+        { text: "🎫 Support Tickets", callback_data: "sup:list:ALL" },
         { text: "⚙️ Feature Flags", callback_data: "adm:flags" },
-        { text: "📋 Run Watchdog", callback_data: "adm:digest" },
       ],
       [
+        { text: "📋 Run Watchdog", callback_data: "adm:digest" },
         { text: "📜 Backend Logs", callback_data: "adm:logs" },
+      ],
+      [
         { text: "🔄 Restart Backend", callback_data: "adm:restart_backend" },
       ],
     ],
@@ -81,7 +85,12 @@ async function getStatsText() {
       from orders
       where created_at >= date_trunc('day', now())
     `),
-    query("select count(*)::int as open_tickets from order_tickets where status not in ('resolved','closed')").catch(() => ({ rows: [{ open_tickets: 0 }] })),
+    query(`
+      select (
+        (select count(*)::int from support_tickets where status not in ('resolved','resolved_refunded','resolved_released','closed','rejected'))
+        + (select count(*)::int from disputes where deleted_at is null and status not in ('resolved_for_user','resolved_for_store','rejected'))
+      ) as open_tickets
+    `).catch(() => ({ rows: [{ open_tickets: 0 }] })),
   ]);
 
   const s = storesRes.rows[0] || {};
@@ -219,16 +228,7 @@ async function listOrdersText() {
 }
 
 async function listTicketsText() {
-  const { rows } = await query(`
-    select id, issue_type, status, priority, created_at
-      from order_tickets
-     where status not in ('resolved', 'closed')
-     order by created_at desc
-     limit 10
-  `).catch(() => ({ rows: [] }));
-  if (!rows.length) return "✅ No open support tickets.";
-  const lines = rows.map((t) => `• ${t.issue_type || "ticket"} · ${t.status} · ${t.priority || "normal"} · ${String(t.id).slice(0, 8)}`);
-  return `🎫 *Open Tickets*\n\n${lines.join("\n")}`;
+  return listOpenCasesForTelegram("ALL");
 }
 
 async function listFlagsMenu() {
@@ -306,7 +306,8 @@ export async function handleAdminTelegramMessage(message) {
   }
 
   if (cmd === "/tickets") {
-    await sendTelegramMessage(await listTicketsText(), { replyMarkup: mainMenuKeyboard() });
+    const out = await listTicketsText();
+    await sendTelegramMessage(out.text, { replyMarkup: out.replyMarkup });
     return true;
   }
 
@@ -367,7 +368,8 @@ export async function handleAdminTelegramCallback(callbackData) {
     return "Orders loaded";
   }
   if (action === "tickets") {
-    await sendTelegramMessage(await listTicketsText(), { replyMarkup: mainMenuKeyboard() });
+    const out = await listTicketsText();
+    await sendTelegramMessage(out.text, { replyMarkup: out.replyMarkup });
     return "Tickets loaded";
   }
   if (action === "flags") {

@@ -2,6 +2,10 @@ import { Router } from "express";
 import { query } from "../db/pool.js";
 import { withTransaction } from "../db/transaction.js";
 import { anonymizeUserProfile } from "../services/profile-service.js";
+import {
+  notifySupportMessageToTelegram,
+  notifyTicketCreatedToTelegram,
+} from "../services/telegram-support-service.js";
 import { asyncHandler } from "../utils/async-handler.js";
 
 const router = Router();
@@ -65,6 +69,66 @@ router.post("/tickets", asyncHandler(async (req, res) => {
     [rows[0].id, profile.full_name || profile.email || "BlipOut user", body.description],
   );
 
+  notifyTicketCreatedToTelegram(rows[0].id).catch(() => {});
+
+  return res.status(201).json({ success: true, data: rows[0] });
+}));
+
+router.get("/tickets/:ticketId/messages", asyncHandler(async (req, res) => {
+  const { rows: ticketRows } = await query(
+    `select id from support_tickets
+      where id = $1 and (requester_user_id = $2 or buyer_id = $2)
+      limit 1`,
+    [req.params.ticketId, req.auth.profile.id],
+  );
+  if (!ticketRows.length) {
+    return res.status(404).json({ success: false, error: "Support ticket not found." });
+  }
+  const { rows } = await query(
+    `select id, author_type, author_name, message, created_at
+       from support_ticket_messages
+      where ticket_id = $1 and is_internal = false
+      order by created_at asc`,
+    [req.params.ticketId],
+  );
+  return res.json({ success: true, data: rows });
+}));
+
+router.post("/tickets/:ticketId/messages", asyncHandler(async (req, res) => {
+  const msg = String(req.body?.message || "").trim();
+  if (msg.length < 1 || msg.length > 4000) {
+    return res.status(400).json({ success: false, error: "Message must be between 1 and 4000 characters." });
+  }
+  const { rows: ticketRows } = await query(
+    `select id from support_tickets
+      where id = $1 and (requester_user_id = $2 or buyer_id = $2)
+      limit 1`,
+    [req.params.ticketId, req.auth.profile.id],
+  );
+  if (!ticketRows.length) {
+    return res.status(404).json({ success: false, error: "Support ticket not found." });
+  }
+  const profile = req.auth.profile;
+  const { rows } = await query(
+    `insert into support_ticket_messages (ticket_id, author_type, author_name, message, is_internal)
+     values ($1, 'user', $2, $3, false)
+     returning id, author_type, author_name, message, created_at`,
+    [req.params.ticketId, profile.full_name || profile.email || "Customer", msg],
+  );
+  await query(
+    `update support_tickets
+        set status = case when status in ('resolved', 'closed') then 'open' else status end,
+            last_activity_at = now(),
+            updated_at = now()
+      where id = $1`,
+    [req.params.ticketId],
+  );
+  notifySupportMessageToTelegram({
+    kind: "T",
+    id: req.params.ticketId,
+    senderLabel: profile.full_name || profile.phone || "Customer",
+    message: msg,
+  }).catch(() => {});
   return res.status(201).json({ success: true, data: rows[0] });
 }));
 

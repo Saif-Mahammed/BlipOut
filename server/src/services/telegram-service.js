@@ -22,7 +22,7 @@ function splitMessage(message) {
 }
 
 async function callTelegram(method, payload) {
-  if (!env.telegramBotToken || !env.telegramAdminChatId) {
+  if (!env.telegramBotToken || (!env.telegramAdminChatId && !payload?.chat_id && method === "sendMessage")) {
     throw new AppError("Telegram operations alerting is not configured.", 503, "TELEGRAM_NOT_CONFIGURED");
   }
 
@@ -47,16 +47,23 @@ async function callTelegram(method, payload) {
   return result.result;
 }
 
-export async function sendTelegramMessage(message, { replyMarkup } = {}) {
-  for (const text of splitMessage(message)) {
-    await callTelegram("sendMessage", {
-      chat_id: env.telegramAdminChatId,
-      text,
+export async function sendTelegramMessage(message, { replyMarkup, chatId } = {}) {
+  const targetChatId = String(chatId || env.telegramAdminChatId || "").trim();
+  if (!targetChatId) {
+    throw new AppError("Telegram operations alerting is not configured.", 503, "TELEGRAM_NOT_CONFIGURED");
+  }
+  const chunks = splitMessage(message);
+  let lastResult = null;
+  for (let i = 0; i < chunks.length; i += 1) {
+    const isLast = i === chunks.length - 1;
+    lastResult = await callTelegram("sendMessage", {
+      chat_id: targetChatId,
+      text: chunks[i],
       disable_web_page_preview: true,
-      ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
+      ...(isLast && replyMarkup ? { reply_markup: replyMarkup } : {}),
     });
   }
-  return { sent: true };
+  return { sent: true, messageId: lastResult?.message_id ?? null };
 }
 
 export async function answerTelegramCallback(callbackQueryId, text) {

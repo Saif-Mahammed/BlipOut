@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { toast } from "sonner";
-import { ArrowDownLeft, ArrowUpRight, Plus, LifeBuoy, Send } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, ChevronDown, ChevronUp, Plus, LifeBuoy, Send } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/context/AuthContext";
 import { useShop } from "@/context/ShopContext";
@@ -55,14 +55,104 @@ export function WalletPage() {
   );
 }
 
-const TONE = { open: "amber", in_progress: "amber", pending: "amber", resolved: "emerald", closed: "slate", rejected: "rose" };
+const TONE = { open: "amber", in_progress: "amber", ai_triaged: "amber", opened: "amber", under_review: "amber", pending: "amber", resolved: "emerald", resolved_refunded: "emerald", resolved_released: "emerald", resolved_for_user: "emerald", resolved_for_store: "emerald", closed: "slate", rejected: "rose" };
+
+function CaseThread({ item }) {
+  const [msgs, setMsgs] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [reply, setReply] = useState("");
+  const [sending, setSending] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      if (item.kind === "ticket") {
+        const res = await api.supportTicketMessages(item.rawId);
+        setMsgs(asList(res, "messages"));
+      } else {
+        const res = await api.disputeDetails(item.rawId);
+        setMsgs(asList(res?.messages ?? res, "messages"));
+      }
+    } catch {
+      setMsgs([]);
+    }
+    setLoading(false);
+  }, [item.kind, item.rawId]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const send = async (e) => {
+    e.preventDefault();
+    const text = reply.trim();
+    if (!text || sending) return;
+    setSending(true);
+    try {
+      if (item.kind === "ticket") await api.replySupportTicket(item.rawId, text);
+      else await api.replyDispute(item.rawId, text);
+      setReply("");
+      toast.success("Reply sent to BlipOut support");
+      await load();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
+    setSending(false);
+  };
+
+  return (
+    <div className="border-t border-slate-100 bg-slate-50/70 px-4 py-3 space-y-3">
+      {item.note && (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-900 break-words">
+          <span className="font-semibold">Resolution: </span>{item.note}
+        </div>
+      )}
+      {loading ? (
+        <Skeleton className="h-10 rounded-xl bg-slate-200/70" />
+      ) : !msgs?.length ? (
+        <p className="text-xs text-slate-500">No replies yet — our team is reviewing this.</p>
+      ) : (
+        <div className="space-y-2">
+          {msgs.map((m) => {
+            const isAgent = m.author_type === "agent" || m.sender_user_id !== item.ownerId;
+            return (
+              <div key={m.id} className={`rounded-xl px-3 py-2 text-xs break-words ${isAgent && item.kind === "ticket" && m.author_type === "agent" ? "border border-amber-200 bg-amber-50/70 text-slate-900" : "bg-white border border-slate-200/80 text-slate-800"}`}>
+                <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                  <span className="font-semibold text-slate-700">{m.author_name || (m.author_type === "agent" ? "BlipOut Support" : "Update")}</span>
+                  <span className="shrink-0">{when(m.created_at)}</span>
+                </div>
+                <p className="mt-1 whitespace-pre-wrap leading-relaxed">{m.message}</p>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      <form onSubmit={send} className="flex flex-col gap-2 sm:flex-row">
+        <input
+          value={reply}
+          onChange={(e) => setReply(e.target.value)}
+          placeholder="Write a follow-up message…"
+          maxLength={2000}
+          className="h-11 min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-slate-400"
+        />
+        <Btn type="submit" disabled={sending || !reply.trim()} className="h-11 shrink-0 px-4">
+          <Send className="h-4 w-4" />{sending ? "Sending…" : "Reply"}
+        </Btn>
+      </form>
+      {item.link && (
+        <Link to={item.link} className="inline-block text-xs font-medium text-slate-700 underline underline-offset-2 hover:text-slate-900">
+          View order details →
+        </Link>
+      )}
+    </div>
+  );
+}
 
 export function SupportPage() {
-  const { isAuthed } = useAuth();
+  const { isAuthed, user } = useAuth();
   const tickets = useLoad(() => api.supportTickets().then((d) => asList(d, "tickets")), [], isAuthed);
   const disputes = useLoad(() => api.myDisputes().then((d) => asList(d, "disputes")), [], isAuthed);
   const [f, setF] = useState({ subject: "", description: "" });
   const [busy, setBusy] = useState(false);
+  const [openId, setOpenId] = useState(null);
   if (!isAuthed) return <Navigate to="/login" replace />;
   const submit = async (e) => {
     e.preventDefault();
@@ -72,8 +162,10 @@ export function SupportPage() {
     catch (err) { toast.error(errorMessage(err)); }
     setBusy(false);
   };
-  const items = [...(tickets.data || []).map((t) => ({ id: `t-${t.id}`, title: t.subject, meta: `Ticket ${t.ticket_number || ""} · ${when(t.created_at || t.last_activity_at)}`, status: t.status, link: t.order_id ? `/orders/${t.order_id}` : null })),
-    ...(disputes.data || []).map((d) => ({ id: `d-${d.id}`, title: label(d.reason || "Order issue"), meta: `Order issue · ${when(d.created_at)}`, status: d.status, link: d.order_id ? `/orders/${d.order_id}` : null }))];
+  const items = [
+    ...(tickets.data || []).map((t) => ({ id: `t-${t.id}`, rawId: t.id, kind: "ticket", ownerId: user?.id, title: t.subject, meta: `Ticket ${t.ticket_number || ""} · ${when(t.created_at || t.last_activity_at)}`, status: t.status, note: t.resolution_note, link: t.order_id ? `/orders/${t.order_id}` : null })),
+    ...(disputes.data || []).map((d) => ({ id: `d-${d.id}`, rawId: d.id, kind: "dispute", ownerId: user?.id, title: label(d.reason || d.dispute_type || "Order issue"), meta: `Order issue · ${when(d.created_at)}`, status: d.status, note: d.resolution_summary, link: d.order_id ? `/orders/${d.order_id}` : null })),
+  ];
   return (
     <Page testid="support-page" title="Help & support" sub="For order problems, open the order and tap “Report an issue” — refunds are handled there.">
       <form onSubmit={submit} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-card">
@@ -82,14 +174,30 @@ export function SupportPage() {
         <label className="block"><span className="mb-1 block text-xs font-medium text-slate-600">How can we help?</span><textarea data-testid="support-description" required minLength={10} maxLength={2000} rows={4} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm outline-none focus:border-slate-400 focus:bg-white" /></label>
         <Btn type="submit" data-testid="support-submit" disabled={busy || f.subject.trim().length < 3 || f.description.trim().length < 10} className="w-full"><Send className="h-4 w-4" />{busy ? "Sending…" : "Send"}</Btn>
       </form>
-      <div className="rounded-2xl border border-slate-200 bg-white shadow-card">
+      <div className="rounded-2xl border border-slate-200 bg-white shadow-card overflow-hidden">
         <p className="border-b border-slate-100 px-4 py-3 text-sm font-semibold text-slate-900">Your requests</p>
         {tickets.loading || disputes.loading ? <div className="p-4"><Skeleton className="h-14 rounded-xl bg-slate-200/70" /></div>
           : tickets.error ? <div className="p-4"><ErrorState testid="support-error" message={tickets.error} onRetry={tickets.reload} /></div>
           : !items.length ? <div className="p-4"><EmptyState testid="support-empty" title="No requests yet" text="Tickets and order issues you raise will show here with their status." /></div>
           : <ul className="divide-y divide-slate-100">{items.map((t) => {
-            const inner = <><span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium text-slate-900">{t.title}</span><span className="text-xs text-slate-500">{t.meta}</span></span><Badge tone={TONE[String(t.status).toLowerCase()] || "slate"}>{label(t.status || "open")}</Badge></>;
-            return <li key={t.id}>{t.link ? <Link to={t.link} className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50">{inner}</Link> : <div className="flex items-center gap-3 px-4 py-3">{inner}</div>}</li>;
+            const expanded = openId === t.id;
+            return (
+              <li key={t.id}>
+                <button
+                  type="button"
+                  onClick={() => setOpenId(expanded ? null : t.id)}
+                  className="flex w-full items-center gap-3 px-4 py-3.5 text-left hover:bg-slate-50"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium text-slate-900">{t.title}</span>
+                    <span className="block truncate text-xs text-slate-500">{t.meta}</span>
+                  </span>
+                  <Badge tone={TONE[String(t.status).toLowerCase()] || "slate"}>{label(t.status || "open")}</Badge>
+                  {expanded ? <ChevronUp className="h-4 w-4 shrink-0 text-slate-400" /> : <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />}
+                </button>
+                {expanded && <CaseThread item={t} />}
+              </li>
+            );
           })}</ul>}
       </div>
     </Page>
