@@ -39,7 +39,7 @@ export async function postDisputeAiQuestions(req, res) {
   if (orderId) {
     const orderRes = await query("select id, order_number from orders where id = $1", [orderId]);
     orderNumber = orderRes.rows[0]?.order_number || "";
-    const itemsRes = await query("select product_name, quantity from order_items where order_id = $1", [orderId]);
+    const itemsRes = await query("select product_name_snapshot as product_name, quantity from order_items where order_id = $1", [orderId]);
     itemsSummary = itemsRes.rows.map((r) => `${r.quantity}x ${r.product_name}`).join(", ");
   }
   const data = await generateDisputeQuestions({ whatHappened, orderNumber, itemsSummary });

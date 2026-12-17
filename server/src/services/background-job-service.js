@@ -480,7 +480,7 @@ export async function runAutoRefundUndeliveredOrdersOnce() {
        and status = any($2::text[])
        and delivered_at is null
        and coalesce(fulfillment_type, 'delivery') = 'delivery'
-       and coalesce(seller_accepted_at, accepted_at, dispatched_at, created_at) <= now() - ($3 * interval '1 minute')
+       and coalesce(seller_accepted_at, dispatched_at, created_at) <= now() - ($3 * interval '1 minute')
      order by created_at asc
      limit 50`,
     [terminalStatuses, inMotionStatuses, minutes],
@@ -497,7 +497,7 @@ export async function runAutoRefundUndeliveredOrdersOnce() {
            and o.status = any($3::text[])
            and o.delivered_at is null
            and coalesce(o.fulfillment_type, 'delivery') = 'delivery'
-           and coalesce(o.seller_accepted_at, o.accepted_at, o.dispatched_at, o.created_at) <= now() - ($4 * interval '1 minute')
+           and coalesce(o.seller_accepted_at, o.dispatched_at, o.created_at) <= now() - ($4 * interval '1 minute')
          for update of o skip locked`,
         [candidate.id, terminalStatuses, inMotionStatuses, minutes],
       );
