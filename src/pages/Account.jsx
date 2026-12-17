@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useShop } from "@/context/ShopContext";
-import { inr } from "@/lib/normalize";
+import { inr, pickUser } from "@/lib/normalize";
 import { api, errorMessage } from "@/lib/api";
 import { Monogram, Btn } from "@/components/Primitives";
 
@@ -52,18 +52,26 @@ export default function Account() {
   if (!loading && !isAuthed) return <Navigate to="/login" replace />;
 
   const name = user?.name || user?.phone || user?.mobile || "";
+  const isPlaceholderName = !user?.name || user.name === "BlipOut User" || /^User #[0-9A-F]{4}$/i.test(user.name);
   const profileDirty = fullName.trim() !== (user?.name || "").trim() || email.trim() !== (user?.email || "").trim();
 
   const saveProfile = async (event) => {
     event.preventDefault();
-    if (!fullName.trim() || savingProfile) return;
+    const cleanName = fullName.trim();
+    if (cleanName.length < 2 || savingProfile) {
+      if (cleanName.length < 2) toast.error("Please enter at least 2 characters for your name.");
+      return;
+    }
     setSavingProfile(true);
     try {
-      await api.updateProfile({
-        name: fullName.trim(),
+      const saved = await api.updateProfile({
+        fullName: cleanName,
+        name: cleanName,
         ...(email.trim() ? { email: email.trim() } : {}),
       });
-      updateUser({ name: fullName.trim(), fullName: fullName.trim(), ...(email.trim() ? { email: email.trim() } : {}) });
+      const session = await api.session().catch(() => null);
+      const nextUser = pickUser(session) || pickUser(saved) || {};
+      updateUser({ ...nextUser, name: cleanName, fullName: cleanName, full_name: cleanName, ...(email.trim() ? { email: email.trim() } : {}) });
       toast.success("Account settings saved.");
     } catch (error) {
       toast.error(errorMessage(error));
@@ -78,7 +86,7 @@ export default function Account() {
     setDeletionError("");
     try {
       const deletion = await api.deleteAccount();
-      localStorage.clear();
+      ["blipout_token", "blipout_profile", "blipout_cart", "blipout_favs", "blipout_notes", "blipout_chat_session", "blipout_chat_history"].forEach((k) => localStorage.removeItem(k));
       signOut();
       toast.success(deletion?.followUpRequired
         ? `Your account was permanently disabled. Customer care will follow up about your remaining balance (ticket ${deletion.ticketNumber}).`
@@ -92,37 +100,45 @@ export default function Account() {
   };
 
   return (
-    <div className="mx-auto max-w-2xl space-y-5 px-4 pb-28 pt-6 sm:px-6 sm:pt-8 lg:pb-16">
+    <div data-testid="page-account" className="mx-auto max-w-2xl space-y-5 px-4 pb-36 pt-5 sm:px-6 sm:pt-8 lg:pb-16">
       {/* Header Card */}
-      <div data-testid="account-card" className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-card">
+      <div data-testid="account-card" className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#E5DDD0] bg-white p-5 shadow-card">
         <div className="flex min-w-0 items-center gap-4">
-          <Monogram name={name || "B"} className="h-14 w-14 shrink-0 rounded-2xl" />
+          <Monogram name={name || "B"} className="h-14 w-14 shrink-0 rounded-2xl bg-[#F3EEE6] text-[#7C5E3C]" />
           <div className="min-w-0">
             <p className="truncate text-lg font-semibold tracking-tight text-slate-900">{user?.name || "Your account"}</p>
             <p className="truncate text-sm text-slate-500">{user?.phone || user?.mobile || user?.email || ""}</p>
           </div>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-violet-50 px-3 py-1 text-xs font-semibold text-violet-700">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E5DDD0] bg-[#FAF7F2] px-3 py-1 text-xs font-semibold text-[#7C5E3C]">
           <Check className="h-3.5 w-3.5" />
-          {ROLE_LABELS[role] || "Customer"} (Locked)
+          {ROLE_LABELS[role] || "Customer"}
         </span>
       </div>
 
+      {isPlaceholderName && (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-sm text-amber-900">
+          <p className="font-semibold">Update your display name</p>
+          <p className="mt-0.5 text-xs text-amber-800">Add your real name below so stores, delivery partners, and neighbours see it instead of a placeholder.</p>
+        </div>
+      )}
+
       {/* Edit Profile Details */}
-      <form onSubmit={saveProfile} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-card">
+      <form onSubmit={saveProfile} className="rounded-2xl border border-[#E5DDD0] bg-white p-5 shadow-card">
         <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-          <User className="h-4 w-4 text-violet-600" />
+          <User className="h-4 w-4 text-[#7C5E3C]" />
           Profile details
         </div>
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <label className="block">
             <span className="mb-1.5 block text-xs font-medium text-slate-500">Full name</span>
             <input
+              data-testid="profile-name-input"
               type="text"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               placeholder="Your full name"
-              className="h-11 w-full rounded-xl border border-slate-200 px-3.5 text-sm text-slate-900 outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-100"
+              className="h-11 w-full rounded-xl border border-[#E5DDD0] bg-[#FAF7F2]/50 px-3.5 text-sm text-slate-900 outline-none focus:border-[#7C5E3C] focus:bg-white focus:ring-2 focus:ring-[#E5DDD0]"
             />
           </label>
           <label className="block">
@@ -132,12 +148,12 @@ export default function Account() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="h-11 w-full rounded-xl border border-slate-200 px-3.5 text-sm text-slate-900 outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-100"
+              className="h-11 w-full rounded-xl border border-[#E5DDD0] bg-[#FAF7F2]/50 px-3.5 text-sm text-slate-900 outline-none focus:border-[#7C5E3C] focus:bg-white focus:ring-2 focus:ring-[#E5DDD0]"
             />
           </label>
         </div>
         <div className="mt-4 flex justify-end">
-          <Btn type="submit" disabled={!profileDirty || !fullName.trim() || savingProfile} className="h-10 px-4">
+          <Btn data-testid="save-profile-btn" type="submit" disabled={!profileDirty || fullName.trim().length < 2 || savingProfile} className="h-11 w-full px-5 sm:w-auto">
             <Save className="h-4 w-4" />
             {savingProfile ? "Saving…" : "Save changes"}
           </Btn>
@@ -145,49 +161,49 @@ export default function Account() {
       </form>
 
       {/* Quick Actions */}
-      <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white shadow-card">
+      <div className="divide-y divide-[#EDE6DA] rounded-2xl border border-[#E5DDD0] bg-white shadow-card">
         {role === "customer" && (
           <>
-            <button data-testid="account-location" onClick={() => setLocationOpen(true)} className="flex w-full items-center gap-3 px-5 py-4 text-left hover:bg-slate-50">
-              <MapPin className="h-4 w-4 text-violet-600" />
+            <button type="button" data-testid="account-location" onClick={() => setLocationOpen(true)} className="flex min-h-[56px] w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-[#FAF7F2]">
+              <MapPin className="h-4 w-4 shrink-0 text-[#7C5E3C]" />
               <div className="min-w-0 flex-1">
                 <span className="block text-sm font-medium text-slate-900">Saved area</span>
                 <span className="block truncate text-xs text-slate-500">{location?.label || "Tap to set your neighborhood"}</span>
               </div>
-              <span className="text-xs font-semibold text-violet-700">Change</span>
+              <span className="text-xs font-semibold text-[#7C5E3C]">Change</span>
             </button>
-            <button data-testid="account-wallet" onClick={() => nav("/account/wallet")} className="flex w-full items-center gap-3 px-5 py-4 text-left hover:bg-slate-50">
-              <Wallet className="h-4 w-4 text-violet-600" /><span className="flex-1 text-sm font-medium text-slate-900">BlipOut Wallet</span>
+            <button type="button" data-testid="account-wallet" onClick={() => nav("/account/wallet")} className="flex min-h-[56px] w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-[#FAF7F2]">
+              <Wallet className="h-4 w-4 shrink-0 text-[#7C5E3C]" /><span className="flex-1 text-sm font-medium text-slate-900">BlipOut Wallet</span>
               <span className="text-sm font-semibold tabular-nums text-slate-900">{wallet === null ? "—" : inr(wallet)}</span>
             </button>
-            <button data-testid="account-orders" onClick={() => nav("/orders")} className="flex w-full items-center gap-3 px-5 py-4 text-left hover:bg-slate-50">
-              <Package className="h-4 w-4 text-violet-600" /><span className="flex-1 text-sm font-medium text-slate-900">Orders &amp; Reservations</span>
+            <button type="button" data-testid="account-orders" onClick={() => nav("/orders")} className="flex min-h-[56px] w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-[#FAF7F2]">
+              <Package className="h-4 w-4 shrink-0 text-[#7C5E3C]" /><span className="flex-1 text-sm font-medium text-slate-900">Orders &amp; Reservations</span>
             </button>
-            <button data-testid="account-support" onClick={() => nav("/account/support")} className="flex w-full items-center gap-3 px-5 py-4 text-left hover:bg-slate-50">
-              <LifeBuoy className="h-4 w-4 text-violet-600" /><span className="flex-1 text-sm font-medium text-slate-900">Help &amp; support</span>
+            <button type="button" data-testid="account-support" onClick={() => nav("/account/support")} className="flex min-h-[56px] w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-[#FAF7F2]">
+              <LifeBuoy className="h-4 w-4 shrink-0 text-[#7C5E3C]" /><span className="flex-1 text-sm font-medium text-slate-900">Help &amp; support</span>
             </button>
           </>
         )}
         {role === "thela_vendor" && (
-          <button onClick={() => nav("/thela")} className="flex w-full items-center gap-3 px-5 py-4 text-left hover:bg-slate-50">
-            <RadioTower className="h-4 w-4 text-violet-600" /><span className="flex-1 text-sm font-medium text-slate-900">Thela Workspace</span>
+          <button type="button" onClick={() => nav("/thela")} className="flex min-h-[56px] w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-[#FAF7F2]">
+            <RadioTower className="h-4 w-4 shrink-0 text-[#7C5E3C]" /><span className="flex-1 text-sm font-medium text-slate-900">Thela Workspace</span>
           </button>
         )}
         {role === "store_owner" && (
-          <button data-testid="account-store-console" onClick={() => nav("/store")} className="flex w-full items-center gap-3 px-5 py-4 text-left hover:bg-slate-50">
-            <Store className="h-4 w-4 text-violet-600" /><span className="flex-1 text-sm font-medium text-slate-900">Store Console</span>
+          <button type="button" data-testid="account-store-console" onClick={() => nav("/store")} className="flex min-h-[56px] w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-[#FAF7F2]">
+            <Store className="h-4 w-4 shrink-0 text-[#7C5E3C]" /><span className="flex-1 text-sm font-medium text-slate-900">Store Console</span>
           </button>
         )}
         {["store_owner", "thela_vendor"].includes(role) && (
-          <button data-testid="account-support-seller" onClick={() => nav("/account/support")} className="flex w-full items-center gap-3 px-5 py-4 text-left hover:bg-slate-50">
-            <LifeBuoy className="h-4 w-4 text-violet-600" /><span className="flex-1 text-sm font-medium text-slate-900">Help &amp; support</span>
+          <button type="button" data-testid="account-support-seller" onClick={() => nav("/account/support")} className="flex min-h-[56px] w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-[#FAF7F2]">
+            <LifeBuoy className="h-4 w-4 shrink-0 text-[#7C5E3C]" /><span className="flex-1 text-sm font-medium text-slate-900">Help &amp; support</span>
           </button>
         )}
-        <Link to="/terms" className="flex w-full items-center gap-3 px-5 py-4 text-left hover:bg-slate-50">
-          <FileText className="h-4 w-4 text-slate-400" /><span className="flex-1 text-sm font-medium text-slate-700">Terms &amp; Conditions</span>
+        <Link to="/terms" className="flex min-h-[52px] w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-[#FAF7F2]">
+          <FileText className="h-4 w-4 shrink-0 text-slate-400" /><span className="flex-1 text-sm font-medium text-slate-700">Terms &amp; Conditions</span>
         </Link>
-        <Link to="/privacy" className="flex w-full items-center gap-3 px-5 py-4 text-left hover:bg-slate-50">
-          <Shield className="h-4 w-4 text-slate-400" /><span className="flex-1 text-sm font-medium text-slate-700">Privacy Policy</span>
+        <Link to="/privacy" className="flex min-h-[52px] w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-[#FAF7F2]">
+          <Shield className="h-4 w-4 shrink-0 text-slate-400" /><span className="flex-1 text-sm font-medium text-slate-700">Privacy Policy</span>
         </Link>
       </div>
 
@@ -198,13 +214,13 @@ export default function Account() {
       {/* Permanent Account Deletion */}
       <section className="rounded-2xl border border-rose-200 bg-white p-5 shadow-card">
         <div className="flex items-start gap-3">
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-rose-50 text-rose-700"><Trash2 className="h-4 w-4" /></span>
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-rose-50 text-rose-700"><Trash2 className="h-4 w-4" /></span>
           <div>
             <h2 className="text-sm font-semibold text-slate-900">Delete account permanently</h2>
             <p className="mt-1 text-sm leading-6 text-slate-600">
               This immediately disables sign-in, wipes your profile, saved addresses, cart, and hides/deactivates all store or Thela listings.
             </p>
-            <button type="button" onClick={() => { setDeletionOpen(true); setDeletionError(""); }} className="mt-3 min-h-10 rounded-xl border border-rose-300 px-4 text-sm font-semibold text-rose-700 transition hover:bg-rose-50">
+            <button type="button" onClick={() => { setDeletionOpen(true); setDeletionError(""); }} className="mt-3 min-h-11 rounded-xl border border-rose-300 px-4 text-sm font-semibold text-rose-700 transition hover:bg-rose-50">
               Delete account
             </button>
           </div>

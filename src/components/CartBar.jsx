@@ -13,10 +13,10 @@ export default function CartBar() {
   return (
     <AnimatePresence>
       {show && (
-        <motion.div initial={{ y: 90, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 90, opacity: 0 }} transition={{ type: "spring", stiffness: 380, damping: 32 }}
-          className="fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+64px)] z-40 px-3 lg:bottom-6">
-          <button data-testid="cart-bar" onClick={() => setCartOpen(true)}
-            className="mx-auto flex h-14 w-full max-w-md items-center gap-3 rounded-2xl bg-slate-900 px-4 text-white shadow-[0_16px_40px_-12px_rgba(15,23,42,.55)] active:scale-[0.99] transition-transform">
+        <motion.div initial={{ y: 90, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 90, opacity: 0 }} transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+          className="fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+66px)] z-40 px-3 lg:bottom-6">
+          <button type="button" data-testid="cart-bar" onClick={() => setCartOpen(true)}
+            className="mx-auto flex h-14 w-full max-w-md items-center gap-3 rounded-2xl border border-[#D8CBB8]/25 bg-[#1C1915] px-4 text-white shadow-[0_16px_40px_-12px_rgba(28,25,21,.55)] active:scale-[0.99] transition-transform">
             <span className="grid h-9 w-9 place-items-center rounded-xl bg-white/10"><ShoppingBag className="h-4 w-4" /></span>
             <span data-testid="cart-bar-summary" className="text-sm font-semibold tabular-nums">{count} {count === 1 ? "item" : "items"} · {inr(total)}</span>
             <span className="ml-auto flex items-center gap-1 text-sm font-semibold">View Cart<ArrowRight className="h-4 w-4" /></span>

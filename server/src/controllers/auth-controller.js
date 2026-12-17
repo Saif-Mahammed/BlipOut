@@ -265,11 +265,13 @@ async function findOrCreateWidgetProfile(identifier) {
       if (profile.deleted_at || profile.is_active === false) {
         throw new AppError("This account is disabled. Contact BlipOut support.", 403, "AUTH_ACCOUNT_DISABLED");
       }
+      profile.__isNewUser = true;
     }
 
     const effectiveRole = isFounder
       ? ROLES.ADMIN
       : profile.default_role === ROLES.ADMIN ? ROLES.CUSTOMER : profile.default_role || ROLES.CUSTOMER;
+    const isNewUser = Boolean(profile.__isNewUser);
     const updated = await client.query(
       `update profiles
        set default_role = $2,
@@ -297,7 +299,7 @@ async function findOrCreateWidgetProfile(identifier) {
        order by r.key asc`,
       [profile.id],
     );
-    return { ...profile, roles: rolesResult.rows.map((row) => row.key) };
+    return { ...profile, roles: rolesResult.rows.map((row) => row.key), isNewUser };
   });
 }
 
@@ -367,6 +369,7 @@ export async function verifyWidgetOtp(req, res) {
   const token = signLocalAccessToken(profile);
   return sendAuthPayload(res, 200, {
     token,
+    isNewUser: Boolean(profile.isNewUser),
     profile: {
       id: profile.id,
       email: profile.email,

@@ -119,7 +119,7 @@ const OrderCard = ({ o, onChanged, drivers = [] }) => {
             disabled={assigning}
             value={o.deliveryPartnerId || ""}
             onChange={(e) => assignDriver(e.target.value)}
-            className="h-8 flex-1 rounded-lg border border-[#E5DDD0] bg-white px-2.5 text-xs font-medium text-[#1C1915] outline-none"
+            className="h-10 flex-1 rounded-xl border border-[#E5DDD0] bg-white px-3 text-xs font-medium text-[#1C1915] outline-none"
           >
             <option value="">{assigning ? "Assigning…" : "Assign to your delivery partner…"}</option>
             {drivers.filter((d) => d.status === "approved").map((d) => (

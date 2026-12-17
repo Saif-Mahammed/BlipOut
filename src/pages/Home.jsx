@@ -33,8 +33,8 @@ const useFetch = (fn, deps, enabled = true) => {
 };
 
 const Chip = ({ active, onClick, children, testid, icon: Icon }) => (
-  <button data-testid={testid} onClick={onClick}
-    className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium active:scale-[0.97] transition-[background-color,color,border-color,transform] ${active ? "bg-slate-900 text-white shadow-[0_6px_16px_-6px_rgba(15,23,42,.5)]" : "border border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900"}`}>
+  <button type="button" data-testid={testid} onClick={onClick}
+    className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium active:scale-[0.97] transition-[background-color,color,border-color,transform] ${active ? "bg-[#1C1915] text-[#FAF7F2] shadow-[0_6px_16px_-6px_rgba(28,25,21,.45)]" : "border border-[#E5DDD0] bg-white text-[#5C5347] hover:border-[#D8CBB8] hover:bg-[#F3EEE6]/70 hover:text-[#1C1915]"}`}>
     {Icon && <Icon className="h-4 w-4" />}{children}
   </button>
 );
@@ -97,55 +97,62 @@ export default function Home() {
   const nearby = useMemo(() => (products.data || []).filter((p) => !p.storeId || storeMap[p.storeId]), [products.data, storeMap]);
   const visible = category === "all" ? nearby : nearby.filter((p) => inCat(p.category, category));
 
+  const hasActiveFilters = quick !== "all" || category !== "all";
+
   return (
-    <div className="mx-auto max-w-7xl px-4 pb-36 pt-4 sm:px-6 lg:px-8 lg:pb-24">
-      <div data-testid="quick-filters" className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+    <div className="mx-auto max-w-7xl px-4 pb-40 pt-4 sm:px-6 lg:px-8 lg:pb-24">
+      <div data-testid="quick-filters" className="no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0">
         {QUICK.map(([k, l, Icon]) => <Chip key={k} testid={`quick-${k}`} icon={Icon} active={quick === k} onClick={() => setQuick(k)}>{l}</Chip>)}
-        <span className="mx-1 my-1.5 w-px shrink-0 bg-slate-200" />
+        <span className="mx-1 h-5 w-px shrink-0 bg-[#E5DDD0]" />
         {CATS.map(([k, l, Icon]) => <Chip key={k} testid={`category-${k}`} icon={Icon} active={category === k} onClick={() => setCategory(category === k ? "all" : k)}>{l}</Chip>)}
+        {hasActiveFilters && (
+          <button type="button" onClick={() => { setQuick("all"); setCategory("all"); }} className="inline-flex h-10 shrink-0 items-center rounded-full border border-[#D8CBB8] bg-[#F3EEE6] px-3 text-xs font-semibold text-[#7C5E3C] hover:bg-[#EFE8DC]">
+            Reset
+          </button>
+        )}
       </div>
 
-      <div className="mt-8 max-w-2xl">
-        <p data-testid="region-greet" className="notranslate mb-3 text-xs font-semibold uppercase tracking-[0.2em] text-indigo-600">{region.greet} · {region.badge}{region.city ? ` · ${region.city}` : ""}</p>
-        <h1 className="text-3xl font-semibold tracking-tight text-slate-900 sm:text-4xl lg:text-5xl">Discover local stores around you.</h1>
-        <p className="mt-3 text-sm text-slate-500 sm:text-base">Browse nearby neighborhood shops, check availability, and get directions. Choose pickup or ask a store about delivery it arranges itself.</p>
+      <div className="mt-6 max-w-2xl sm:mt-8">
+        <p data-testid="region-greet" className="notranslate mb-2.5 text-xs font-semibold uppercase tracking-[0.2em] text-[#7C5E3C]">{region.greet} · {region.badge}{region.city ? ` · ${region.city}` : ""}</p>
+        <h1 className="text-3xl font-semibold tracking-tight text-[#1C1915] sm:text-4xl lg:text-5xl">Discover local stores around you.</h1>
+        <p className="mt-3 text-sm text-[#5C5347] sm:text-base">Browse nearby neighborhood shops, check availability, and get directions. Choose pickup or ask a store about delivery it arranges itself.</p>
       </div>
 
       {!hasLoc ? (
-        <div data-testid="location-required" className="mt-10 flex flex-col items-start gap-4 rounded-2xl border border-slate-200 bg-white shadow-card p-6 sm:flex-row sm:items-center sm:justify-between">
+        <div data-testid="location-required" className="mt-8 flex flex-col items-start gap-4 rounded-2xl border border-[#E5DDD0] bg-white p-6 shadow-card sm:mt-10 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-slate-100"><MapPin className="h-5 w-5 text-slate-900" /></span>
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#F3EEE6]"><MapPin className="h-5 w-5 text-[#1C1915]" /></span>
             <div>
-              <p className="font-semibold text-slate-900">Where should we deliver?</p>
-              <p className="text-sm text-slate-500">Set your location to see stores near you.</p>
+              <p className="font-semibold text-[#1C1915]">Where should we deliver?</p>
+              <p className="text-sm text-[#5C5347]">Set your location to see stores near you.</p>
             </div>
           </div>
-          <Btn data-testid="set-location-cta" onClick={() => setLocationOpen(true)}>Set location</Btn>
+          <Btn data-testid="set-location-cta" onClick={() => setLocationOpen(true)} className="w-full sm:w-auto">Set location</Btn>
         </div>
       ) : (
         <>
           <Section title="Stores near you" meta={stores.data?.length > 0 && (
-            <span className="inline-flex rounded-full bg-slate-100 p-0.5">
+            <span className="inline-flex rounded-full border border-[#E5DDD0] bg-[#EFE8DC] p-1">
               {["list", "map"].map((v) => (
-                <button key={v} data-testid={`view-${v}`} onClick={() => setView(v)} className={`h-7 rounded-full px-3 text-xs font-semibold capitalize transition-colors ${view === v ? "bg-white text-slate-900 shadow-card" : "text-slate-500"}`}>{v}</button>
+                <button type="button" key={v} data-testid={`view-${v}`} onClick={() => setView(v)} className={`h-8 rounded-full px-3.5 text-xs font-semibold capitalize transition-colors ${view === v ? "bg-white text-[#1C1915] shadow-card" : "text-[#5C5347] hover:text-[#1C1915]"}`}>{v}</button>
               ))}
             </span>
           )}>
             {stores.loading ? (
-              <div className="flex gap-4 overflow-hidden">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-[300px] w-72 shrink-0 rounded-2xl bg-slate-200/70 sm:w-80" />)}</div>
+              <div className="flex gap-4 overflow-hidden md:grid md:grid-cols-2 lg:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-[300px] w-72 shrink-0 rounded-2xl bg-[#EFE8DC] md:w-full" />)}</div>
             ) : stores.error || !stores.data?.length ? (
-              <div data-testid="stores-offline" className="flex flex-col items-center rounded-2xl border border-slate-200 bg-white shadow-card px-6 py-12 text-center">
-                <span className="relative grid h-10 w-10 place-items-center rounded-full bg-slate-100">{stores.error ? <Wifi className="h-5 w-5 text-slate-500" /> : <StoreIcon className="h-5 w-5 text-slate-500" />}</span>
-                <p className="mt-4 text-sm font-semibold text-slate-900">{stores.error ? "Can't reach BlipOut right now" : "No stores near this location yet"}</p>
-                <p className="mt-1 max-w-sm text-sm text-slate-500">{stores.error ? "Check your connection and try again." : "Try another area — new shops and street carts join every week."}</p>
-                {stores.error ? <Btn data-testid="stores-retry-btn" onClick={stores.reload} className="mt-5 h-10"><RefreshCw className="h-4 w-4" />Retry</Btn> : <Btn data-testid="change-location-btn" onClick={() => setLocationOpen(true)} className="mt-5 h-10"><MapPin className="h-4 w-4" />Change location</Btn>}
+              <div data-testid="stores-offline" className="flex flex-col items-center rounded-2xl border border-[#E5DDD0] bg-white px-6 py-12 text-center shadow-card">
+                <span className="relative grid h-11 w-11 place-items-center rounded-full bg-[#F3EEE6]">{stores.error ? <Wifi className="h-5 w-5 text-[#7C5E3C]" /> : <StoreIcon className="h-5 w-5 text-[#7C5E3C]" />}</span>
+                <p className="mt-4 text-sm font-semibold text-[#1C1915]">{stores.error ? "Can't reach BlipOut right now" : "No stores near this location yet"}</p>
+                <p className="mt-1 max-w-sm text-sm text-[#5C5347]">{stores.error ? "Check your connection and try again." : "Try another area — new shops and street carts join every week."}</p>
+                {stores.error ? <Btn data-testid="stores-retry-btn" onClick={stores.reload} className="mt-5"><RefreshCw className="h-4 w-4" />Retry</Btn> : <Btn data-testid="change-location-btn" onClick={() => setLocationOpen(true)} className="mt-5"><MapPin className="h-4 w-4" />Change location</Btn>}
               </div>
             ) : !shownStores.length ? (
-              <EmptyState testid="stores-filter-empty" title={quick === "favs" ? "No favourites yet" : "No stores match these filters"} text={quick === "favs" ? "Tap the heart on any shop or street cart to save it here." : undefined} action={<button data-testid="clear-filters-btn" onClick={() => { setQuick("all"); setCategory("all"); }} className="mt-4 text-sm font-semibold text-slate-900 underline-offset-4 hover:underline">Clear filters</button>} />
+              <EmptyState testid="stores-filter-empty" title={quick === "favs" ? "No favourites yet" : "No stores match these filters"} text={quick === "favs" ? "Tap the heart on any shop or street cart to save it here." : undefined} action={<button type="button" data-testid="clear-filters-btn" onClick={() => { setQuick("all"); setCategory("all"); }} className="mt-4 inline-flex h-11 items-center rounded-xl border border-[#D8CBB8] bg-[#F3EEE6] px-4 text-sm font-semibold text-[#1C1915] hover:bg-[#EFE8DC]">Clear filters</button>} />
             ) : view === "map" ? (
               <StoreMap center={center} stores={shownStores} onBrowse={(id) => nav(`/s/${id}`)} />
             ) : (
-              <div data-testid="store-list" className="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto scroll-px-4 px-4 pb-3 pt-1 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+              <div data-testid="store-list" className="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto scroll-px-4 px-4 pb-3 pt-1 sm:-mx-6 sm:px-6 md:mx-0 md:grid md:grid-cols-2 md:gap-5 md:overflow-visible md:px-0 lg:grid-cols-3">
                 {shownStores.map((s) => <StoreCard key={s.id} s={s} fullWidth={shownStores.length === 1} />)}
               </div>
             )}

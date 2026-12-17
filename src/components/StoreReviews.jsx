@@ -15,9 +15,9 @@ const Stars = ({ value, size = "h-3.5 w-3.5" }) => (
 );
 
 export const RatingChip = ({ s, onClick }) => (
-  <button data-testid={`store-rating-${s.id}`} onClick={onClick} className="flex items-center gap-1 rounded-full hover:text-slate-900">
-    <Star className="h-3.5 w-3.5 fill-indigo-400 text-indigo-400" />
-    <span className="font-medium text-slate-700">{s.rating != null ? s.rating.toFixed(1) : "New"}</span>
+  <button type="button" data-testid={`store-rating-${s.id}`} onClick={onClick} className="inline-flex min-h-8 items-center gap-1 rounded-full px-1.5 hover:bg-[#F3EEE6] hover:text-[#1C1915]">
+    <Star className="h-3.5 w-3.5 fill-[#C2620C] text-[#C2620C]" />
+    <span className="font-medium text-[#1C1915]">{s.rating != null ? s.rating.toFixed(1) : "New"}</span>
     <span className="underline-offset-2 hover:underline">{s.reviewCount ? `(${s.reviewCount})` : "· Rate"}</span>
   </button>
 );
@@ -45,12 +45,12 @@ export default function StoreReviews({ store, open, onOpenChange }) {
           <DialogDescription className="flex items-center gap-2"><Stars value={Math.round(store.rating || 0)} />{store.rating != null ? `${store.rating.toFixed(1)} average` : "No ratings yet"}</DialogDescription>
         </DialogHeader>
         {isAuthed ? (
-          <div className="rounded-xl border border-slate-200 p-3">
+          <div className="rounded-xl border border-[#E5DDD0] bg-[#FAF7F2] p-3">
             <div className="flex gap-1">{[1, 2, 3, 4, 5].map((n) => (
-              <button key={n} data-testid={`review-star-${n}`} onClick={() => setStars(n)} aria-label={`${n} stars`} className="transition-transform hover:scale-110 active:scale-90">
-                <Star className={`h-7 w-7 ${n <= stars ? "fill-indigo-400 text-indigo-400" : "text-slate-300"}`} />
+              <button type="button" key={n} data-testid={`review-star-${n}`} onClick={() => setStars(n)} aria-label={`${n} stars`} className="grid h-11 w-11 place-items-center rounded-xl transition-transform hover:scale-105 hover:bg-[#F3EEE6] active:scale-95">
+                <Star className={`h-7 w-7 ${n <= stars ? "fill-[#C2620C] text-[#C2620C]" : "text-[#C6B9A6]"}`} />
               </button>))}</div>
-            <textarea data-testid="review-comment" value={comment} onChange={(e) => setComment(e.target.value)} rows={2} maxLength={240} placeholder="What did you love? (optional)" className="mt-2 w-full resize-none rounded-lg bg-slate-50 p-2 text-sm outline-none focus:bg-white focus:ring-1 focus:ring-slate-900" />
+            <textarea data-testid="review-comment" value={comment} onChange={(e) => setComment(e.target.value)} rows={2} maxLength={240} placeholder="What did you love? (optional)" className="mt-2 w-full resize-none rounded-lg border border-[#E5DDD0] bg-white p-2.5 text-sm outline-none focus:border-[#7C5E3C]" />
             <Btn data-testid="review-submit" disabled={!stars || busy} onClick={submit} className="mt-2 w-full">{busy ? "Posting…" : "Post rating"}</Btn>
           </div>
         ) : <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">Sign in to rate this store.</p>}

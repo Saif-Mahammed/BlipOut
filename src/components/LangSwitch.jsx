@@ -38,12 +38,12 @@ export default function LangSwitch({ dark = false }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger data-testid="lang-switch" aria-label="Change language"
-        className={`notranslate inline-flex h-10 items-center gap-1.5 rounded-xl px-2.5 text-sm font-semibold transition-colors ${dark ? "text-white hover:bg-white/10" : "text-slate-700 hover:bg-slate-100"}`}>
+        className={`notranslate inline-flex h-11 items-center gap-1.5 rounded-xl px-2.5 text-sm font-semibold transition-colors ${dark ? "text-white hover:bg-white/10" : "text-[#1C1915] hover:bg-[#F3EEE6]"}`}>
         <Languages className="h-4 w-4" /><span className="hidden uppercase sm:inline">{lang}</span>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="notranslate w-44 rounded-xl">
+      <DropdownMenuContent align="end" className="notranslate w-44 rounded-xl border-[#E5DDD0] bg-[#FAF7F2]">
         {LANGS.map(([c, l]) => (
-          <DropdownMenuItem key={c} data-testid={`lang-${c}`} onClick={() => setLang(c)} className={`flex items-center justify-between ${lang === c ? "font-semibold" : ""}`}>{l}{c === suggested && c !== lang && <Sparkles className="h-3.5 w-3.5 text-indigo-500" aria-label="Suggested for your area" />}{lang === c && <span className="h-1.5 w-1.5 rounded-full bg-slate-900" />}</DropdownMenuItem>
+          <DropdownMenuItem key={c} data-testid={`lang-${c}`} onClick={() => setLang(c)} className={`flex min-h-10 items-center justify-between ${lang === c ? "font-semibold" : ""}`}>{l}{c === suggested && c !== lang && <Sparkles className="h-3.5 w-3.5 text-[#C2620C]" aria-label="Suggested for your area" />}{lang === c && <span className="h-1.5 w-1.5 rounded-full bg-[#1C1915]" />}</DropdownMenuItem>
         ))}
       </DropdownMenuContent>
     </DropdownMenu>

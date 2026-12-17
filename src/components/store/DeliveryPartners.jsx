@@ -63,7 +63,7 @@ export default function DeliveryPartners({ storeId }) {
             <p className="text-sm font-semibold text-[#1C1915]">Driver credentials ready for {lastCreated.name}</p>
             <p className="mt-0.5 truncate text-xs text-[#5C544B]">Email: {lastCreated.email} · Password: {lastCreated.password}</p>
           </div>
-          <Btn onClick={() => copyCreds(lastCreated)} className="h-9 bg-[#1C1915] text-white hover:bg-[#332D26]">
+          <Btn onClick={() => copyCreds(lastCreated)} className="h-11 bg-[#1C1915] text-white hover:bg-[#332D26]">
             <Copy className="mr-1.5 h-3.5 w-3.5" />Copy Login
           </Btn>
         </div>
@@ -73,7 +73,7 @@ export default function DeliveryPartners({ storeId }) {
         title={<span className="flex items-center gap-2"><Bike className="h-4 w-4 text-[#7C5E3C]" />Store Delivery Team</span>}
         meta={`${list.length} driver${list.length === 1 ? "" : "s"}`}
         right={
-          <Btn onClick={() => setOpen(true)} className="h-9 bg-[#1C1915] text-white hover:bg-[#332D26]">
+          <Btn onClick={() => setOpen(true)} className="h-10 bg-[#1C1915] text-white hover:bg-[#332D26]">
             <Plus className="mr-1.5 h-4 w-4" />Add Driver
           </Btn>
         }
@@ -108,7 +108,7 @@ export default function DeliveryPartners({ storeId }) {
                 <button
                   type="button"
                   onClick={() => toggleStatus(p)}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#E5DDD0] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#1C1915] hover:bg-[#EFE8DC]"
+                  className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-[#E5DDD0] bg-[#FAF7F2] px-3.5 text-xs font-semibold text-[#1C1915] hover:bg-[#EFE8DC]"
                 >
                   {p.status === "approved" ? <ShieldOff className="h-3.5 w-3.5 text-amber-700" /> : <ShieldCheck className="h-3.5 w-3.5 text-emerald-700" />}
                   {p.status === "approved" ? "Pause" : "Activate"}

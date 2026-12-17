@@ -132,7 +132,7 @@ export default function StoreDashboard() {
       ) : (
         <>
           {store.error && <div className="mt-6"><ErrorState testid="store-error" message={store.error} onRetry={store.reload} /></div>}
-          <div className="sticky top-[65px] z-30 -mx-4 mt-5 border-b border-slate-200/70 bg-[#FAF7F2]/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-2xl sm:border sm:px-3">
+          <div className="sticky top-[61px] z-30 -mx-4 mt-5 border-b border-[#E5DDD0] bg-[#FAF7F2]/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-2xl sm:border sm:px-3">
             <SubTabs prefix="store-tab" value={tab} onChange={setTab} tabs={[["orders", "Orders", needsAction], ["messages", "Messages", unreadInquiries], ["delivery", "Delivery Team"], ["storefront", "Store info"], ["catalog", "Products"], ["settlements", "Disputes & payouts", openDisputesCount]]} />
           </div>
           {openDisputesCount > 0 && tab !== "settlements" && !urgentDispute && (
@@ -229,7 +229,7 @@ export default function StoreDashboard() {
             <Kpi testid="kpi-active-orders" label="Active Orders" value={orders.data ? active : null} loading={orders.loading} />
             <Kpi testid="kpi-gross-sales" label="Today's sales" value={orders.data ? inr(gross) : null} loading={orders.loading} hint="Excludes cancelled orders" />
           </div>
-                <div className="flex items-center justify-between gap-3 pt-2"><p className="text-xs text-[#5C544B]">Orders refresh automatically every 20 seconds.</p><button type="button" data-testid="orders-refresh" onClick={orders.reload} aria-label="Refresh orders" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-[#E5DDD0] bg-white text-[#5C544B] hover:border-[#7C5E3C] hover:text-[#1C1915]"><RefreshCw className="h-4 w-4" /></button></div>
+                <div className="flex items-center justify-between gap-3 pt-2"><p className="text-xs text-[#5C544B]">Orders refresh automatically every 20 seconds.</p><button type="button" data-testid="orders-refresh" onClick={orders.reload} aria-label="Refresh orders" className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-[#E5DDD0] bg-white text-[#5C544B] hover:border-[#7C5E3C] hover:text-[#1C1915]"><RefreshCw className="h-4 w-4" /></button></div>
                 <OrderQueue orders={orders} storeId={storeId} />
               </>
             )}
@@ -250,9 +250,9 @@ export default function StoreDashboard() {
               <Switch data-testid="store-delivery-switch" checked={!!s?.deliveryEnabled} onCheckedChange={(v) => patchStore({ delivery_enabled: v })} disabled={storeSettingsBusy} className="data-[state=checked]:bg-slate-900" />
             </label>
           </div>
-          {s?.listing_tier !== "PRO_DISCOVERY" && <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-100 bg-indigo-50/70 p-4">
-            <div><p className="text-sm font-semibold text-slate-900">Get discovered nearby</p><p className="mt-0.5 text-xs text-slate-600">Pro Discovery boosts your listing within nearby distance bands.</p></div>
-            <button type="button" disabled={subscriptionBusy} onClick={subscribeDiscovery} className="h-10 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white disabled:opacity-60">{subscriptionBusy ? "Opening checkout…" : "Activate Pro Discovery"}</button>
+          {s?.listing_tier !== "PRO_DISCOVERY" && <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#D8CBB8] bg-[#FFF6E8]/80 p-4">
+            <div><p className="text-sm font-semibold text-[#1C1915]">Get discovered nearby</p><p className="mt-0.5 text-xs text-[#5C544B]">Pro Discovery boosts your listing within nearby distance bands.</p></div>
+            <button type="button" disabled={subscriptionBusy} onClick={subscribeDiscovery} className="h-11 w-full rounded-xl bg-[#1C1915] px-4 text-sm font-semibold text-[#FAF7F2] hover:bg-[#332D26] disabled:opacity-60 sm:w-auto">{subscriptionBusy ? "Opening checkout…" : "Activate Pro Discovery"}</button>
           </div>}
               </>
             )}

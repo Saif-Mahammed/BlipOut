@@ -153,9 +153,9 @@ const Products = ({ s, products }) => {
         </label>
       </div>
       {cats.length > 1 && (
-        <div className="no-scrollbar -mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1">
+        <div className="no-scrollbar -mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
           {["all", ...cats].map((c) => (
-            <button key={c} data-testid={`store-cat-${c}`} onClick={() => setCat(c)} className={`h-8 shrink-0 rounded-full px-3 text-xs font-semibold capitalize transition-colors ${cat === c ? "bg-slate-900 text-white" : "border border-slate-200 bg-white text-slate-600"}`}>{c === "all" ? "All" : c}</button>
+            <button type="button" key={c} data-testid={`store-cat-${c}`} onClick={() => setCat(c)} className={`h-10 shrink-0 rounded-full px-3.5 text-xs font-semibold capitalize transition-colors ${cat === c ? "bg-[#1C1915] text-[#FAF7F2]" : "border border-[#E5DDD0] bg-white text-[#5C5347] hover:border-[#D8CBB8]"}`}>{c === "all" ? "All" : c}</button>
           ))}
         </div>
       )}
@@ -213,7 +213,7 @@ export default function StorePage() {
     );
   }
   return (
-    <div data-testid="store-page" className="mx-auto max-w-7xl px-4 pb-36 pt-3 sm:px-6 lg:px-8 lg:pb-24">
+    <div data-testid="store-page" className="mx-auto max-w-7xl px-4 pb-44 pt-3 sm:px-6 lg:px-8 lg:pb-24">
       <BackButton />
       <div className="relative mt-2 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-card">
         <Img src={s.image} name={s.name} className="aspect-[16/7] w-full sm:aspect-[16/5]" fallback={<StoreCover s={s} />} />

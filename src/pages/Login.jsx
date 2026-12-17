@@ -19,7 +19,7 @@ const PROFILE_KEY = "blipout_profile";
 const Header = ({ title, text, onBack }) => (
   <div>
     {onBack && (
-      <button data-testid="auth-back-btn" onClick={onBack} className="-ml-2 mb-3 inline-flex h-9 w-9 items-center justify-center rounded-full text-slate-600 hover:bg-slate-100" aria-label="Back">
+      <button type="button" data-testid="auth-back-btn" onClick={onBack} className="-ml-2 mb-3 inline-flex h-11 w-11 items-center justify-center rounded-full text-[#5C5347] hover:bg-[#F3EEE6] hover:text-[#1C1915]" aria-label="Back">
         <ArrowLeft className="h-4 w-4" />
       </button>
     )}
@@ -28,32 +28,40 @@ const Header = ({ title, text, onBack }) => (
   </div>
 );
 
-const PhoneStep = ({ phone, setPhone, busy, onSend, signup, setMode }) => (
+const PhoneStep = ({ phone, setPhone, busy, initializing, widgetError, onRetryWidget, onSend, signup, setMode }) => (
   <>
-    <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
+    <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#EFE8DC] p-1">
       {[["signin", "Sign in"], ["signup", "Sign up"]].map(([k, l]) => (
-        <button key={k} data-testid={`auth-tab-${k}`} onClick={() => setMode(k)}
-          className={`h-10 rounded-lg text-sm font-semibold transition-colors ${(k === "signup") === signup ? "bg-white text-slate-900 shadow-card" : "text-slate-500 hover:text-slate-900"}`}>{l}</button>
+        <button type="button" key={k} data-testid={`auth-tab-${k}`} onClick={() => setMode(k)}
+          className={`h-10 rounded-lg text-sm font-semibold transition-colors ${(k === "signup") === signup ? "bg-white text-[#1C1915] shadow-card" : "text-[#5C5347] hover:text-[#1C1915]"}`}>{l}</button>
       ))}
     </div>
-    <div className="mt-6"><Header title={signup ? "Create your BlipOut account" : "Welcome back"} text={signup ? "Customers, shops, and street carts all start with a mobile number." : "Enter your mobile number. We'll text you a one-time code."} /></div>
-    <form onSubmit={(e) => { e.preventDefault(); onSend(); }} className="mt-6 space-y-4">
-      <label className="flex h-14 items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 shadow-card focus-within:border-slate-900 transition-colors">
-        <span className="flex items-center gap-2 border-r border-slate-200 pr-3 text-sm font-semibold text-slate-900">
-          <span aria-hidden className="flex h-4 w-6 flex-col overflow-hidden rounded-[3px] ring-1 ring-slate-200">
+    <div className="mt-5"><Header title={signup ? "Create your BlipOut account" : "Welcome back"} text={signup ? "Customers, shops, and street carts all start with a mobile number." : "Enter your mobile number. We'll text you a one-time code."} /></div>
+    {widgetError && (
+      <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+        <span>{widgetError}</span>
+        <button type="button" onClick={onRetryWidget} className="shrink-0 font-semibold underline underline-offset-2 hover:text-amber-950">Retry</button>
+      </div>
+    )}
+    <form onSubmit={(e) => { e.preventDefault(); onSend(); }} className="mt-5 space-y-3.5">
+      <label className="flex h-13 items-center gap-3 rounded-2xl border border-[#D8CBB8] bg-white px-4 shadow-card focus-within:border-[#1C1915] transition-colors">
+        <span className="flex items-center gap-2 border-r border-[#E5DDD0] pr-3 text-sm font-semibold text-[#1C1915]">
+          <span aria-hidden className="flex h-4 w-6 flex-col overflow-hidden rounded-[3px] ring-1 ring-[#E5DDD0]">
             <span className="flex-1 bg-[#FF9933]" /><span className="flex flex-1 items-center justify-center bg-white"><span className="h-1.5 w-1.5 rounded-full border border-[#000080]" /></span><span className="flex-1 bg-[#138808]" />
           </span>+91
         </span>
         <input data-testid="auth-phone-input" autoFocus inputMode="numeric" autoComplete="tel-national" value={phone}
           onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))} placeholder="98765 43210"
-          className="w-full bg-transparent text-base font-medium tracking-wide text-slate-900 outline-none placeholder:text-slate-300" />
+          className="w-full bg-transparent text-base font-medium tracking-wide text-[#1C1915] outline-none placeholder:text-[#B7AA98]" />
       </label>
-      <Btn data-testid="auth-send-otp-btn" type="submit" disabled={phone.length !== 10 || busy} className="h-12 w-full">{busy ? "Sending code…" : "Send OTP"}</Btn>
-      <p className="text-center text-xs leading-5 text-slate-500">
+      <Btn data-testid="auth-send-otp-btn" type="submit" disabled={phone.length !== 10 || busy || initializing || Boolean(widgetError)} className="h-12 w-full">
+        {busy ? "Sending code…" : initializing ? "Connecting…" : "Send OTP"}
+      </Btn>
+      <p className="text-center text-xs leading-5 text-[#5C5347]">
         By continuing, you agree to BlipOut&apos;s{" "}
-        <Link to="/terms" className="font-medium text-slate-700 underline underline-offset-2 hover:text-slate-900">Terms</Link>
+        <Link to="/terms" className="font-medium text-[#1C1915] underline underline-offset-2">Terms</Link>
         {" "}and{" "}
-        <Link to="/privacy" className="font-medium text-slate-700 underline underline-offset-2 hover:text-slate-900">Privacy Policy</Link>.
+        <Link to="/privacy" className="font-medium text-[#1C1915] underline underline-offset-2">Privacy Policy</Link>.
       </p>
     </form>
   </>
@@ -243,6 +251,8 @@ export default function Login() {
   const [busy, setBusy] = useState(false);
   const [left, setLeft] = useState(0);
   const [ready, setReady] = useState(false);
+  const [widgetError, setWidgetError] = useState(null);
+  const [widgetAttempt, setWidgetAttempt] = useState(0);
   const reqId = useRef(null);
   const pending = useRef(null);
   const [params, setParams] = useSearchParams();
@@ -252,6 +262,7 @@ export default function Login() {
 
   useEffect(() => {
     let active = true;
+    setWidgetError(null);
     const initializeWidget = async () => {
       try {
         let widgetId = WIDGET_ID;
@@ -271,12 +282,12 @@ export default function Login() {
         window.initSendOTP({ widgetId, tokenAuth, exposeMethods: true, success: () => {}, failure: () => {} });
         if (active) setReady(true);
       } catch (error) {
-        if (active) toast.error(error?.message || "Couldn't load secure sign-in. Please refresh.");
+        if (active) setWidgetError(error?.message || "Couldn't load secure sign-in. Please tap retry.");
       }
     };
     initializeWidget();
     return () => { active = false; };
-  }, []);
+  }, [widgetAttempt]);
 
   useEffect(() => {
     if (left <= 0) return;
@@ -330,7 +341,8 @@ export default function Login() {
         const user = pickUser(res);
         localStorage.setItem(LEGAL_ACCEPTANCE_KEY, LEGAL_ACCEPTANCE_VERSION);
         await api.acceptTnc({ role: user?.role || "customer", version: LEGAL_ACCEPTANCE_VERSION }, token).catch(() => null);
-        const isNew = res?.is_new_user ?? res?.isNewUser ?? res?.new_user ?? !user?.name;
+        const isPlaceholderName = !user?.name || user.name === "BlipOut User" || /^User #[0-9A-F]{4}$/i.test(user.name);
+        const isNew = res?.is_new_user ?? res?.isNewUser ?? res?.new_user ?? isPlaceholderName;
         signIn(token, user);
         const isCustomer = !user?.role || user.role === "customer";
         if (isCustomer && (isNew || signup)) { pending.current = user; setStep("role"); setBusy(false); return; }
@@ -452,11 +464,23 @@ export default function Login() {
         className={step === "details" && role === "shop" ? "sm:max-w-2xl max-h-[88vh] overflow-y-auto" : ""}
       >
         <div data-testid="login-card">
-          {step === "phone" && <PhoneStep phone={phone} setPhone={setPhone} busy={busy || !ready} onSend={send} signup={signup} setMode={setMode} />}
+          {step === "phone" && (
+            <PhoneStep
+              phone={phone}
+              setPhone={setPhone}
+              busy={busy}
+              initializing={!ready && !widgetError}
+              widgetError={widgetError}
+              onRetryWidget={() => setWidgetAttempt((a) => a + 1)}
+              onSend={send}
+              signup={signup}
+              setMode={setMode}
+            />
+          )}
           {step === "otp" && <OtpStep phone={phone} otp={otp} setOtp={setOtp} busy={busy} left={left} onVerify={verify} onResend={resend} onBack={() => setStep("phone")} />}
           {step === "role" && <RoleStep value={role} onChange={setRole} onNext={() => setStep("details")} />}
           {step === "details" && <DetailsStep role={role} busy={busy} user={pending.current} onBack={() => setStep("role")} onDone={finishProfile} />}
-          <p className="mt-6 flex items-center justify-center gap-1.5 text-xs text-slate-400"><ShieldCheck className="h-3.5 w-3.5" />Secured by MSG91 · We never share your number</p>
+          <p className="mt-4 flex items-center justify-center gap-1.5 text-xs text-[#6B6155]"><ShieldCheck className="h-3.5 w-3.5" />Secured by MSG91 · We never share your number</p>
         </div>
       </ResponsiveSheet>
     </div>

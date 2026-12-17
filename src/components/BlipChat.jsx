@@ -98,10 +98,10 @@ export default function BlipChat() {
     <>
       <AnimatePresence>
         {!open && (
-          <motion.button key="fab" data-testid="blipchat-open" initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.8, opacity: 0 }} whileTap={{ scale: 0.92 }}
+          <motion.button type="button" key="fab" data-testid="blipchat-open" initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.8, opacity: 0 }} whileTap={{ scale: 0.92 }}
             onClick={() => setOpen(true)} aria-label="Open Blip AI"
-            className={`fixed right-3 z-30 flex h-12 w-12 items-center justify-center gap-2 rounded-full bg-slate-900 text-sm font-semibold text-white shadow-[0_18px_40px_-12px_rgba(15,23,42,.6)] hover:bg-slate-800 sm:h-14 sm:w-auto sm:pl-4 sm:pr-5 lg:right-6 ${["store_owner", "thela_vendor"].includes(role) ? "bottom-20 lg:bottom-6" : count ? "bottom-[9.5rem] lg:bottom-28" : "bottom-[5.25rem] lg:bottom-6"}`}>
-            <span className="grid h-8 w-8 place-items-center rounded-full bg-indigo-400 text-slate-900"><Sparkles className="h-4 w-4" /></span><span className="hidden sm:inline">Blip AI</span>
+            className={`fixed right-3 z-30 flex h-12 w-12 items-center justify-center gap-2 rounded-full bg-[#1C1915] text-sm font-semibold text-white shadow-[0_18px_40px_-12px_rgba(28,25,21,.55)] ring-1 ring-[#D8CBB8]/30 hover:bg-[#332D26] sm:h-14 sm:w-auto sm:pl-3.5 sm:pr-5 lg:right-6 ${["store_owner", "thela_vendor", "local_mobility_provider"].includes(role) ? "bottom-5 lg:bottom-6" : count ? "bottom-[calc(env(safe-area-inset-bottom)+134px)] lg:bottom-24" : "bottom-[calc(env(safe-area-inset-bottom)+68px)] lg:bottom-6"}`}>
+            <span className="grid h-8 w-8 place-items-center rounded-full bg-[#F3EEE6] text-[#7C5E3C]"><Sparkles className="h-4 w-4" /></span><span className="hidden sm:inline">Blip AI</span>
           </motion.button>
         )}
       </AnimatePresence>
@@ -114,10 +114,10 @@ export default function BlipChat() {
             <div className="flex items-center gap-3 bg-[#1C1915] px-4 py-3.5 text-white">
               <span className="relative grid h-10 w-10 place-items-center rounded-full bg-[#D8CBB8] text-[#1C1915]"><Sparkles className="h-5 w-5" /><span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-[#1C1915]" /></span>
               <div className="min-w-0 flex-1"><p className="notranslate font-display font-semibold">Aria · Blip AI</p><p className="text-xs text-[#D8CBB8]">Voice &amp; chat — orders, refunds, stores</p></div>
-              <button onClick={() => { stopAiVoice(); setOpen(false); setCallOpen(true); }} aria-label="Call Aria" title="Call Aria" className="grid h-9 w-9 place-items-center rounded-full bg-emerald-600 text-white hover:bg-emerald-700"><Phone className="h-4 w-4" /></button>
-              <button onClick={() => { if (voiceOn) stopAiVoice(); else unlockVoiceAudio(); setVoiceOn((v) => !v); }} aria-label="Toggle AI voice" title={voiceOn ? "Voice on" : "Voice muted"} className="grid h-9 w-9 place-items-center rounded-full hover:bg-white/10">{voiceOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}</button>
-              <button data-testid="blipchat-reset" onClick={reset} aria-label="New chat" className="grid h-9 w-9 place-items-center rounded-full hover:bg-white/10"><RotateCcw className="h-4 w-4" /></button>
-              <button data-testid="blipchat-close" onClick={() => { stopAiVoice(); setOpen(false); }} aria-label="Close" className="grid h-9 w-9 place-items-center rounded-full hover:bg-white/10"><X className="h-5 w-5" /></button>
+              <button type="button" onClick={() => { stopAiVoice(); setOpen(false); setCallOpen(true); }} aria-label="Call Aria" title="Call Aria" className="grid h-10 w-10 place-items-center rounded-full bg-emerald-600 text-white hover:bg-emerald-700"><Phone className="h-4 w-4" /></button>
+              <button type="button" onClick={() => { if (voiceOn) stopAiVoice(); else unlockVoiceAudio(); setVoiceOn((v) => !v); }} aria-label="Toggle AI voice" title={voiceOn ? "Voice on" : "Voice muted"} className="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10">{voiceOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}</button>
+              <button type="button" data-testid="blipchat-reset" onClick={reset} aria-label="New chat" className="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10"><RotateCcw className="h-4 w-4" /></button>
+              <button type="button" data-testid="blipchat-close" onClick={() => { stopAiVoice(); setOpen(false); }} aria-label="Close" className="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10"><X className="h-5 w-5" /></button>
             </div>
             <div data-testid="blipchat-messages" className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
               {!msgs.length && (
@@ -128,14 +128,14 @@ export default function BlipChat() {
               )}
               {msgs.map((m, i) => <Bubble key={i} m={m} />)}
               {last?.actions?.map((a, i) => a.link && (
-                <button key={i} data-testid={`blipchat-action-${i}`} onClick={() => { nav(a.link); setOpen(false); }} className="ml-1 mr-2 inline-flex h-8 items-center rounded-full border border-slate-900 px-3 text-xs font-semibold text-slate-900 hover:bg-slate-900 hover:text-white">{a.label || "Open"}</button>
+                <button type="button" key={i} data-testid={`blipchat-action-${i}`} onClick={() => { nav(a.link); setOpen(false); }} className="ml-1 mr-2 inline-flex h-10 items-center rounded-full border border-[#1C1915] px-3.5 text-xs font-semibold text-[#1C1915] hover:bg-[#1C1915] hover:text-[#FAF7F2]">{a.label || "Open"}</button>
               ))}
-              {busy && <div data-testid="blipchat-typing" className="flex w-16 gap-1 rounded-2xl rounded-bl-md border border-slate-200 bg-white px-3.5 py-3">{[0, 1, 2].map((i) => <span key={i} className="h-1.5 w-1.5 animate-bounce rounded-full bg-slate-400" style={{ animationDelay: `${i * 120}ms` }} />)}</div>}
+              {busy && <div data-testid="blipchat-typing" className="flex w-16 gap-1 rounded-2xl rounded-bl-md border border-[#E5DDD0] bg-white px-3.5 py-3">{[0, 1, 2].map((i) => <span key={i} className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#7C5E3C]" style={{ animationDelay: `${i * 120}ms` }} />)}</div>}
               <div ref={end} />
             </div>
             {chips.length > 0 && (
               <div className="no-scrollbar flex gap-2 overflow-x-auto px-4 pb-2">
-                {chips.map((c) => <button key={c} data-testid={`blipchat-suggest-${c.slice(0, 12).replace(/\W+/g, "-").toLowerCase()}`} onClick={() => send(c)} className="h-8 shrink-0 rounded-full border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:border-slate-900">{c}</button>)}
+                {chips.map((c) => <button type="button" key={c} data-testid={`blipchat-suggest-${c.slice(0, 12).replace(/\W+/g, "-").toLowerCase()}`} onClick={() => send(c)} className="h-10 shrink-0 rounded-full border border-[#E5DDD0] bg-white px-3.5 text-xs font-medium text-[#1C1915] hover:border-[#7C5E3C]">{c}</button>)}
               </div>
             )}
             <form onSubmit={(e) => { e.preventDefault(); send(); }} className="flex items-center gap-2 border-t border-slate-200 bg-white p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">

@@ -24,6 +24,8 @@ import { lookupPublicTicket } from "../services/order-ticket-service.js";
 import { notifyCriticalErrorTelegram } from "../services/alert-service.js";
 import { redactOperationsText } from "../services/operations-incident-service.js";
 import { requireAuth } from "../middleware/auth.js";
+import { resolveAuthClaims } from "../auth/resolve-auth.js";
+import { ensureProfileFromClaims } from "../services/profile-service.js";
 import { requireRole } from "../middleware/require-role.js";
 import { ROLES } from "../config/constants.js";
 import {
@@ -124,7 +126,17 @@ router.post("/community/posts/:id/like", asyncHandler(async (req, res) => {
 }));
 router.post("/community/posts", asyncHandler(async (req, res) => {
   // Light auth: if a session/profile exists use it, otherwise allow anonymous with provided name
-  const authorName = req.auth?.profile?.full_name || req.body?.authorName || "BlipOut User";
+  let profileName = null;
+  try {
+    const claims = await resolveAuthClaims(req);
+    const profile = await ensureProfileFromClaims(claims);
+    if (profile?.full_name && profile.full_name !== "BlipOut User" && !/^User #[0-9A-F]{4}$/i.test(profile.full_name)) {
+      profileName = profile.full_name;
+    }
+  } catch {
+    // Optional auth: anonymous/guest posts still work
+  }
+  const authorName = profileName || req.body?.authorName || "Neighbour";
   const data = await createCommunityPost({
     title: req.body.title,
     body: req.body.body,

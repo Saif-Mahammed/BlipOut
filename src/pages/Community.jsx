@@ -27,14 +27,14 @@ const Composer = ({ onPost, area }) => {
     <div data-testid="community-composer" className="rounded-2xl border border-slate-200 bg-white p-4 shadow-card">
       <textarea data-testid="community-input" value={text} onChange={(e) => setText(e.target.value)} maxLength={280} rows={3}
         placeholder="Which street cart has the best snacks today? Which shop has fresh curd?" className="w-full resize-none bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-400" />
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
-        <div className="flex gap-1.5">
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-3 border-t border-[#EDE6DA] pt-3">
+        <div className="flex flex-wrap gap-1.5">
           {KINDS.map(([k, l, Icon]) => (
-            <button key={k} data-testid={`community-kind-${k}`} onClick={() => setKind(k)} className={`inline-flex h-8 items-center gap-1 rounded-full px-3 text-xs font-semibold transition-colors ${kind === k ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}><Icon className="h-3.5 w-3.5" />{l}</button>
+            <button type="button" key={k} data-testid={`community-kind-${k}`} onClick={() => setKind(k)} className={`inline-flex h-10 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-colors ${kind === k ? "bg-[#1C1915] text-[#FAF7F2]" : "border border-[#E5DDD0] bg-[#FAF7F2] text-[#5C5347] hover:bg-[#EFE8DC]"}`}><Icon className="h-3.5 w-3.5" />{l}</button>
           ))}
         </div>
-        <div className="flex items-center gap-3"><span className="text-xs tabular-nums text-slate-400">{280 - text.length}</span>
-          <Btn data-testid="community-post-btn" onClick={submit} disabled={busy || !text.trim()} className="h-9"><Send className="h-4 w-4" />{busy ? "Posting…" : "Post"}</Btn></div>
+        <div className="ml-auto flex items-center gap-3"><span className="text-xs tabular-nums text-[#8F8476]">{280 - text.length}</span>
+          <Btn data-testid="community-post-btn" onClick={submit} disabled={busy || !text.trim()} className="h-11"><Send className="h-4 w-4" />{busy ? "Posting…" : "Post"}</Btn></div>
       </div>
     </div>
   );
@@ -54,7 +54,7 @@ const PostCard = ({ p, onLike }) => {
       </div>
       <p className="mt-3 whitespace-pre-line text-[15px] leading-6 text-slate-800">{p.text}</p>
       {p.storeName && <p className="mt-2 text-xs font-medium text-slate-500">@ {p.storeName}</p>}
-      <button data-testid={`post-like-${p.id}`} onClick={() => onLike(p)} className={`mt-3 inline-flex items-center gap-1.5 text-sm font-semibold transition-colors ${p.liked ? "text-rose-600" : "text-slate-500 hover:text-slate-900"}`}>
+      <button type="button" data-testid={`post-like-${p.id}`} onClick={() => onLike(p)} className={`mt-3 inline-flex min-h-10 items-center gap-1.5 rounded-full px-2.5 -ml-2.5 text-sm font-semibold transition-colors ${p.liked ? "bg-rose-50 text-rose-600" : "text-[#5C5347] hover:bg-[#F3EEE6] hover:text-[#1C1915]"}`}>
         <Heart className={`h-4 w-4 transition-transform active:scale-125 ${p.liked ? "fill-rose-600" : ""}`} />{p.likes}
       </button>
     </article>
@@ -97,13 +97,13 @@ export default function Community() {
         {!hasLoc && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-card">
             <p className="text-sm text-slate-600">Set your area to filter posts from neighbours within 10 km.</p>
-            <Btn data-testid="community-set-location" onClick={() => setLocationOpen(true)} className="h-9"><MapPin className="h-4 w-4" />Set location</Btn>
+            <Btn data-testid="community-set-location" onClick={() => setLocationOpen(true)} className="h-11"><MapPin className="h-4 w-4" />Set location</Btn>
           </div>
         )}
         {isAuthed ? <Composer onPost={post} area={area} /> : (
-          <div data-testid="community-signin" className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-card">
-            <p className="text-sm text-slate-600">Sign in to post and like.</p>
-            <Link to="/login" data-testid="community-signin-btn" className="inline-flex h-9 items-center rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800">Sign in</Link>
+          <div data-testid="community-signin" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5DDD0] bg-white p-4 shadow-card">
+            <p className="text-sm text-[#5C5347]">Sign in to post and like.</p>
+            <Link to="/login" data-testid="community-signin-btn" className="inline-flex h-11 items-center rounded-xl bg-[#1C1915] px-4 text-sm font-semibold text-[#FAF7F2] hover:bg-[#332D26]">Sign in</Link>
           </div>
         )}
         {feed.loading ? <ListSkeleton rows={3} /> : feed.error ? <ErrorState testid="community-error" message={feed.error} onRetry={feed.reload} />

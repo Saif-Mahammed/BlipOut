@@ -56,7 +56,7 @@ export async function likeCommunityPost(id) {
 export async function createCommunityPost({ title, body, authorName, tags = [] }) {
   const cleanTitle = String(title || "").trim().slice(0, 200);
   const cleanBody = String(body || "").trim().slice(0, 5000);
-  const cleanAuthor = String(authorName || "BlipOut User").trim().slice(0, 100);
+  const cleanAuthor = String(authorName || "Neighbour").trim().slice(0, 100);
   const cleanTags = Array.isArray(tags) ? tags.map((t) => String(t).trim().toLowerCase().slice(0, 40)).filter(Boolean).slice(0, 8) : [];
 
   if (!cleanTitle) throw new AppError("Post title is required.", 400, "VALIDATION_ERROR");

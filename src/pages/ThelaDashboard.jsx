@@ -278,8 +278,8 @@ export default function ThelaDashboard() {
         </span>
       }
       actions={
-        <Link to="/account" className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 shadow-card transition hover:border-slate-300 hover:text-slate-900">
-          <Settings className="h-4 w-4" />
+        <Link to="/account" className="inline-flex h-11 items-center gap-2 rounded-xl border border-[#E5DDD0] bg-white px-4 text-sm font-semibold text-[#1C1915] shadow-card transition hover:border-[#D8CBB8] hover:bg-[#F3EEE6]">
+          <Settings className="h-4 w-4 text-[#7C5E3C]" />
           Account settings
         </Link>
       }
@@ -296,7 +296,7 @@ export default function ThelaDashboard() {
         <Kpi className="col-span-2 sm:col-span-1" label="Location status" value={status?.isBroadcasting ? "Live" : "Offline"} hint={area || "Set area or GPS"} />
       </div>
 
-      <div className="sticky top-[65px] z-30 -mx-4 mt-6 border-b border-slate-200/70 bg-[#FAF7F2]/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-2xl sm:border sm:px-3">
+      <div className="sticky top-[61px] z-30 -mx-4 mt-6 border-b border-[#E5DDD0] bg-[#FAF7F2]/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-2xl sm:border sm:px-3">
         <SubTabs
           prefix="thela-tab"
           value={tab}
@@ -389,10 +389,10 @@ export default function ThelaDashboard() {
           <Panel
             title="Add Cart Item"
             meta={
-              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-900 hover:bg-slate-100">
-                {scanningPhoto ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Camera className="h-3.5 w-3.5" />}
+              <label className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full border border-[#D8CBB8] bg-[#FAF7F2] px-3.5 py-1.5 text-xs font-semibold text-[#1C1915] hover:bg-[#F3EEE6]">
+                {scanningPhoto ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Camera className="h-3.5 w-3.5 text-[#7C5E3C]" />}
                 <span>{scanningPhoto ? "AI Reading Photo…" : "AI Photo Auto-Fill"}</span>
-                <Sparkles className="h-3 w-3 text-indigo-600" />
+                <Sparkles className="h-3 w-3 text-[#C2620C]" />
                 <input type="file" accept="image/*" capture="environment" className="hidden" onChange={handlePhotoScan} />
               </label>
             }
@@ -436,7 +436,7 @@ export default function ThelaDashboard() {
 
           <Panel title="Current Stock" meta={`${items.length} item${items.length === 1 ? "" : "s"}`}>
             {loadingItems ? (
-              <p className="p-5 text-sm text-slate-500">Loading your cart items…</p>
+              <ListSkeleton rows={3} h="h-20" />
             ) : items.length === 0 ? (
               <div className="p-5">
                 <EmptyState icon={Package} title="No items on your cart yet" text="Use AI Photo Auto-Fill or add an item above." />
@@ -456,10 +456,10 @@ export default function ThelaDashboard() {
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
-                      <button type="button" onClick={() => handleAdjustStock(item, -1)} className="grid h-10 w-10 place-items-center rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50" aria-label="Decrease stock"><Minus className="h-4 w-4" /></button>
-                      <span className="min-w-8 text-center text-sm font-bold text-slate-900">{item.stockQty}</span>
-                      <button type="button" onClick={() => handleAdjustStock(item, 1)} className="grid h-10 w-10 place-items-center rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50" aria-label="Increase stock"><Plus className="h-4 w-4" /></button>
-                      <button type="button" onClick={() => handleDeleteItem(item.id)} className="ml-1 grid h-10 w-10 place-items-center rounded-xl border border-rose-200 bg-white text-rose-600 hover:bg-rose-50" aria-label="Delete item"><Trash2 className="h-4 w-4" /></button>
+                      <button type="button" onClick={() => handleAdjustStock(item, -1)} className="grid h-11 w-11 place-items-center rounded-xl border border-[#D8CBB8] bg-white text-[#1C1915] hover:bg-[#F3EEE6]" aria-label="Decrease stock"><Minus className="h-4 w-4" /></button>
+                      <span className="min-w-8 text-center text-sm font-bold tabular-nums text-[#1C1915]">{item.stockQty}</span>
+                      <button type="button" onClick={() => handleAdjustStock(item, 1)} className="grid h-11 w-11 place-items-center rounded-xl border border-[#D8CBB8] bg-white text-[#1C1915] hover:bg-[#F3EEE6]" aria-label="Increase stock"><Plus className="h-4 w-4" /></button>
+                      <button type="button" onClick={() => handleDeleteItem(item.id)} className="ml-1 grid h-11 w-11 place-items-center rounded-xl border border-rose-200 bg-white text-rose-600 hover:bg-rose-50" aria-label="Delete item"><Trash2 className="h-4 w-4" /></button>
                     </div>
                   </div>
                 ))}
@@ -485,9 +485,9 @@ export default function ThelaDashboard() {
                   <MapPin className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                   <input type="text" value={area} onChange={(e) => setArea(e.target.value)} placeholder="Area / Locality (e.g. Main Market)" className="h-11 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-3.5 text-sm outline-none focus:border-slate-900" />
                 </div>
-                <div className="flex gap-2">
-                  <input type="text" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Street / Landmark" className="h-11 flex-1 rounded-xl border border-slate-200 bg-white px-3.5 text-sm outline-none focus:border-slate-900" />
-                  <button type="submit" disabled={savingArea} className="h-11 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60">
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <input type="text" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Street / Landmark" className="h-11 flex-1 rounded-xl border border-[#D8CBB8] bg-white px-3.5 text-sm outline-none focus:border-[#7C5E3C]" />
+                  <button type="submit" disabled={savingArea} className="h-11 rounded-xl bg-[#1C1915] px-5 text-sm font-semibold text-[#FAF7F2] hover:bg-[#332D26] disabled:opacity-60">
                     {savingArea ? "Saving…" : "Save Area"}
                   </button>
                 </div>

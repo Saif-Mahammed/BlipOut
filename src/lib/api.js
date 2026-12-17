@@ -99,12 +99,16 @@ export const api = {
     ? { headers: { Authorization: `Bearer ${token}` } }
     : undefined)),
   setProfileRole: (role) => data(http.post("/api/v1/profile/role", { role })),
-  updateProfile: (body = {}) => {
+  updateProfile: async (body = {}) => {
     const { name, ...profile } = body;
-    return data(http.patch("/api/v1/profile/me", {
+    const result = await data(http.patch("/api/v1/profile/me", {
       ...profile,
       ...(name !== undefined ? { fullName: name } : {}),
     }));
+    if (result?.token) {
+      localStorage.setItem(TOKEN_KEY, result.token);
+    }
+    return result;
   },
   deleteAccount: (body = {}) => data(http.post("/api/v1/support/account-deletion", body)),
   session: async () => {

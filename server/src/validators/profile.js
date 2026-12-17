@@ -14,6 +14,7 @@ const savedLocationSchema = z.object({
 
 export const updateProfileSchema = z.object({
   fullName: z.string().trim().min(2).max(120).optional(),
+  name: z.string().trim().min(2).max(120).optional(),
   email: z.string().trim().email().optional(),
   phone: z
     .string()

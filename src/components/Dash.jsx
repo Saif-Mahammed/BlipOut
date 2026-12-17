@@ -41,12 +41,17 @@ export const Toggle = ({ label, checked, onChange, disabled, testid }) => (
   </label>
 );
 
-export const Panel = ({ title, meta, children, testid }) => (
-  <section data-testid={testid} className="min-w-0 rounded-2xl border border-slate-200 bg-white shadow-card">
-    {title && (
-      <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-        <h2 className="text-base font-semibold tracking-tight text-slate-900">{title}</h2>
-        {meta && <span className="text-xs text-slate-500">{meta}</span>}
+export const Panel = ({ title, meta, right, children, testid }) => (
+  <section data-testid={testid} className="min-w-0 rounded-2xl border border-[#E5DDD0] bg-white shadow-card">
+    {(title || meta || right) && (
+      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#EDE6DA] px-4 py-3.5 sm:px-5 sm:py-4">
+        {title && <h2 className="text-base font-semibold tracking-tight text-[#1C1915]">{title}</h2>}
+        {(meta || right) && (
+          <div className="flex flex-wrap items-center gap-2.5">
+            {meta && <span className="text-xs text-[#6B6155]">{meta}</span>}
+            {right}
+          </div>
+        )}
       </div>
     )}
     {children}
@@ -56,11 +61,11 @@ export const Panel = ({ title, meta, children, testid }) => (
 export const KindBadge = ({ kind }) => <Badge tone="slate">{kind === "pickup" ? "Pickup" : "Delivery"}</Badge>;
 
 export const SubTabs = ({ tabs, value, onChange, prefix }) => (
-  <div role="tablist" className="no-scrollbar -mx-4 flex snap-x gap-2 overflow-x-auto px-4 [mask-image:linear-gradient(to_right,#000_85%,transparent)] sm:mx-0 sm:px-0 sm:[mask-image:none]">
+  <div role="tablist" className="no-scrollbar -mx-4 flex snap-x gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
     {tabs.map(([k, l, n]) => (
       <button key={k} type="button" role="tab" aria-selected={value === k} data-testid={`${prefix}-${k}`} onClick={() => onChange(k)}
-        className={`flex h-9 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors ${value === k ? "bg-slate-900 text-white" : "border border-slate-200 bg-white text-slate-600 hover:text-slate-900"}`}>
-        {l}{n != null && <span className={`rounded-full px-1.5 text-[11px] tabular-nums ${value === k ? "bg-white/15" : "bg-slate-100"}`}>{n}</span>}
+        className={`flex h-11 shrink-0 snap-start items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors ${value === k ? "bg-[#1C1915] text-[#FAF7F2] shadow-card" : "border border-[#E5DDD0] bg-white text-[#5C5347] hover:border-[#D8CBB8] hover:text-[#1C1915]"}`}>
+        {l}{n != null && <span className={`rounded-full px-1.5 text-[11px] tabular-nums ${value === k ? "bg-white/15 text-[#FAF7F2]" : "bg-[#F3EEE6] text-[#5C5347]"}`}>{n}</span>}
       </button>
     ))}
   </div>

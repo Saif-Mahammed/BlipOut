@@ -19,17 +19,17 @@ const Group = ({ g, setQty, mode, setMode, onNavigate }) => (
     </div>
     <div className="px-4 pt-3">
       {g.deliveryEnabled ? (
-        <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
+        <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#EFE8DC] p-1">
           {[["delivery", "Store-arranged", Bike], ["pickup", "Store Pickup", Store]].map(([k, l, Icon]) => (
-            <button key={k} data-testid={`fulfillment-${g.storeId}-${k}`} onClick={() => setMode(k)}
-              className={`flex h-9 items-center justify-center gap-1.5 rounded-lg text-xs font-medium transition-colors sm:text-sm ${mode === k ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-900"}`}>
+            <button type="button" key={k} data-testid={`fulfillment-${g.storeId}-${k}`} onClick={() => setMode(k)}
+              className={`flex h-11 items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-colors sm:text-sm ${mode === k ? "bg-white text-[#1C1915] shadow-sm" : "text-[#5C5347] hover:text-[#1C1915]"}`}>
               <Icon className="h-4 w-4" />{l}
             </button>
           ))}
         </div>
       ) : (
-        <div data-testid={`fulfillment-${g.storeId}-locked`} className="flex h-11 items-center gap-2 rounded-xl bg-slate-100 px-3 text-sm font-medium text-slate-700">
-          <Lock className="h-3.5 w-3.5 text-slate-400" /> Store Pickup
+        <div data-testid={`fulfillment-${g.storeId}-locked`} className="flex h-11 items-center gap-2 rounded-xl bg-[#F3EEE6] px-3 text-sm font-medium text-[#1C1915]">
+          <Lock className="h-3.5 w-3.5 text-[#7C5E3C]" /> Store Pickup
         </div>
       )}
     </div>
@@ -42,14 +42,14 @@ const Group = ({ g, setQty, mode, setMode, onNavigate }) => (
     </div>}
     <ul className="divide-y divide-slate-100">
       {g.lines.map(({ product: p, qty }) => (
-        <li key={p.id} data-testid={`cart-line-${p.id}`} className="flex items-center gap-3 px-4 py-3">
+        <li key={p.id} data-testid={`cart-line-${p.id}`} className="flex flex-wrap items-center gap-3 px-4 py-3 sm:flex-nowrap">
           <Img src={p.image} name={p.name} className="h-12 w-12 shrink-0 rounded-xl" />
           <div className="min-w-0 flex-1">
-            <Link to={`/s/${g.storeId}/p/${p.id}`} onClick={onNavigate} className="block truncate text-sm font-medium text-slate-900 hover:underline">{p.name}</Link>
-            <p className="text-xs tabular-nums text-slate-500">{qty} × {inr(p.price)}</p>
-            <p className="text-xs text-slate-500">{Number(p.stockQty) > 0 ? `${p.stockQty} available` : "Out of stock"}</p>
+            <Link to={`/s/${g.storeId}/p/${p.id}`} onClick={onNavigate} className="block truncate text-sm font-medium text-[#1C1915] hover:underline">{p.name}</Link>
+            <p className="text-xs tabular-nums text-[#5C5347]">{qty} × {inr(p.price)}</p>
+            <p className="text-xs text-[#6B6155]">{Number(p.stockQty) > 0 ? `${p.stockQty} available` : "Out of stock"}</p>
           </div>
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="ml-auto flex shrink-0 items-center gap-1.5">
             <Stepper qty={qty} maxQty={Number(p.stockQty) || 0} onChange={(q) => setQty(p, q)} testid={`cart-${p.id}`} />
             <button
               type="button"
@@ -57,7 +57,7 @@ const Group = ({ g, setQty, mode, setMode, onNavigate }) => (
               aria-label={`Remove ${p.name} from cart`}
               title={`Remove ${p.name}`}
               onClick={() => { setQty(p, 0); toast.success(`Removed ${p.name} from cart`); }}
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-rose-200 bg-rose-50 text-rose-600 transition-colors hover:bg-rose-100 hover:text-rose-700"
+              className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-rose-200 bg-rose-50 text-rose-600 transition-colors hover:bg-rose-100 hover:text-rose-700"
             >
               <Trash2 className="h-4 w-4" />
             </button>

@@ -55,24 +55,24 @@ export const StatusBadge = ({ status, testid }) => {
 
 export const Stepper = ({ qty, onChange, testid, disabled, maxQty = Number.MAX_SAFE_INTEGER }) =>
   qty ? (
-    <div className="flex h-9 shrink-0 items-center rounded-full bg-slate-900 text-white">
-      <button type="button" data-testid={`${testid}-dec`} onClick={() => onChange(qty - 1)} className="grid h-9 w-9 place-items-center rounded-full hover:bg-slate-800 transition-colors" aria-label={qty === 1 ? "Remove" : "Decrease"}><Minus className="h-3.5 w-3.5" /></button>
+    <div className="flex h-10 shrink-0 items-center rounded-full bg-[#1C1915] text-[#FAF7F2]">
+      <button type="button" data-testid={`${testid}-dec`} onClick={() => onChange(qty - 1)} className="grid h-10 w-10 place-items-center rounded-full hover:bg-[#332D26] transition-colors" aria-label={qty === 1 ? "Remove" : "Decrease"}><Minus className="h-3.5 w-3.5" /></button>
       <span data-testid={`${testid}-qty`} aria-live="polite" className="min-w-5 text-center text-sm font-semibold tabular-nums">{qty}</span>
-      <button type="button" data-testid={`${testid}-inc`} disabled={disabled || qty >= maxQty} onClick={() => onChange(qty + 1)} className="grid h-9 w-9 place-items-center rounded-full transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40" aria-label="Increase"><Plus className="h-3.5 w-3.5" /></button>
+      <button type="button" data-testid={`${testid}-inc`} disabled={disabled || qty >= maxQty} onClick={() => onChange(qty + 1)} className="grid h-10 w-10 place-items-center rounded-full transition-colors hover:bg-[#332D26] disabled:cursor-not-allowed disabled:opacity-40" aria-label="Increase"><Plus className="h-3.5 w-3.5" /></button>
     </div>
   ) : (
     <button type="button" data-testid={`${testid}-add`} disabled={disabled || maxQty < 1} onClick={() => onChange(1)}
-      className="h-9 shrink-0 rounded-full border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-900 hover:border-slate-900 disabled:opacity-40 transition-colors">
+      className="h-10 shrink-0 rounded-full border border-[#D8CBB8] bg-white px-4 text-sm font-semibold text-[#1C1915] hover:border-[#1C1915] hover:bg-[#F3EEE6] disabled:opacity-40 transition-colors">
       Add
     </button>
   );
 
 export const ErrorState = ({ message, onRetry, testid = "error-state" }) => (
-  <div data-testid={testid} className="flex flex-col items-center rounded-2xl border border-slate-200 bg-white shadow-card px-6 py-12 text-center">
-    <p className="text-sm font-medium text-slate-900">Something went wrong</p>
-    <p className="mt-1 max-w-sm text-sm text-slate-500">{message}</p>
+  <div data-testid={testid} className="flex flex-col items-center rounded-2xl border border-[#E5DDD0] bg-white shadow-card px-6 py-12 text-center">
+    <p className="text-sm font-medium text-[#1C1915]">Something went wrong</p>
+    <p className="mt-1 max-w-sm text-sm text-[#5C5347]">{message}</p>
     {onRetry && (
-      <button data-testid={`${testid}-retry`} onClick={onRetry} className="mt-5 inline-flex h-9 items-center gap-2 rounded-full bg-slate-900 px-4 text-sm font-medium text-white hover:bg-slate-800 transition-colors">
+      <button type="button" data-testid={`${testid}-retry`} onClick={onRetry} className="mt-5 inline-flex h-11 items-center gap-2 rounded-full bg-[#1C1915] px-5 text-sm font-medium text-[#FAF7F2] hover:bg-[#332D26] transition-colors">
         <RefreshCw className="h-3.5 w-3.5" /> Try again
       </button>
     )}

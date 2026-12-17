@@ -4,13 +4,16 @@ import {
   updateProfile,
 } from "../services/profile-service.js";
 import { getConfigValue } from "../services/platform-config-service.js";
+import { signLocalAccessToken } from "../auth/local-auth-provider.js";
+import { setSessionCookie } from "../auth/session-cookie.js";
 import { query } from "../db/pool.js";
 import { sanitizeText } from "../lib/sanitize.js";
 
 function sanitizeProfileInput(input) {
+  const rawName = input.fullName ?? input.name;
   return {
     ...input,
-    fullName: sanitizeText(input.fullName),
+    ...(typeof rawName === "string" ? { fullName: sanitizeText(rawName) } : {}),
     address: sanitizeText(input.address),
     preferredPayment: sanitizeText(input.preferredPayment),
     savedLocations: Array.isArray(input.savedLocations)
@@ -35,11 +38,19 @@ export async function getCurrentSessionProfile(req, res) {
 
 export async function updateCurrentSessionProfile(req, res) {
   const profile = await updateProfile(req.auth.profile.id, sanitizeProfileInput(req.body));
+  let token = null;
+  try {
+    token = signLocalAccessToken(profile);
+    setSessionCookie(res, token);
+  } catch {
+    // Keep going when local JWT is not active (e.g. dev bypass tests)
+  }
 
   res.json({
     success: true,
     data: {
       profile,
+      ...(token ? { token } : {}),
     },
   });
 }

@@ -72,10 +72,10 @@ export const RatingDialog = ({ order, open, onOpenChange, onDone }) => {
           <DialogTitle className="text-lg font-semibold tracking-tight">Rate your order</DialogTitle>
           <DialogDescription>How was order #{order.code}?</DialogDescription>
         </DialogHeader>
-        <div className="flex justify-center gap-2">
+        <div className="flex justify-center gap-1.5">
           {[1, 2, 3, 4, 5].map((n) => (
-            <button key={n} data-testid={`rating-star-${n}`} onClick={() => setStars(n)} aria-label={`${n} stars`}>
-              <Star className={`h-8 w-8 transition-colors ${n <= stars ? "fill-slate-900 text-slate-900" : "text-slate-300"}`} />
+            <button type="button" key={n} data-testid={`rating-star-${n}`} onClick={() => setStars(n)} aria-label={`${n} stars`} className="grid h-11 w-11 place-items-center rounded-xl transition-transform hover:bg-[#F3EEE6] active:scale-95">
+              <Star className={`h-7 w-7 transition-colors ${n <= stars ? "fill-[#C2620C] text-[#C2620C]" : "text-[#C6B9A6]"}`} />
             </button>
           ))}
         </div>
@@ -117,7 +117,7 @@ export const AiOrderStatus = ({ order, onChanged }) => {
       {cancellable && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 p-3">
         <p data-testid="autocancel-note" className="text-xs text-slate-600">{order.autoCancelAt ? `If the store doesn't accept by ${new Date(order.autoCancelAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}, BlipOut cancels the order and starts the refund automatically.` : "BlipOut automatically cancels unaccepted orders and starts the refund."}</p>
-          <Btn data-testid="cancel-order-btn" variant="secondary" disabled={busy} onClick={() => setConfirmOpen(true)} className="h-9"><XCircle className="h-4 w-4" />{busy ? "Cancelling…" : "Cancel order"}</Btn>
+          <Btn data-testid="cancel-order-btn" variant="secondary" disabled={busy} onClick={() => setConfirmOpen(true)} className="h-11"><XCircle className="h-4 w-4" />{busy ? "Cancelling…" : "Cancel order"}</Btn>
         </div>
       )}
       <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>

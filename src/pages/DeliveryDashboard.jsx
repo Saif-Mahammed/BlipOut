@@ -66,7 +66,7 @@ export default function DeliveryDashboard() {
   return (
     <Shell
       testid="page-delivery"
-      title={user?.full_name ? `Hi, ${user.full_name.split(" ")[0]}` : "Delivery Dashboard"}
+      title={user?.name || user?.full_name ? `Hi, ${(user.name || user.full_name).split(" ")[0]}` : "Delivery Dashboard"}
       subtitle="View your assigned store deliveries and confirm drop-offs."
     >
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5DDD0] bg-white p-4">
@@ -83,7 +83,7 @@ export default function DeliveryDashboard() {
           <button
             type="button"
             onClick={toggleAvailability}
-            className={`h-9 rounded-xl px-3.5 text-xs font-semibold transition-colors ${available ? "bg-emerald-600 text-white" : "border border-[#E5DDD0] bg-[#FAF7F2] text-[#1C1915]"}`}
+            className={`h-11 rounded-xl px-4 text-xs font-semibold transition-colors ${available ? "bg-emerald-600 text-white hover:bg-emerald-700" : "border border-[#E5DDD0] bg-[#FAF7F2] text-[#1C1915] hover:bg-[#F3EEE6]"}`}
           >
             {available ? "Online" : "Offline"}
           </button>
@@ -91,7 +91,7 @@ export default function DeliveryDashboard() {
             type="button"
             onClick={() => orders.reload()}
             aria-label="Refresh deliveries"
-            className="grid h-9 w-9 place-items-center rounded-xl border border-[#E5DDD0] bg-[#FAF7F2] text-[#1C1915]"
+            className="grid h-11 w-11 place-items-center rounded-xl border border-[#E5DDD0] bg-[#FAF7F2] text-[#1C1915] hover:bg-[#F3EEE6]"
           >
             <RefreshCw className="h-4 w-4" />
           </button>
@@ -131,12 +131,12 @@ export default function DeliveryDashboard() {
 
                   <div className="flex flex-wrap items-center gap-2 pt-1">
                     {o.customerPhone && (
-                      <a href={`tel:${o.customerPhone}`} className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#E5DDD0] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#1C1915]">
+                      <a href={`tel:${o.customerPhone}`} className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-[#E5DDD0] bg-[#FAF7F2] px-3.5 text-xs font-semibold text-[#1C1915] hover:bg-[#EFE8DC]">
                         <Phone className="h-3.5 w-3.5" />Call Customer
                       </a>
                     )}
                     {o.status !== "out_for_delivery" && (
-                      <Btn disabled={busyId === o.id} onClick={() => markOutForDelivery(o)} className="h-9 bg-[#1C1915] text-white hover:bg-[#332D26]">
+                      <Btn disabled={busyId === o.id} onClick={() => markOutForDelivery(o)} className="h-11 bg-[#1C1915] text-white hover:bg-[#332D26]">
                         Start Delivery
                       </Btn>
                     )}
@@ -147,9 +147,9 @@ export default function DeliveryDashboard() {
                           value={otps[o.id] || ""}
                           onChange={(e) => setOtps((prev) => ({ ...prev, [o.id]: e.target.value }))}
                           placeholder="Delivery OTP"
-                          className="h-9 w-32 rounded-xl border border-[#E5DDD0] bg-[#FAF7F2] px-3 text-xs text-[#1C1915] outline-none focus:border-[#7C5E3C]"
+                          className="h-11 w-36 rounded-xl border border-[#E5DDD0] bg-[#FAF7F2] px-3 text-sm text-[#1C1915] outline-none focus:border-[#7C5E3C]"
                         />
-                        <Btn disabled={busyId === o.id} onClick={() => completeDelivery(o)} className="h-9 bg-emerald-700 text-white hover:bg-emerald-800">
+                        <Btn disabled={busyId === o.id} onClick={() => completeDelivery(o)} className="h-11 bg-emerald-700 text-white hover:bg-emerald-800">
                           <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />Verify & Deliver
                         </Btn>
                       </div>

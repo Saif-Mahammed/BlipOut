@@ -30,15 +30,15 @@ const ItemCard = ({ item, busy, onReserve }) => {
           <p className={`text-xs font-medium ${soldOut ? "text-rose-700" : "text-emerald-700"}`}>{soldOut ? "Sold out" : `${item.stockQty} ${item.unit} left`}</p>
         </div>
       </div>
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-        <div className="flex items-center gap-1">
-          <button type="button" aria-label="Decrease quantity" disabled={qty <= 1} onClick={() => setQty(qty - 1)} className="grid h-9 w-9 place-items-center rounded-lg border border-slate-200 disabled:opacity-40"><Minus className="h-3.5 w-3.5" /></button>
-          <span className="min-w-7 text-center text-sm font-semibold tabular-nums">{qty}</span>
-          <button type="button" aria-label="Increase quantity" disabled={qty >= max} onClick={() => setQty(qty + 1)} className="grid h-9 w-9 place-items-center rounded-lg border border-slate-200 disabled:opacity-40"><Plus className="h-3.5 w-3.5" /></button>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#EDE6DA] pt-3">
+        <div className="flex items-center gap-1.5">
+          <button type="button" aria-label="Decrease quantity" disabled={qty <= 1} onClick={() => setQty(qty - 1)} className="grid h-11 w-11 place-items-center rounded-xl border border-[#D8CBB8] text-[#1C1915] hover:bg-[#F3EEE6] disabled:opacity-40"><Minus className="h-4 w-4" /></button>
+          <span className="min-w-7 text-center text-sm font-semibold tabular-nums text-[#1C1915]">{qty}</span>
+          <button type="button" aria-label="Increase quantity" disabled={qty >= max} onClick={() => setQty(qty + 1)} className="grid h-11 w-11 place-items-center rounded-xl border border-[#D8CBB8] text-[#1C1915] hover:bg-[#F3EEE6] disabled:opacity-40"><Plus className="h-4 w-4" /></button>
         </div>
-        <div className="flex gap-1.5">
-          <button type="button" data-testid={`thela-reserve-${item.id}`} disabled={busy || soldOut} onClick={() => onReserve(item, qty, "razorpay")} className="inline-flex h-9 items-center gap-1 rounded-xl bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"><Zap className="h-3.5 w-3.5" />{busy ? "Reserving…" : "Reserve ₹5"}</button>
-          <button type="button" data-testid={`thela-reserve-wallet-${item.id}`} disabled={busy || soldOut} onClick={() => onReserve(item, qty, "wallet")} className="inline-flex h-9 items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50"><Wallet className="h-3.5 w-3.5" />Wallet</button>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" data-testid={`thela-reserve-${item.id}`} disabled={busy || soldOut} onClick={() => onReserve(item, qty, "razorpay")} className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-[#1C1915] px-3.5 text-xs font-semibold text-[#FAF7F2] hover:bg-[#332D26] disabled:opacity-50"><Zap className="h-3.5 w-3.5" />{busy ? "Reserving…" : "Reserve ₹5"}</button>
+          <button type="button" data-testid={`thela-reserve-wallet-${item.id}`} disabled={busy || soldOut} onClick={() => onReserve(item, qty, "wallet")} className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-[#D8CBB8] bg-white px-3 text-xs font-semibold text-[#1C1915] hover:bg-[#F3EEE6] disabled:opacity-50"><Wallet className="h-3.5 w-3.5" />Wallet</button>
         </div>
       </div>
     </div>

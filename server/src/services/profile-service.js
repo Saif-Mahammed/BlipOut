@@ -190,7 +190,10 @@ export async function ensureProfileFromClaims(claims) {
       on conflict (auth_subject)
       do update set
         email = coalesce(nullif(profiles.email, ''), excluded.email),
-        full_name = coalesce(nullif(profiles.full_name, ''), excluded.full_name)
+        full_name = coalesce(
+          nullif(nullif(regexp_replace(coalesce(profiles.full_name, ''), '^User #[0-9A-Za-z]+$', ''), ''), 'BlipOut User'),
+          excluded.full_name
+        )
       where profiles.deleted_at is null
         and coalesce(profiles.is_active, true) = true
       returning *

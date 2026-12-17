@@ -21,14 +21,14 @@ const Nav = () => {
           <a href="#sellers" className="hover:text-slate-900">For shops & street carts</a>
           <Link to="/shop" className="hover:text-slate-900">Explore stores</Link>
         </nav>
-        <div className="ml-auto flex items-center gap-1 sm:gap-2">
+        <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
           <LangSwitch />
           {isAuthed ? (
-            <Link to="/shop" data-testid="landing-open-app" className="inline-flex h-10 items-center rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800">Open BlipOut</Link>
+            <Link to="/shop" data-testid="landing-open-app" className="inline-flex h-11 items-center whitespace-nowrap rounded-xl bg-[#1C1915] px-3.5 text-sm font-semibold text-[#FAF7F2] hover:bg-[#332D26] sm:px-4">Open BlipOut</Link>
           ) : (
             <>
-              <Link to="/login" data-testid="landing-signin" className="inline-flex h-10 items-center rounded-xl px-3 text-sm font-semibold text-slate-900 hover:bg-slate-100 sm:px-4">Sign in</Link>
-              <Link to="/login?mode=signup" data-testid="landing-signup" className="inline-flex h-10 items-center rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800">Sign up</Link>
+              <Link to="/login" data-testid="landing-signin" className="inline-flex h-11 items-center whitespace-nowrap rounded-xl px-2.5 text-sm font-semibold text-[#1C1915] hover:bg-[#F3EEE6] sm:px-4">Sign in</Link>
+              <Link to="/login?mode=signup" data-testid="landing-signup" className="inline-flex h-11 items-center whitespace-nowrap rounded-xl bg-[#1C1915] px-3.5 text-sm font-semibold text-[#FAF7F2] hover:bg-[#332D26] sm:px-4">Sign up</Link>
             </>
           )}
         </div>
@@ -60,10 +60,10 @@ const HeroVisual = () => (
     <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
       <span className="relative grid h-12 w-12 place-items-center rounded-full bg-slate-900 text-white ring-8 ring-white shadow-card-hover"><MapPin className="h-5 w-5" /></span>
     </div>
-    <Pin className="float-a left-[14%] top-[22%]" label="Shop" />
-    <Pin className="float-b right-[10%] top-[30%]" label="Street Cart · Live Location" tone="gold" live />
-    <Pin className="float-b bottom-[20%] left-[20%]" label="Pickup" />
-    <Pin className="float-a bottom-[14%] right-[16%]" label="Delivery" />
+    <Pin className="float-a left-[6%] top-[18%] sm:left-[14%] sm:top-[22%]" label="Shop" />
+    <Pin className="float-b right-[6%] top-[30%] sm:right-[10%]" label="Street Cart · Live" tone="gold" live />
+    <Pin className="float-b bottom-[22%] left-[8%] sm:bottom-[20%] sm:left-[20%]" label="Pickup" />
+    <Pin className="float-a bottom-[14%] right-[8%] sm:right-[16%]" label="Delivery" />
     <span className="absolute bottom-5 left-1/2 -translate-x-1/2 rounded-full bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white">Within 10 km of you</span>
   </div>
 );
@@ -99,7 +99,7 @@ export default function Landing() {
   const textY = useTransform(scrollY, [0, 700], [0, 40]);
   const blobY = useTransform(scrollY, [0, 700], [0, 160]);
   return (
-    <div data-testid="page-landing" className="min-h-screen bg-[#FAF7F2] text-slate-700">
+    <div data-testid="page-landing" className="min-h-screen overflow-x-hidden bg-[#FAF7F2] text-slate-700">
       <Nav />
       <section className="relative overflow-hidden">
         <motion.div style={{ y: blobY }} className="pointer-events-none absolute -right-40 -top-40 h-[520px] w-[520px] rounded-full bg-indigo-300/25 blur-3xl" />

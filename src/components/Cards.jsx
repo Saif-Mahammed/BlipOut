@@ -11,8 +11,8 @@ export const FavButton = ({ id, className = "" }) => {
   const { favs, toggleFav } = useShop();
   const on = favs.includes(id);
   return (
-    <button data-testid={`fav-btn-${id}`} aria-label={on ? "Remove favourite" : "Save favourite"} aria-pressed={on} onClick={(e) => { e.stopPropagation(); toggleFav(id); }}
-      className={`grid h-9 w-9 place-items-center rounded-full bg-white/90 shadow-card backdrop-blur transition-transform hover:scale-110 active:scale-90 ${className}`}>
+    <button type="button" data-testid={`fav-btn-${id}`} aria-label={on ? "Remove favourite" : "Save favourite"} aria-pressed={on} onClick={(e) => { e.stopPropagation(); toggleFav(id); }}
+      className={`grid h-11 w-11 place-items-center rounded-full bg-white/95 shadow-card backdrop-blur transition-transform hover:scale-105 active:scale-95 ${className}`}>
       <Heart className={`h-4 w-4 transition-colors ${on ? "fill-rose-500 text-rose-500" : "text-slate-700"}`} />
     </button>
   );
@@ -69,7 +69,7 @@ export const StoreCard = ({ s, fullWidth = false }) => {
   const [reviews, setReviews] = useState(false);
   return (
     <div data-testid={`store-card-${s.id}`}
-      className={`group flex shrink-0 snap-start flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card transition-[border-color,box-shadow,transform] duration-300 hover:-translate-y-0.5 hover:shadow-card-hover sm:w-80 ${fullWidth ? "w-full" : "w-[min(18rem,80vw)]"}`}>
+      className={`group flex shrink-0 snap-start flex-col overflow-hidden rounded-2xl border border-[#E5DDD0] bg-white shadow-card transition-[border-color,box-shadow,transform] duration-300 hover:-translate-y-0.5 hover:border-[#D8CBB8] hover:shadow-card-hover sm:w-80 md:w-full ${fullWidth ? "w-full md:max-w-md" : "w-[min(18.5rem,82vw)]"}`}>
       <div className="relative">
         <Link to={`/s/${s.id}`} aria-label={`Open ${s.name}`}><Img src={s.image} name={s.name} className="aspect-[16/9] w-full" fallback={<StoreCover s={s} />} /></Link>
         <span className="notranslate absolute -bottom-6 left-4 grid h-12 w-12 place-items-center rounded-xl border-[3px] border-white bg-slate-900 text-sm font-bold tracking-tight text-white shadow-card">{initials(s.name)}</span>
@@ -90,20 +90,20 @@ export const StoreCard = ({ s, fullWidth = false }) => {
           {s.isSponsored && <span data-testid={`store-sponsored-${s.id}`} className="inline-flex items-center rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-600/15">Sponsored</span>}
         </div>
         <SpecialsStrip s={s} testid={`store-specials-${s.id}`} />
-        <div className="mt-auto grid pt-4 grid-cols-2 gap-2">
+        <div className="mt-auto grid grid-cols-2 gap-2 pt-4">
           {hasCoords ? (
             <a data-testid={`store-directions-${s.id}`} href={directionsUrl(s.lat, s.lng)} target="_blank" rel="noreferrer"
-              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-slate-900 text-sm font-semibold text-white hover:bg-slate-800 active:scale-[0.98] transition-[background-color,transform]">
-              <Navigation className="h-4 w-4" />Get Directions
+              className="inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#1C1915] px-2 text-xs font-semibold text-[#FAF7F2] hover:bg-[#332D26] active:scale-[0.98] transition-[background-color,transform] sm:text-sm">
+              <Navigation className="h-4 w-4 shrink-0" />Get Directions
             </a>
           ) : (
-            <span data-testid={`store-directions-${s.id}`} aria-disabled className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-slate-900/40 text-sm font-semibold text-white">
-              <Navigation className="h-4 w-4" />Get Directions
+            <span data-testid={`store-directions-${s.id}`} aria-disabled className="inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#1C1915]/40 px-2 text-xs font-semibold text-[#FAF7F2] sm:text-sm">
+              <Navigation className="h-4 w-4 shrink-0" />Get Directions
             </span>
           )}
           <Link to={`/s/${s.id}`} data-testid={`store-browse-${s.id}`}
-            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-100 text-sm font-semibold text-slate-900 transition-[background-color,transform] hover:bg-slate-200 active:scale-[0.98]">
-            <StoreIcon className="h-4 w-4" />{s.vendorType === "thela" ? "View cart" : "Visit store"}
+            className="inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5DDD0] bg-[#F3EEE6] px-2 text-xs font-semibold text-[#1C1915] transition-[background-color,transform] hover:bg-[#EFE8DC] active:scale-[0.98] sm:text-sm">
+            <StoreIcon className="h-4 w-4 shrink-0" />{s.vendorType === "thela" ? "View cart" : "Visit store"}
           </Link>
         </div>
       </div>
@@ -121,18 +121,18 @@ export const ProductCard = ({ p, store }) => {
     if (qty > stockQty) setQty(p, stockQty, store);
   }, [p, qty, setQty, stockQty, store]);
   return (
-    <div data-testid={`product-card-${p.id}`} className="group flex flex-col rounded-2xl border border-slate-200 bg-white p-2.5 shadow-card transition-[box-shadow,transform] duration-300 hover:-translate-y-0.5 hover:shadow-card-hover">
+    <div data-testid={`product-card-${p.id}`} className="group flex flex-col rounded-2xl border border-[#E5DDD0] bg-white p-2.5 shadow-card transition-[border-color,box-shadow,transform] duration-300 hover:-translate-y-0.5 hover:border-[#D8CBB8] hover:shadow-card-hover">
       <Link to={href} data-testid={`product-link-${p.id}`} aria-label={p.name}><Img src={p.image} name={p.name} className="aspect-square w-full rounded-xl" /></Link>
       <div className="flex flex-1 flex-col px-1 pt-3">
-        <Link to={href} className="line-clamp-2 min-h-[2.5rem] break-words text-sm font-medium leading-5 text-slate-900 hover:underline">{p.name}</Link>
-        {p.unit && <p className="mt-0.5 text-xs text-slate-500">{p.unit}</p>}
-        <p data-testid={`product-stock-${p.id}`} className={`mt-1 text-xs ${stockQty > 0 ? "text-slate-500" : "font-medium text-rose-700"}`}>
+        <Link to={href} className="line-clamp-2 min-h-[2.5rem] break-words text-sm font-medium leading-5 text-[#1C1915] hover:underline">{p.name}</Link>
+        {p.unit && <p className="mt-0.5 text-xs text-[#6B6155]">{p.unit}</p>}
+        <p data-testid={`product-stock-${p.id}`} className={`mt-1 text-xs ${stockQty > 0 ? "text-[#6B6155]" : "font-medium text-rose-700"}`}>
           {stockQty > 0 ? `${stockQty} available` : "Out of stock"}
         </p>
-        <div className="mt-auto flex items-end justify-between gap-2 pt-3">
+        <div className="mt-auto flex flex-wrap items-end justify-between gap-2 pt-3">
           <div>
-            <p data-testid={`product-price-${p.id}`} className="text-sm font-semibold tabular-nums text-slate-900">{inr(p.price)}</p>
-            {p.mrp > p.price && <p className="text-[11px] tabular-nums text-slate-400 line-through">{inr(p.mrp)}</p>}
+            <p data-testid={`product-price-${p.id}`} className="text-sm font-semibold tabular-nums text-[#1C1915]">{inr(p.price)}</p>
+            {p.mrp > p.price && <p className="text-[11px] tabular-nums text-[#8F8476] line-through">{inr(p.mrp)}</p>}
           </div>
           <Stepper qty={Math.min(qty, stockQty)} maxQty={stockQty} disabled={!p.inStock || stockQty < 1} onChange={(q) => setQty(p, q, store)} testid={`product-${p.id}`} />
         </div>
