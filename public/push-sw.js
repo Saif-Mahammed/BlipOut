@@ -22,19 +22,27 @@ self.addEventListener("push", (event) => {
 
   const title = payload.title || "BlipOut update";
   const data = payload.data || {};
+  const isCall = data.call === true || data.event === "dispute_seller_call_reminder" || data.type === "incoming_call";
+  const targetUrl = isCall && !data.url ? "/store?tab=settlements&answerCall=1" : getNotificationUrl(data);
+
   event.waitUntil(
     self.registration.showNotification(title, {
       body: payload.body || "Open BlipOut to see the latest update.",
       icon: "/blipout-logo.png",
       badge: "/blipout-logo.png",
-      tag: data.orderId ? `order-${data.orderId}` : data.event || title,
-      data: { url: getNotificationUrl(data) },
+      tag: isCall ? `call-${data.disputeId || data.orderId || "aria"}` : (data.orderId ? `order-${data.orderId}` : data.event || title),
+      requireInteraction: isCall,
+      renotify: isCall,
+      vibrate: isCall ? [400, 150, 400, 150, 400, 150, 400] : [200, 100, 200],
+      actions: isCall ? [{ action: "answer", title: "Answer Call" }, { action: "dismiss", title: "Dismiss" }] : [],
+      data: { url: targetUrl },
     }),
   );
 });
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
+  if (event.action === "dismiss") return;
   const targetUrl = getNotificationUrl(event.notification.data);
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {

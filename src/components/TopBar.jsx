@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
-import { MapPin, Search, ShoppingBag, Wallet, ChevronDown } from "lucide-react";
+import { MapPin, Search, ShoppingBag, Wallet, ChevronDown, Phone } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useShop } from "@/context/ShopContext";
@@ -9,6 +9,7 @@ import { inr, pickUser } from "@/lib/normalize";
 import { api, errorMessage } from "@/lib/api";
 import LangSwitch from "@/components/LangSwitch";
 import NotificationBell from "@/components/NotificationBell";
+import AriaCallModal from "@/components/AriaCallModal";
 import { toast } from "sonner";
 
 export const Logo = () => {
@@ -97,6 +98,7 @@ export default function TopBar() {
   const isStoreOwner = ["store_owner", "thela_vendor"].includes(role);
   const nav = useNavigate();
   const { pathname } = useLocation();
+  const [ariaOpen, setAriaOpen] = useState(false);
   const showSearch = !isStoreOwner && pathname === "/shop";
   return (
     <header data-testid="top-bar" className="sticky top-0 z-40 border-b border-slate-200 bg-white/85 backdrop-blur-xl">
@@ -139,6 +141,18 @@ export default function TopBar() {
             <ShoppingBag className="h-4 w-4" />
             {count > 0 ? <span data-testid="cart-count" className="tabular-nums">{count} · {inr(total)}</span> : <span className="hidden sm:inline">Cart</span>}
           </button>}
+          {isAuthed && (
+            <button
+              type="button"
+              data-testid="call-aria-btn"
+              onClick={() => setAriaOpen(true)}
+              aria-label="Call Aria"
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[#D8CBB8] bg-[#FAF7F2] px-2.5 text-xs font-semibold text-[#1C1915] hover:bg-[#EFE8DC] sm:px-3"
+            >
+              <Phone className="h-3.5 w-3.5 text-emerald-700" />
+              <span className="hidden sm:inline">Call Aria</span>
+            </button>
+          )}
           <LangSwitch />
           <NotificationBell />
           <AccountMenu />
@@ -151,6 +165,7 @@ export default function TopBar() {
             className="w-full bg-transparent text-sm outline-none placeholder:text-slate-400" />
         </label>
       </div>}
+      <AriaCallModal open={ariaOpen} onOpenChange={setAriaOpen} />
     </header>
   );
 }

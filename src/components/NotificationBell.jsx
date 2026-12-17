@@ -7,6 +7,7 @@ import { useShop } from "@/context/ShopContext";
 import { api, asList, errorMessage } from "@/lib/api";
 import { toNote } from "@/lib/normalize";
 import { enablePushNotifications, syncPushNotifications } from "@/lib/push";
+import { startRingtone } from "@/lib/voiceCall";
 import { when } from "@/components/Dash";
 
 const ICON = { refund: Sparkles, cancel: XCircle, ai: Sparkles, order: Package, special: Flame, community: MessageCircle, review: Star };
@@ -51,6 +52,20 @@ export default function NotificationBell({ dark = false }) {
 
   useEffect(() => {
     const ids = new Set(unread.map((n) => n.id));
+    const newCall = seen.current
+      ? unread.find((n) => !seen.current.has(n.id) && (n.type === "dispute_seller_call_reminder" || n.data?.call === true))
+      : null;
+    if (newCall) {
+      startRingtone();
+      if (canPush && perm === "granted") {
+        new Notification(newCall.title || "Incoming Call · Aria", {
+          body: newCall.body,
+          icon: "/blipout-logo.png",
+          tag: `call-${newCall.id}`,
+          requireInteraction: true,
+        });
+      }
+    }
     if (seen.current && perm === "granted" && !pushSubscribed && document.hidden)
       unread.filter((n) => !seen.current.has(n.id)).slice(0, 3).forEach((n) => new Notification(n.title, { body: n.body, icon: "/blipout-logo.png", tag: n.id }));
     seen.current = ids;
@@ -155,7 +170,7 @@ export default function NotificationBell({ dark = false }) {
               </button>
             )}
             {isAuthed && canPush && (perm === "default" || (perm === "granted" && !pushSubscribed)) && (
-              <button data-testid="notif-enable-push" disabled={pushBusy} onClick={enablePush} className="text-xs font-semibold text-indigo-700 hover:underline disabled:opacity-60">{pushBusy ? "Enabling…" : "Turn on alerts"}</button>
+              <button data-testid="notif-enable-push" disabled={pushBusy} onClick={enablePush} className="text-xs font-semibold text-[#7C5E3C] hover:underline disabled:opacity-60">{pushBusy ? "Enabling…" : "Turn on alerts"}</button>
             )}
           </div>
         </div>

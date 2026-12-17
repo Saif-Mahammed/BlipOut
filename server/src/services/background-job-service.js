@@ -594,11 +594,11 @@ async function processDisputeSellerSla() {
     await query("update disputes set seller_call_triggered_at = now(), updated_at = now() where id = $1", [row.id]);
     if (row.owner_user_id) {
       await sendNotification("VENDOR", row.owner_user_id, {
-        title: "URGENT: 5 mins left to resolve dispute",
+        title: "Incoming Call: 5 mins left on dispute",
         body: `Order #${row.order_number || String(row.order_id).slice(0, 8)} dispute will escalate to BlipOut support in 5 minutes.`,
         type: "dispute_seller_call_reminder",
         storeId: row.store_id,
-        data: { event: "dispute_seller_call_reminder", disputeId: row.id, orderId: row.order_id },
+        data: { event: "dispute_seller_call_reminder", call: true, url: "/store?tab=settlements&answerCall=1", disputeId: row.id, orderId: row.order_id },
       }).catch(() => null);
     }
   }

@@ -140,6 +140,14 @@ export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
       setStep("ringing");
       startRingtone();
       toast("Incoming call from Aria · BlipOut Care");
+      if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
+        new Notification("Incoming Call · Aria (BlipOut Care)", {
+          body: `Tap to answer regarding Order #${order.code}`,
+          icon: "/blipout-logo.png",
+          tag: `call-${created.id}`,
+          requireInteraction: true,
+        });
+      }
       onDone?.();
     } catch (e) {
       toast.error(errorMessage(e));
