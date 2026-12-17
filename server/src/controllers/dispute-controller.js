@@ -11,6 +11,14 @@ import {
   notifySupportMessageToTelegram,
 } from "../services/telegram-support-service.js";
 
+import {
+  generateDisputeCallTurn,
+  generateDisputeQuestions,
+  synthesizeOpenAiSpeech,
+} from "../services/dispute-ai-service.js";
+import { ROLES } from "../config/constants.js";
+import { AppError } from "../utils/app-error.js";
+
 export async function openDispute(req, res) {
   const input = {
     ...req.body,
@@ -21,9 +29,127 @@ export async function openDispute(req, res) {
     createDispute(client, { actor: req.auth, input })
   );
 
-  notifyDisputeCreatedToTelegram(data.id).catch(() => {});
-
   res.status(201).json({ success: true, data });
+}
+
+export async function postDisputeAiQuestions(req, res) {
+  const { orderId, whatHappened } = req.body || {};
+  let orderNumber = "";
+  let itemsSummary = "";
+  if (orderId) {
+    const orderRes = await query("select id, order_number from orders where id = $1", [orderId]);
+    orderNumber = orderRes.rows[0]?.order_number || "";
+    const itemsRes = await query("select product_name, quantity from order_items where order_id = $1", [orderId]);
+    itemsSummary = itemsRes.rows.map((r) => `${r.quantity}x ${r.product_name}`).join(", ");
+  }
+  const data = await generateDisputeQuestions({ whatHappened, orderNumber, itemsSummary });
+  res.json({ success: true, data });
+}
+
+export async function postDisputeAiTts(req, res) {
+  const audioBuffer = await synthesizeOpenAiSpeech({
+    text: req.body?.text,
+    voice: req.body?.voice || "nova",
+  });
+  res.setHeader("Content-Type", "audio/mpeg");
+  res.setHeader("Cache-Control", "no-store");
+  res.send(audioBuffer);
+}
+
+export async function postDisputeAiCallTurn(req, res) {
+  const { disputeId } = req.params;
+  const disputeRes = await query(
+    `select d.*, o.order_number
+     from disputes d
+     join orders o on o.id = d.order_id
+     where d.id = $1 and d.deleted_at is null`,
+    [disputeId],
+  );
+  const dispute = disputeRes.rows[0];
+  if (!dispute) throw new AppError("Dispute not found.", 404, "DISPUTE_NOT_FOUND");
+  if (req.auth.profile.default_role !== ROLES.ADMIN && String(dispute.raised_by_user_id) !== String(req.auth.profile.id)) {
+    throw new AppError("Forbidden.", 403, "FORBIDDEN");
+  }
+
+  const history = Array.isArray(dispute.ai_call_transcript_json) ? dispute.ai_call_transcript_json : [];
+  const userReply = req.body?.userReply ? sanitizeText(req.body.userReply) : "";
+  const updatedHistory = userReply ? [...history, { role: "user", text: userReply }] : history;
+
+  const turn = await generateDisputeCallTurn({
+    whatHappened: dispute.description,
+    answers: dispute.ai_questions_json || [],
+    history: updatedHistory,
+    userReply,
+    orderNumber: dispute.order_number,
+  });
+
+  const finalHistory = [...updatedHistory, { role: "assistant", text: turn.assistantText }];
+  await query(
+    `update disputes
+     set ai_call_transcript_json = $2::jsonb,
+         ai_call_summary = coalesce(nullif($3, ''), ai_call_summary),
+         updated_at = now()
+     where id = $1`,
+    [dispute.id, JSON.stringify(finalHistory), turn.summary || ""],
+  );
+
+  res.json({
+    success: true,
+    data: {
+      assistantText: turn.assistantText,
+      done: turn.done,
+      summary: turn.summary,
+      transcript: finalHistory,
+    },
+  });
+}
+
+export async function postSellerResolveDispute(req, res) {
+  const { disputeId } = req.params;
+  const { action, refundAmount = 0, resolutionSummary } = req.body;
+  const cleanSummary = sanitizeText(resolutionSummary);
+
+  const disputeRes = await query(
+    `select d.*, o.store_id, o.order_number, o.grand_total, s.owner_user_id
+     from disputes d
+     join orders o on o.id = d.order_id
+     join stores s on s.id = o.store_id
+     where d.id = $1 and d.deleted_at is null`,
+    [disputeId],
+  );
+  const dispute = disputeRes.rows[0];
+  if (!dispute) throw new AppError("Dispute not found.", 404, "DISPUTE_NOT_FOUND");
+  if (req.auth.profile.default_role !== ROLES.ADMIN && String(dispute.owner_user_id) !== String(req.auth.profile.id)) {
+    throw new AppError("Only the store owner can resolve this dispute.", 403, "STORE_FORBIDDEN");
+  }
+
+  if (action === "escalate") {
+    await query(
+      `update disputes
+       set status = 'under_review',
+           escalated_to_telegram_at = coalesce(escalated_to_telegram_at, now()),
+           resolution_summary = $2,
+           updated_at = now()
+       where id = $1`,
+      [dispute.id, cleanSummary],
+    );
+    await notifyDisputeCreatedToTelegram(dispute.id).catch(() => null);
+    return res.json({ success: true, data: { escalated: true } });
+  }
+
+  const resolved = await withTransaction((client) =>
+    resolveDispute(client, {
+      actor: req.auth,
+      disputeId: dispute.id,
+      input: {
+        status: action === "resolve_refund" ? "resolved_for_user" : "resolved_for_store",
+        refundAmount: action === "resolve_refund" ? Math.min(Number(refundAmount || dispute.grand_total || 0), Number(dispute.grand_total || 0)) : 0,
+        resolutionSummary: cleanSummary,
+      },
+    }),
+  );
+
+  res.json({ success: true, data: resolved });
 }
 
 export async function getDisputes(req, res) {

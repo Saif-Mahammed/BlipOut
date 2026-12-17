@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { Bike, RefreshCw, Store } from "lucide-react";
+import { Bike, PhoneCall, RefreshCw, Store } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { useAuth } from "@/context/AuthContext";
 import { api, asList, errorMessage } from "@/lib/api";
@@ -29,6 +29,7 @@ export default function StoreDashboard() {
   const store = useLoad(() => api.store(storeId).then((d) => toStore(d.store || d)), [storeId], !!storeId);
   const orders = useLoad(() => api.storeOrders(storeId).then((d) => asList(d, "orders").map(toOrder)), [storeId], !!storeId, 20000);
   const inquiries = useLoad(() => api.storeInquiries(storeId).then((d) => asList(d, "inquiries")), [storeId], !!storeId, 20000);
+  const disputes = useLoad(() => api.storeDisputes(storeId).then((d) => asList(d, "disputes")), [storeId], !!storeId, 15000);
   const catalogProducts = useLoad(() => api.products({ storeId }).then((d) => asList(d, "products").map(toProduct)), [storeId], !!storeId);
   const [params, setParams] = useSearchParams();
   const TABS = ["orders", "messages", "delivery", "storefront", "catalog", "settlements"];
@@ -36,6 +37,25 @@ export default function StoreDashboard() {
   const setTab = (t) => { setParams(t === "orders" ? {} : { tab: t }); window.scrollTo({ top: 0, behavior: "smooth" }); };
   const [subscriptionBusy, setSubscriptionBusy] = useState(false);
   const [storeSettingsBusy, setStoreSettingsBusy] = useState(false);
+  const alertedDisputesRef = useRef(new Set());
+
+  const urgentDispute = (disputes.data || []).find(
+    (d) => ["open", "opened"].includes(d.status) && d.seller_call_triggered_at && !d.escalated_to_telegram_at,
+  );
+
+  useEffect(() => {
+    if (!urgentDispute || alertedDisputesRef.current.has(urgentDispute.id)) return;
+    alertedDisputesRef.current.add(urgentDispute.id);
+    const msg = "Urgent alert from BlipOut. You have an unresolved customer dispute with less than 5 minutes remaining before it escalates to support. Please review and resolve it now.";
+    api.disputeAiTts(msg, "nova")
+      .then((blob) => {
+        const url = URL.createObjectURL(blob);
+        const audio = new Audio(url);
+        audio.onended = () => URL.revokeObjectURL(url);
+        return audio.play();
+      })
+      .catch(() => null);
+  }, [urgentDispute]);
 
   const s = store.data;
   const patchStore = async (body) => {
@@ -84,6 +104,16 @@ export default function StoreDashboard() {
           <div className="sticky top-[65px] z-30 -mx-4 mt-5 border-b border-slate-200/70 bg-[#FAF7F2]/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-2xl sm:border sm:px-3">
             <SubTabs prefix="store-tab" value={tab} onChange={setTab} tabs={[["orders", "Orders", needsAction], ["messages", "Messages", unreadInquiries], ["delivery", "Delivery Team"], ["storefront", "Store info"], ["catalog", "Products"], ["settlements", "Payouts & returns"]]} />
           </div>
+          {urgentDispute && tab !== "settlements" && (
+            <button
+              type="button"
+              onClick={() => setTab("settlements")}
+              className="mt-4 flex w-full animate-pulse items-center justify-between gap-3 rounded-2xl border border-rose-300 bg-rose-50 px-4 py-3 text-left text-sm font-semibold text-rose-900"
+            >
+              <span className="flex items-center gap-2"><PhoneCall className="h-4 w-4 shrink-0" />Urgent: 10m AI Call Alert — less than 5 mins left to resolve dispute before Telegram escalation</span>
+              <span className="shrink-0 underline underline-offset-4">Resolve Now</span>
+            </button>
+          )}
           {unreadInquiries > 0 && tab !== "messages" && (
             <button
               type="button"

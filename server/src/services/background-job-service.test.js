@@ -19,6 +19,7 @@ jest.unstable_mockModule("../db/transaction.js", () => ({
 
 jest.unstable_mockModule("./order-service.js", () => ({
   refundCustomerAndReversePayout: mockRefundCustomerAndReversePayout,
+  calculateRefundableOrderAmount: jest.fn(),
 }));
 
 jest.unstable_mockModule("./platform-config-service.js", () => ({

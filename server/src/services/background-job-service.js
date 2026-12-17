@@ -16,6 +16,7 @@ import { setRazorpayTransferHold } from "./razorpay-service.js";
 import { processAiTicketResolutions } from "./ai-ticket-resolution-service.js";
 import { anonymizeUserProfile } from "./profile-service.js";
 import { sendOperationsAlert } from "./alert-service.js";
+import { notifyDisputeCreatedToTelegram } from "./telegram-support-service.js";
 
 const JOB_INTERVAL_MS = 30 * 60 * 1000;
 const WATCHDOG_INTERVAL_MS = 10 * 60 * 1000;
@@ -575,13 +576,72 @@ export async function runAutoRefundUndeliveredOrdersOnce() {
   return { processed, timeoutMinutes: minutes };
 }
 
+async function processDisputeSellerSla() {
+  const callDue = await query(
+    `select d.id, d.order_id, o.order_number, o.store_id, s.owner_user_id
+     from disputes d
+     join orders o on o.id = d.order_id
+     join stores s on s.id = o.store_id
+     where d.status in ('opened', 'open')
+       and d.deleted_at is null
+       and d.seller_call_triggered_at is null
+       and d.escalated_to_telegram_at is null
+       and d.created_at <= now() - interval '10 minutes'
+     limit 25`,
+  );
+
+  for (const row of callDue.rows) {
+    await query("update disputes set seller_call_triggered_at = now(), updated_at = now() where id = $1", [row.id]);
+    if (row.owner_user_id) {
+      await sendNotification("VENDOR", row.owner_user_id, {
+        title: "URGENT: 5 mins left to resolve dispute",
+        body: `Order #${row.order_number || String(row.order_id).slice(0, 8)} dispute will escalate to BlipOut support in 5 minutes.`,
+        type: "dispute_seller_call_reminder",
+        storeId: row.store_id,
+        data: { event: "dispute_seller_call_reminder", disputeId: row.id, orderId: row.order_id },
+      }).catch(() => null);
+    }
+  }
+
+  const escDue = await query(
+    `select d.id, d.order_id, d.dispute_type, d.description, d.ai_call_summary, o.order_number
+     from disputes d
+     join orders o on o.id = d.order_id
+     where d.status in ('opened', 'open')
+       and d.deleted_at is null
+       and d.escalated_to_telegram_at is null
+       and coalesce(d.seller_deadline_at, d.created_at + interval '15 minutes') <= now()
+     limit 25`,
+  );
+
+  for (const row of escDue.rows) {
+    await query(
+      `update disputes
+       set status = 'under_review',
+           escalated_to_telegram_at = now(),
+           updated_at = now()
+       where id = $1`,
+      [row.id],
+    );
+    await notifyDisputeCreatedToTelegram(row.id).catch(() => null);
+    await sendOperationsAlert(
+      `⚖️ Dispute escalated to BlipOut (15m seller SLA expired) — Order #${row.order_number || String(row.order_id).slice(0, 8)}\nSummary: ${String(row.ai_call_summary || row.description || "").slice(0, 200)}`,
+      { eventKey: `dispute-esc:${row.id}`, severity: "critical" },
+    ).catch(() => null);
+  }
+
+  return { sellerCallsTriggered: callDue.rowCount, escalatedToTelegram: escDue.rowCount };
+}
+
 export async function runSellerOrderProtectionOnce() {
   const aiTickets = await processAiTicketResolutions();
+  const disputeSla = await processDisputeSellerSla();
   const undeliveredRefunds = await runAutoRefundUndeliveredOrdersOnce();
   const defaults = await processSellerSlaDefaults();
   const settlements = await releaseDueSellerSettlements();
   return {
     aiTickets,
+    disputeSla,
     undeliveredRefunds: undeliveredRefunds.processed,
     defaults: defaults.processed,
     settlements: settlements.processed,

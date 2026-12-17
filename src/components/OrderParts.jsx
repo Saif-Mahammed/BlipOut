@@ -3,10 +3,10 @@ import { Star, Check, Sparkles, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
-import { Checkbox } from "@/components/ui/checkbox";
 import { api, errorMessage } from "@/lib/api";
 import { useShop } from "@/context/ShopContext";
 import { Btn } from "@/components/Primitives";
+import DisputeAiModal from "@/components/DisputeAiModal";
 
 const STEP_OF = { pending: 0, placed: 0, new: 0, confirmed: 1, preparing: 2, ready_for_pickup: 2, store_handoff: 3, out_for_delivery: 3, delivered: 3 };
 const SUBTEXT = {
@@ -86,8 +86,6 @@ export const RatingDialog = ({ order, open, onOpenChange, onDone }) => {
     </Dialog>
   );
 };
-
-const REASONS = ["Missing item", "Damaged item", "Wrong item", "Store didn't hand over", "Quality issue", "Other"];
 
 const REFUND_TONE = { approved: "bg-emerald-50 text-emerald-800", processed: "bg-emerald-50 text-emerald-800", completed: "bg-emerald-50 text-emerald-800", rejected: "bg-rose-50 text-rose-700", escalated: "bg-amber-50 text-amber-800" };
 
@@ -211,54 +209,6 @@ export const ReturnRequest = ({ order }) => {
   );
 };
 
-export const IssueSheet = ({ order, open, onOpenChange, onDone }) => {
-  const [result, setResult] = useState(null);
-  const [reason, setReason] = useState(REASONS[0]);
-  const [text, setText] = useState("");
-  const [refund, setRefund] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const submit = async () => {
-    setBusy(true);
-    try {
-      const d = await api.createOrderTicket(order.id, { category: reason, description: `${text.trim()}${refund ? "\nBuyer requests a refund." : ""}` });
-      setResult({ decision: "ticket", ticketNumber: d?.ticket_number, message: d?.ai_triage_summary || "Your order is now protected from settlement while support reviews the issue." });
-      setText(""); onDone?.();
-    } catch (e) { toast.error(errorMessage(e)); }
-    setBusy(false);
-  };
-  return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent data-testid="issue-drawer" side="bottom" className="mx-auto max-w-lg rounded-t-2xl border-slate-200">
-        <SheetHeader className="text-left">
-          <SheetTitle className="text-lg font-semibold tracking-tight">Report an order issue</SheetTitle>
-          <SheetDescription>Order #{order.code}</SheetDescription>
-        </SheetHeader>
-        {result ? (
-          <div data-testid="ai-refund-result" className="mt-4 space-y-4">
-            <div className={`rounded-xl p-4 ${REFUND_TONE[result.decision] || "bg-slate-50 text-slate-700"}`}>
-              <p className="flex items-center gap-2 font-semibold capitalize"><Sparkles className="h-4 w-4" />{result.ticketNumber ? `Ticket ${result.ticketNumber} recorded` : "Sent to the support team for review"}</p>
-              {result.message && <p className="mt-1 text-sm">{result.message}</p>}
-            </div>
-            <Btn data-testid="ai-refund-done" onClick={() => { setResult(null); onOpenChange(false); }} className="w-full">Done</Btn>
-          </div>
-        ) : (
-        <div className="mt-4 space-y-4">
-          <div className="flex flex-wrap gap-2">
-            {REASONS.map((r) => (
-              <button key={r} data-testid={`issue-reason-${r.toLowerCase().replace(/\s+/g, "-")}`} onClick={() => setReason(r)}
-                className={`h-8 rounded-full px-3 text-xs font-medium transition-colors ${reason === r ? "bg-slate-900 text-white" : "border border-slate-200 text-slate-600 hover:border-slate-300"}`}>{r}</button>
-            ))}
-          </div>
-          <textarea data-testid="issue-description" value={text} onChange={(e) => setText(e.target.value)} rows={4} placeholder="Tell us what happened"
-            className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm outline-none focus:border-slate-400 focus:bg-white" />
-          <label className="flex items-center gap-2 text-sm text-slate-700">
-            <Checkbox data-testid="issue-refund-checkbox" checked={refund} onCheckedChange={(v) => setRefund(!!v)} /> Request a refund
-          </label>
-          <Btn data-testid="issue-submit-btn" disabled={busy || text.trim().length < 10} onClick={submit} className="w-full">{busy ? "Sending securely…" : "Submit issue"}</Btn>
-          <p className="text-center text-[11px] text-slate-400">Refund requests are reviewed by the support team. BlipOut does not verify store-managed delivery.</p>
-        </div>
-        )}
-      </SheetContent>
-    </Sheet>
-  );
-};
+export const IssueSheet = ({ order, open, onOpenChange, onDone }) => (
+  <DisputeAiModal order={order} open={open} onOpenChange={onOpenChange} onDone={onDone} />
+);

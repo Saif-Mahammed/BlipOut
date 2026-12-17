@@ -8,7 +8,7 @@ import { refundToWallet } from "./wallet-service.js";
 import { calculateRefundableOrderAmount } from "./order-service.js";
 import { writeAuditLog } from "../utils/audit-log.js";
 import { AppError, assertCondition } from "../utils/app-error.js";
-import { sendOperationsAlert } from "./alert-service.js";
+import { sendNotification } from "./notification-service.js";
 
 const ELIGIBLE_DISPUTE_STATUSES = new Set([
   ORDER_STATUS.DELIVERED,
@@ -47,9 +47,12 @@ export async function createDispute(client, { actor, input }) {
         raised_by_user_id,
         dispute_type,
         description,
-        status
+        status,
+        ai_questions_json,
+        seller_notified_at,
+        seller_deadline_at
       )
-      values ($1, $2, $3, $4, $5)
+      values ($1, $2, $3, $4, $5, $6::jsonb, now(), now() + interval '15 minutes')
       returning *
     `,
     [
@@ -58,6 +61,7 @@ export async function createDispute(client, { actor, input }) {
       input.disputeType,
       input.description,
       DISPUTE_STATUS.OPENED,
+      input.aiQuestions ? JSON.stringify(input.aiQuestions) : null,
     ]
   );
 
@@ -122,10 +126,20 @@ export async function createDispute(client, { actor, input }) {
     after: dispute,
   });
 
-  void sendOperationsAlert(
-    `⚖️ New dispute opened on Order #${order.order_number || String(order.id).slice(0, 8)} (${input.disputeType}): ${String(input.description || "").slice(0, 180)}`,
-    { eventKey: `dispute:${dispute.id}`, severity: "critical" },
-  ).catch(() => null);
+  const storeRes = await client.query(
+    "select owner_user_id, business_name from stores where id = $1",
+    [order.store_id],
+  );
+  const ownerUserId = storeRes.rows[0]?.owner_user_id;
+  if (ownerUserId) {
+    void sendNotification("VENDOR", ownerUserId, {
+      title: "New Order Dispute (15m to Resolve)",
+      body: `Order #${order.order_number || String(order.id).slice(0, 8)}: ${String(input.description || "").slice(0, 140)}`,
+      type: "dispute_seller_action_needed",
+      storeId: order.store_id,
+      data: { event: "dispute_seller_action_needed", disputeId: dispute.id, orderId: order.id },
+    }).catch(() => null);
+  }
 
   return dispute;
 }
