@@ -8,9 +8,11 @@ import {
   postDisputeAiCallTurn,
   postDisputeAiQuestions,
   postDisputeAiTts,
+  postDisputeEvidence,
   postDisputeMessage,
   postSellerResolveDispute,
 } from "../controllers/dispute-controller.js";
+import { disputeEvidenceUpload } from "../middleware/upload.js";
 import { requireRole } from "../middleware/require-role.js";
 import { validate } from "../middleware/validate.js";
 import {
@@ -23,6 +25,7 @@ import { ROLES } from "../config/constants.js";
 
 const router = Router();
 
+router.post("/evidence", ...disputeEvidenceUpload, asyncHandler(postDisputeEvidence));
 router.post("/ai-questions", asyncHandler(postDisputeAiQuestions));
 router.post("/ai-tts", asyncHandler(postDisputeAiTts));
 router.get("/", asyncHandler(getDisputes));

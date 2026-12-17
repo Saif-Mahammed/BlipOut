@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, Mic, MicOff, Phone, PhoneCall, PhoneOff, Send, Sparkles, Volume2 } from "lucide-react";
+import { Camera, CheckCircle2, Film, Mic, MicOff, Phone, PhoneCall, PhoneOff, Send, Sparkles, Volume2, X } from "lucide-react";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { api, errorMessage } from "@/lib/api";
 import { Btn } from "@/components/Primitives";
@@ -15,7 +15,10 @@ export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
   const [questions, setQuestions] = useState([]);
   const [answers, setAnswers] = useState({});
   const [extraNote, setExtraNote] = useState("");
+  const [selectedItems, setSelectedItems] = useState([]);
+  const [evidenceFiles, setEvidenceFiles] = useState([]);
   const [busy, setBusy] = useState(false);
+  const fileInputRef = useRef(null);
 
   const [disputeId, setDisputeId] = useState(null);
   const [callTranscript, setCallTranscript] = useState([]);
@@ -45,6 +48,9 @@ export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
     setQuestions([]);
     setAnswers({});
     setExtraNote("");
+    setSelectedItems([]);
+    evidenceFiles.forEach((f) => { if (f.previewUrl) URL.revokeObjectURL(f.previewUrl); });
+    setEvidenceFiles([]);
     setDisputeId(null);
     setCallTranscript([]);
     setCallInput("");
@@ -115,6 +121,31 @@ export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
     }
   };
 
+  const toggleItem = (label) => {
+    setSelectedItems((prev) => (prev.includes(label) ? prev.filter((x) => x !== label) : [...prev, label]));
+  };
+
+  const handleFilesSelected = (e) => {
+    const picked = Array.from(e.target.files || []);
+    e.target.value = "";
+    if (!picked.length) return;
+    const remaining = Math.max(0, 4 - evidenceFiles.length);
+    const next = picked.slice(0, remaining).map((file) => ({
+      file,
+      kind: file.type.startsWith("video/") ? "video" : "image",
+      previewUrl: URL.createObjectURL(file),
+    }));
+    setEvidenceFiles((prev) => [...prev, ...next]);
+  };
+
+  const removeEvidence = (idx) => {
+    setEvidenceFiles((prev) => {
+      const target = prev[idx];
+      if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((_, i) => i !== idx);
+    });
+  };
+
   const submitDisputeAndRing = async () => {
     const unanswered = questions.some((q) => !answers[q.id]);
     if (unanswered) {
@@ -124,9 +155,16 @@ export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
     unlockVoiceAudio();
     setBusy(true);
     try {
+      let uploadedEvidence = [];
+      if (evidenceFiles.length > 0) {
+        const uploadRes = await api.uploadDisputeEvidence(evidenceFiles.map((x) => x.file));
+        uploadedEvidence = uploadRes?.files || [];
+      }
+
       const qaList = questions.map((q) => ({ question: q.question, answer: answers[q.id] }));
       const summaryDesc = [
         whatHappened.trim() || topic,
+        selectedItems.length ? `Affected items: ${selectedItems.join(", ")}` : "",
         extraNote.trim() ? `Additional details: ${extraNote.trim()}` : "",
       ].filter(Boolean).join("\n");
 
@@ -135,6 +173,8 @@ export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
         disputeType: topic,
         description: summaryDesc,
         aiQuestions: qaList,
+        affectedItems: selectedItems,
+        evidence: uploadedEvidence,
       });
       setDisputeId(created.id);
       setStep("ringing");
@@ -229,6 +269,27 @@ export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
                 ))}
               </div>
             </div>
+            {Array.isArray(order.items) && order.items.length > 0 && (
+              <div>
+                <p className="mb-2 text-xs font-semibold text-[#1C1915]">Select affected items (optional)</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {order.items.map((item, idx) => {
+                    const label = `${item.qty || 1}× ${item.name}`;
+                    const picked = selectedItems.includes(label);
+                    return (
+                      <button
+                        key={`${label}-${idx}`}
+                        type="button"
+                        onClick={() => toggleItem(label)}
+                        className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${picked ? "bg-[#7C5E3C] text-white" : "border border-[#E5DDD0] bg-white text-[#5C544B]"}`}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             <textarea
               data-testid="issue-description"
               value={whatHappened}
@@ -275,6 +336,50 @@ export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
                 placeholder="Type any extra issue or note for the store & support…"
                 className="w-full rounded-xl border border-[#E5DDD0] bg-[#FAF7F2] p-3 text-sm text-[#1C1915] outline-none focus:border-[#7C5E3C] focus:bg-white"
               />
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-semibold text-[#1C1915]">Photos or Videos (up to 4)</label>
+                <button
+                  type="button"
+                  disabled={evidenceFiles.length >= 4}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-[#D8CBB8] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#1C1915] disabled:opacity-40"
+                >
+                  <Camera className="h-3.5 w-3.5 text-[#7C5E3C]" />Add Photo / Video
+                </button>
+              </div>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime"
+                multiple
+                onChange={handleFilesSelected}
+                className="hidden"
+              />
+              {evidenceFiles.length > 0 && (
+                <div className="mt-2 grid grid-cols-4 gap-2">
+                  {evidenceFiles.map((ev, idx) => (
+                    <div key={idx} className="relative h-16 overflow-hidden rounded-xl border border-[#E5DDD0] bg-[#FAF7F2]">
+                      {ev.kind === "video" ? (
+                        <div className="flex h-full w-full flex-col items-center justify-center text-[10px] font-medium text-[#5C544B]">
+                          <Film className="h-4 w-4 text-[#7C5E3C]" />Video
+                        </div>
+                      ) : (
+                        <img src={ev.previewUrl} alt="" className="h-full w-full object-cover" />
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => removeEvidence(idx)}
+                        className="absolute right-1 top-1 grid h-5 w-5 place-items-center rounded-full bg-black/70 text-white"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="flex gap-2">

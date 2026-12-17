@@ -9,6 +9,12 @@ export const createDisputeSchema = z.object({
     question: z.string(),
     answer: z.string(),
   })).optional(),
+  affectedItems: z.array(z.string().max(200)).max(50).optional(),
+  evidence: z.array(z.object({
+    url: z.string().max(500),
+    kind: z.enum(["image", "video"]).optional(),
+    mimeType: z.string().max(100).optional(),
+  })).max(8).optional(),
 });
 
 export const sellerResolveDisputeSchema = z.object({

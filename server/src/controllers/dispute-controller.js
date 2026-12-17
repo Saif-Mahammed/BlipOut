@@ -21,6 +21,14 @@ import { sendNotification } from "../services/notification-service.js";
 import { ROLES } from "../config/constants.js";
 import { AppError } from "../utils/app-error.js";
 
+export async function postDisputeEvidence(req, res) {
+  const files = req.uploadedEvidence || [];
+  if (!files.length) {
+    throw new AppError("Please select at least one photo or video.", 400, "NO_FILES_UPLOADED");
+  }
+  res.status(201).json({ success: true, data: { files } });
+}
+
 export async function openDispute(req, res) {
   const input = {
     ...req.body,

@@ -208,6 +208,11 @@ export const api = {
   disputeAiQuestions: (body) => data(http.post("/api/v1/disputes/ai-questions", body)),
   disputeAiCallTurn: (id, userReply) => data(http.post(`/api/v1/disputes/${encodeURIComponent(id)}/ai-call`, { userReply })),
   disputeAiTts: (text, voice = "shimmer") => http.post("/api/v1/disputes/ai-tts", { text, voice }, { responseType: "blob", timeout: 25000 }).then((r) => r.data),
+  uploadDisputeEvidence: (files) => {
+    const fd = new FormData();
+    files.forEach((f) => fd.append("files", f));
+    return data(http.post("/api/v1/disputes/evidence", fd, { timeout: 30000 }));
+  },
   aiTts: (text, voice = "shimmer") => http.post("/api/v1/ai/tts", { text, voice }, { responseType: "blob", timeout: 25000 }).then((r) => r.data),
   sellerResolveDispute: (id, body) => data(http.post(`/api/v1/disputes/${encodeURIComponent(id)}/seller-resolve`, body)),
   order: (id) => data(http.get(`/api/v1/orders/${id}`)),
@@ -225,6 +230,8 @@ export const api = {
     disputeType: body.disputeType || body.reason || "order_issue",
     description: [body.description, body.refund_requested ? "Refund requested." : ""].filter(Boolean).join("\n"),
     ...(body.aiQuestions ? { aiQuestions: body.aiQuestions } : {}),
+    ...(body.affectedItems?.length ? { affectedItems: body.affectedItems } : {}),
+    ...(body.evidence?.length ? { evidence: body.evidence } : {}),
   })),
   updateStore: (id, body) => data(http.patch(`/api/v1/stores/${id}`, storeInput(body))),
   thelaStatus: () => data(http.get("/api/v1/thela/status")),

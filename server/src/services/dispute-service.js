@@ -49,10 +49,12 @@ export async function createDispute(client, { actor, input }) {
         description,
         status,
         ai_questions_json,
+        affected_items_json,
+        evidence_json,
         seller_notified_at,
         seller_deadline_at
       )
-      values ($1, $2, $3, $4, $5, $6::jsonb, now(), now() + interval '15 minutes')
+      values ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8::jsonb, now(), now() + interval '15 minutes')
       returning *
     `,
     [
@@ -62,6 +64,8 @@ export async function createDispute(client, { actor, input }) {
       input.description,
       DISPUTE_STATUS.OPENED,
       input.aiQuestions ? JSON.stringify(input.aiQuestions) : null,
+      input.affectedItems?.length ? JSON.stringify(input.affectedItems) : null,
+      input.evidence?.length ? JSON.stringify(input.evidence) : null,
     ]
   );
 

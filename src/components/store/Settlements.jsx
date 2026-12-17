@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { AlertTriangle, CheckCircle2, RefreshCw, Sparkles, Wallet } from "lucide-react";
-import { api, asList, errorMessage } from "@/lib/api";
+import { api, asList, errorMessage, API_BASE } from "@/lib/api";
 import { toSettlement, toDispute, inr } from "@/lib/normalize";
 import useLoad from "@/lib/useLoad";
 import { Badge, Btn, EmptyState, ErrorState } from "@/components/Primitives";
@@ -99,6 +99,31 @@ export default function Settlements({ storeId }) {
                   </div>
 
                   {d.description && <p className="text-sm text-[#5C544B]">{d.description}</p>}
+
+                  {Array.isArray(raw.affected_items_json) && raw.affected_items_json.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {raw.affected_items_json.map((item, i) => (
+                        <span key={i} className="rounded-full bg-[#FAF7F2] px-2.5 py-0.5 text-xs font-medium text-[#1C1915] ring-1 ring-[#E5DDD0]">
+                          {item}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {Array.isArray(raw.evidence_json) && raw.evidence_json.length > 0 && (
+                    <div className="flex flex-wrap gap-2">
+                      {raw.evidence_json.map((ev, i) => {
+                        const src = String(ev.url || "").startsWith("http") ? ev.url : `${API_BASE}${ev.url}`;
+                        return ev.kind === "video" ? (
+                          <video key={i} src={src} controls className="h-24 w-36 rounded-xl border border-[#E5DDD0] bg-black object-cover" />
+                        ) : (
+                          <a key={i} href={src} target="_blank" rel="noreferrer">
+                            <img src={src} alt="Dispute evidence" className="h-20 w-20 rounded-xl border border-[#E5DDD0] object-cover" />
+                          </a>
+                        );
+                      })}
+                    </div>
+                  )}
 
                   {raw.ai_call_summary && (
                     <div className="rounded-xl border border-[#E5DDD0] bg-[#FAF7F2] p-3 text-xs text-[#1C1915]">
