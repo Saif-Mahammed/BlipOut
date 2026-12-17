@@ -16,6 +16,8 @@ import {
   generateDisputeQuestions,
   synthesizeOpenAiSpeech,
 } from "../services/dispute-ai-service.js";
+import { refundCustomerAndReversePayout } from "../services/order-service.js";
+import { sendNotification } from "../services/notification-service.js";
 import { ROLES } from "../config/constants.js";
 import { AppError } from "../utils/app-error.js";
 
@@ -111,7 +113,7 @@ export async function postSellerResolveDispute(req, res) {
   const cleanSummary = sanitizeText(resolutionSummary);
 
   const disputeRes = await query(
-    `select d.*, o.store_id, o.order_number, o.grand_total, s.owner_user_id
+    `select d.*, o.store_id, o.order_number, o.grand_total, o.payment_status, o.payment_method, o.user_id as customer_user_id, s.owner_user_id
      from disputes d
      join orders o on o.id = d.order_id
      join stores s on s.id = o.store_id
@@ -138,17 +140,92 @@ export async function postSellerResolveDispute(req, res) {
     return res.json({ success: true, data: { escalated: true } });
   }
 
-  const resolved = await withTransaction((client) =>
-    resolveDispute(client, {
-      actor: req.auth,
-      disputeId: dispute.id,
-      input: {
-        status: action === "resolve_refund" ? "resolved_for_user" : "resolved_for_store",
-        refundAmount: action === "resolve_refund" ? Math.min(Number(refundAmount || dispute.grand_total || 0), Number(dispute.grand_total || 0)) : 0,
-        resolutionSummary: cleanSummary,
-      },
-    }),
-  );
+  if (action === "resolve_replacement") {
+    const resolved = await withTransaction(async (client) => {
+      const upd = await client.query(
+        `update disputes
+         set status = 'resolved_for_user',
+             refund_amount = 0,
+             resolution_summary = $2,
+             resolved_by = $3,
+             resolved_at = now(),
+             updated_at = now()
+         where id = $1
+         returning *`,
+        [dispute.id, cleanSummary || "Store approved and dispatched a replacement.", req.auth.profile.id],
+      );
+      await client.query(
+        `update support_tickets set status = 'resolved', resolved_at = now(), updated_at = now() where dispute_id = $1`,
+        [dispute.id],
+      );
+      await client.query(
+        `insert into order_status_history (order_id, status, note, changed_by) values ($1, 'confirmed', $2, $3)`,
+        [dispute.order_id, `Replacement arranged by store: ${cleanSummary}`, req.auth.profile.id],
+      );
+      return upd.rows[0];
+    });
+    if (dispute.customer_user_id) {
+      await sendNotification("CUSTOMER", dispute.customer_user_id, {
+        title: "Replacement arranged by store",
+        body: `Order #${dispute.order_number || String(dispute.order_id).slice(0, 8)}: ${cleanSummary}`,
+        type: "dispute_resolved_replacement",
+        data: { event: "dispute_resolved_replacement", orderId: dispute.order_id, disputeId: dispute.id },
+      }).catch(() => null);
+    }
+    return res.json({ success: true, data: resolved });
+  }
+
+  // action === "resolve_refund" -> automatic refund (Razorpay / wallet)
+  const requestedAmt = Number(refundAmount || 0);
+  const maxOrderTotal = Number(dispute.grand_total || 0);
+  const finalRefundAmt = requestedAmt > 0 ? Math.min(requestedAmt, maxOrderTotal) : maxOrderTotal;
+
+  const resolved = await withTransaction(async (client) => {
+    const orderRes = await client.query("select * from orders where id = $1 for update", [dispute.order_id]);
+    const order = orderRes.rows[0];
+    let refundOutcome = null;
+
+    if (order && order.payment_status === "paid" && finalRefundAmt > 0) {
+      refundOutcome = await refundCustomerAndReversePayout(
+        client,
+        order,
+        cleanSummary || "Store approved automatic dispute refund",
+        `dispute_auto_refund_${dispute.id}`,
+        { fullRefund: finalRefundAmt >= maxOrderTotal, refundAmountRupees: finalRefundAmt },
+      );
+      await client.query(
+        `update orders set status = 'cancelled', payment_status = 'refunded', updated_at = now() where id = $1`,
+        [order.id],
+      );
+    }
+
+    const upd = await client.query(
+      `update disputes
+       set status = 'resolved_for_user',
+           refund_amount = $2,
+           resolution_summary = $3,
+           resolved_by = $4,
+           resolved_at = now(),
+           updated_at = now()
+       where id = $1
+       returning *`,
+      [dispute.id, order?.payment_status === "paid" ? finalRefundAmt : 0, cleanSummary || "Automatic refund issued by store.", req.auth.profile.id],
+    );
+    await client.query(
+      `update support_tickets set status = 'resolved_refunded', resolved_at = now(), updated_at = now() where dispute_id = $1`,
+      [dispute.id],
+    );
+    return { dispute: upd.rows[0], refund: refundOutcome };
+  });
+
+  if (dispute.customer_user_id) {
+    await sendNotification("CUSTOMER", dispute.customer_user_id, {
+      title: "Refund approved by store",
+      body: `Order #${dispute.order_number || String(dispute.order_id).slice(0, 8)}: ${cleanSummary}`,
+      type: "dispute_resolved_refund",
+      data: { event: "dispute_resolved_refund", orderId: dispute.order_id, disputeId: dispute.id },
+    }).catch(() => null);
+  }
 
   res.json({ success: true, data: resolved });
 }
@@ -158,10 +235,11 @@ export async function getDisputes(req, res) {
   const isStoreOwner = req.auth.profile.default_role === "store_owner";
   const result = await query(
     `
-      select d.*
+      select d.*, o.order_number, o.grand_total, o.payment_status, p.full_name as customer_name
       from disputes d
       join orders o on o.id = d.order_id
       left join stores s on s.id = o.store_id
+      left join profiles p on p.id = d.raised_by_user_id
       where d.deleted_at is null
         and (
           $1::boolean = true

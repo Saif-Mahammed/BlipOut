@@ -119,6 +119,7 @@ export default function StoreDashboard() {
   const active = list.filter((o) => !FINAL.includes(o.status)).length;
   const needsAction = list.filter((o) => ["pending", "placed", "new"].includes(o.status)).length;
   const unreadInquiries = (inquiries.data || []).filter((inq) => inq.status === "NEEDS_SELLER" || !inq.seller_reply).length;
+  const openDisputesCount = (disputes.data || []).filter((d) => !["resolved", "resolved_for_user", "resolved_for_store", "rejected", "refunded"].includes(d.status)).length;
 
   return (
     <Shell testid="page-store" title={s?.name || "Store dashboard"} subtitle={s ? <span className="flex flex-wrap gap-1.5"><VendorBadge type={s.vendorType} testid="store-vendor-badge" /></span> : "Manage orders, catalog and payouts."}>
@@ -132,8 +133,18 @@ export default function StoreDashboard() {
         <>
           {store.error && <div className="mt-6"><ErrorState testid="store-error" message={store.error} onRetry={store.reload} /></div>}
           <div className="sticky top-[65px] z-30 -mx-4 mt-5 border-b border-slate-200/70 bg-[#FAF7F2]/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-2xl sm:border sm:px-3">
-            <SubTabs prefix="store-tab" value={tab} onChange={setTab} tabs={[["orders", "Orders", needsAction], ["messages", "Messages", unreadInquiries], ["delivery", "Delivery Team"], ["storefront", "Store info"], ["catalog", "Products"], ["settlements", "Payouts & returns"]]} />
+            <SubTabs prefix="store-tab" value={tab} onChange={setTab} tabs={[["orders", "Orders", needsAction], ["messages", "Messages", unreadInquiries], ["delivery", "Delivery Team"], ["storefront", "Store info"], ["catalog", "Products"], ["settlements", "Disputes & payouts", openDisputesCount]]} />
           </div>
+          {openDisputesCount > 0 && tab !== "settlements" && !urgentDispute && (
+            <button
+              type="button"
+              onClick={() => setTab("settlements")}
+              className="mt-4 flex w-full items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-left text-sm font-medium text-amber-900 transition-colors hover:bg-amber-100/70"
+            >
+              <span>⚖️ {openDisputesCount} open {openDisputesCount === 1 ? "dispute" : "disputes"} waiting for your resolution (15m SLA)</span>
+              <span className="shrink-0 font-semibold underline underline-offset-4">Resolve Now</span>
+            </button>
+          )}
           {urgentDispute && tab !== "settlements" && (
             <button
               type="button"
@@ -218,8 +229,8 @@ export default function StoreDashboard() {
             <Kpi testid="kpi-active-orders" label="Active Orders" value={orders.data ? active : null} loading={orders.loading} />
             <Kpi testid="kpi-gross-sales" label="Today's sales" value={orders.data ? inr(gross) : null} loading={orders.loading} hint="Excludes cancelled orders" />
           </div>
-                <div className="flex items-center justify-between gap-3 pt-2"><p className="text-xs text-slate-500">Orders refresh automatically every 20 seconds.</p><button type="button" data-testid="orders-refresh" onClick={orders.reload} aria-label="Refresh orders" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:border-indigo-300 hover:text-indigo-700"><RefreshCw className="h-4 w-4" /></button></div>
-                <OrderQueue orders={orders} />
+                <div className="flex items-center justify-between gap-3 pt-2"><p className="text-xs text-[#5C544B]">Orders refresh automatically every 20 seconds.</p><button type="button" data-testid="orders-refresh" onClick={orders.reload} aria-label="Refresh orders" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-[#E5DDD0] bg-white text-[#5C544B] hover:border-[#7C5E3C] hover:text-[#1C1915]"><RefreshCw className="h-4 w-4" /></button></div>
+                <OrderQueue orders={orders} storeId={storeId} />
               </>
             )}
             {tab === "messages" && <StoreMessages storeId={storeId} inquiries={inquiries} />}
@@ -228,8 +239,8 @@ export default function StoreDashboard() {
               <>
               {s && <SellerKyc storeId={storeId} store={s} onSubmitted={store.reload} />}
               <div className="grid gap-3 md:grid-cols-2">
-            <label className="flex min-h-[92px] items-center gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4">
-              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white text-indigo-700"><Store className="h-5 w-5" /></span>
+            <label className="flex min-h-[92px] items-center gap-3 rounded-2xl border border-[#D8CBB8] bg-[#FAF7F2] p-4">
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white text-[#7C5E3C]"><Store className="h-5 w-5" /></span>
               <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-slate-900">Store listing</span><span className="mt-0.5 block text-xs leading-5 text-slate-600">{s?.isOpen ? "Visible to nearby customers" : "Hidden from customers"}</span></span>
               <Switch data-testid="store-open-switch" checked={!!s?.isOpen} onCheckedChange={(v) => patchStore({ is_open: v })} disabled={storeSettingsBusy} className="data-[state=checked]:bg-slate-900" />
             </label>
