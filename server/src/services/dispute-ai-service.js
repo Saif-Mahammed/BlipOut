@@ -134,30 +134,63 @@ export async function generateDisputeCallTurn({ whatHappened, answers, history =
   };
 }
 
+function formatTextForIndianSpeech(text) {
+  return String(text || "")
+    .replace(/₹\s*(\d[\d,]*(\.\d+)?)/g, "$1 rupees")
+    .replace(/\bRs\.?\s*(\d[\d,]*(\.\d+)?)/gi, "$1 rupees")
+    .replace(/[*_`#]/g, "")
+    .trim()
+    .slice(0, 1200);
+}
+
 export async function synthesizeOpenAiSpeech({ text, voice = "shimmer" }) {
   if (!env.openaiApiKey) {
     throw new AppError("OpenAI voice is not configured.", 503, "OPENAI_NOT_CONFIGURED");
   }
-  const cleanText = String(text || "").trim().slice(0, 1200);
+  const cleanText = formatTextForIndianSpeech(text);
   if (!cleanText) {
     throw new AppError("Text is required for speech.", 400, "VALIDATION_ERROR");
   }
 
-  const res = await fetch("https://api.openai.com/v1/audio/speech", {
+  const instructions = [
+    "Speak in a warm, young, lovely, empathetic Indian-English feminine voice.",
+    "Pronounce Indian names (like Ayesha, Saif, Priya, Rahul, Kirana, Thela) and Indian English words naturally and clearly.",
+    "Sound caring, calm, and conversational like a helpful human friend on a phone call.",
+  ].join(" ");
+
+  let res = await fetch("https://api.openai.com/v1/audio/speech", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${env.openaiApiKey}`,
     },
     body: JSON.stringify({
-      model: "tts-1",
+      model: "gpt-4o-mini-tts",
       voice,
       input: cleanText,
+      instructions,
       response_format: "mp3",
-      speed: 1.0,
     }),
     signal: AbortSignal.timeout(20000),
   });
+
+  if (!res.ok) {
+    res = await fetch("https://api.openai.com/v1/audio/speech", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${env.openaiApiKey}`,
+      },
+      body: JSON.stringify({
+        model: "tts-1",
+        voice,
+        input: cleanText,
+        response_format: "mp3",
+        speed: 1.0,
+      }),
+      signal: AbortSignal.timeout(20000),
+    });
+  }
 
   if (!res.ok) {
     const errText = await res.text().catch(() => "");

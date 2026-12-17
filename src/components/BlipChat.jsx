@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { Sparkles, X, Send, RotateCcw, Mic, MicOff, Volume2, VolumeX } from "lucide-react";
+import { Sparkles, X, Send, RotateCcw, Mic, MicOff, Phone, Volume2, VolumeX } from "lucide-react";
+import AriaCallModal from "@/components/AriaCallModal";
 import { useAuth } from "@/context/AuthContext";
 import { useShop } from "@/context/ShopContext";
 import { api, errorMessage } from "@/lib/api";
@@ -36,6 +37,7 @@ export default function BlipChat() {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [voiceOn, setVoiceOn] = useState(true);
+  const [callOpen, setCallOpen] = useState(false);
   const [listening, setListening] = useState(false);
   const recRef = useRef(null);
   const end = useRef(null);
@@ -112,6 +114,7 @@ export default function BlipChat() {
             <div className="flex items-center gap-3 bg-[#1C1915] px-4 py-3.5 text-white">
               <span className="relative grid h-10 w-10 place-items-center rounded-full bg-[#D8CBB8] text-[#1C1915]"><Sparkles className="h-5 w-5" /><span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-[#1C1915]" /></span>
               <div className="min-w-0 flex-1"><p className="notranslate font-display font-semibold">Aria · Blip AI</p><p className="text-xs text-[#D8CBB8]">Voice &amp; chat — orders, refunds, stores</p></div>
+              <button onClick={() => { stopAiVoice(); setOpen(false); setCallOpen(true); }} aria-label="Call Aria" title="Call Aria" className="grid h-9 w-9 place-items-center rounded-full bg-emerald-600 text-white hover:bg-emerald-700"><Phone className="h-4 w-4" /></button>
               <button onClick={() => { if (voiceOn) stopAiVoice(); else unlockVoiceAudio(); setVoiceOn((v) => !v); }} aria-label="Toggle AI voice" title={voiceOn ? "Voice on" : "Voice muted"} className="grid h-9 w-9 place-items-center rounded-full hover:bg-white/10">{voiceOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}</button>
               <button data-testid="blipchat-reset" onClick={reset} aria-label="New chat" className="grid h-9 w-9 place-items-center rounded-full hover:bg-white/10"><RotateCcw className="h-4 w-4" /></button>
               <button data-testid="blipchat-close" onClick={() => { stopAiVoice(); setOpen(false); }} aria-label="Close" className="grid h-9 w-9 place-items-center rounded-full hover:bg-white/10"><X className="h-5 w-5" /></button>
@@ -144,6 +147,7 @@ export default function BlipChat() {
           </>
         )}
       </AnimatePresence>
+      <AriaCallModal open={callOpen} onOpenChange={setCallOpen} />
     </>
   );
 }
