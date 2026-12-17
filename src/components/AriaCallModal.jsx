@@ -19,6 +19,7 @@ export default function AriaCallModal({ open, onOpenChange }) {
   const [muted, setMuted] = useState(false);
   const [speakerOn, setSpeakerOn] = useState(true);
   const [showCaptions, setShowCaptions] = useState(true);
+  const [callLang, setCallLang] = useState(() => (["te", "hi"].includes(region.lang) ? region.lang : "en"));
   const [sessionId, setSessionId] = useState("");
   const [transcript, setTranscript] = useState([]);
   const [draft, setDraft] = useState("");
@@ -59,7 +60,7 @@ export default function AriaCallModal({ open, onOpenChange }) {
     if (!SpeechRec) return;
     try { recRef.current?.stop(); } catch { /* ignore */ }
     const rec = new SpeechRec();
-    rec.lang = "en-IN";
+    rec.lang = callLang === "te" ? "te-IN" : callLang === "hi" ? "hi-IN" : "en-IN";
     rec.interimResults = false;
     rec.onresult = (ev) => {
       const said = ev.results?.[0]?.[0]?.transcript || "";
@@ -112,16 +113,16 @@ export default function AriaCallModal({ open, onOpenChange }) {
     setSpeakerOn(true);
 
     const firstName = String(user?.full_name || "").trim().split(/\s+/)[0] || "";
-    const greeting = `Hi${firstName ? ` ${firstName}` : ""}! I'm Aria from BlipOut Care. How can I help you today?`;
+    const greeting =
+      callLang === "te"
+        ? `హాయ్${firstName ? ` ${firstName}` : ""}! నేను BlipOut నుండి ఆరియాని. మీకు ఎలా సహాయం చేయగలను?`
+        : callLang === "hi"
+          ? `नमस्ते${firstName ? ` ${firstName}` : ""}! मैं BlipOut से आर्या हूँ। बताइए, मैं आपकी क्या मदद कर सकती हूँ?`
+          : `Hi${firstName ? ` ${firstName}` : ""}! I'm Aria from BlipOut. How can I help you today?`;
 
-    const timer = setTimeout(async () => {
-      if (!mountedRef.current) return;
-      setPhase("live");
-      setTranscript([{ role: "assistant", text: greeting }]);
-      await speakAria(greeting);
-    }, 900);
-
-    return () => clearTimeout(timer);
+    setPhase("live");
+    setTranscript([{ role: "assistant", text: greeting }]);
+    speakAria(greeting);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -135,12 +136,13 @@ export default function AriaCallModal({ open, onOpenChange }) {
       const res = await api.aiChat({
         session_id: sessionId || undefined,
         message: clean,
+        language: callLang,
         context: {
           page: window.location.pathname,
           role: role || "customer",
           lat: location?.lat ?? null,
           lng: location?.lng ?? null,
-          region: region.lang,
+          region: callLang,
         },
       });
       if (res?.session_id) setSessionId(res.session_id);
@@ -198,6 +200,18 @@ export default function AriaCallModal({ open, onOpenChange }) {
           </div>
 
           <h3 className="mt-5 font-display text-xl font-semibold tracking-tight text-white">Aria</h3>
+          <div className="mt-2 flex items-center gap-1.5">
+            {[["en", "English"], ["te", "తెలుగు"], ["hi", "हिंदी"]].map(([code, label]) => (
+              <button
+                key={code}
+                type="button"
+                onClick={() => setCallLang(code)}
+                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${callLang === code ? "bg-[#D8CBB8] text-[#1C1915]" : "bg-white/10 text-white/80 hover:bg-white/20"}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
           <p className="mt-1 text-xs text-[#D8CBB8]">
             {phase === "connecting"
               ? "Connecting to BlipOut Care…"

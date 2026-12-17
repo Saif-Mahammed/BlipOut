@@ -77,7 +77,7 @@ export async function playOpenAiVoice(text, { onStart, onEnd } = {}) {
   stopAiVoice();
   onStart?.();
   try {
-    const blob = await api.aiTts(clean, "shimmer");
+    const blob = await api.aiTts(clean, "nova");
     const url = URL.createObjectURL(blob);
     const audio = sharedAudio || new Audio();
     sharedAudio = audio;
