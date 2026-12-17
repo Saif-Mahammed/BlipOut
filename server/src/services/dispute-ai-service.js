@@ -92,10 +92,10 @@ export async function generateDisputeCallTurn({ whatHappened, answers, history =
   const turnCount = history.filter((m) => m.role === "user").length;
   const langInstruction =
     language === "te"
-      ? "Respond in natural, conversational Telugu (తెలుగు)."
+      ? "Respond in natural, conversational Telugu (తెలుగు), or match the user's language if they switch."
       : language === "hi"
-        ? "Respond in natural, conversational Hindi (हिंदी)."
-        : "Respond in clear, natural English.";
+        ? "Respond in natural, conversational Hindi (हिंदी), or match the user's language if they switch."
+        : "Automatically detect the user's language (English, Telugu, Hindi, Hinglish, or Tenglish) from what they say and reply in that exact same language.";
 
   const systemPrompt = [
     "You are Aria from BlipOut Care on a quick voice call.",
