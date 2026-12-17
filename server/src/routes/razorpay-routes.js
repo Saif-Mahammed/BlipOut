@@ -24,6 +24,7 @@ import { asyncHandler } from "../utils/async-handler.js";
 import { AppError } from "../utils/app-error.js";
 import { parseRupeesToPaise } from "../utils/currency.js";
 import { createMultiStoreRazorpayOrder, verifyMultiStoreRazorpayPayment } from "../services/multi-store-checkout-service.js";
+import { getTierByKey } from "../services/product-tier-service.js";
 
 const router = Router();
 const DEFAULT_WALLET_MIN_TOPUP = 1;
@@ -576,6 +577,115 @@ router.post(
 
     res.json({ success: true, data: result });
   })
+);
+
+router.post(
+  "/product-tier-order",
+  requireRole(ROLES.STORE_OWNER, ROLES.ADMIN),
+  createRateLimiter({ prefix: "payments-product-tier-order", max: env.rateLimitPaymentMax, windowMs: 60 * 1000, keyBy: "user" }),
+  asyncHandler(async (req, res) => {
+    assertRazorpayConfigured();
+    const { storeId, tierKey } = req.body || {};
+    const tier = getTierByKey(tierKey);
+    if (!tier || tier.pricePaise <= 0) {
+      throw new AppError("Please select a valid paid product tier.", 400, "INVALID_PRODUCT_TIER");
+    }
+    const { rows } = await query(
+      "select id, owner_user_id, business_name from stores where id = $1 and deleted_at is null",
+      [storeId],
+    );
+    const store = rows[0];
+    if (!store) throw new AppError("Store not found.", 404, "STORE_NOT_FOUND");
+    if (req.auth.profile.default_role !== ROLES.ADMIN && String(store.owner_user_id) !== String(req.auth.profile.id)) {
+      throw new AppError("You do not own this store.", 403, "STORE_FORBIDDEN");
+    }
+
+    const rzpOrder = await createRazorpayOrder({
+      amountPaise: tier.pricePaise,
+      receipt: `tier_${store.id.slice(0, 8)}_${Date.now()}`,
+      notes: {
+        purpose: "product_tier_upgrade",
+        userId: String(req.auth.profile.id),
+        storeId: String(store.id),
+        tierKey: tier.key,
+      },
+    });
+
+    await query(
+      `insert into store_product_tier_payments
+         (store_id, owner_user_id, tier_key, product_limit, amount_rupees, amount_paise, razorpay_order_id, status)
+       values ($1, $2, $3, $4, $5, $6, $7, 'created')`,
+      [store.id, req.auth.profile.id, tier.key, tier.maxProducts, tier.priceRupees, tier.pricePaise, rzpOrder.id],
+    );
+
+    res.json({
+      success: true,
+      data: {
+        orderId: rzpOrder.id,
+        amountPaise: tier.pricePaise,
+        currency: "INR",
+        keyId: env.razorpayKeyId,
+        tier,
+        storeName: store.business_name,
+      },
+    });
+  }),
+);
+
+router.post(
+  "/product-tier-verify",
+  requireRole(ROLES.STORE_OWNER, ROLES.ADMIN),
+  createRateLimiter({ prefix: "payments-product-tier-verify", max: env.rateLimitPaymentMax, windowMs: 60 * 1000, keyBy: "user" }),
+  asyncHandler(async (req, res) => {
+    const { storeId, tierKey, razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body || {};
+    const tier = getTierByKey(tierKey);
+    if (!tier || tier.pricePaise <= 0) {
+      throw new AppError("Invalid product tier.", 400, "INVALID_PRODUCT_TIER");
+    }
+    verifyRazorpaySignature({
+      razorpayOrderId: razorpay_order_id,
+      razorpayPaymentId: razorpay_payment_id,
+      razorpaySignature: razorpay_signature,
+    });
+    const razorpayOrder = await fetchPaidRazorpayOrder(razorpay_order_id);
+    assertRazorpayOrderContext(razorpayOrder, {
+      userId: req.auth.profile.id,
+      purpose: "product_tier_upgrade",
+    });
+
+    const updatedStore = await withTransaction(async (client) => {
+      const storeRes = await client.query(
+        "select id, owner_user_id from stores where id = $1 and deleted_at is null for update",
+        [storeId],
+      );
+      const store = storeRes.rows[0];
+      if (!store) throw new AppError("Store not found.", 404, "STORE_NOT_FOUND");
+      if (req.auth.profile.default_role !== ROLES.ADMIN && String(store.owner_user_id) !== String(req.auth.profile.id)) {
+        throw new AppError("You do not own this store.", 403, "STORE_FORBIDDEN");
+      }
+
+      await client.query(
+        `update store_product_tier_payments
+         set status = 'paid', razorpay_payment_id = $2, paid_at = now()
+         where razorpay_order_id = $1`,
+        [razorpay_order_id, razorpay_payment_id],
+      );
+
+      const resStore = await client.query(
+        `update stores
+         set product_tier = $2,
+             product_limit = $3,
+             product_tier_expires_at = greatest(coalesce(product_tier_expires_at, now()), now()) + interval '30 days',
+             updated_at = now()
+         where id = $1
+         returning id, business_name, product_tier, product_limit, product_tier_expires_at`,
+        [store.id, tier.key, tier.maxProducts],
+      );
+      return resStore.rows[0];
+    });
+
+    res.json({ success: true, data: { store: updatedStore, tier } });
+  }),
 );
 
 export default router;

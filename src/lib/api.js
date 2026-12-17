@@ -252,6 +252,15 @@ export const api = {
   updateProduct: (id, body) => data(http.patch(`/api/v1/products/${id}`, productInput(body))),
   deleteProduct: (id) => data(http.delete(`/api/v1/products/${id}`)),
   settlements: (storeId) => data(http.get(`/api/v1/stores/${storeId}/payout-setup`)),
+  storeProductTier: (storeId) => data(http.get(`/api/v1/stores/${storeId}/product-tier`)),
+  createProductTierOrder: (body) => data(http.post("/api/v1/razorpay/product-tier-order", body)),
+  verifyProductTierOrder: (body) => data(http.post("/api/v1/razorpay/product-tier-verify", body)),
+  storeDeliveryPartners: (storeId) => data(http.get(`/api/v1/stores/${storeId}/delivery-partners`)),
+  createStoreDeliveryPartner: (storeId, body) => data(http.post(`/api/v1/stores/${storeId}/delivery-partners`, body)),
+  updateStoreDeliveryPartner: (storeId, partnerId, body) => data(http.patch(`/api/v1/stores/${storeId}/delivery-partners/${partnerId}`, body)),
+  assignOrderPartner: (orderId, partnerId) => data(http.post(`/api/v1/orders/${orderId}/assign-partner`, { partnerId })),
+  deliveryPartnerOrders: () => data(http.get("/api/v1/orders")),
+  partnerAvailability: (isAvailable) => data(http.post("/api/v1/partner/availability", { isAvailable })),
   storeDisputes: (storeId) => data(http.get("/api/v1/disputes", { params: { storeId } })),
   adminOverview: () => data(http.get("/api/admin/overview")),
   adminTickets: () => data(http.get("/api/admin/tickets")),
@@ -309,7 +318,7 @@ export const api = {
       return await data(http.post("/api/v1/ai/chat", {
         message: body.message,
         session_id: body.session_id,
-        language: body.language || "en",
+        language: body.language || body.context?.region || "en",
         context: { page: body.context?.page || "" },
       }, { timeout: 45000 }));
     } catch (error) {

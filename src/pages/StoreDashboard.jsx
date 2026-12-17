@@ -18,6 +18,7 @@ import CoverUpload from "@/components/store/CoverUpload";
 import SpecialsEditor from "@/components/store/SpecialsEditor";
 import SellerKyc from "@/components/store/SellerKyc";
 import StoreMessages from "@/components/store/StoreMessages";
+import DeliveryPartners from "@/components/store/DeliveryPartners";
 import { openRazorpay } from "@/lib/razorpay";
 
 const FINAL = ["delivered", "cancelled"];
@@ -30,7 +31,7 @@ export default function StoreDashboard() {
   const inquiries = useLoad(() => api.storeInquiries(storeId).then((d) => asList(d, "inquiries")), [storeId], !!storeId, 20000);
   const catalogProducts = useLoad(() => api.products({ storeId }).then((d) => asList(d, "products").map(toProduct)), [storeId], !!storeId);
   const [params, setParams] = useSearchParams();
-  const TABS = ["orders", "messages", "storefront", "catalog", "settlements"];
+  const TABS = ["orders", "messages", "delivery", "storefront", "catalog", "settlements"];
   const tab = TABS.includes(params.get("tab")) ? params.get("tab") : "orders";
   const setTab = (t) => { setParams(t === "orders" ? {} : { tab: t }); window.scrollTo({ top: 0, behavior: "smooth" }); };
   const [subscriptionBusy, setSubscriptionBusy] = useState(false);
@@ -81,13 +82,13 @@ export default function StoreDashboard() {
         <>
           {store.error && <div className="mt-6"><ErrorState testid="store-error" message={store.error} onRetry={store.reload} /></div>}
           <div className="sticky top-[65px] z-30 -mx-4 mt-5 border-b border-slate-200/70 bg-[#FAF7F2]/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-2xl sm:border sm:px-3">
-            <SubTabs prefix="store-tab" value={tab} onChange={setTab} tabs={[["orders", "Orders", needsAction], ["messages", "Messages", unreadInquiries], ["storefront", "Store info"], ["catalog", "Products"], ["settlements", "Payouts & returns"]]} />
+            <SubTabs prefix="store-tab" value={tab} onChange={setTab} tabs={[["orders", "Orders", needsAction], ["messages", "Messages", unreadInquiries], ["delivery", "Delivery Team"], ["storefront", "Store info"], ["catalog", "Products"], ["settlements", "Payouts & returns"]]} />
           </div>
           {unreadInquiries > 0 && tab !== "messages" && (
             <button
               type="button"
               onClick={() => setTab("messages")}
-              className="mt-4 flex w-full items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-left text-sm font-medium text-indigo-900 transition-colors hover:bg-indigo-100/80"
+              className="mt-4 flex w-full items-center justify-between gap-3 rounded-2xl border border-[#D8CBB8] bg-[#FAF7F2] px-4 py-3 text-left text-sm font-medium text-[#1C1915] transition-colors hover:bg-[#F3ECE0]"
             >
               <span>💬 {unreadInquiries} customer {unreadInquiries === 1 ? "message" : "messages"} waiting for your reply</span>
               <span className="shrink-0 font-semibold underline underline-offset-4">Open Messages</span>
@@ -107,6 +108,7 @@ export default function StoreDashboard() {
               </>
             )}
             {tab === "messages" && <StoreMessages storeId={storeId} inquiries={inquiries} />}
+            {tab === "delivery" && <DeliveryPartners storeId={storeId} />}
             {tab === "storefront" && (
               <>
               {s && <SellerKyc storeId={storeId} store={s} onSubmitted={store.reload} />}

@@ -18,6 +18,7 @@ import { writeAuditLog } from "../utils/audit-log.js";
 import { AppError, assertCondition } from "../utils/app-error.js";
 import { paginationEnvelope, parsePagination, sanitizeSearchTerm } from "../utils/pagination.js";
 import { assertSellerStoreVerified } from "./seller-kyc-service.js";
+import { assertStoreCanAddProduct } from "./product-tier-service.js";
 
 function slugify(value) {
   return value
@@ -256,6 +257,10 @@ export async function createProduct(client, { actor, input }) {
       );
       return { product: merged.rows[0], payment: null, stockMerged: true };
     }
+  }
+
+  if (actor.profile.default_role !== ROLES.ADMIN) {
+    await assertStoreCanAddProduct(client, store);
   }
 
   const uniqueSlug = await buildUniqueProductSlug(client, store.id, input.name);

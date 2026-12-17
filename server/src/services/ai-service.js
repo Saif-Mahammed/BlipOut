@@ -295,3 +295,52 @@ export async function generateAssistantReply({ message, role, language, profile,
 
   return result;
 }
+
+const MODERATION_BLOCK_PATTERNS = [
+  /\b(kill|murder|bomb|terrorist|rape|suicide|self[- ]harm)\b/i,
+  /\b(scam|fraud|phishing|otp\s*share|credit\s*card\s*number)\b/i,
+];
+
+export async function moderateContentWithAi({ title = "", body = "", type = "community_post" }) {
+  const combined = `${String(title || "").trim()}\n${String(body || "").trim()}`.trim();
+  if (!combined) return { decision: "approved", reason: "Empty content", provider: "rule" };
+
+  for (const pattern of MODERATION_BLOCK_PATTERNS) {
+    if (pattern.test(combined)) {
+      return { decision: "rejected", reason: "Matched safety policy rule", provider: "rule" };
+    }
+  }
+
+  const systemPrompt = [
+    `You are BlipOut's automated content moderator for ${type}.`,
+    'Reply ONLY with JSON: {"decision":"approved"|"rejected"|"pending","reason":"short reason"}.',
+    "Approve normal local commerce, food, grocery, neighborhood, or customer feedback posts.",
+    "Reject hate speech, violence, scams, illegal goods, explicit sexual content, or spam.",
+    "Use pending only if genuinely ambiguous.",
+  ].join(" ");
+
+  try {
+    const aiResult =
+      (await tryOpenAI({ systemPrompt, message: combined.slice(0, 2000), history: [] })) ||
+      (await tryGemini({ systemPrompt, message: combined.slice(0, 2000), history: [] })) ||
+      (await tryGroq({ systemPrompt, message: combined.slice(0, 2000), history: [] }));
+
+    if (aiResult?.text) {
+      const jsonMatch = aiResult.text.match(/\{[\s\S]*\}/);
+      if (jsonMatch) {
+        const parsed = JSON.parse(jsonMatch[0]);
+        if (["approved", "rejected", "pending"].includes(parsed.decision)) {
+          return {
+            decision: parsed.decision,
+            reason: String(parsed.reason || "AI moderation").slice(0, 200),
+            provider: aiResult.provider,
+          };
+        }
+      }
+    }
+  } catch (error) {
+    console.warn("[ai-moderation:fallback]", error?.message || error);
+  }
+
+  return { decision: "pending", reason: "Queued for review", provider: "fallback" };
+}

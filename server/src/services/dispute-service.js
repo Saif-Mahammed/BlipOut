@@ -8,9 +8,12 @@ import { refundToWallet } from "./wallet-service.js";
 import { calculateRefundableOrderAmount } from "./order-service.js";
 import { writeAuditLog } from "../utils/audit-log.js";
 import { AppError, assertCondition } from "../utils/app-error.js";
+import { sendOperationsAlert } from "./alert-service.js";
 
 const ELIGIBLE_DISPUTE_STATUSES = new Set([
   ORDER_STATUS.DELIVERED,
+  ORDER_STATUS.OUT_FOR_DELIVERY,
+  ORDER_STATUS.CANCELLED,
   ORDER_STATUS.STORE_HANDOFF,
   ORDER_STATUS.DISPUTED,
 ]);
@@ -118,6 +121,11 @@ export async function createDispute(client, { actor, input }) {
     before: null,
     after: dispute,
   });
+
+  void sendOperationsAlert(
+    `⚖️ New dispute opened on Order #${order.order_number || String(order.id).slice(0, 8)} (${input.disputeType}): ${String(input.description || "").slice(0, 180)}`,
+    { eventKey: `dispute:${dispute.id}`, severity: "critical" },
+  ).catch(() => null);
 
   return dispute;
 }

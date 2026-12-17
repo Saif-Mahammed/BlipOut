@@ -27,7 +27,7 @@ export default function StoreMessages({ storeId, inquiries }) {
 
   return (
     <Panel
-      title={<span className="flex items-center gap-2"><MessageCircleQuestion className="h-4 w-4 text-indigo-600" />Customer Messages</span>}
+      title={<span className="flex items-center gap-2"><MessageCircleQuestion className="h-4 w-4 text-[#7C5E3C]" />Customer Messages</span>}
       meta={`${rows.filter((r) => !r.seller_reply).length} awaiting reply`}
       testid="store-messages-panel"
     >
@@ -70,7 +70,7 @@ export default function StoreMessages({ storeId, inquiries }) {
                       </div>
                     </div>
                   </div>
-                  <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${replied ? "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200" : "bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-200"}`}>
+                  <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${replied ? "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200" : "bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200"}`}>
                     {replied ? <CheckCircle2 className="h-3 w-3" /> : <Clock className="h-3 w-3" />}
                     {replied ? "Replied" : "Awaiting reply"}
                   </span>

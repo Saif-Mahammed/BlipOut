@@ -27,6 +27,7 @@ import {
   deliveryOtpSchema,
 } from "../validators/order.js";
 import { ROLES } from "../config/constants.js";
+import { sendNotification } from "../services/notification-service.js";
 import { validateCoupon } from "../services/coupon-service.js";
 import { assertNotBlocklisted } from "../services/blocklist-service.js";
 import { createMultiStoreWalletOrders } from "../services/multi-store-checkout-service.js";
@@ -497,6 +498,60 @@ router.get(
     );
     res.json({ success: true, data: result.rows[0] || null });
   })
+);
+
+// Store owner or admin: assign a store delivery partner to an order
+router.post(
+  "/:orderId/assign-partner",
+  requireRole(ROLES.STORE_OWNER, ROLES.ADMIN),
+  asyncHandler(async (req, res) => {
+    const partnerId = String(req.body?.partnerId || "").trim();
+    if (!partnerId) throw new AppError("partnerId is required.", 400, "VALIDATION_ERROR");
+
+    const orderRes = await query(
+      `select o.id, o.order_number, o.store_id, s.owner_user_id
+       from orders o
+       join stores s on s.id = o.store_id
+       where o.id = $1 and o.deleted_at is null`,
+      [req.params.orderId],
+    );
+    const order = orderRes.rows[0];
+    if (!order) throw new AppError("Order not found.", 404, "ORDER_NOT_FOUND");
+    if (req.auth.profile.default_role !== ROLES.ADMIN && String(order.owner_user_id) !== String(req.auth.profile.id)) {
+      throw new AppError("You do not own this store.", 403, "STORE_FORBIDDEN");
+    }
+
+    const partnerRes = await query(
+      `select dp.id, dp.user_id, dp.store_id, p.full_name
+       from delivery_partners dp
+       join profiles p on p.id = dp.user_id
+       where dp.id = $1 and dp.status = 'approved' and p.deleted_at is null`,
+      [partnerId],
+    );
+    const partner = partnerRes.rows[0];
+    if (!partner) throw new AppError("Approved delivery partner not found.", 404, "PARTNER_NOT_FOUND");
+    if (partner.store_id && String(partner.store_id) !== String(order.store_id)) {
+      throw new AppError("Delivery partner belongs to a different store.", 403, "PARTNER_STORE_MISMATCH");
+    }
+
+    const updated = await query(
+      `update orders
+       set delivery_partner_id = $2,
+           updated_at = now()
+       where id = $1
+       returning *`,
+      [order.id, partner.id],
+    );
+
+    await sendNotification("LOCAL_MOBILITY_PROVIDER", partner.user_id, {
+      title: "New delivery assigned",
+      body: `Order #${order.order_number} has been assigned to you.`,
+      type: "delivery_assigned",
+      data: { event: "delivery_assigned", orderId: order.id, orderNumber: order.order_number },
+    }).catch(() => null);
+
+    res.json({ success: true, data: updated.rows[0], partnerName: partner.full_name });
+  }),
 );
 
 export default router;

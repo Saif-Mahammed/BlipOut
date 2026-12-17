@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Phone, Clock3 } from "lucide-react";
+import { Phone, Clock3, Bike } from "lucide-react";
 import { api, errorMessage } from "@/lib/api";
 import { inr, toOrder } from "@/lib/normalize";
 import { StatusBadge, EmptyState, ErrorState, Btn } from "@/components/Primitives";
@@ -18,12 +18,27 @@ const NEXT = {
   pickup: { new: ["confirmed", "Accept Order"], confirmed: ["preparing", "Start preparing"], preparing: ["ready_for_pickup", "Mark Ready for Pickup"] },
 };
 
-const OrderCard = ({ o, onChanged }) => {
+const OrderCard = ({ o, onChanged, drivers = [] }) => {
   const [busy, setBusy] = useState(false);
   const kind = o.fulfillment === "pickup" ? "pickup" : "delivery";
   const next = NEXT[kind][NEW.includes(o.status) ? "new" : o.status];
   const [deliveryOtp, setDeliveryOtp] = useState("");
   const [items, setItems] = useState(o.items || []);
+  const [assigning, setAssigning] = useState(false);
+
+  const assignDriver = async (partnerId) => {
+    if (!partnerId || assigning) return;
+    setAssigning(true);
+    try {
+      const res = await api.assignOrderPartner(o.id, partnerId);
+      toast.success(`Assigned to ${res.partnerName || "delivery partner"}`);
+      onChanged();
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setAssigning(false);
+    }
+  };
 
   useEffect(() => {
     setItems(o.items || []);
@@ -77,7 +92,7 @@ const OrderCard = ({ o, onChanged }) => {
   };
 
   return (
-    <li data-testid={`queue-order-${o.id}`} className={`space-y-3 p-4 sm:p-5 ${NEW.includes(o.status) ? "bg-indigo-50/60" : "bg-white"}`}>
+    <li data-testid={`queue-order-${o.id}`} className={`space-y-3 p-4 sm:p-5 ${NEW.includes(o.status) ? "bg-[#FAF7F2]" : "bg-white"}`}>
       <div className="flex flex-wrap items-center gap-2">
         <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-slate-900">Order #{o.code}</p><p className="mt-0.5 flex items-center gap-1 text-xs text-slate-500"><Clock3 className="h-3 w-3" />{when(o.createdAt)}</p></div>
         <KindBadge kind={kind} />
@@ -92,8 +107,25 @@ const OrderCard = ({ o, onChanged }) => {
       {(o.customerName || o.customerPhone || o.addressLabel) && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-slate-600">
           {o.customerName && <span className="font-medium text-slate-800">{o.customerName}</span>}
-          {o.customerPhone && <a href={`tel:${o.customerPhone}`} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 hover:border-indigo-300 hover:text-indigo-700"><Phone className="h-3.5 w-3.5" />Call customer</a>}
+          {o.customerPhone && <a href={`tel:${o.customerPhone}`} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[#E5DDD0] bg-white px-2.5 hover:border-[#7C5E3C] hover:text-[#7C5E3C]"><Phone className="h-3.5 w-3.5" />Call customer</a>}
           {kind === "delivery" && o.addressLabel && <span className="w-full break-words text-slate-500">Customer location: {o.addressLabel}</span>}
+        </div>
+      )}
+      {kind === "delivery" && drivers.length > 0 && ["confirmed", "preparing", "ready_for_pickup", "store_handoff"].includes(o.status) && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#E5DDD0] bg-[#FAF7F2] px-3 py-2">
+          <Bike className="h-4 w-4 shrink-0 text-[#7C5E3C]" />
+          <select
+            aria-label="Assign delivery partner"
+            disabled={assigning}
+            value={o.deliveryPartnerId || ""}
+            onChange={(e) => assignDriver(e.target.value)}
+            className="h-8 flex-1 rounded-lg border border-[#E5DDD0] bg-white px-2.5 text-xs font-medium text-[#1C1915] outline-none"
+          >
+            <option value="">{assigning ? "Assigning…" : "Assign to your delivery partner…"}</option>
+            {drivers.filter((d) => d.status === "approved").map((d) => (
+              <option key={d.id} value={d.id}>{d.full_name} ({d.phone})</option>
+            ))}
+          </select>
         </div>
       )}
       {next && (
@@ -117,9 +149,17 @@ const OrderCard = ({ o, onChanged }) => {
   );
 };
 
-export default function OrderQueue({ orders }) {
+export default function OrderQueue({ orders, storeId }) {
   const [tab, setTab] = useState("new");
+  const [drivers, setDrivers] = useState([]);
   const list = [...(orders.data || [])].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+  const resolvedStoreId = storeId || list[0]?.storeId;
+
+  useEffect(() => {
+    if (!resolvedStoreId) return;
+    api.storeDeliveryPartners(resolvedStoreId).then((d) => setDrivers(Array.isArray(d) ? d : [])).catch(() => null);
+  }, [resolvedStoreId]);
+
   const count = (k) => list.filter((o) => BUCKETS[k](o.status)).length;
   const shown = list.filter((o) => BUCKETS[tab](o.status));
   const onOrderChanged = (nextTab) => {
@@ -133,7 +173,7 @@ export default function OrderQueue({ orders }) {
       <div className="rounded-2xl border border-slate-200 bg-white shadow-card">
         {orders.loading ? <ListSkeleton /> : orders.error ? <div className="p-4"><ErrorState testid="queue-error" message={orders.error} onRetry={orders.reload} /></div>
           : !shown.length ? <div className="p-4"><EmptyState testid="queue-empty" title="Nothing here right now" text="New orders appear automatically." /></div>
-          : <ul className="divide-y divide-slate-100">{shown.map((o) => <OrderCard key={o.id} o={o} onChanged={onOrderChanged} />)}</ul>}
+          : <ul className="divide-y divide-slate-100">{shown.map((o) => <OrderCard key={o.id} o={o} drivers={drivers} onChanged={onOrderChanged} />)}</ul>}
       </div>
     </div>
   );

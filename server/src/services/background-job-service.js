@@ -15,6 +15,7 @@ import { creditWallet } from "./wallet-service.js";
 import { setRazorpayTransferHold } from "./razorpay-service.js";
 import { processAiTicketResolutions } from "./ai-ticket-resolution-service.js";
 import { anonymizeUserProfile } from "./profile-service.js";
+import { sendOperationsAlert } from "./alert-service.js";
 
 const JOB_INTERVAL_MS = 30 * 60 * 1000;
 const WATCHDOG_INTERVAL_MS = 10 * 60 * 1000;
@@ -30,7 +31,7 @@ function envMinutes(name, fallback, { min = 1, max = 1440 } = {}) {
   return Number.isInteger(value) && value >= min && value <= max ? value : fallback;
 }
 
-const ACCEPTANCE_SLA_MINUTES = envMinutes("ORDER_ACCEPTANCE_SLA_MINUTES", 10);
+const ACCEPTANCE_SLA_MINUTES = envMinutes("ORDER_ACCEPTANCE_SLA_MINUTES", 30);
 const HANDOVER_SLA_MINUTES = envMinutes("ORDER_HANDOVER_SLA_MINUTES", 30);
 const DELIVERY_SLA_MINUTES = envMinutes("ORDER_DELIVERY_SLA_MINUTES", 120);
 
@@ -225,7 +226,7 @@ export async function runAutoCancelUnacceptedOrdersOnce() {
   if (!(await getConfigBoolean("auto_cancel_unaccepted_orders_enabled", true))) {
     return { processed: 0, skipped: "disabled" };
   }
-  const minutes = Math.max(5, Math.min(360, await getConfigNumber("auto_cancel_unaccepted_order_minutes", 15)));
+  const minutes = Math.max(5, Math.min(360, await getConfigNumber("auto_cancel_unaccepted_order_minutes", 30)));
   const { rows } = await query(
     `select id from orders
      where status = $1
@@ -288,6 +289,10 @@ export async function runAutoCancelUnacceptedOrdersOnce() {
         type: "order_auto_cancelled",
         data: { event: "order_auto_cancelled", orderId: cancelled.id },
       }) : Promise.resolve(),
+      sendOperationsAlert(
+        `⏱ Order #${cancelled.order_number} auto-cancelled (store acceptance timeout ${minutes}m).`,
+        { eventKey: `auto-cancel:${cancelled.id}`, severity: "warning" },
+      ),
     ];
     const results = await Promise.allSettled(notifications);
     for (const result of results) {
@@ -460,16 +465,28 @@ export async function runAutoRefundUndeliveredOrdersOnce() {
     ORDER_STATUS.RETURNED,
     ORDER_STATUS.DISPUTED,
   ];
+  const inMotionStatuses = [
+    ORDER_STATUS.CONFIRMED,
+    ORDER_STATUS.ACCEPTED,
+    ORDER_STATUS.PREPARING,
+    ORDER_STATUS.READY_FOR_PICKUP,
+    ORDER_STATUS.OUT_FOR_DELIVERY,
+  ];
   const { rows } = await query(
     `select id from orders
-     where payment_status = $1
-       and status <> all($2::text[])
+     where status <> all($1::text[])
        and delivered_at is null
        and coalesce(fulfillment_type, 'delivery') = 'delivery'
-       and created_at <= now() - ($3 * interval '1 minute')
+       and (
+         (payment_status = $2 and created_at <= now() - ($3 * interval '1 minute'))
+         or (
+           status = any($4::text[])
+           and coalesce(dispatched_at, seller_accepted_at, accepted_at, created_at) <= now() - ($3 * interval '1 minute')
+         )
+       )
      order by created_at asc
      limit 50`,
-    [PAYMENT_STATUS.PAID, terminalStatuses, minutes],
+    [terminalStatuses, PAYMENT_STATUS.PAID, minutes, inMotionStatuses],
   );
 
   let processed = 0;
@@ -479,24 +496,32 @@ export async function runAutoRefundUndeliveredOrdersOnce() {
         `select o.*, s.owner_user_id
          from orders o join stores s on s.id = o.store_id
          where o.id = $1
-           and o.payment_status = $2
-           and o.status <> all($3::text[])
+           and o.status <> all($2::text[])
            and o.delivered_at is null
            and coalesce(o.fulfillment_type, 'delivery') = 'delivery'
-           and o.created_at <= now() - ($4 * interval '1 minute')
+           and (
+             (o.payment_status = $3 and o.created_at <= now() - ($4 * interval '1 minute'))
+             or (
+               o.status = any($5::text[])
+               and coalesce(o.dispatched_at, o.seller_accepted_at, o.accepted_at, o.created_at) <= now() - ($4 * interval '1 minute')
+             )
+           )
          for update of o skip locked`,
-        [candidate.id, PAYMENT_STATUS.PAID, terminalStatuses, minutes],
+        [candidate.id, terminalStatuses, PAYMENT_STATUS.PAID, minutes, inMotionStatuses],
       );
       if (!locked.rowCount) return null;
       const order = locked.rows[0];
+      const isPaid = order.payment_status === PAYMENT_STATUS.PAID;
 
-      await refundCustomerAndReversePayout(
-        client,
-        order,
-        `Automatic refund because the order was not delivered within ${minutes} minutes`,
-        `auto_refund_undelivered_${order.id}`,
-        { reverseAllTransfers: true, fullRefund: true },
-      );
+      if (isPaid) {
+        await refundCustomerAndReversePayout(
+          client,
+          order,
+          `Automatic refund because the order was not delivered within ${minutes} minutes`,
+          `auto_refund_undelivered_${order.id}`,
+          { reverseAllTransfers: true, fullRefund: true },
+        );
+      }
 
       const updated = await client.query(
         `update orders
@@ -513,7 +538,7 @@ export async function runAutoRefundUndeliveredOrdersOnce() {
              updated_at = now()
          where id = $1
          returning *`,
-        [order.id, ORDER_STATUS.CANCELLED, PAYMENT_STATUS.REFUNDED],
+        [order.id, ORDER_STATUS.CANCELLED, isPaid ? PAYMENT_STATUS.REFUNDED : order.payment_status],
       );
       await client.query(
         `insert into order_status_history (order_id, status, note, changed_by)
@@ -543,6 +568,10 @@ export async function runAutoRefundUndeliveredOrdersOnce() {
             data: { event: "order_auto_refunded_undelivered", orderId: refundedOrder.id },
           })
         : Promise.resolve(),
+      sendOperationsAlert(
+        `🚨 Order #${refundedOrder.order_number} auto-cancelled & refunded (undelivered within ${minutes}m SLA).`,
+        { eventKey: `auto-refund-2h:${refundedOrder.id}`, severity: "critical" },
+      ),
     ];
     const results = await Promise.allSettled(notifications);
     for (const result of results) {

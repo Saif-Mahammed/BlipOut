@@ -11,6 +11,49 @@ import { listOpenCasesForTelegram } from "./telegram-support-service.js";
 
 const execFileAsync = promisify(execFile);
 
+function getEnvKeyStatusText() {
+  const keys = [
+    ["OPENAI_API_KEY", Boolean(process.env.OPENAI_API_KEY)],
+    ["GEMINI_API_KEY", Boolean(process.env.GEMINI_API_KEY)],
+    ["GROQ_API_KEY", Boolean(process.env.GROQ_API_KEY)],
+    ["UNSPLASH_ACCESS_KEY", Boolean(process.env.UNSPLASH_ACCESS_KEY)],
+    ["RAZORPAY_KEY_ID", Boolean(process.env.RAZORPAY_KEY_ID)],
+    ["RAZORPAY_KEY_SECRET", Boolean(process.env.RAZORPAY_KEY_SECRET)],
+    ["TELEGRAM_BOT_TOKEN", Boolean(process.env.TELEGRAM_BOT_TOKEN)],
+    ["TELEGRAM_ADMIN_CHAT_ID", Boolean(process.env.TELEGRAM_ADMIN_CHAT_ID)],
+  ];
+  return [
+    "🔑 *VPS API Key Status*",
+    ...keys.map(([k, ok]) => `${ok ? "✅" : "❌"} \`${k}\``),
+  ].join("\n");
+}
+
+async function runMigrateCommand() {
+  try {
+    const { stdout, stderr } = await execFileAsync("npm", ["run", "server:migrate"], { timeout: 30000 });
+    return `🗄️ *Migrations Complete*\n\`\`\`\n${(stdout || stderr || "OK").slice(-2000)}\n\`\`\``;
+  } catch (err) {
+    return `❌ *Migration Failed*\n\`\`\`\n${String(err?.stderr || err?.message || err).slice(-2000)}\n\`\`\``;
+  }
+}
+
+async function triggerDeployVps() {
+  await sendTelegramMessage("🚀 Pulling latest `main`, migrating DB, building frontend, and restarting backend…");
+  try {
+    const { stdout } = await execFileAsync(
+      "bash",
+      ["-lc", "git pull --ff-only origin main && npm run server:migrate && npm run build"],
+      { timeout: 120000 },
+    );
+    await sendTelegramMessage(`✅ *Build & Migrate OK*\n\`\`\`\n${stdout.slice(-2000)}\n\`\`\`\n🔄 Restarting \`blipout-backend\`…`);
+    setTimeout(() => {
+      execFile("systemctl", ["restart", "blipout-backend"], () => {});
+    }, 300);
+  } catch (err) {
+    await sendTelegramMessage(`❌ *Deploy Failed*\n\`\`\`\n${String(err?.stderr || err?.message || err).slice(-2000)}\n\`\`\``);
+  }
+}
+
 function mainMenuKeyboard() {
   return {
     inline_keyboard: [
@@ -36,6 +79,11 @@ function mainMenuKeyboard() {
       ],
       [
         { text: "🔄 Restart Backend", callback_data: "adm:restart_backend" },
+        { text: "🚀 Pull & Deploy", callback_data: "adm:deploy_vps" },
+      ],
+      [
+        { text: "🗄️ Run Migrations", callback_data: "adm:migrate_db" },
+        { text: "🔑 Env Key Status", callback_data: "adm:env_status" },
       ],
     ],
   };
@@ -329,6 +377,41 @@ export async function handleAdminTelegramMessage(message) {
     return true;
   }
 
+  if (cmd === "/env") {
+    await sendTelegramMessage(getEnvKeyStatusText(), { replyMarkup: mainMenuKeyboard() });
+    return true;
+  }
+
+  if (cmd === "/migrate") {
+    const out = await runMigrateCommand();
+    await sendTelegramMessage(out, { replyMarkup: mainMenuKeyboard() });
+    return true;
+  }
+
+  if (cmd === "/deploy") {
+    await triggerDeployVps();
+    return true;
+  }
+
+  if (cmd.startsWith("/setconfig ")) {
+    const [, key, ...rest] = String(text || "").trim().split(/\s+/);
+    const val = rest.join(" ");
+    if (!key || !val) {
+      await sendTelegramMessage("Usage: `/setconfig <key> <value>`");
+      return true;
+    }
+    const updated = await query(
+      `update platform_config set value = $2, updated_at = now() where key = $1 returning key, value`,
+      [key, val],
+    );
+    if (!updated.rowCount) {
+      await sendTelegramMessage(`❌ Config key \`${key}\` not found in \`platform_config\`.`);
+    } else {
+      await sendTelegramMessage(`✅ Updated \`${updated.rows[0].key}\` = \`${updated.rows[0].value}\``);
+    }
+    return true;
+  }
+
   await sendTelegramMessage(
     "⚡ *BlipOut Admin Control*\nChoose an action:",
     { replyMarkup: mainMenuKeyboard() },
@@ -393,6 +476,18 @@ export async function handleAdminTelegramCallback(callbackData) {
       execFile("systemctl", ["restart", "blipout-backend"], () => {});
     }, 300);
     return "Restart triggered";
+  }
+  if (action === "env_status") {
+    await sendTelegramMessage(getEnvKeyStatusText(), { replyMarkup: mainMenuKeyboard() });
+    return "Env status loaded";
+  }
+  if (action === "migrate_db") {
+    await sendTelegramMessage(await runMigrateCommand(), { replyMarkup: mainMenuKeyboard() });
+    return "Migrations run";
+  }
+  if (action === "deploy_vps") {
+    await triggerDeployVps();
+    return "Deploy started";
   }
   if (action === "store_view" && parts[2]) {
     const out = await inspectStore(parts[2]);

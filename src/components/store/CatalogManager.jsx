@@ -1,10 +1,12 @@
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { ImagePlus, Plus, ScanLine, Trash2, X } from "lucide-react";
+import { ImagePlus, Plus, ScanLine, Sparkles, Trash2, X } from "lucide-react";
 import ScanProduct from "@/components/store/ScanProduct";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { useAuth } from "@/context/AuthContext";
 import { api, asList, errorMessage } from "@/lib/api";
+import { openRazorpay } from "@/lib/razorpay";
 import { prepareProductImage } from "@/lib/product-image";
 import { toProduct } from "@/lib/normalize";
 import useLoad from "@/lib/useLoad";
@@ -125,10 +127,40 @@ const AddProduct = ({ storeId, open, onOpenChange, onCreated }) => {
 };
 
 export default function CatalogManager({ storeId }) {
+  const { user } = useAuth();
   const products = useLoad(() => api.products({ storeId }).then((d) => asList(d, "products").map(toProduct)), [storeId], !!storeId);
+  const tierStatus = useLoad(() => api.storeProductTier(storeId), [storeId], !!storeId);
   const [open, setOpen] = useState(false);
   const [scan, setScan] = useState(false);
+  const [tierOpen, setTierOpen] = useState(false);
+  const [upgradingKey, setUpgradingKey] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
+
+  const upgradeTier = async (tier) => {
+    if (!tier || tier.pricePaise <= 0 || upgradingKey) return;
+    setUpgradingKey(tier.key);
+    try {
+      const order = await api.createProductTierOrder({ storeId, tierKey: tier.key });
+      const payment = await openRazorpay(
+        { id: order.orderId, amount: order.amountPaise, currency: order.currency, keyId: order.keyId },
+        { user, description: `BlipOut Catalog · ${tier.label}` },
+      );
+      await api.verifyProductTierOrder({
+        storeId,
+        tierKey: tier.key,
+        razorpay_order_id: payment.razorpay_order_id,
+        razorpay_payment_id: payment.razorpay_payment_id,
+        razorpay_signature: payment.razorpay_signature,
+      });
+      toast.success(`Catalog upgraded to ${tier.label}!`);
+      setTierOpen(false);
+      await tierStatus.reload();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setUpgradingKey(null);
+    }
+  };
 
   const patch = async (p, body) => {
     const prev = products.data;
@@ -162,8 +194,28 @@ export default function CatalogManager({ storeId }) {
     }
   };
 
+  const tier = tierStatus.data;
+  const activeTier = tier?.activeTier;
+
   return (
     <Panel testid="catalog-manager" title="Catalog" meta={products.data && `${products.data.length} products`}>
+      {tier && activeTier && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EDE6DA] bg-[#FAF7F2] px-4 py-3">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-[#1C1915]">
+              {activeTier.label} · {tier.currentCount} / {activeTier.maxProducts} products used
+            </p>
+            <p className="text-[11px] text-[#5C544B]">
+              {tier.remainingSlots > 0
+                ? `${tier.remainingSlots} product slots remaining`
+                : "Limit reached — upgrade your plan to add more products"}
+            </p>
+          </div>
+          <Btn onClick={() => setTierOpen(true)} className="h-9 bg-[#1C1915] text-white hover:bg-[#332D26]">
+            <Sparkles className="mr-1.5 h-3.5 w-3.5" />Upgrade Plan
+          </Btn>
+        </div>
+      )}
       <div className="flex flex-wrap justify-end gap-2 border-b border-slate-100 px-4 py-3">
         <Btn data-testid="add-product-btn" variant="secondary" onClick={() => setOpen(true)} disabled={!storeId} className="h-10"><Plus className="h-4 w-4" />Add manually</Btn>
         <Btn data-testid="scan-product-btn" onClick={() => setScan(true)} disabled={!storeId} className="h-10"><ScanLine className="h-4 w-4" />Scan to add</Btn>
@@ -171,8 +223,36 @@ export default function CatalogManager({ storeId }) {
       {products.loading ? <ListSkeleton h="h-16" /> : products.error ? <div className="p-4"><ErrorState testid="catalog-error" message={products.error} onRetry={products.reload} /></div>
         : !products.data?.length ? <div className="p-4"><EmptyState testid="catalog-empty" title="No products yet" text="Add your first product to start selling." /></div>
         : <ul className="divide-y divide-slate-100">{products.data.map((p) => <Row key={`${p.id}-${p.price}-${p.mrp}`} p={p} onPatch={patch} onDelete={remove} deleting={deletingId === p.id} />)}</ul>}
-      <ScanProduct storeId={storeId} open={scan} onOpenChange={setScan} onCreated={products.reload} />
-      <AddProduct storeId={storeId} open={open} onOpenChange={setOpen} onCreated={products.reload} />
+      <ScanProduct storeId={storeId} open={scan} onOpenChange={setScan} onCreated={() => { products.reload(); tierStatus.reload(); }} />
+      <AddProduct storeId={storeId} open={open} onOpenChange={setOpen} onCreated={() => { products.reload(); tierStatus.reload(); }} />
+      <Dialog open={tierOpen} onOpenChange={setTierOpen}>
+        <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto bg-white">
+          <DialogHeader>
+            <DialogTitle className="text-[#1C1915]">Store Catalog Plans</DialogTitle>
+            <DialogDescription className="text-[#5C544B]">First 100 products are free. Upgrade monthly via Razorpay as your catalog grows (up to 2,000 products).</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            {(tier?.tiers || []).map((t) => {
+              const isCurrent = activeTier?.key === t.key;
+              return (
+                <div key={t.key} className={`flex items-center justify-between gap-3 rounded-xl border p-3 ${isCurrent ? "border-[#7C5E3C] bg-[#FAF7F2]" : "border-[#E5DDD0] bg-white"}`}>
+                  <div>
+                    <p className="text-sm font-semibold text-[#1C1915]">{t.label}</p>
+                    <p className="text-xs text-[#5C544B]">{t.priceRupees === 0 ? "Free forever" : `₹${t.priceRupees} / 30 days`}</p>
+                  </div>
+                  {isCurrent ? (
+                    <span className="rounded-full bg-[#1C1915] px-3 py-1 text-xs font-semibold text-white">Current</span>
+                  ) : t.priceRupees > 0 ? (
+                    <Btn disabled={!!upgradingKey} onClick={() => upgradeTier(t)} className="h-9 bg-[#1C1915] text-white hover:bg-[#332D26]">
+                      {upgradingKey === t.key ? "Opening…" : `Pay ₹${t.priceRupees}`}
+                    </Btn>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        </DialogContent>
+      </Dialog>
     </Panel>
   );
 }

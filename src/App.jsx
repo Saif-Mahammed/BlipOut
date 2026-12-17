@@ -21,6 +21,7 @@ import Login from "@/pages/Login";
 import Account from "@/pages/Account";
 import Community from "@/pages/Community";
 import StoreDashboard from "@/pages/StoreDashboard";
+import DeliveryDashboard from "@/pages/DeliveryDashboard";
 import ThelaDashboard from "@/pages/ThelaDashboard";
 import StorePage from "@/pages/StorePage";
 import ProductPage from "@/pages/ProductPage";
@@ -54,6 +55,7 @@ const CustomerRoute = ({ children }) => {
   if (isAuthed && sessionError) return <div className="mx-auto max-w-2xl px-4 py-12"><ErrorState message={sessionError} onRetry={retrySession} testid="session-restore-error" /></div>;
   if (isAuthed && !role) return <div className="mx-auto max-w-7xl px-4 py-16 text-sm text-slate-500">Restoring your account…</div>;
   if (role === "thela_vendor") return <Navigate to="/thela" replace />;
+  if (role === "local_mobility_provider") return <Navigate to="/delivery" replace />;
   if (role === "admin") return <Navigate to="/admin" replace />;
   return role === "store_owner" ? <Navigate to="/store" replace /> : children;
 };
@@ -66,6 +68,7 @@ const HomeRoute = () => {
   if (!isAuthed) return <Landing />;
   if (role === "admin") return <Navigate to="/admin" replace />;
   if (role === "thela_vendor") return <Navigate to="/thela" replace />;
+  if (role === "local_mobility_provider") return <Navigate to="/delivery" replace />;
   if (role === "store_owner") return <Navigate to="/store" replace />;
   return <Navigate to="/shop" replace />;
 };
@@ -98,6 +101,7 @@ function MainAppContent() {
             <Route path="/account/wallet" element={<CustomerRoute><AuthedRoute><WalletPage /></AuthedRoute></CustomerRoute>} />
             <Route path="/account/support" element={<AuthedRoute><SupportPage /></AuthedRoute>} />
             <Route path="/store" element={<RoleRoute allow={["store_owner"]} loginTo="/login?as=shop"><StoreDashboard /></RoleRoute>} />
+            <Route path="/delivery" element={<RoleRoute allow={["local_mobility_provider"]} loginTo="/login"><DeliveryDashboard /></RoleRoute>} />
             <Route path="/thela/login" element={<Navigate to="/login?as=thela" replace />} />
             <Route path="/thela" element={<RoleRoute allow={["thela_vendor"]} loginTo="/login?as=thela"><ThelaDashboard /></RoleRoute>} />
             <Route path="/admin" element={<RoleRoute allow={["admin"]} loginTo="/login"><AdminDashboard /></RoleRoute>} />

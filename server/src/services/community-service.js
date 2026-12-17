@@ -1,5 +1,7 @@
 import { query } from "../db/pool.js";
 import { AppError } from "../utils/app-error.js";
+import { moderateContentWithAi } from "./ai-service.js";
+import { sendOperationsAlert } from "./alert-service.js";
 
 async function isModerationEnabled() {
   const { rows } = await query("select is_enabled from feature_flags where key='community_moderation_enabled'");
@@ -61,9 +63,22 @@ export async function createCommunityPost({ title, body, authorName, tags = [] }
   if (!cleanBody) throw new AppError("Post content is required.", 400, "VALIDATION_ERROR");
 
   const moderationEnabled = await isModerationEnabled();
-  // User posts go pending when moderation is on; published directly when off
-  const moderationStatus = moderationEnabled ? "pending" : "approved";
-  const isPublished = !moderationEnabled;
+  let moderationStatus = "approved";
+  let isPublished = true;
+  let moderationReason = null;
+
+  if (moderationEnabled) {
+    const mod = await moderateContentWithAi({ title: cleanTitle, body: cleanBody, type: "community_post" });
+    moderationStatus = mod.decision;
+    isPublished = mod.decision === "approved";
+    moderationReason = mod.reason;
+    if (mod.decision === "rejected" || mod.decision === "pending") {
+      void sendOperationsAlert(
+        `AI moderation (${mod.decision}) on community post "${cleanTitle}": ${mod.reason}`,
+        { eventKey: `community-mod:${cleanTitle.slice(0, 40)}`, severity: mod.decision === "rejected" ? "warning" : "info" },
+      ).catch(() => null);
+    }
+  }
 
   const { rows } = await query(
     `insert into community_posts (title, body, author_name, tags, is_published, moderation_status)
@@ -71,7 +86,7 @@ export async function createCommunityPost({ title, body, authorName, tags = [] }
      returning id, title, author_name, tags, is_published, moderation_status, created_at`,
     [cleanTitle, cleanBody, cleanAuthor, cleanTags, isPublished, moderationStatus],
   );
-  return { ...rows[0], moderated: moderationEnabled };
+  return { ...rows[0], moderated: moderationEnabled, moderationReason };
 }
 
 export async function getCommunityPost(id) {
