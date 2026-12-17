@@ -470,23 +470,19 @@ export async function runAutoRefundUndeliveredOrdersOnce() {
     ORDER_STATUS.ACCEPTED,
     ORDER_STATUS.PREPARING,
     ORDER_STATUS.READY_FOR_PICKUP,
+    ORDER_STATUS.STORE_HANDOFF,
     ORDER_STATUS.OUT_FOR_DELIVERY,
   ];
   const { rows } = await query(
     `select id from orders
      where status <> all($1::text[])
+       and status = any($2::text[])
        and delivered_at is null
        and coalesce(fulfillment_type, 'delivery') = 'delivery'
-       and (
-         (payment_status = $2 and created_at <= now() - ($3 * interval '1 minute'))
-         or (
-           status = any($4::text[])
-           and coalesce(dispatched_at, seller_accepted_at, accepted_at, created_at) <= now() - ($3 * interval '1 minute')
-         )
-       )
+       and coalesce(seller_accepted_at, accepted_at, dispatched_at, created_at) <= now() - ($3 * interval '1 minute')
      order by created_at asc
      limit 50`,
-    [terminalStatuses, PAYMENT_STATUS.PAID, minutes, inMotionStatuses],
+    [terminalStatuses, inMotionStatuses, minutes],
   );
 
   let processed = 0;
@@ -497,17 +493,12 @@ export async function runAutoRefundUndeliveredOrdersOnce() {
          from orders o join stores s on s.id = o.store_id
          where o.id = $1
            and o.status <> all($2::text[])
+           and o.status = any($3::text[])
            and o.delivered_at is null
            and coalesce(o.fulfillment_type, 'delivery') = 'delivery'
-           and (
-             (o.payment_status = $3 and o.created_at <= now() - ($4 * interval '1 minute'))
-             or (
-               o.status = any($5::text[])
-               and coalesce(o.dispatched_at, o.seller_accepted_at, o.accepted_at, o.created_at) <= now() - ($4 * interval '1 minute')
-             )
-           )
+           and coalesce(o.seller_accepted_at, o.accepted_at, o.dispatched_at, o.created_at) <= now() - ($4 * interval '1 minute')
          for update of o skip locked`,
-        [candidate.id, terminalStatuses, PAYMENT_STATUS.PAID, minutes, inMotionStatuses],
+        [candidate.id, terminalStatuses, inMotionStatuses, minutes],
       );
       if (!locked.rowCount) return null;
       const order = locked.rows[0];
