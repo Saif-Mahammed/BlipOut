@@ -20,15 +20,24 @@ export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
   const [callTranscript, setCallTranscript] = useState([]);
   const [callInput, setCallInput] = useState("");
   const [speaking, setSpeaking] = useState(false);
+  const [connecting, setConnecting] = useState(false);
   const [listening, setListening] = useState(false);
   const [callEnded, setCallEnded] = useState(false);
   const audioRef = useRef(null);
   const recRef = useRef(null);
 
+  const unlockAudio = () => {
+    if (!audioRef.current) {
+      audioRef.current = new Audio();
+    }
+    // Silent play/pause in user gesture unlocks mobile Safari/Chrome autoplay for OpenAI TTS
+    audioRef.current.src = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
+    audioRef.current.play().then(() => { audioRef.current?.pause(); }).catch(() => null);
+  };
+
   const stopAudio = () => {
     if (audioRef.current) {
       audioRef.current.pause();
-      audioRef.current = null;
     }
     window.speechSynthesis?.cancel();
     setSpeaking(false);
@@ -55,8 +64,9 @@ export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
     try {
       const blob = await api.disputeAiTts(text, "nova");
       const url = URL.createObjectURL(blob);
-      const audio = new Audio(url);
+      const audio = audioRef.current || new Audio();
       audioRef.current = audio;
+      audio.src = url;
       audio.onended = () => { setSpeaking(false); URL.revokeObjectURL(url); };
       audio.onerror = () => { setSpeaking(false); URL.revokeObjectURL(url); };
       await audio.play();
@@ -93,7 +103,9 @@ export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
       toast.error("Please choose an answer for each question.");
       return;
     }
+    unlockAudio();
     setBusy(true);
+    setConnecting(true);
     try {
       const qaList = questions.map((q) => ({ question: q.question, answer: answers[q.id] }));
       const summaryDesc = [
@@ -112,9 +124,11 @@ export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
       onDone?.();
 
       const firstTurn = await api.disputeAiCallTurn(created.id, "");
+      setConnecting(false);
       setCallTranscript(firstTurn.transcript || [{ role: "assistant", text: firstTurn.assistantText }]);
       await speakWithOpenAi(firstTurn.assistantText);
     } catch (e) {
+      setConnecting(false);
       toast.error(errorMessage(e));
     } finally {
       setBusy(false);
@@ -259,20 +273,37 @@ export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
                   {speaking ? <Volume2 className="h-5 w-5" /> : <Phone className="h-5 w-5" />}
                 </span>
                 <div>
-                  <p className="text-sm font-semibold text-[#1C1915]">{callEnded ? "Call Completed" : speaking ? "BlipOut AI is speaking…" : "Connected · BlipOut AI"}</p>
+                  <p className="text-sm font-semibold text-[#1C1915]">
+                    {callEnded ? "Call Completed" : connecting ? "Connecting BlipOut AI Call…" : speaking ? "BlipOut AI is speaking…" : "Connected · BlipOut AI"}
+                  </p>
                   <p className="text-xs text-[#5C544B]">Store has 15 mins to resolve before Telegram escalation</p>
                 </div>
               </div>
-              {!callEnded && (
-                <button
-                  type="button"
-                  onClick={() => { stopAudio(); setCallEnded(true); }}
-                  aria-label="End call"
-                  className="grid h-10 w-10 place-items-center rounded-full bg-rose-600 text-white"
-                >
-                  <PhoneOff className="h-4 w-4" />
-                </button>
-              )}
+              <div className="flex items-center gap-2">
+                {callTranscript.some((m) => m.role === "assistant") && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const lastAi = [...callTranscript].reverse().find((m) => m.role === "assistant");
+                      if (lastAi?.text) speakWithOpenAi(lastAi.text);
+                    }}
+                    title="Replay AI voice"
+                    className="grid h-10 w-10 place-items-center rounded-full border border-[#E5DDD0] bg-white text-[#1C1915]"
+                  >
+                    <Volume2 className="h-4 w-4" />
+                  </button>
+                )}
+                {!callEnded && (
+                  <button
+                    type="button"
+                    onClick={() => { stopAudio(); setCallEnded(true); }}
+                    aria-label="End call"
+                    className="grid h-10 w-10 place-items-center rounded-full bg-rose-600 text-white"
+                  >
+                    <PhoneOff className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="max-h-56 space-y-2 overflow-y-auto rounded-xl border border-[#EDE6DA] bg-white p-3">

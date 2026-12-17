@@ -148,10 +148,11 @@ export async function synthesizeOpenAiSpeech({ text, voice = "nova" }) {
       Authorization: `Bearer ${env.openaiApiKey}`,
     },
     body: JSON.stringify({
-      model: "tts-1",
+      model: "tts-1-hd",
       voice,
       input: cleanText,
       response_format: "mp3",
+      speed: 1.0,
     }),
     signal: AbortSignal.timeout(15000),
   });

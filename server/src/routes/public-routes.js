@@ -222,8 +222,10 @@ router.post("/error-report", asyncHandler(async (req, res) => {
     ],
   );
 
-  await notifyCriticalErrorTelegram({ source: `frontend:${source}`, code: `FRONTEND_${severity.toUpperCase()}`,
-    message, method: "FRONTEND", path: route }).catch(() => null);
+  if (severity === "critical") {
+    await notifyCriticalErrorTelegram({ source: `frontend:${source}`, code: `FRONTEND_${severity.toUpperCase()}`,
+      message, method: "FRONTEND", path: route }).catch(() => null);
+  }
 
   res.status(202).json({ success: true });
 }));
