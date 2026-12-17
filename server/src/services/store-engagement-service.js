@@ -8,19 +8,21 @@ import { PAYMENT_STATUS, PAYMENT_PURPOSE } from "../config/constants.js";
 const STOCK_QUERY = /\b(stock|available|availability|in stock|quantity)\b/i;
 
 async function answerWithAi(prompt) {
+  if (env.openaiApiKey) {
+    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.openaiApiKey}` },
+      body: JSON.stringify({ model: env.openaiModel || "gpt-4o-mini", messages: [{ role: "user", content: prompt }], max_tokens: 180, temperature: 0.2 }),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (response.ok) return (await response.json()).choices?.[0]?.message?.content?.trim() || "";
+  }
   if (env.geminiApiKey) {
     const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(env.geminiModel)}:generateContent`, {
       method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": env.geminiApiKey },
       body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { maxOutputTokens: 180, temperature: 0.2 } }), signal: AbortSignal.timeout(8000),
     });
     if (response.ok) return (await response.json()).candidates?.[0]?.content?.parts?.map((part) => part.text || "").join(" ").trim() || "";
-  }
-  if (env.openaiApiKey) {
-    const response = await fetch("https://api.openai.com/v1/responses", {
-      method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.openaiApiKey}` },
-      body: JSON.stringify({ model: env.openaiModel, input: prompt, max_output_tokens: 180 }), signal: AbortSignal.timeout(8000),
-    });
-    if (response.ok) return (await response.json()).output_text?.trim() || "";
   }
   return "";
 }

@@ -31,7 +31,19 @@ async function summarizeKycReview({ storeName, legalName, beneficiaryName, riskF
   ].join("\n\n");
   try {
     let result = "";
-    if (env.geminiApiKey) {
+    if (env.openaiApiKey) {
+      const response = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.openaiApiKey}` },
+        body: JSON.stringify({ model: env.openaiModel || "gpt-4o-mini", messages: [{ role: "user", content: prompt }], max_tokens: 120, temperature: 0.1 }),
+        signal: AbortSignal.timeout(8000),
+      });
+      if (response.ok) {
+        const json = await response.json();
+        result = json.choices?.[0]?.message?.content?.trim() || "";
+      }
+    }
+    if (!result && env.geminiApiKey) {
       const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(env.geminiModel)}:generateContent`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": env.geminiApiKey },
@@ -41,17 +53,6 @@ async function summarizeKycReview({ storeName, legalName, beneficiaryName, riskF
       if (response.ok) {
         const json = await response.json();
         result = json.candidates?.[0]?.content?.parts?.map((part) => part.text || "").join(" ").trim() || "";
-      }
-    } else {
-      const response = await fetch("https://api.openai.com/v1/responses", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.openaiApiKey}` },
-        body: JSON.stringify({ model: env.openaiModel, input: prompt, max_output_tokens: 120 }),
-        signal: AbortSignal.timeout(8000),
-      });
-      if (response.ok) {
-        const json = await response.json();
-        result = json.output_text?.trim() || "";
       }
     }
     return result.replace(/[\r\n\t]+/g, " ").slice(0, 300) || fallback;
