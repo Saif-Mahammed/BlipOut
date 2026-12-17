@@ -49,7 +49,7 @@ export async function postDisputeAiQuestions(req, res) {
 export async function postDisputeAiTts(req, res) {
   const audioBuffer = await synthesizeOpenAiSpeech({
     text: req.body?.text,
-    voice: req.body?.voice || "nova",
+    voice: req.body?.voice || "shimmer",
   });
   res.setHeader("Content-Type", "audio/mpeg");
   res.setHeader("Cache-Control", "no-store");
@@ -81,6 +81,7 @@ export async function postDisputeAiCallTurn(req, res) {
     history: updatedHistory,
     userReply,
     orderNumber: dispute.order_number,
+    userName: req.auth.profile.full_name || "",
   });
 
   const finalHistory = [...updatedHistory, { role: "assistant", text: turn.assistantText }];

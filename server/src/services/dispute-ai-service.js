@@ -87,14 +87,16 @@ export async function generateDisputeQuestions({ whatHappened, orderNumber, item
   return { questions: FALLBACK_QUESTIONS, provider: "fallback" };
 }
 
-export async function generateDisputeCallTurn({ whatHappened, answers, history = [], userReply = "", orderNumber }) {
+export async function generateDisputeCallTurn({ whatHappened, answers, history = [], userReply = "", orderNumber, userName = "" }) {
+  const firstName = String(userName || "").trim().split(/\s+/)[0] || "";
   const turnCount = history.filter((m) => m.role === "user").length;
   const systemPrompt = [
-    "You are BlipOut AI Support speaking to a customer on an in-app voice call about their order dispute.",
-    "Keep every spoken reply warm, empathetic, and concise (1-3 short sentences, natural for voice).",
-    "You already know what they reported and their multiple-choice answers. Ask 1 quick clarifying question if needed, or if you have enough details (or turnCount >= 2), wrap up politely and tell them the store has 15 minutes to resolve it before BlipOut support steps in.",
+    "You are Aria, a warm, young, empathetic customer care specialist at BlipOut Care speaking on a live voice call.",
+    firstName ? `Address the customer warmly by their first name (${firstName}) when natural.` : "",
+    "Sound genuinely caring, gentle, and human—keep replies concise (1-3 natural spoken sentences) with no markdown or bullet points.",
+    "You already know what they reported and their multiple-choice answers. Ask 1 caring clarifying question if needed, or if you have enough details (or turnCount >= 2), reassure them warmly and let them know the store has 15 minutes to resolve it before BlipOut steps in.",
     'Return ONLY JSON: {"assistantText":"...","done":false|true,"summary":"short 1-2 sentence case summary for seller & Telegram when done, or empty string"}.',
-  ].join(" ");
+  ].filter(Boolean).join(" ");
 
   const contextMsg = [
     `Order: ${orderNumber || "N/A"}`,
@@ -102,7 +104,7 @@ export async function generateDisputeCallTurn({ whatHappened, answers, history =
     `MCQ answers: ${JSON.stringify(answers || [])}`,
     `Turn count: ${turnCount}`,
     `Conversation so far: ${JSON.stringify(history)}`,
-    userReply ? `Customer just said: "${userReply}"` : "Start the call by greeting them briefly, confirming what they reported, and asking 1 helpful follow-up question.",
+    userReply ? `Customer just said: "${userReply}"` : `Start the call by greeting ${firstName || "them"} warmly as Aria from BlipOut Care, acknowledging their issue with empathy, and asking 1 helpful follow-up question.`,
   ].join("\n");
 
   try {
@@ -120,19 +122,19 @@ export async function generateDisputeCallTurn({ whatHappened, answers, history =
 
   if (!userReply) {
     return {
-      assistantText: `Hi, this is BlipOut AI Support regarding order ${orderNumber || ""}. I see you reported: ${String(whatHappened).slice(0, 80)}. Is there anything else you'd like the store to know before we send this to them?`,
+      assistantText: `Hi${firstName ? ` ${firstName}` : ""}, I'm Aria from BlipOut Care. I'm really sorry about the trouble with order ${orderNumber || ""}. Could you tell me in your own words what went wrong so I can get this sorted for you right away?`,
       done: false,
       summary: "",
     };
   }
   return {
-    assistantText: "Thank you, I have recorded everything. I am sending this to the store now—they have 15 minutes to resolve it, and if they don't, our team will step in immediately.",
+    assistantText: `Thank you so much${firstName ? `, ${firstName}` : ""}. I've noted everything down and sent it straight to the store—they have 15 minutes to make this right, and if they don't, our team will step in immediately for you.`,
     done: true,
     summary: `${whatHappened}. Customer follow-up: ${userReply}`.slice(0, 400),
   };
 }
 
-export async function synthesizeOpenAiSpeech({ text, voice = "nova" }) {
+export async function synthesizeOpenAiSpeech({ text, voice = "shimmer" }) {
   if (!env.openaiApiKey) {
     throw new AppError("OpenAI voice is not configured.", 503, "OPENAI_NOT_CONFIGURED");
   }
@@ -148,13 +150,13 @@ export async function synthesizeOpenAiSpeech({ text, voice = "nova" }) {
       Authorization: `Bearer ${env.openaiApiKey}`,
     },
     body: JSON.stringify({
-      model: "tts-1-hd",
+      model: "tts-1",
       voice,
       input: cleanText,
       response_format: "mp3",
       speed: 1.0,
     }),
-    signal: AbortSignal.timeout(15000),
+    signal: AbortSignal.timeout(20000),
   });
 
   if (!res.ok) {

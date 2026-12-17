@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, Mic, MicOff, Phone, PhoneOff, Send, Sparkles, Volume2 } from "lucide-react";
+import { CheckCircle2, Mic, MicOff, Phone, PhoneCall, PhoneOff, Send, Sparkles, Volume2 } from "lucide-react";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { api, errorMessage } from "@/lib/api";
 import { Btn } from "@/components/Primitives";
+import { playOpenAiVoice, startRingtone, stopAiVoice, stopRingtone, unlockVoiceAudio } from "@/lib/voiceCall";
 
 const QUICK_TOPICS = ["Missing item", "Wrong item", "Damaged / spoiled", "Late delivery", "Quality issue"];
 
 export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
-  const [step, setStep] = useState("what"); // what -> questions -> call -> done
+  const [step, setStep] = useState("what"); // what -> questions -> ringing -> call
   const [topic, setTopic] = useState(QUICK_TOPICS[0]);
   const [whatHappened, setWhatHappened] = useState("");
   const [questions, setQuestions] = useState([]);
@@ -20,33 +21,25 @@ export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
   const [callTranscript, setCallTranscript] = useState([]);
   const [callInput, setCallInput] = useState("");
   const [speaking, setSpeaking] = useState(false);
-  const [connecting, setConnecting] = useState(false);
   const [listening, setListening] = useState(false);
   const [callEnded, setCallEnded] = useState(false);
-  const audioRef = useRef(null);
   const recRef = useRef(null);
+  const mountedRef = useRef(true);
 
-  const unlockAudio = () => {
-    if (!audioRef.current) {
-      audioRef.current = new Audio();
-    }
-    // Silent play/pause in user gesture unlocks mobile Safari/Chrome autoplay for OpenAI TTS
-    audioRef.current.src = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
-    audioRef.current.play().then(() => { audioRef.current?.pause(); }).catch(() => null);
-  };
-
-  const stopAudio = () => {
-    if (audioRef.current) {
-      audioRef.current.pause();
-    }
-    window.speechSynthesis?.cancel();
-    setSpeaking(false);
-  };
-
-  useEffect(() => () => stopAudio(), []);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      stopRingtone();
+      stopAiVoice();
+      try { recRef.current?.stop(); } catch { /* ignore */ }
+    };
+  }, []);
 
   const resetAll = () => {
-    stopAudio();
+    stopRingtone();
+    stopAiVoice();
+    try { recRef.current?.stop(); } catch { /* ignore */ }
     setStep("what");
     setWhatHappened("");
     setQuestions([]);
@@ -56,31 +49,56 @@ export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
     setCallTranscript([]);
     setCallInput("");
     setCallEnded(false);
+    setSpeaking(false);
+    setListening(false);
   };
 
-  const speakWithOpenAi = async (text) => {
-    stopAudio();
-    setSpeaking(true);
+  const startListening = () => {
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec || !mountedRef.current) return;
+    try { recRef.current?.stop(); } catch { /* ignore */ }
+    const rec = new SpeechRec();
+    rec.lang = "en-IN";
+    rec.interimResults = false;
+    rec.onresult = (event) => {
+      const said = event.results?.[0]?.[0]?.transcript || "";
+      setListening(false);
+      if (said.trim()) sendCallReply(said.trim());
+    };
+    rec.onerror = () => setListening(false);
+    rec.onend = () => setListening(false);
+    recRef.current = rec;
     try {
-      const blob = await api.disputeAiTts(text, "nova");
-      const url = URL.createObjectURL(blob);
-      const audio = audioRef.current || new Audio();
-      audioRef.current = audio;
-      audio.src = url;
-      audio.onended = () => { setSpeaking(false); URL.revokeObjectURL(url); };
-      audio.onerror = () => { setSpeaking(false); URL.revokeObjectURL(url); };
-      await audio.play();
+      setListening(true);
+      rec.start();
     } catch {
-      // Fallback to browser speech synthesis if audio playback or TTS fails
-      if ("speechSynthesis" in window) {
-        const u = new SpeechSynthesisUtterance(text);
-        u.onend = () => setSpeaking(false);
-        u.onerror = () => setSpeaking(false);
-        window.speechSynthesis.speak(u);
-      } else {
-        setSpeaking(false);
-      }
+      setListening(false);
     }
+  };
+
+  const toggleMic = () => {
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      toast.error("Voice mic is not supported in this browser—type your reply below.");
+      return;
+    }
+    if (listening && recRef.current) {
+      recRef.current.stop();
+      setListening(false);
+      return;
+    }
+    startListening();
+  };
+
+  const speakTurn = async (text, shouldListenAfter = false) => {
+    await playOpenAiVoice(text, {
+      onStart: () => { if (mountedRef.current) setSpeaking(true); },
+      onEnd: () => {
+        if (!mountedRef.current) return;
+        setSpeaking(false);
+        if (shouldListenAfter) startListening();
+      },
+    });
   };
 
   const loadQuestions = async () => {
@@ -97,15 +115,14 @@ export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
     }
   };
 
-  const submitDisputeAndStartCall = async () => {
+  const submitDisputeAndRing = async () => {
     const unanswered = questions.some((q) => !answers[q.id]);
     if (unanswered) {
       toast.error("Please choose an answer for each question.");
       return;
     }
-    unlockAudio();
+    unlockVoiceAudio();
     setBusy(true);
-    setConnecting(true);
     try {
       const qaList = questions.map((q) => ({ question: q.question, answer: answers[q.id] }));
       const summaryDesc = [
@@ -120,19 +137,39 @@ export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
         aiQuestions: qaList,
       });
       setDisputeId(created.id);
-      setStep("call");
+      setStep("ringing");
+      startRingtone();
+      toast("Incoming call from Aria · BlipOut Care");
       onDone?.();
-
-      const firstTurn = await api.disputeAiCallTurn(created.id, "");
-      setConnecting(false);
-      setCallTranscript(firstTurn.transcript || [{ role: "assistant", text: firstTurn.assistantText }]);
-      await speakWithOpenAi(firstTurn.assistantText);
     } catch (e) {
-      setConnecting(false);
       toast.error(errorMessage(e));
     } finally {
       setBusy(false);
     }
+  };
+
+  const answerCall = async () => {
+    unlockVoiceAudio();
+    stopRingtone();
+    setStep("call");
+    setBusy(true);
+    try {
+      const firstTurn = await api.disputeAiCallTurn(disputeId, "");
+      setCallTranscript(firstTurn.transcript || [{ role: "assistant", text: firstTurn.assistantText }]);
+      await speakTurn(firstTurn.assistantText, !firstTurn.done);
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const declineCall = () => {
+    stopRingtone();
+    stopAiVoice();
+    toast.success("Your dispute has been sent to the store (15m to resolve).");
+    resetAll();
+    onOpenChange(false);
   };
 
   const sendCallReply = async (replyText = callInput) => {
@@ -143,9 +180,11 @@ export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
     try {
       const turn = await api.disputeAiCallTurn(disputeId, clean);
       setCallTranscript(turn.transcript || []);
-      await speakWithOpenAi(turn.assistantText);
       if (turn.done) {
         setCallEnded(true);
+        await speakTurn(turn.assistantText, false);
+      } else {
+        await speakTurn(turn.assistantText, true);
       }
     } catch (e) {
       toast.error(errorMessage(e));
@@ -154,39 +193,13 @@ export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
     }
   };
 
-  const toggleMic = () => {
-    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRec) {
-      toast.error("Voice mic is not supported in this browser—type your reply below.");
-      return;
-    }
-    if (listening && recRef.current) {
-      recRef.current.stop();
-      setListening(false);
-      return;
-    }
-    const rec = new SpeechRec();
-    rec.lang = "en-IN";
-    rec.interimResults = false;
-    rec.onresult = (event) => {
-      const said = event.results?.[0]?.[0]?.transcript || "";
-      setListening(false);
-      if (said.trim()) sendCallReply(said.trim());
-    };
-    rec.onerror = () => setListening(false);
-    rec.onend = () => setListening(false);
-    recRef.current = rec;
-    setListening(true);
-    rec.start();
-  };
-
   return (
-    <Sheet open={open} onOpenChange={(v) => { if (!v) stopAudio(); onOpenChange(v); }}>
+    <Sheet open={open} onOpenChange={(v) => { if (!v) { stopRingtone(); stopAiVoice(); } onOpenChange(v); }}>
       <SheetContent data-testid="issue-drawer" side="bottom" className="mx-auto max-h-[90vh] max-w-lg overflow-y-auto rounded-t-2xl border-[#E5DDD0] bg-white">
         <SheetHeader className="text-left">
           <SheetTitle className="flex items-center gap-2 text-lg font-semibold text-[#1C1915]">
             <Sparkles className="h-4 w-4 text-[#7C5E3C]" />
-            {step === "call" ? "BlipOut AI Support Call" : "Report an Order Issue"}
+            {step === "ringing" ? "Incoming BlipOut Care Call" : step === "call" ? "Aria · BlipOut Care" : "Report an Order Issue"}
           </SheetTitle>
           <SheetDescription className="text-[#5C544B]">Order #{order.code}</SheetDescription>
         </SheetHeader>
@@ -258,9 +271,38 @@ export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
 
             <div className="flex gap-2">
               <button type="button" onClick={() => setStep("what")} className="h-11 rounded-xl border border-[#E5DDD0] px-4 text-sm font-medium text-[#5C544B]">Back</button>
-              <Btn disabled={busy} onClick={submitDisputeAndStartCall} className="h-11 flex-1 bg-[#1C1915] text-white hover:bg-[#332D26]">
-                {busy ? "Submitting…" : "Submit & Connect AI Call"}
+              <Btn disabled={busy} onClick={submitDisputeAndRing} className="h-11 flex-1 bg-[#1C1915] text-white hover:bg-[#332D26]">
+                {busy ? "Submitting…" : "Submit & Connect Call"}
               </Btn>
+            </div>
+          </div>
+        )}
+
+        {step === "ringing" && (
+          <div className="mt-6 flex flex-col items-center space-y-5 py-4 text-center">
+            <div className="relative grid h-20 w-20 place-items-center rounded-full bg-[#FAF7F2] ring-4 ring-[#7C5E3C]/25">
+              <span className="absolute inset-0 animate-ping rounded-full bg-[#7C5E3C]/20" />
+              <PhoneCall className="h-8 w-8 text-[#7C5E3C]" />
+            </div>
+            <div>
+              <p className="text-base font-semibold text-[#1C1915]">Aria · BlipOut Care</p>
+              <p className="mt-1 text-xs text-[#5C544B]">Incoming voice call about Order #{order.code}…</p>
+            </div>
+            <div className="flex w-full gap-3 pt-2">
+              <button
+                type="button"
+                onClick={declineCall}
+                className="flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-rose-600 text-sm font-semibold text-white hover:bg-rose-700"
+              >
+                <PhoneOff className="h-4 w-4" />Decline
+              </button>
+              <button
+                type="button"
+                onClick={answerCall}
+                className="flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-emerald-600 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700"
+              >
+                <Phone className="h-4 w-4" />Answer Call
+              </button>
             </div>
           </div>
         )}
@@ -269,12 +311,12 @@ export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
           <div className="mt-4 space-y-4">
             <div className="flex items-center justify-between rounded-2xl border border-[#D8CBB8] bg-[#FAF7F2] p-4">
               <div className="flex items-center gap-3">
-                <span className={`grid h-11 w-11 place-items-center rounded-full ${speaking ? "animate-pulse bg-[#7C5E3C] text-white" : "bg-[#1C1915] text-white"}`}>
-                  {speaking ? <Volume2 className="h-5 w-5" /> : <Phone className="h-5 w-5" />}
+                <span className={`grid h-11 w-11 place-items-center rounded-full ${speaking ? "animate-pulse bg-[#7C5E3C] text-white" : listening ? "animate-pulse bg-emerald-600 text-white" : "bg-[#1C1915] text-white"}`}>
+                  {speaking ? <Volume2 className="h-5 w-5" /> : listening ? <Mic className="h-5 w-5" /> : <Phone className="h-5 w-5" />}
                 </span>
                 <div>
                   <p className="text-sm font-semibold text-[#1C1915]">
-                    {callEnded ? "Call Completed" : connecting ? "Connecting BlipOut AI Call…" : speaking ? "BlipOut AI is speaking…" : "Connected · BlipOut AI"}
+                    {callEnded ? "Call Completed" : speaking ? "Aria is speaking…" : listening ? "Listening to you… speak now" : "Connected · Aria"}
                   </p>
                   <p className="text-xs text-[#5C544B]">Store has 15 mins to resolve before Telegram escalation</p>
                 </div>
@@ -285,9 +327,9 @@ export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
                     type="button"
                     onClick={() => {
                       const lastAi = [...callTranscript].reverse().find((m) => m.role === "assistant");
-                      if (lastAi?.text) speakWithOpenAi(lastAi.text);
+                      if (lastAi?.text) speakTurn(lastAi.text, false);
                     }}
-                    title="Replay AI voice"
+                    title="Replay Aria's voice"
                     className="grid h-10 w-10 place-items-center rounded-full border border-[#E5DDD0] bg-white text-[#1C1915]"
                   >
                     <Volume2 className="h-4 w-4" />
@@ -296,7 +338,7 @@ export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
                 {!callEnded && (
                   <button
                     type="button"
-                    onClick={() => { stopAudio(); setCallEnded(true); }}
+                    onClick={() => { stopAiVoice(); try { recRef.current?.stop(); } catch { /* ignore */ } setCallEnded(true); }}
                     aria-label="End call"
                     className="grid h-10 w-10 place-items-center rounded-full bg-rose-600 text-white"
                   >
@@ -309,7 +351,7 @@ export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
             <div className="max-h-56 space-y-2 overflow-y-auto rounded-xl border border-[#EDE6DA] bg-white p-3">
               {callTranscript.map((m, i) => (
                 <div key={i} className={`rounded-xl px-3 py-2 text-xs ${m.role === "assistant" ? "bg-[#FAF7F2] text-[#1C1915]" : "ml-6 bg-[#1C1915] text-white"}`}>
-                  <span className="font-semibold">{m.role === "assistant" ? "BlipOut AI: " : "You: "}</span>
+                  <span className="font-semibold">{m.role === "assistant" ? "Aria: " : "You: "}</span>
                   {m.text}
                 </div>
               ))}
@@ -320,14 +362,14 @@ export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
                 <button
                   type="button"
                   onClick={toggleMic}
-                  className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl border ${listening ? "border-rose-500 bg-rose-50 text-rose-600" : "border-[#E5DDD0] bg-[#FAF7F2] text-[#1C1915]"}`}
+                  className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl border ${listening ? "border-emerald-600 bg-emerald-50 text-emerald-700" : "border-[#E5DDD0] bg-[#FAF7F2] text-[#1C1915]"}`}
                 >
                   {listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
                 </button>
                 <input
                   value={callInput}
                   onChange={(e) => setCallInput(e.target.value)}
-                  placeholder="Speak or type your reply…"
+                  placeholder={listening ? "Listening… or type here" : "Tap mic to speak or type…"}
                   className="h-11 flex-1 rounded-xl border border-[#E5DDD0] bg-[#FAF7F2] px-3 text-sm text-[#1C1915] outline-none focus:border-[#7C5E3C] focus:bg-white"
                 />
                 <Btn type="submit" disabled={busy || !callInput.trim()} className="h-11 bg-[#1C1915] px-4 text-white">

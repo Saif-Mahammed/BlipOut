@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { Bike, PhoneCall, RefreshCw, Store } from "lucide-react";
+import { Bike, Phone, PhoneCall, PhoneOff, RefreshCw, Store } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { playOpenAiVoice, startRingtone, stopAiVoice, stopRingtone, unlockVoiceAudio } from "@/lib/voiceCall";
 import { Switch } from "@/components/ui/switch";
 import { useAuth } from "@/context/AuthContext";
 import { api, asList, errorMessage } from "@/lib/api";
@@ -37,6 +39,9 @@ export default function StoreDashboard() {
   const setTab = (t) => { setParams(t === "orders" ? {} : { tab: t }); window.scrollTo({ top: 0, behavior: "smooth" }); };
   const [subscriptionBusy, setSubscriptionBusy] = useState(false);
   const [storeSettingsBusy, setStoreSettingsBusy] = useState(false);
+  const [incomingCallOpen, setIncomingCallOpen] = useState(false);
+  const [callAnswered, setCallAnswered] = useState(false);
+  const [callBusy, setCallBusy] = useState(false);
   const alertedDisputesRef = useRef(new Set());
 
   const urgentDispute = (disputes.data || []).find(
@@ -46,16 +51,41 @@ export default function StoreDashboard() {
   useEffect(() => {
     if (!urgentDispute || alertedDisputesRef.current.has(urgentDispute.id)) return;
     alertedDisputesRef.current.add(urgentDispute.id);
-    const msg = "Urgent alert from BlipOut. You have an unresolved customer dispute with less than 5 minutes remaining before it escalates to support. Please review and resolve it now.";
-    api.disputeAiTts(msg, "nova")
-      .then((blob) => {
-        const url = URL.createObjectURL(blob);
-        const audio = new Audio(url);
-        audio.onended = () => URL.revokeObjectURL(url);
-        return audio.play();
-      })
-      .catch(() => null);
+    setCallAnswered(false);
+    setIncomingCallOpen(true);
+    startRingtone();
+    toast.warning("Incoming urgent dispute call from Aria · BlipOut Care");
+    return () => stopRingtone();
   }, [urgentDispute]);
+
+  const answerSellerCall = () => {
+    if (!urgentDispute) return;
+    unlockVoiceAudio();
+    stopRingtone();
+    setCallAnswered(true);
+    const firstName = String(user?.full_name || s?.name || "").trim().split(/\s+/)[0] || "there";
+    const msg = `Hi ${firstName}, I'm Aria from BlipOut Care. You have an urgent customer dispute: ${String(urgentDispute.description || "").slice(0, 140)}. You have less than 5 minutes left to approve a refund or resolve it before it escalates to BlipOut support.`;
+    playOpenAiVoice(msg);
+  };
+
+  const quickResolveFromCall = async (action) => {
+    if (!urgentDispute || callBusy) return;
+    setCallBusy(true);
+    try {
+      await api.sellerResolveDispute(urgentDispute.id, {
+        action,
+        resolutionSummary: action === "resolve_refund" ? "Store approved refund during AI call." : "Store resolved issue during AI call.",
+      });
+      toast.success("Dispute resolved!");
+      stopAiVoice();
+      setIncomingCallOpen(false);
+      await disputes.reload();
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setCallBusy(false);
+    }
+  };
 
   const s = store.data;
   const patchStore = async (body) => {
@@ -107,13 +137,68 @@ export default function StoreDashboard() {
           {urgentDispute && tab !== "settlements" && (
             <button
               type="button"
-              onClick={() => setTab("settlements")}
+              onClick={() => { setIncomingCallOpen(true); }}
               className="mt-4 flex w-full animate-pulse items-center justify-between gap-3 rounded-2xl border border-rose-300 bg-rose-50 px-4 py-3 text-left text-sm font-semibold text-rose-900"
             >
               <span className="flex items-center gap-2"><PhoneCall className="h-4 w-4 shrink-0" />Urgent: 10m AI Call Alert — less than 5 mins left to resolve dispute before Telegram escalation</span>
-              <span className="shrink-0 underline underline-offset-4">Resolve Now</span>
+              <span className="shrink-0 underline underline-offset-4">Answer Call</span>
             </button>
           )}
+          <Dialog open={incomingCallOpen && !!urgentDispute} onOpenChange={(v) => { if (!v) { stopRingtone(); stopAiVoice(); } setIncomingCallOpen(v); }}>
+            <DialogContent className="max-w-md bg-white">
+              <DialogHeader>
+                <DialogTitle className="flex items-center gap-2 text-[#1C1915]">
+                  <PhoneCall className="h-5 w-5 text-[#7C5E3C]" />
+                  {callAnswered ? "Connected · Aria (BlipOut Care)" : "Incoming Urgent Call · BlipOut Care"}
+                </DialogTitle>
+                <DialogDescription className="text-[#5C544B]">
+                  Less than 5 minutes left to resolve this dispute before Telegram escalation.
+                </DialogDescription>
+              </DialogHeader>
+              {!callAnswered ? (
+                <div className="flex gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => { stopRingtone(); setIncomingCallOpen(false); }}
+                    className="flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-rose-600 text-sm font-semibold text-white"
+                  >
+                    <PhoneOff className="h-4 w-4" />Dismiss
+                  </button>
+                  <button
+                    type="button"
+                    onClick={answerSellerCall}
+                    className="flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-emerald-600 text-sm font-semibold text-white"
+                  >
+                    <Phone className="h-4 w-4" />Answer Call
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-3 pt-1">
+                  <div className="rounded-xl border border-[#E5DDD0] bg-[#FAF7F2] p-3 text-xs text-[#1C1915]">
+                    {urgentDispute?.description}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={callBusy}
+                      onClick={() => quickResolveFromCall("resolve_refund")}
+                      className="h-10 flex-1 rounded-xl bg-emerald-700 px-3 text-xs font-semibold text-white"
+                    >
+                      Approve Refund
+                    </button>
+                    <button
+                      type="button"
+                      disabled={callBusy}
+                      onClick={() => quickResolveFromCall("resolve_replacement")}
+                      className="h-10 flex-1 rounded-xl bg-[#1C1915] px-3 text-xs font-semibold text-white"
+                    >
+                      Resolve Directly
+                    </button>
+                  </div>
+                </div>
+              )}
+            </DialogContent>
+          </Dialog>
           {unreadInquiries > 0 && tab !== "messages" && (
             <button
               type="button"

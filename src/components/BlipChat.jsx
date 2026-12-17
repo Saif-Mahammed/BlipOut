@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { Sparkles, X, Send, RotateCcw } from "lucide-react";
+import { Sparkles, X, Send, RotateCcw, Mic, MicOff, Volume2, VolumeX } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useShop } from "@/context/ShopContext";
 import { api, errorMessage } from "@/lib/api";
 import { useRegion } from "@/lib/region";
+import { playOpenAiVoice, stopAiVoice, unlockVoiceAudio } from "@/lib/voiceCall";
 
 const SESSION_KEY = "blipout_chat_session";
 const HIST_KEY = "blipout_chat_history";
@@ -34,6 +35,9 @@ export default function BlipChat() {
   const [msgs, setMsgs] = useState(() => read(HIST_KEY, []));
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [voiceOn, setVoiceOn] = useState(true);
+  const [listening, setListening] = useState(false);
+  const recRef = useRef(null);
   const end = useRef(null);
 
   useEffect(() => { localStorage.setItem(SESSION_KEY, session); }, [session]);
@@ -50,15 +54,41 @@ export default function BlipChat() {
   const send = async (t = text) => {
     const msg = t.trim();
     if (!msg || busy) return;
+    if (voiceOn) unlockVoiceAudio();
     setText(""); setMsgs((m) => [...m, { role: "user", text: msg }]); setBusy(true);
     try {
       const d = await api.aiChat({ session_id: session, message: msg, context: { page: pathname, role: role || "guest", lat: location?.lat ?? null, lng: location?.lng ?? null, region: region.lang } });
       if (d?.session_id) setSession(d.session_id);
-      setMsgs((m) => [...m, { role: "ai", text: d?.text ?? d?.reply ?? d?.message ?? "I couldn't prepare a reply just now. Please try again.", actions: d?.actions || [] }]);
+      const replyText = d?.text ?? d?.reply ?? d?.message ?? "I couldn't prepare a reply just now. Please try again.";
+      setMsgs((m) => [...m, { role: "ai", text: replyText, actions: d?.actions || [] }]);
+      if (voiceOn && isAuthed) playOpenAiVoice(replyText);
     } catch (e) { setMsgs((m) => [...m, { role: "ai", error: true, text: errorMessage(e) }]); }
     setBusy(false);
   };
-  const reset = () => { setMsgs([]); setSession(newSession()); };
+  const toggleMic = () => {
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) return;
+    if (listening && recRef.current) {
+      recRef.current.stop();
+      setListening(false);
+      return;
+    }
+    unlockVoiceAudio();
+    const rec = new SpeechRec();
+    rec.lang = "en-IN";
+    rec.interimResults = false;
+    rec.onresult = (ev) => {
+      const said = ev.results?.[0]?.[0]?.transcript || "";
+      setListening(false);
+      if (said.trim()) send(said.trim());
+    };
+    rec.onerror = () => setListening(false);
+    rec.onend = () => setListening(false);
+    recRef.current = rec;
+    setListening(true);
+    rec.start();
+  };
+  const reset = () => { stopAiVoice(); setMsgs([]); setSession(newSession()); };
   const last = msgs[msgs.length - 1];
   const chips = !msgs.length ? SUGGEST[role === "store_owner" ? "store_owner" : "customer"] : [];
 
@@ -79,16 +109,17 @@ export default function BlipChat() {
           <motion.div key="backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setOpen(false)} className="fixed inset-0 z-40 bg-slate-950/20 backdrop-blur-[1px]" />
           <motion.div key="panel" data-testid="blipchat-panel" initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 24 }} transition={{ type: "spring", damping: 26, stiffness: 300 }}
             className="fixed inset-x-0 bottom-0 z-50 flex h-[85dvh] flex-col overflow-hidden rounded-t-3xl border border-slate-200 bg-[#FAF7F2] shadow-2xl sm:inset-x-auto sm:bottom-6 sm:right-6 sm:h-[600px] sm:w-[400px] sm:rounded-3xl">
-            <div className="flex items-center gap-3 bg-slate-900 px-4 py-3.5 text-white">
-              <span className="relative grid h-10 w-10 place-items-center rounded-full bg-indigo-400 text-slate-900"><Sparkles className="h-5 w-5" /><span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-slate-900" /></span>
-              <div className="min-w-0 flex-1"><p className="notranslate font-display font-semibold">Blip AI</p><p className="text-xs text-slate-300">Orders, refunds, stores — just ask</p></div>
+            <div className="flex items-center gap-3 bg-[#1C1915] px-4 py-3.5 text-white">
+              <span className="relative grid h-10 w-10 place-items-center rounded-full bg-[#D8CBB8] text-[#1C1915]"><Sparkles className="h-5 w-5" /><span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-[#1C1915]" /></span>
+              <div className="min-w-0 flex-1"><p className="notranslate font-display font-semibold">Aria · Blip AI</p><p className="text-xs text-[#D8CBB8]">Voice &amp; chat — orders, refunds, stores</p></div>
+              <button onClick={() => { if (voiceOn) stopAiVoice(); else unlockVoiceAudio(); setVoiceOn((v) => !v); }} aria-label="Toggle AI voice" title={voiceOn ? "Voice on" : "Voice muted"} className="grid h-9 w-9 place-items-center rounded-full hover:bg-white/10">{voiceOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}</button>
               <button data-testid="blipchat-reset" onClick={reset} aria-label="New chat" className="grid h-9 w-9 place-items-center rounded-full hover:bg-white/10"><RotateCcw className="h-4 w-4" /></button>
-              <button data-testid="blipchat-close" onClick={() => setOpen(false)} aria-label="Close" className="grid h-9 w-9 place-items-center rounded-full hover:bg-white/10"><X className="h-5 w-5" /></button>
+              <button data-testid="blipchat-close" onClick={() => { stopAiVoice(); setOpen(false); }} aria-label="Close" className="grid h-9 w-9 place-items-center rounded-full hover:bg-white/10"><X className="h-5 w-5" /></button>
             </div>
             <div data-testid="blipchat-messages" className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
               {!msgs.length && (
-                <div className="rounded-2xl border border-slate-200 bg-white p-4">
-                  <p className="notranslate text-xs font-semibold uppercase tracking-[0.18em] text-indigo-600">{region.greet}!</p>
+                <div className="rounded-2xl border border-[#E5DDD0] bg-white p-4">
+                  <p className="notranslate text-xs font-semibold uppercase tracking-[0.18em] text-[#7C5E3C]">{region.greet}!</p>
                   <p className="mt-1 text-sm text-slate-700">I can find what's in stock nearby, cancel orders, check refunds and help sellers manage their shop.{!isAuthed && " Sign in so I can see your orders."}</p>
                 </div>
               )}
@@ -105,8 +136,9 @@ export default function BlipChat() {
               </div>
             )}
             <form onSubmit={(e) => { e.preventDefault(); send(); }} className="flex items-center gap-2 border-t border-slate-200 bg-white p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-              <input data-testid="blipchat-input" value={text} onChange={(e) => setText(e.target.value)} placeholder="Ask Blip AI…" className="h-11 flex-1 rounded-full bg-slate-100 px-4 text-sm text-slate-900 outline-none focus:bg-white focus:ring-1 focus:ring-slate-900" />
-              <button data-testid="blipchat-send" type="submit" disabled={busy || !text.trim()} aria-label="Send" className="grid h-11 w-11 place-items-center rounded-full bg-slate-900 text-white transition-transform hover:bg-slate-800 active:scale-90 disabled:opacity-40"><Send className="h-4 w-4" /></button>
+              <button type="button" onClick={toggleMic} aria-label="Speak to Aria" className={`grid h-11 w-11 shrink-0 place-items-center rounded-full border ${listening ? "border-emerald-600 bg-emerald-50 text-emerald-700" : "border-[#E5DDD0] bg-[#FAF7F2] text-[#1C1915]"}`}>{listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}</button>
+              <input data-testid="blipchat-input" value={text} onChange={(e) => setText(e.target.value)} placeholder={listening ? "Listening… speak now" : "Ask or speak to Aria…"} className="h-11 flex-1 rounded-full bg-slate-100 px-4 text-sm text-slate-900 outline-none focus:bg-white focus:ring-1 focus:ring-slate-900" />
+              <button data-testid="blipchat-send" type="submit" disabled={busy || !text.trim()} aria-label="Send" className="grid h-11 w-11 place-items-center rounded-full bg-[#1C1915] text-white transition-transform hover:bg-[#332D26] active:scale-90 disabled:opacity-40"><Send className="h-4 w-4" /></button>
             </form>
           </motion.div>
           </>
