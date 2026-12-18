@@ -2,8 +2,25 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2, Mic, MicOff, Phone, PhoneIncoming, PhoneOff, Send, X } from "lucide-react";
 import { toast } from "sonner";
 import { api, errorMessage } from "@/lib/api";
+import { unlockVoiceAudio } from "@/lib/voiceCall";
 
 const ICE_SERVERS = [{ urls: "stun:stun.l.google.com:19302" }];
+
+function voiceCallErrorMessage(err) {
+  if (err?.response || err?.code === "ERR_NETWORK" || err?.message === "Network Error") {
+    return errorMessage(err);
+  }
+  if (err?.name === "NotAllowedError" || err?.name === "PermissionDeniedError") {
+    return "Microphone permission denied. Allow mic access in your browser or phone settings.";
+  }
+  if (err?.name === "NotFoundError" || err?.name === "DevicesNotFoundError") {
+    return "No microphone found on this device.";
+  }
+  if (err?.name === "NotReadableError") {
+    return "Microphone is busy in another app. Close it and try again.";
+  }
+  return err?.message || "Could not start voice call. Check microphone permission.";
+}
 
 export default function ThelaChatCallModal({
   open,
@@ -69,6 +86,7 @@ export default function ThelaChatCallModal({
     pc.ontrack = (event) => {
       if (remoteAudioRef.current && event.streams?.[0]) {
         remoteAudioRef.current.srcObject = event.streams[0];
+        remoteAudioRef.current.play?.().catch(() => null);
       }
     };
     pc.onconnectionstatechange = () => {
@@ -83,9 +101,10 @@ export default function ThelaChatCallModal({
   const startVoiceCall = async () => {
     if (callState !== "idle") return;
     if (!navigator?.mediaDevices?.getUserMedia || typeof RTCPeerConnection === "undefined") {
-      toast.error("Voice calling is not supported in this browser.");
+      toast.error("Voice calling requires HTTPS and a supported browser.");
       return;
     }
+    unlockVoiceAudio();
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       localStreamRef.current = stream;
@@ -97,12 +116,13 @@ export default function ThelaChatCallModal({
       await sendPayload({ messageType: "call_offer", payload: { sdp: offer } });
     } catch (err) {
       cleanupCall();
-      toast.error(errorMessage(err) || "Could not start voice call. Check microphone permission.");
+      toast.error(voiceCallErrorMessage(err));
     }
   };
 
   const acceptIncomingCall = async () => {
     if (!pendingOffer?.sdp) return;
+    unlockVoiceAudio();
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       localStreamRef.current = stream;
@@ -116,7 +136,7 @@ export default function ThelaChatCallModal({
       await sendPayload({ messageType: "call_answer", payload: { sdp: answer } });
     } catch (err) {
       cleanupCall();
-      toast.error(errorMessage(err) || "Could not answer voice call.");
+      toast.error(voiceCallErrorMessage(err));
     }
   };
 

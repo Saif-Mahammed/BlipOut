@@ -245,6 +245,8 @@ export const api = {
   updateThelaItem: (id, body) => data(http.patch(`/api/v1/thela/items/${id}`, body)),
   deleteThelaItem: (id) => data(http.delete(`/api/v1/thela/items/${id}`)),
   thelaReservations: () => data(http.get("/api/v1/thela/reservations")),
+  thelaStopRequests: () => data(http.get("/api/v1/thela/stop-requests")),
+  acknowledgeThelaStopRequest: (id, status = "acknowledged") => data(http.patch(`/api/v1/thela/stop-requests/${encodeURIComponent(id)}`, { status })),
   lookupThelaOtp: (otp) => data(http.post("/api/v1/thela/reservations/lookup-otp", { otp })),
   verifyThelaOtp: (otp, reservationId) => data(http.post("/api/v1/thela/reservations/verify-otp", reservationId ? { otp, reservationId } : { otp })),
   myThelaReservations: () => data(http.get("/api/v1/thela/my-reservations")),

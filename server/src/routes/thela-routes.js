@@ -3,7 +3,7 @@ import express, { Router } from "express";
 import { query } from "../db/pool.js";
 import { withTransaction } from "../db/transaction.js";
 import { requireRole } from "../middleware/require-role.js";
-import { notifyNearbyThela, notifyThelaStop, sendPushToUser } from "../services/notification-service.js";
+import { notifyNearbyThela, notifyThelaStop, sendNotification } from "../services/notification-service.js";
 import { debitWallet } from "../services/wallet-service.js";
 import {
   assertRazorpayConfigured,
@@ -301,6 +301,10 @@ router.post("/items", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (req, 
      returning *`,
     [req.auth.profile.id, name, description, category, pricePaise, unit, stockQty, imageUrl],
   );
+  await query(
+    "update profiles set broadcast_at = now() where id = $1 and is_broadcasting = true",
+    [req.auth.profile.id],
+  ).catch(() => null);
   res.status(201).json({ success: true, data: serializeThelaItem(rows[0]) });
 }));
 
@@ -344,6 +348,10 @@ router.patch("/items/:itemId", requireRole(ROLES.THELA_VENDOR), asyncHandler(asy
     params,
   );
   if (!rows[0]) throw new AppError("Thela item not found.", 404, "THELA_ITEM_NOT_FOUND");
+  await query(
+    "update profiles set broadcast_at = now() where id = $1 and is_broadcasting = true",
+    [req.auth.profile.id],
+  ).catch(() => null);
   res.json({ success: true, data: serializeThelaItem(rows[0]) });
 }));
 
@@ -409,6 +417,20 @@ router.get("/stop-requests", requireRole(ROLES.THELA_VENDOR), asyncHandler(async
     [req.auth.profile.id],
   );
   res.json({ success: true, data: rows });
+}));
+
+router.patch("/stop-requests/:stopRequestId", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (req, res) => {
+  const nextStatus = ["acknowledged", "dismissed"].includes(req.body?.status) ? req.body.status : "acknowledged";
+  const { rows } = await query(
+    `update thela_stop_requests
+        set status = $3
+      where id = $1
+        and thela_user_id = $2
+      returning id, status`,
+    [req.params.stopRequestId, req.auth.profile.id, nextStatus],
+  );
+  if (!rows[0]) throw new AppError("Stop request not found.", 404, "THELA_STOP_REQUEST_NOT_FOUND");
+  res.json({ success: true, data: rows[0] });
 }));
 
 router.post("/reservations/lookup-otp", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (req, res) => {
@@ -796,11 +818,12 @@ router.post("/messages/:customerUserId", requireRole(ROLES.THELA_VENDOR), asyncH
   );
 
   if (messageType === "text" || messageType === "call_offer") {
-    await sendPushToUser(req.params.customerUserId, {
+    await sendNotification("USER", req.params.customerUserId, {
       title: messageType === "call_offer"
         ? `Incoming voice call from ${req.auth.profile.full_name || "Street Cart"}`
         : `Message from ${req.auth.profile.full_name || "Street Cart"}`,
       body: messageType === "call_offer" ? "Tap to answer in BlipOut." : messageText.slice(0, 120),
+      type: messageType === "call_offer" ? "thela_call" : "thela_message",
       data: { event: messageType === "call_offer" ? "thela_call" : "thela_message", thelaId: req.auth.profile.id },
     }).catch(() => null);
   }
@@ -849,11 +872,12 @@ router.post("/:thelaUserId/messages", requireRole(ROLES.CUSTOMER), asyncHandler(
   );
 
   if (messageType === "text" || messageType === "call_offer") {
-    await sendPushToUser(req.params.thelaUserId, {
+    await sendNotification("VENDOR", req.params.thelaUserId, {
       title: messageType === "call_offer"
         ? `Incoming voice call from ${req.auth.profile.full_name || "Customer"}`
         : `Message from ${req.auth.profile.full_name || "Customer"}`,
       body: messageType === "call_offer" ? "Open your Thela Workspace to answer." : messageText.slice(0, 120),
+      type: messageType === "call_offer" ? "thela_call" : "thela_message",
       data: { event: messageType === "call_offer" ? "thela_call" : "thela_message", customerId: req.auth.profile.id },
     }).catch(() => null);
   }

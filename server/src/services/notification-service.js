@@ -197,24 +197,26 @@ export function orderLifecycleEvent(status) {
 
 export async function notifyNearbyThela({ thelaUserId, thelaName, customerIds }) {
   for (const customerId of customerIds) {
-    await sendPushToUser(customerId, {
+    await sendNotification("USER", customerId, {
       title: `${thelaName} is nearby!`,
       body: "They're close by. Tap to see their menu.",
+      type: "thela_nearby",
       data: { event: "thela_nearby", type: "thela_nearby", thelaId: thelaUserId },
       actions: [
         { action: "stop", title: "Stop Him!" },
         { action: "dismiss", title: "No Thanks" },
       ],
-    });
+    }).catch(() => null);
   }
 }
 
 export async function notifyThelaStop({ thelaUserId, customerName }) {
-  await sendPushToUser(thelaUserId, {
+  await sendNotification("VENDOR", thelaUserId, {
     title: `${customerName} wants you to stop!`,
     body: "A nearby customer wants to buy from you.",
+    type: "thela_stop_request",
     data: { event: "thela_stop_request" },
-  });
+  }).catch(() => null);
 }
 
 export async function notifyWalletCredit({ userId, amount }) {

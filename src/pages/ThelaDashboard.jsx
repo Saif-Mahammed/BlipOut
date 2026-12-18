@@ -8,20 +8,26 @@ import {
   Loader2,
   MapPin,
   MessageSquare,
+  Mic,
+  MicOff,
   Minus,
   Package,
+  Pencil,
   Phone,
+  PhoneIncoming,
   Plus,
   Radio,
   Settings,
   Sparkles,
   Trash2,
+  X,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { api, errorMessage } from "@/lib/api";
 import { pickUser } from "@/lib/normalize";
-import { Shell, Kpi, Panel, SubTabs, when } from "@/components/Dash";
+import { Shell, Kpi, Panel, SubTabs, ListSkeleton, when } from "@/components/Dash";
 import { EmptyState, ErrorState, Img } from "@/components/Primitives";
+import { directionsUrl } from "@/components/Cards";
 import ThelaPin from "@/components/store/ThelaPin";
 import StoreMap from "@/components/StoreMap";
 import AccountDeletionZone from "@/components/AccountDeletionZone";
@@ -30,10 +36,76 @@ import ThelaChatCallModal from "@/components/thela/ThelaChatCallModal";
 const UNITS = ["kg", "g", "piece", "dozen", "litre", "pack"];
 const CATEGORIES = ["Vegetables", "Fruits", "Groceries", "Snacks", "Beverages", "Dairy", "Other"];
 
+const UNIT_ALIASES = {
+  kg: "kg", kilo: "kg", kilos: "kg", kilogram: "kg", kilograms: "kg",
+  g: "g", gm: "g", gms: "g", gram: "g", grams: "g",
+  piece: "piece", pieces: "piece", pc: "piece", pcs: "piece",
+  dozen: "dozen", dozens: "dozen",
+  litre: "litre", litres: "litre", liter: "litre", liters: "litre", l: "litre",
+  pack: "pack", packs: "pack", packet: "pack", packets: "pack",
+};
+
+const CATEGORY_HINTS = [
+  [/tomato|potato|onion|carrot|spinach|palak|bhindi|okra|brinjal|coriander|chilli|ginger|garlic|cabbage|cauliflower|peas|beans|cucumber|radish|veg/i, "Vegetables"],
+  [/apple|banana|mango|orange|grape|papaya|watermelon|guava|pomegranate|lemon|lime|fruit/i, "Fruits"],
+  [/milk|curd|dahi|paneer|butter|cheese|ghee|dairy/i, "Dairy"],
+  [/juice|tea|chai|coffee|lassi|soda|water|drink|nimbu/i, "Beverages"],
+  [/samosa|chaat|pakora|chips|snack|biscuit|namkeen|vada|kachori/i, "Snacks"],
+  [/rice|dal|atta|flour|oil|sugar|salt|spice|masala|grocery/i, "Groceries"],
+];
+
+function parseVoiceItemText(transcript, fallback = {}) {
+  const raw = String(transcript || "").trim();
+  if (!raw) return fallback;
+  let working = raw;
+
+  let priceRupees = fallback.priceRupees || "";
+  const priceMatch = working.match(/(?:₹|rs\.?|rupees?|for|at|rate)\s*(\d+(?:\.\d{1,2})?)|(\d+(?:\.\d{1,2})?)\s*(?:₹|rs\.?|rupees?)/i);
+  if (priceMatch) {
+    priceRupees = priceMatch[1] || priceMatch[2];
+    working = working.replace(priceMatch[0], " ");
+  }
+
+  let stockQty = fallback.stockQty || "10";
+  let unit = fallback.unit || "kg";
+  const qtyUnitMatch = working.match(/(\d+(?:\.\d+)?)\s*(kg|kilos?|kilograms?|g|gms?|grams?|pieces?|pcs?|dozens?|litres?|liters?|l|packs?|packets?)\b/i);
+  if (qtyUnitMatch) {
+    stockQty = String(Math.max(0, Math.round(Number(qtyUnitMatch[1]))));
+    unit = UNIT_ALIASES[qtyUnitMatch[2].toLowerCase()] || unit;
+    working = working.replace(qtyUnitMatch[0], " ");
+  } else {
+    const unitOnly = working.match(/\b(?:per|a|one)\s*(kg|kilo|gram|piece|dozen|litre|liter|pack|packet)\b/i);
+    if (unitOnly) {
+      unit = UNIT_ALIASES[unitOnly[1].toLowerCase()] || unit;
+      working = working.replace(unitOnly[0], " ");
+    }
+  }
+
+  const cleanedName = working
+    .replace(/\b(add|item|stock|qty|quantity|price|rate|per|each|only|at|for|of|with|and|rupees?|rs)\b/gi, " ")
+    .replace(/[^\p{L}\p{N}\s-]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  const name = cleanedName
+    ? cleanedName.replace(/\b\w/g, (c) => c.toUpperCase()).slice(0, 80)
+    : fallback.name || "";
+
+  let category = fallback.category || "Vegetables";
+  for (const [pattern, cat] of CATEGORY_HINTS) {
+    if (pattern.test(raw)) {
+      category = cat;
+      break;
+    }
+  }
+
+  return { ...fallback, name, priceRupees, stockQty, unit, category };
+}
+
 export default function ThelaDashboard() {
   const { user, updateUser, sessionError, retrySession } = useAuth();
   const [params, setParams] = useSearchParams();
-  const tab = ["reservations", "stock", "map", "account"].includes(params.get("tab")) ? params.get("tab") : "reservations";
+  const tab = ["reservations", "stock", "messages", "map", "account"].includes(params.get("tab")) ? params.get("tab") : "reservations";
   const setTab = (t) => { setParams(t === "reservations" ? {} : { tab: t }); window.scrollTo({ top: 0, behavior: "smooth" }); };
   const [cartName, setCartName] = useState(user?.name || "");
   const [savingName, setSavingName] = useState(false);
@@ -79,18 +151,23 @@ export default function ThelaDashboard() {
   });
 
   const [reservations, setReservations] = useState([]);
+  const [stopRequests, setStopRequests] = useState([]);
   const [inbox, setInbox] = useState([]);
   const [activeChatCustomer, setActiveChatCustomer] = useState(null);
   const [otpInput, setOtpInput] = useState("");
   const [otpResults, setOtpResults] = useState([]);
   const [otpBusy, setOtpBusy] = useState(false);
+  const [editingItem, setEditingItem] = useState(null);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [voiceListeningTarget, setVoiceListeningTarget] = useState(null); // "new" | "edit" | null
 
   const loadWorkspace = useCallback(async () => {
     try {
-      const [statusRes, itemsRes, resRes, inboxRes] = await Promise.all([
+      const [statusRes, itemsRes, resRes, stopRes, inboxRes] = await Promise.all([
         api.thelaStatus().catch(() => null),
         api.thelaItems().catch(() => []),
         api.thelaReservations().catch(() => []),
+        api.thelaStopRequests().catch(() => []),
         api.getThelaInbox().catch(() => []),
       ]);
       if (statusRes) {
@@ -100,6 +177,7 @@ export default function ThelaDashboard() {
       }
       setItems(Array.isArray(itemsRes) ? itemsRes : []);
       setReservations(Array.isArray(resRes) ? resRes : []);
+      setStopRequests(Array.isArray(stopRes) ? stopRes : Array.isArray(stopRes?.data) ? stopRes.data : []);
       setInbox(Array.isArray(inboxRes) ? inboxRes : Array.isArray(inboxRes?.data) ? inboxRes.data : []);
     } finally {
       setLoadingItems(false);
@@ -109,6 +187,19 @@ export default function ThelaDashboard() {
   useEffect(() => {
     loadWorkspace();
   }, [loadWorkspace]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      Promise.all([
+        api.thelaStopRequests().catch(() => null),
+        api.getThelaInbox().catch(() => null),
+      ]).then(([stopRes, inboxRes]) => {
+        if (stopRes) setStopRequests(Array.isArray(stopRes) ? stopRes : Array.isArray(stopRes?.data) ? stopRes.data : []);
+        if (inboxRes) setInbox(Array.isArray(inboxRes) ? inboxRes : Array.isArray(inboxRes?.data) ? inboxRes.data : []);
+      });
+    }, 6000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const handleSaveArea = async (e) => {
     e.preventDefault();
@@ -202,7 +293,80 @@ export default function ThelaDashboard() {
     try {
       await api.deleteThelaItem(itemId);
       setItems((prev) => prev.filter((x) => x.id !== itemId));
+      if (editingItem?.id === itemId) setEditingItem(null);
       toast.success("Item removed.");
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
+  };
+
+  const handleSaveEditItem = async (e) => {
+    e.preventDefault();
+    if (!editingItem) return;
+    if (!editingItem.name?.trim()) return toast.error("Enter an item name.");
+    if (!editingItem.priceRupees || Number(editingItem.priceRupees) <= 0) return toast.error("Enter a valid price in ₹.");
+    setSavingEdit(true);
+    try {
+      const updated = await api.updateThelaItem(editingItem.id, {
+        name: editingItem.name.trim(),
+        priceRupees: Number(editingItem.priceRupees),
+        stockQty: Math.max(0, Number(editingItem.stockQty || 0)),
+        unit: editingItem.unit,
+        category: editingItem.category,
+        description: String(editingItem.description || "").trim(),
+      });
+      setItems((prev) => prev.map((x) => (x.id === editingItem.id ? updated : x)));
+      setEditingItem(null);
+      toast.success("Cart item updated for all customers!");
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const handleVoiceAutoFill = (target) => {
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      toast.error("Voice input is not supported in this browser. Try Chrome on Android or desktop.");
+      return;
+    }
+    if (voiceListeningTarget) return;
+    const rec = new SpeechRec();
+    rec.lang = "en-IN";
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    setVoiceListeningTarget(target);
+    toast.info("Speak item details, e.g. '2 kg fresh tomatoes 40 rupees'");
+    rec.onresult = (event) => {
+      const transcript = event.results?.[0]?.[0]?.transcript || "";
+      if (target === "new") {
+        setNewItem((prev) => parseVoiceItemText(transcript, prev));
+      } else if (target === "edit") {
+        setEditingItem((prev) => (prev ? parseVoiceItemText(transcript, prev) : prev));
+      }
+      toast.success(`Voice filled: "${transcript}"`);
+    };
+    rec.onerror = (event) => {
+      const msg = event?.error === "not-allowed"
+        ? "Microphone permission denied. Allow mic access in browser settings."
+        : "Could not hear clearly. Please try again.";
+      toast.error(msg);
+    };
+    rec.onend = () => setVoiceListeningTarget(null);
+    try {
+      rec.start();
+    } catch {
+      setVoiceListeningTarget(null);
+      toast.error("Could not start microphone.");
+    }
+  };
+
+  const handleAcknowledgeStop = async (stopId) => {
+    try {
+      await api.acknowledgeThelaStopRequest(stopId, "acknowledged");
+      setStopRequests((prev) => prev.filter((r) => r.id !== stopId));
+      toast.success("Stop request acknowledged!");
     } catch (err) {
       toast.error(errorMessage(err));
     }
@@ -242,6 +406,12 @@ export default function ThelaDashboard() {
 
   const activeReservations = reservations.filter((r) => r.status === "reserved");
   const inStockCount = items.filter((i) => Number(i.stockQty || 0) > 0).length;
+  const incomingCallThread = useMemo(() => {
+    const cutoff = Date.now() - 60_000;
+    return inbox.find(
+      (t) => t.message_type === "call_offer" && t.sender_role === "customer" && new Date(t.created_at).getTime() > cutoff,
+    );
+  }, [inbox]);
 
   const mapCenter = useMemo(() => {
     if (Number.isFinite(status?.lat) && Number.isFinite(status?.lng)) {
@@ -290,6 +460,28 @@ export default function ThelaDashboard() {
         </div>
       )}
 
+      {incomingCallThread && !activeChatCustomer && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-300 bg-emerald-50 px-4 py-3 shadow-sm">
+          <div className="flex items-center gap-3">
+            <span className="grid h-10 w-10 place-items-center rounded-full bg-emerald-600 text-white">
+              <PhoneIncoming className="h-5 w-5 animate-pulse" />
+            </span>
+            <div>
+              <p className="text-sm font-semibold text-emerald-950">Incoming voice call from {incomingCallThread.customer_name || "Customer"}</p>
+              <p className="text-xs text-emerald-800">Tap Answer to speak with them directly.</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActiveChatCustomer({ id: incomingCallThread.customer_user_id, name: incomingCallThread.customer_name || "Customer" })}
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white hover:bg-emerald-700"
+          >
+            <Phone className="h-3.5 w-3.5" />
+            Answer Call
+          </button>
+        </div>
+      )}
+
       <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
         <Kpi label="Active reservations" value={activeReservations.length} hint="Awaiting doorstep OTP" />
         <Kpi label="Items in stock" value={`${inStockCount} / ${items.length}`} hint="Visible when live" />
@@ -313,6 +505,42 @@ export default function ThelaDashboard() {
 
       {tab === "reservations" && (
         <div className="mt-6 space-y-5">
+          {stopRequests.length > 0 && (
+            <Panel title="Nearby Stop Requests" meta={`${stopRequests.length} waiting`}>
+              <div className="divide-y divide-[#EDE6DA]">
+                {stopRequests.map((req) => (
+                  <div key={req.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
+                    <div>
+                      <p className="text-sm font-semibold text-[#1C1915]">{req.customer_name || "Nearby Customer"} wants you to stop</p>
+                      <p className="text-xs text-[#6B6156]">Requested {when(req.created_at)}</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {req.customer_lat != null && req.customer_lon != null && (
+                        <a
+                          href={directionsUrl(req.customer_lat, req.customer_lon)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[#D8CBB8] bg-white px-3 text-xs font-semibold text-[#1C1915] hover:bg-[#F3EEE6]"
+                        >
+                          <MapPin className="h-3.5 w-3.5 text-[#7C5E3C]" />
+                          Directions
+                        </a>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleAcknowledgeStop(req.id)}
+                        className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#1C1915] px-3.5 text-xs font-semibold text-[#FAF7F2] hover:bg-[#332D26]"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        Got it
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Panel>
+          )}
+
           <Panel title="Verify Customer OTP at Doorstep" meta="Ask customer for their 4-digit code">
             <div className="p-5">
               <form onSubmit={handleLookupOtp} className="flex flex-col gap-3 sm:flex-row">
@@ -389,12 +617,26 @@ export default function ThelaDashboard() {
           <Panel
             title="Add Cart Item"
             meta={
-              <label className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full border border-[#D8CBB8] bg-[#FAF7F2] px-3.5 py-1.5 text-xs font-semibold text-[#1C1915] hover:bg-[#F3EEE6]">
-                {scanningPhoto ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Camera className="h-3.5 w-3.5 text-[#7C5E3C]" />}
-                <span>{scanningPhoto ? "AI Reading Photo…" : "AI Photo Auto-Fill"}</span>
-                <Sparkles className="h-3 w-3 text-[#C2620C]" />
-                <input type="file" accept="image/*" capture="environment" className="hidden" onChange={handlePhotoScan} />
-              </label>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleVoiceAutoFill("new")}
+                  className={`inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
+                    voiceListeningTarget === "new"
+                      ? "border-rose-300 bg-rose-50 text-rose-700"
+                      : "border-[#D8CBB8] bg-[#FAF7F2] text-[#1C1915] hover:bg-[#F3EEE6]"
+                  }`}
+                >
+                  {voiceListeningTarget === "new" ? <MicOff className="h-3.5 w-3.5 animate-pulse" /> : <Mic className="h-3.5 w-3.5 text-[#7C5E3C]" />}
+                  <span>{voiceListeningTarget === "new" ? "Listening…" : "Voice Auto-Fill"}</span>
+                </button>
+                <label className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full border border-[#D8CBB8] bg-[#FAF7F2] px-3.5 py-1.5 text-xs font-semibold text-[#1C1915] hover:bg-[#F3EEE6]">
+                  {scanningPhoto ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Camera className="h-3.5 w-3.5 text-[#7C5E3C]" />}
+                  <span>{scanningPhoto ? "AI Reading Photo…" : "AI Photo Auto-Fill"}</span>
+                  <Sparkles className="h-3 w-3 text-[#C2620C]" />
+                  <input type="file" accept="image/*" capture="environment" className="hidden" onChange={handlePhotoScan} />
+                </label>
+              </div>
             }
           >
             <form onSubmit={handleAddItem} className="grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-4">
@@ -444,23 +686,121 @@ export default function ThelaDashboard() {
             ) : (
               <div className="divide-y divide-slate-100">
                 {items.map((item) => (
-                  <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
-                    <Img src={item.imageUrl || item.image_url || item.image} name={item.name} className="h-14 w-14 shrink-0 rounded-xl" />
-                    <div className="min-w-0 flex-1">
-                      <p className="font-semibold text-slate-900">{item.name}</p>
-                      <p className="mt-0.5 text-sm text-slate-500">
-                        ₹{Number(item.priceRupees || 0).toLocaleString("en-IN")} / {item.unit} ·{" "}
-                        <span className={item.stockQty > 0 ? "font-semibold text-emerald-700" : "font-semibold text-rose-600"}>
-                          {item.stockQty > 0 ? `${item.stockQty} ${item.unit} left` : "Out of stock"}
-                        </span>
-                      </p>
+                  <div key={item.id} className="px-5 py-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <Img src={item.imageUrl || item.image_url || item.image} name={item.name} className="h-14 w-14 shrink-0 rounded-xl" />
+                      <div className="min-w-0 flex-1">
+                        <p className="font-semibold text-slate-900">{item.name}</p>
+                        <p className="mt-0.5 text-sm text-slate-500">
+                          ₹{Number(item.priceRupees || 0).toLocaleString("en-IN")} / {item.unit} ·{" "}
+                          <span className={item.stockQty > 0 ? "font-semibold text-emerald-700" : "font-semibold text-rose-600"}>
+                            {item.stockQty > 0 ? `${item.stockQty} ${item.unit} left` : "Out of stock"}
+                          </span>
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button type="button" onClick={() => handleAdjustStock(item, -1)} className="grid h-11 w-11 place-items-center rounded-xl border border-[#D8CBB8] bg-white text-[#1C1915] hover:bg-[#F3EEE6]" aria-label="Decrease stock"><Minus className="h-4 w-4" /></button>
+                        <span className="min-w-8 text-center text-sm font-bold tabular-nums text-[#1C1915]">{item.stockQty}</span>
+                        <button type="button" onClick={() => handleAdjustStock(item, 1)} className="grid h-11 w-11 place-items-center rounded-xl border border-[#D8CBB8] bg-white text-[#1C1915] hover:bg-[#F3EEE6]" aria-label="Increase stock"><Plus className="h-4 w-4" /></button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingItem({
+                            id: item.id,
+                            name: item.name || "",
+                            priceRupees: String(item.priceRupees ?? ""),
+                            stockQty: String(item.stockQty ?? 0),
+                            unit: item.unit || "kg",
+                            category: item.category || "Vegetables",
+                            description: item.description || "",
+                          })}
+                          className="ml-1 grid h-11 w-11 place-items-center rounded-xl border border-[#D8CBB8] bg-white text-[#1C1915] hover:bg-[#F3EEE6]"
+                          aria-label="Edit item"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                        <button type="button" onClick={() => handleDeleteItem(item.id)} className="grid h-11 w-11 place-items-center rounded-xl border border-rose-200 bg-white text-rose-600 hover:bg-rose-50" aria-label="Delete item"><Trash2 className="h-4 w-4" /></button>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <button type="button" onClick={() => handleAdjustStock(item, -1)} className="grid h-11 w-11 place-items-center rounded-xl border border-[#D8CBB8] bg-white text-[#1C1915] hover:bg-[#F3EEE6]" aria-label="Decrease stock"><Minus className="h-4 w-4" /></button>
-                      <span className="min-w-8 text-center text-sm font-bold tabular-nums text-[#1C1915]">{item.stockQty}</span>
-                      <button type="button" onClick={() => handleAdjustStock(item, 1)} className="grid h-11 w-11 place-items-center rounded-xl border border-[#D8CBB8] bg-white text-[#1C1915] hover:bg-[#F3EEE6]" aria-label="Increase stock"><Plus className="h-4 w-4" /></button>
-                      <button type="button" onClick={() => handleDeleteItem(item.id)} className="ml-1 grid h-11 w-11 place-items-center rounded-xl border border-rose-200 bg-white text-rose-600 hover:bg-rose-50" aria-label="Delete item"><Trash2 className="h-4 w-4" /></button>
-                    </div>
+
+                    {editingItem?.id === item.id && (
+                      <form onSubmit={handleSaveEditItem} className="mt-3 grid gap-2.5 rounded-2xl border border-[#E5DDD0] bg-[#FAF7F2] p-3.5 sm:grid-cols-2 lg:grid-cols-4">
+                        <div className="flex items-center justify-between sm:col-span-2 lg:col-span-4">
+                          <span className="text-xs font-semibold text-[#6B6156]">Edit cart item</span>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleVoiceAutoFill("edit")}
+                              className={`inline-flex h-8 items-center gap-1 rounded-full border px-3 text-xs font-semibold ${
+                                voiceListeningTarget === "edit"
+                                  ? "border-rose-300 bg-rose-50 text-rose-700"
+                                  : "border-[#D8CBB8] bg-white text-[#1C1915] hover:bg-[#F3EEE6]"
+                              }`}
+                            >
+                              <Mic className="h-3 w-3 text-[#7C5E3C]" />
+                              {voiceListeningTarget === "edit" ? "Listening…" : "Voice Fill"}
+                            </button>
+                            <button type="button" onClick={() => setEditingItem(null)} className="grid h-8 w-8 place-items-center rounded-full hover:bg-[#E5DDD0]" aria-label="Close edit">
+                              <X className="h-4 w-4" />
+                            </button>
+                          </div>
+                        </div>
+                        <input
+                          type="text"
+                          value={editingItem.name}
+                          onChange={(e) => setEditingItem((p) => ({ ...p, name: e.target.value }))}
+                          placeholder="Item name"
+                          className="h-10 rounded-xl border border-[#D8CBB8] bg-white px-3 text-sm text-[#1C1915] outline-none focus:border-[#7C5E3C] sm:col-span-2"
+                        />
+                        <input
+                          type="number"
+                          min="1"
+                          step="0.5"
+                          value={editingItem.priceRupees}
+                          onChange={(e) => setEditingItem((p) => ({ ...p, priceRupees: e.target.value }))}
+                          placeholder="Price (₹)"
+                          className="h-10 rounded-xl border border-[#D8CBB8] bg-white px-3 text-sm text-[#1C1915] outline-none focus:border-[#7C5E3C]"
+                        />
+                        <div className="flex gap-2">
+                          <input
+                            type="number"
+                            min="0"
+                            value={editingItem.stockQty}
+                            onChange={(e) => setEditingItem((p) => ({ ...p, stockQty: e.target.value }))}
+                            placeholder="Qty"
+                            className="h-10 w-20 rounded-xl border border-[#D8CBB8] bg-white px-2.5 text-sm text-[#1C1915] outline-none focus:border-[#7C5E3C]"
+                          />
+                          <select
+                            value={editingItem.unit}
+                            onChange={(e) => setEditingItem((p) => ({ ...p, unit: e.target.value }))}
+                            className="h-10 flex-1 rounded-xl border border-[#D8CBB8] bg-white px-2.5 text-sm text-[#1C1915] outline-none focus:border-[#7C5E3C]"
+                          >
+                            {UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+                          </select>
+                        </div>
+                        <select
+                          value={editingItem.category}
+                          onChange={(e) => setEditingItem((p) => ({ ...p, category: e.target.value }))}
+                          className="h-10 rounded-xl border border-[#D8CBB8] bg-white px-3 text-sm text-[#1C1915] outline-none focus:border-[#7C5E3C]"
+                        >
+                          {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                        </select>
+                        <input
+                          type="text"
+                          value={editingItem.description}
+                          onChange={(e) => setEditingItem((p) => ({ ...p, description: e.target.value }))}
+                          placeholder="Short note (optional)"
+                          className="h-10 rounded-xl border border-[#D8CBB8] bg-white px-3 text-sm text-[#1C1915] outline-none focus:border-[#7C5E3C] sm:col-span-2"
+                        />
+                        <button
+                          type="submit"
+                          disabled={savingEdit}
+                          className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[#1C1915] px-4 text-xs font-semibold text-[#FAF7F2] hover:bg-[#332D26] disabled:opacity-60"
+                        >
+                          {savingEdit ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
+                          Save Changes
+                        </button>
+                      </form>
+                    )}
                   </div>
                 ))}
               </div>
