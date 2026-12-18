@@ -23,8 +23,34 @@ export async function openRazorpay(order, { user, description }) {
       currency: order.currency || "INR",
       name: "BlipOut",
       description,
-      prefill: { contact: user?.phone || user?.mobile || "", email: user?.email || "" },
-      theme: { color: "#0F172A" },
+      prefill: {
+        name: user?.name || user?.full_name || "",
+        contact: user?.phone || user?.mobile || "",
+        email: user?.email || "",
+      },
+      config: {
+        display: {
+          blocks: {
+            upi: {
+              name: "UPI · PhonePe, GPay, Paytm, FamPay",
+              instruments: [
+                { method: "upi", flows: ["intent", "collect", "qr"] },
+              ],
+            },
+            other: {
+              name: "Cards, Wallets & Netbanking",
+              instruments: [
+                { method: "card" },
+                { method: "wallet" },
+                { method: "netbanking" },
+              ],
+            },
+          },
+          sequence: ["block.upi", "block.other"],
+          preferences: { show_default_blocks: true },
+        },
+      },
+      theme: { color: "#1C1915" },
       handler: (payment) => settle(resolve, payment),
       modal: { ondismiss: () => settle(reject, new Error("Payment cancelled")) },
     });

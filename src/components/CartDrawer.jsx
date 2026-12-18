@@ -252,7 +252,8 @@ export default function CartDrawer() {
                 <span className="text-slate-500">{isAuthed && quotesReady ? "Amount due" : "Items subtotal"}</span>
                 <span data-testid="cart-total" className="text-lg font-semibold tabular-nums text-slate-900">{inr(isAuthed && quotesReady ? quotedTotal : total)}</span>
               </div>
-              <Btn data-testid="pay-razorpay-btn" disabled={!!busy || (isAuthed && !quotesReady)} onClick={payRazorpay} className="w-full">{busy === "loading" ? "Loading secure checkout…" : busy === "preparing" ? "Preparing order…" : busy === "checkout" ? "Opening secure checkout…" : busy === "saving" ? "Confirming your order…" : `Pay ${inr(isAuthed && quotesReady ? quotedTotal : total)} with Razorpay`}</Btn>
+              <Btn data-testid="pay-razorpay-btn" disabled={!!busy || (isAuthed && !quotesReady)} onClick={payRazorpay} className="w-full">{busy === "loading" ? "Loading secure checkout…" : busy === "preparing" ? "Preparing order…" : busy === "checkout" ? "Opening secure checkout…" : busy === "saving" ? "Confirming your order…" : `Pay ${inr(isAuthed && quotesReady ? quotedTotal : total)} · UPI / Cards`}</Btn>
+              <p className="text-center text-[11px] text-[#6B6156]">Supports PhonePe, Google Pay, Paytm, FamPay, UPI, Cards &amp; Netbanking</p>
               <Btn data-testid="pay-wallet-btn" variant="secondary" disabled={!!busy || (isAuthed && !quotesReady)} onClick={payWallet} className="w-full">
                 {busy === "wallet" ? "Placing order…" : <>Pay {isAuthed && quotesReady ? inr(quotedTotal) : "with Wallet"}{isAuthed && wallet !== null && <span className="font-normal text-slate-500">· balance {inr(wallet)}</span>}</>}
               </Btn>
