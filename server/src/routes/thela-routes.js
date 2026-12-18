@@ -781,7 +781,24 @@ router.get("/messages", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (req
                  and um.customer_user_id = m.customer_user_id
                  and um.sender_role = 'customer'
                  and um.read_at is null
-            ) as unread_count
+            ) as unread_count,
+            exists(
+              select 1
+                from thela_messages cm
+               where cm.thela_user_id = $1
+                 and cm.customer_user_id = m.customer_user_id
+                 and cm.sender_role = 'customer'
+                 and cm.message_type = 'call_offer'
+                 and cm.created_at > now() - interval '60 seconds'
+                 and not exists (
+                   select 1
+                     from thela_messages em
+                    where em.thela_user_id = $1
+                      and em.customer_user_id = m.customer_user_id
+                      and em.message_type in ('call_answer', 'call_end', 'call_reject')
+                      and em.created_at >= cm.created_at
+                 )
+            ) as has_active_call
        from thela_messages m
        join profiles c on c.id = m.customer_user_id
       where m.thela_user_id = $1

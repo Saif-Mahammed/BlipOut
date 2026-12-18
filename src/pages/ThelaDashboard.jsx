@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import {
@@ -25,7 +25,7 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import { api, errorMessage } from "@/lib/api";
 import { pickUser } from "@/lib/normalize";
-import { startRingtone, stopRingtone } from "@/lib/voiceCall";
+import { playBeep, startRingtone, stopRingtone } from "@/lib/voiceCall";
 import { Shell, Kpi, Panel, SubTabs, ListSkeleton, when } from "@/components/Dash";
 import { EmptyState, ErrorState, Img } from "@/components/Primitives";
 import { directionsUrl } from "@/components/Cards";
@@ -190,16 +190,30 @@ export default function ThelaDashboard() {
     loadWorkspace();
   }, [loadWorkspace]);
 
+  const seenStopIdsRef = useRef(null);
+  const ringingForCallRef = useRef(false);
+
   useEffect(() => {
     const timer = window.setInterval(() => {
       Promise.all([
         api.thelaStopRequests().catch(() => null),
         api.getThelaInbox().catch(() => null),
       ]).then(([stopRes, inboxRes]) => {
-        if (stopRes) setStopRequests(Array.isArray(stopRes) ? stopRes : Array.isArray(stopRes?.data) ? stopRes.data : []);
+        if (stopRes) {
+          const nextStops = Array.isArray(stopRes) ? stopRes : Array.isArray(stopRes?.data) ? stopRes.data : [];
+          if (seenStopIdsRef.current) {
+            const freshStops = nextStops.filter((s) => !seenStopIdsRef.current.has(s.id));
+            if (freshStops.length > 0) {
+              playBeep(740, 220);
+              toast.info(`${freshStops[0].customer_name || "A customer"} wants you to stop!`);
+            }
+          }
+          seenStopIdsRef.current = new Set(nextStops.map((s) => s.id));
+          setStopRequests(nextStops);
+        }
         if (inboxRes) setInbox(Array.isArray(inboxRes) ? inboxRes : Array.isArray(inboxRes?.data) ? inboxRes.data : []);
       });
-    }, 6000);
+    }, 5000);
     return () => window.clearInterval(timer);
   }, []);
 
@@ -439,16 +453,25 @@ export default function ThelaDashboard() {
   const incomingCallThread = useMemo(() => {
     const cutoff = Date.now() - 60_000;
     return inbox.find(
-      (t) => t.message_type === "call_offer" && t.sender_role === "customer" && new Date(t.created_at).getTime() > cutoff,
+      (t) => t.has_active_call || (t.message_type === "call_offer" && t.sender_role === "customer" && new Date(t.created_at).getTime() > cutoff),
     );
   }, [inbox]);
 
   useEffect(() => {
     if (incomingCallThread && !activeChatCustomer) {
+      ringingForCallRef.current = true;
       startRingtone();
-      return () => stopRingtone();
+      return () => {
+        if (ringingForCallRef.current) {
+          ringingForCallRef.current = false;
+          stopRingtone();
+        }
+      };
     }
-    stopRingtone();
+    if (ringingForCallRef.current) {
+      ringingForCallRef.current = false;
+      stopRingtone();
+    }
     return undefined;
   }, [incomingCallThread, activeChatCustomer]);
 

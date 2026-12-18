@@ -8,7 +8,7 @@ import { useShop } from "@/context/ShopContext";
 import { api, asList, errorMessage } from "@/lib/api";
 import { toNote } from "@/lib/normalize";
 import { enablePushNotifications, syncPushNotifications } from "@/lib/push";
-import { playBeep, startRingtone } from "@/lib/voiceCall";
+import { playBeep, startRingtone, unlockVoiceAudio } from "@/lib/voiceCall";
 import { when } from "@/components/Dash";
 
 const ICON = {
@@ -214,7 +214,7 @@ export default function NotificationBell({ dark = false }) {
   };
 
   return (
-    <Popover open={isOpen} onOpenChange={setIsOpen}>
+    <Popover open={isOpen} onOpenChange={(next) => { if (next) unlockVoiceAudio(); setIsOpen(next); }}>
       <PopoverTrigger data-testid="notif-bell" aria-label="Notifications"
         className={`relative grid h-11 w-11 place-items-center rounded-xl transition-colors ${dark ? "text-white hover:bg-white/10" : "text-[#1C1915] hover:bg-[#F3EEE6]"}`}>
         {unread.length ? <BellRing className="h-[18px] w-[18px] origin-top animate-[ring_1.2s_ease-in-out_2]" /> : <Bell className="h-[18px] w-[18px]" />}
