@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { Bike, Phone, PhoneCall, PhoneOff, RefreshCw, Store } from "lucide-react";
+import { Bike, Phone, PhoneCall, PhoneIncoming, PhoneOff, RefreshCw, Store } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { playOpenAiVoice, startRingtone, stopAiVoice, stopRingtone, unlockVoiceAudio } from "@/lib/voiceCall";
 import { Switch } from "@/components/ui/switch";
@@ -21,6 +21,7 @@ import SpecialsEditor from "@/components/store/SpecialsEditor";
 import SellerKyc from "@/components/store/SellerKyc";
 import StoreMessages from "@/components/store/StoreMessages";
 import DeliveryPartners from "@/components/store/DeliveryPartners";
+import ThelaChatCallModal from "@/components/thela/ThelaChatCallModal";
 import { openRazorpay } from "@/lib/razorpay";
 
 const FINAL = ["delivered", "cancelled"];
@@ -31,6 +32,7 @@ export default function StoreDashboard() {
   const store = useLoad(() => api.store(storeId).then((d) => toStore(d.store || d)), [storeId], !!storeId);
   const orders = useLoad(() => api.storeOrders(storeId).then((d) => asList(d, "orders").map(toOrder)), [storeId], !!storeId, 20000);
   const inquiries = useLoad(() => api.storeInquiries(storeId).then((d) => asList(d, "inquiries")), [storeId], !!storeId, 20000);
+  const storeInboxLoad = useLoad(() => api.getStoreChatInbox(storeId).then((d) => (Array.isArray(d) ? d : Array.isArray(d?.data) ? d.data : [])), [storeId], !!storeId, 5000);
   const disputes = useLoad(() => api.storeDisputes(storeId).then((d) => asList(d, "disputes")), [storeId], !!storeId, 15000);
   const catalogProducts = useLoad(() => api.products({ storeId }).then((d) => asList(d, "products").map(toProduct)), [storeId], !!storeId);
   const [params, setParams] = useSearchParams();
@@ -42,7 +44,30 @@ export default function StoreDashboard() {
   const [incomingCallOpen, setIncomingCallOpen] = useState(false);
   const [callAnswered, setCallAnswered] = useState(false);
   const [callBusy, setCallBusy] = useState(false);
+  const [activeChatCustomer, setActiveChatCustomer] = useState(null);
   const alertedDisputesRef = useRef(new Set());
+  const ringingCustomerRef = useRef(false);
+
+  const storeInbox = storeInboxLoad.data || [];
+  const incomingCustomerCall = storeInbox.find((t) => t.has_active_call);
+
+  useEffect(() => {
+    if (incomingCustomerCall && !activeChatCustomer) {
+      ringingCustomerRef.current = true;
+      startRingtone();
+      return () => {
+        if (ringingCustomerRef.current) {
+          ringingCustomerRef.current = false;
+          stopRingtone();
+        }
+      };
+    }
+    if (ringingCustomerRef.current) {
+      ringingCustomerRef.current = false;
+      stopRingtone();
+    }
+    return undefined;
+  }, [incomingCustomerCall, activeChatCustomer]);
 
   const urgentDispute = (disputes.data || []).find(
     (d) => ["open", "opened"].includes(d.status) && d.seller_call_triggered_at && !d.escalated_to_telegram_at,
@@ -135,6 +160,27 @@ export default function StoreDashboard() {
           <div className="sticky top-[61px] z-30 -mx-4 mt-5 border-b border-[#E5DDD0] bg-[#FAF7F2]/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-2xl sm:border sm:px-3">
             <SubTabs prefix="store-tab" value={tab} onChange={setTab} tabs={[["orders", "Orders", needsAction], ["messages", "Messages", unreadInquiries], ["delivery", "Delivery Team"], ["storefront", "Store info"], ["catalog", "Products"], ["settlements", "Disputes & payouts", openDisputesCount]]} />
           </div>
+          {incomingCustomerCall && !activeChatCustomer && (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-300 bg-emerald-50 px-4 py-3 shadow-sm">
+              <div className="flex items-center gap-3">
+                <span className="grid h-10 w-10 place-items-center rounded-full bg-emerald-600 text-white">
+                  <PhoneIncoming className="h-5 w-5 animate-pulse" />
+                </span>
+                <div>
+                  <p className="text-sm font-semibold text-emerald-950">Incoming voice call from {incomingCustomerCall.customer_name || "Customer"}</p>
+                  <p className="text-xs text-emerald-800">Tap Answer to speak with them directly.</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveChatCustomer({ id: incomingCustomerCall.customer_user_id, name: incomingCustomerCall.customer_name || "Customer" })}
+                className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white hover:bg-emerald-700"
+              >
+                <Phone className="h-3.5 w-3.5" />
+                Answer Call
+              </button>
+            </div>
+          )}
           {openDisputesCount > 0 && tab !== "settlements" && !urgentDispute && (
             <button
               type="button"
@@ -233,7 +279,14 @@ export default function StoreDashboard() {
                 <OrderQueue orders={orders} storeId={storeId} />
               </>
             )}
-            {tab === "messages" && <StoreMessages storeId={storeId} inquiries={inquiries} />}
+            {tab === "messages" && (
+              <StoreMessages
+                storeId={storeId}
+                inquiries={inquiries}
+                chatThreads={storeInbox}
+                onOpenChat={(thread) => setActiveChatCustomer({ id: thread.customer_user_id, name: thread.customer_name || "Customer" })}
+              />
+            )}
             {tab === "delivery" && <DeliveryPartners storeId={storeId} />}
             {tab === "storefront" && (
               <>
@@ -268,6 +321,15 @@ export default function StoreDashboard() {
         </>
       )}
       {user?.role === "store_owner" && tab === "storefront" && <AccountDeletionZone accountLabel="Store account" />}
+      <ThelaChatCallModal
+        kind="store"
+        mode="vendor"
+        storeId={storeId}
+        open={Boolean(activeChatCustomer)}
+        onClose={() => { setActiveChatCustomer(null); storeInboxLoad.reload(); }}
+        peerId={activeChatCustomer?.id}
+        peerName={activeChatCustomer?.name || "Customer"}
+      />
     </Shell>
   );
 }

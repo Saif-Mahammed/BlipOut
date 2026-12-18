@@ -30,7 +30,9 @@ function voiceCallErrorMessage(err) {
 export default function ThelaChatCallModal({
   open,
   onClose,
+  kind = "thela", // "thela" | "store"
   mode = "customer", // "customer" | "vendor"
+  storeId,
   peerId,
   peerName = "Street Cart",
 }) {
@@ -56,18 +58,27 @@ export default function ThelaChatCallModal({
 
   const fetchThread = useCallback(async () => {
     if (!peerId) return [];
-    const res = mode === "vendor"
-      ? await api.getThelaMessagesForVendor(peerId)
-      : await api.getThelaMessagesForCustomer(peerId);
+    const res = kind === "store"
+      ? (mode === "vendor"
+        ? await api.getStoreChatForOwner(storeId || peerId, peerId)
+        : await api.getStoreChatForCustomer(peerId))
+      : (mode === "vendor"
+        ? await api.getThelaMessagesForVendor(peerId)
+        : await api.getThelaMessagesForCustomer(peerId));
     return Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : [];
-  }, [mode, peerId]);
+  }, [kind, mode, peerId, storeId]);
 
   const sendPayload = useCallback(async (payload) => {
     if (!peerId) return null;
+    if (kind === "store") {
+      return mode === "vendor"
+        ? api.sendStoreChatForOwner(storeId || peerId, peerId, payload)
+        : api.sendStoreChatForCustomer(peerId, payload);
+    }
     return mode === "vendor"
       ? api.sendThelaMessageForVendor(peerId, payload)
       : api.sendThelaMessageForCustomer(peerId, payload);
-  }, [mode, peerId]);
+  }, [kind, mode, peerId, storeId]);
 
   const cleanupCall = useCallback(() => {
     stopRingtone();
@@ -218,7 +229,7 @@ export default function ThelaChatCallModal({
       return undefined;
     }
     let active = true;
-    const myRole = mode === "vendor" ? "thela_vendor" : "customer";
+    const myRole = mode === "vendor" ? (kind === "store" ? "store_owner" : "thela_vendor") : "customer";
 
     const poll = async () => {
       try {
@@ -267,7 +278,7 @@ export default function ThelaChatCallModal({
       active = false;
       window.clearInterval(interval);
     };
-  }, [open, peerId, mode, fetchThread, cleanupCall, flushPendingIce]);
+  }, [open, peerId, mode, kind, fetchThread, cleanupCall, flushPendingIce]);
 
   useEffect(() => {
     listEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -293,7 +304,7 @@ export default function ThelaChatCallModal({
 
   if (!open) return null;
 
-  const myRole = mode === "vendor" ? "thela_vendor" : "customer";
+  const myRole = mode === "vendor" ? (kind === "store" ? "store_owner" : "thela_vendor") : "customer";
   const formatTime = (sec) => `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
 
   return (

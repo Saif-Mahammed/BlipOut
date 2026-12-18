@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { MessageCircleQuestion, Send, CheckCircle2, Clock, Phone } from "lucide-react";
+import { MessageCircleQuestion, MessageSquare, Send, CheckCircle2, Clock, Phone } from "lucide-react";
 import { api, errorMessage } from "@/lib/api";
 import { Panel, when } from "@/components/Dash";
 import { Btn, EmptyState, ErrorState } from "@/components/Primitives";
 
-export default function StoreMessages({ storeId, inquiries }) {
+export default function StoreMessages({ storeId, inquiries, chatThreads = [], onOpenChat }) {
   const [drafts, setDrafts] = useState({});
   const [busyId, setBusyId] = useState(null);
   const rows = inquiries.data || [];
@@ -26,7 +26,45 @@ export default function StoreMessages({ storeId, inquiries }) {
   };
 
   return (
-    <Panel
+    <div className="space-y-4">
+      <Panel
+        title={<span className="flex items-center gap-2"><Phone className="h-4 w-4 text-[#7C5E3C]" />Direct Calls &amp; Live Chat</span>}
+        meta="Answer customer calls or reply directly"
+      >
+        {!chatThreads.length ? (
+          <div className="p-4">
+            <EmptyState
+              title="No live calls or chats yet"
+              text="When a customer taps Chat / Call Store on your store page, their thread appears here."
+            />
+          </div>
+        ) : (
+          <div className="divide-y divide-[#EDE6DA]">
+            {chatThreads.map((thread) => (
+              <div key={thread.customer_user_id} className="flex items-center justify-between gap-3 px-5 py-3.5">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-[#1C1915]">{thread.customer_name || "Customer"}</p>
+                  <p className="truncate text-xs text-[#6B6156]">
+                    {thread.message_text || (thread.message_type?.startsWith("call_") ? "Voice call activity" : "New message")}
+                    {thread.created_at ? ` · ${when(thread.created_at)}` : ""}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onOpenChat?.(thread)}
+                  className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-[#1C1915] px-4 text-xs font-semibold text-[#FAF7F2] hover:bg-[#332D26]"
+                >
+                  <MessageSquare className="h-3.5 w-3.5" />
+                  <Phone className="h-3.5 w-3.5" />
+                  Open
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </Panel>
+
+      <Panel
       title={<span className="flex items-center gap-2"><MessageCircleQuestion className="h-4 w-4 text-[#7C5E3C]" />Customer Messages</span>}
       meta={`${rows.filter((r) => !r.seller_reply).length} awaiting reply`}
       testid="store-messages-panel"
@@ -113,6 +151,7 @@ export default function StoreMessages({ storeId, inquiries }) {
           })}
         </div>
       )}
-    </Panel>
+      </Panel>
+    </div>
   );
 }

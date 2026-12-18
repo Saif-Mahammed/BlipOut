@@ -29,6 +29,7 @@ import { query } from "../db/pool.js";
 import { withTransaction } from "../db/transaction.js";
 import { AppError } from "../utils/app-error.js";
 import { getStoreProductTierStatus } from "../services/product-tier-service.js";
+import { sendNotification } from "../services/notification-service.js";
 
 const router = Router();
 
@@ -258,5 +259,199 @@ router.patch(
     res.json({ success: true, data: rows[0] });
   }),
 );
+
+const ALLOWED_STORE_MSG_TYPES = new Set([
+  "text",
+  "call_offer",
+  "call_answer",
+  "call_ice",
+  "call_end",
+  "call_reject",
+]);
+
+async function assertStoreExists(storeId) {
+  const { rows } = await query(
+    "select id, owner_user_id, business_name from stores where id = $1 and deleted_at is null",
+    [storeId],
+  );
+  if (!rows[0]) throw new AppError("Store not found.", 404, "STORE_NOT_FOUND");
+  return rows[0];
+}
+
+async function assertStoreOwner(req, storeId) {
+  const store = await assertStoreExists(storeId);
+  if (req.auth.profile.default_role !== ROLES.ADMIN && String(store.owner_user_id) !== String(req.auth.profile.id)) {
+    throw new AppError("You do not own this store.", 403, "STORE_FORBIDDEN");
+  }
+  return store;
+}
+
+router.get("/:storeId/messages", requireRole(ROLES.CUSTOMER, ROLES.ADMIN), asyncHandler(async (req, res) => {
+  await assertStoreExists(req.params.storeId);
+  const { rows } = await query(
+    `select *
+       from store_messages
+      where store_id = $1
+        and customer_user_id = $2
+      order by created_at asc
+      limit 120`,
+    [req.params.storeId, req.auth.profile.id],
+  );
+  await query(
+    `update store_messages
+        set read_at = now()
+      where store_id = $1
+        and customer_user_id = $2
+        and sender_role = 'store_owner'
+        and read_at is null`,
+    [req.params.storeId, req.auth.profile.id],
+  ).catch(() => null);
+  res.json({ success: true, data: rows });
+}));
+
+router.post("/:storeId/messages", requireRole(ROLES.CUSTOMER, ROLES.ADMIN), asyncHandler(async (req, res) => {
+  const store = await assertStoreExists(req.params.storeId);
+  const messageType = ALLOWED_STORE_MSG_TYPES.has(req.body?.messageType) ? req.body.messageType : "text";
+  const messageText = String(req.body?.messageText || "").trim().slice(0, 1000);
+  const payloadJson = req.body?.payload && typeof req.body.payload === "object" ? req.body.payload : {};
+
+  if (messageType === "text" && !messageText) {
+    throw new AppError("Message cannot be empty.", 400, "MESSAGE_EMPTY");
+  }
+
+  const { rows } = await query(
+    `insert into store_messages (
+       store_id, customer_user_id, sender_user_id, sender_role, message_type, message_text, payload_json
+     )
+     values ($1, $2, $2, 'customer', $3, $4, $5::jsonb)
+     returning *`,
+    [store.id, req.auth.profile.id, messageType, messageText || null, JSON.stringify(payloadJson)],
+  );
+
+  if (messageType === "text" || messageType === "call_offer") {
+    void sendNotification("VENDOR", store.owner_user_id, {
+      title: messageType === "call_offer"
+        ? `Incoming voice call from ${req.auth.profile.full_name || "Customer"}`
+        : `Message from ${req.auth.profile.full_name || "Customer"}`,
+      body: messageType === "call_offer" ? "Open Store Messages to answer." : messageText.slice(0, 120),
+      type: messageType === "call_offer" ? "store_call" : "store_message",
+      storeId: store.id,
+      data: {
+        event: messageType === "call_offer" ? "store_call" : "store_message",
+        call: messageType === "call_offer",
+        storeId: store.id,
+        customerId: req.auth.profile.id,
+      },
+    }).catch(() => null);
+  }
+
+  res.status(201).json({ success: true, data: rows[0] });
+}));
+
+router.get("/:storeId/owner-messages", requireRole(ROLES.STORE_OWNER, ROLES.ADMIN), asyncHandler(async (req, res) => {
+  const store = await assertStoreOwner(req, req.params.storeId);
+  const { rows } = await query(
+    `select distinct on (m.customer_user_id)
+            m.customer_user_id,
+            coalesce(nullif(c.full_name, ''), 'Customer') as customer_name,
+            m.message_type,
+            m.message_text,
+            m.sender_role,
+            m.created_at,
+            (
+              select count(*)::int
+                from store_messages um
+               where um.store_id = $1
+                 and um.customer_user_id = m.customer_user_id
+                 and um.sender_role = 'customer'
+                 and um.read_at is null
+            ) as unread_count,
+            exists(
+              select 1
+                from store_messages cm
+               where cm.store_id = $1
+                 and cm.customer_user_id = m.customer_user_id
+                 and cm.sender_role = 'customer'
+                 and cm.message_type = 'call_offer'
+                 and cm.created_at > now() - interval '60 seconds'
+                 and not exists (
+                   select 1
+                     from store_messages em
+                    where em.store_id = $1
+                      and em.customer_user_id = m.customer_user_id
+                      and em.message_type in ('call_answer', 'call_end', 'call_reject')
+                      and em.created_at >= cm.created_at
+                 )
+            ) as has_active_call
+       from store_messages m
+       join profiles c on c.id = m.customer_user_id
+      where m.store_id = $1
+      order by m.customer_user_id, m.created_at desc`,
+    [store.id],
+  );
+  rows.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  res.json({ success: true, data: rows });
+}));
+
+router.get("/:storeId/owner-messages/:customerUserId", requireRole(ROLES.STORE_OWNER, ROLES.ADMIN), asyncHandler(async (req, res) => {
+  const store = await assertStoreOwner(req, req.params.storeId);
+  const { rows } = await query(
+    `select *
+       from store_messages
+      where store_id = $1
+        and customer_user_id = $2
+      order by created_at asc
+      limit 120`,
+    [store.id, req.params.customerUserId],
+  );
+  await query(
+    `update store_messages
+        set read_at = now()
+      where store_id = $1
+        and customer_user_id = $2
+        and sender_role = 'customer'
+        and read_at is null`,
+    [store.id, req.params.customerUserId],
+  ).catch(() => null);
+  res.json({ success: true, data: rows });
+}));
+
+router.post("/:storeId/owner-messages/:customerUserId", requireRole(ROLES.STORE_OWNER, ROLES.ADMIN), asyncHandler(async (req, res) => {
+  const store = await assertStoreOwner(req, req.params.storeId);
+  const messageType = ALLOWED_STORE_MSG_TYPES.has(req.body?.messageType) ? req.body.messageType : "text";
+  const messageText = String(req.body?.messageText || "").trim().slice(0, 1000);
+  const payloadJson = req.body?.payload && typeof req.body.payload === "object" ? req.body.payload : {};
+
+  if (messageType === "text" && !messageText) {
+    throw new AppError("Message cannot be empty.", 400, "MESSAGE_EMPTY");
+  }
+
+  const { rows } = await query(
+    `insert into store_messages (
+       store_id, customer_user_id, sender_user_id, sender_role, message_type, message_text, payload_json
+     )
+     values ($1, $2, $3, 'store_owner', $4, $5, $6::jsonb)
+     returning *`,
+    [store.id, req.params.customerUserId, req.auth.profile.id, messageType, messageText || null, JSON.stringify(payloadJson)],
+  );
+
+  if (messageType === "text" || messageType === "call_offer") {
+    void sendNotification("USER", req.params.customerUserId, {
+      title: messageType === "call_offer"
+        ? `Incoming voice call from ${store.business_name || "Store"}`
+        : `Message from ${store.business_name || "Store"}`,
+      body: messageType === "call_offer" ? "Tap to answer in BlipOut." : messageText.slice(0, 120),
+      type: messageType === "call_offer" ? "store_call" : "store_message",
+      storeId: store.id,
+      data: {
+        event: messageType === "call_offer" ? "store_call" : "store_message",
+        call: messageType === "call_offer",
+        storeId: store.id,
+      },
+    }).catch(() => null);
+  }
+
+  res.status(201).json({ success: true, data: rows[0] });
+}));
 
 export default router;

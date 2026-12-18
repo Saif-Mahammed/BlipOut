@@ -191,6 +191,7 @@ export default function StorePage() {
   const { add, setCartOpen, location } = useShop();
   const [reviews, setReviews] = useState(false);
   const [thelaChatOpen, setThelaChatOpen] = useState(false);
+  const [storeChatOpen, setStoreChatOpen] = useState(false);
   const s = (stores.data || []).find((x) => String(x.id) === String(storeId)) || cachedStore(storeId);
   const thela = s?.vendorType === "thela";
   const products = useLoad(() => (s && !thela ? api.products({ storeId: s.id }).then((d) => asList(d, "products").map(toProduct)) : Promise.resolve([])), [s?.id, thela], Boolean(s && !thela));
@@ -250,6 +251,20 @@ export default function StorePage() {
           <SpecialsStrip s={s} max={6} testid="store-page-specials" products={products.data} onOrderSpecial={handleOrderSpecial} />
           <div className="mt-4 grid gap-2 sm:flex">
             {s.lat != null && <a data-testid="store-page-directions" href={directionsUrl(s.lat, s.lng)} target="_blank" rel="noreferrer" className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 text-sm font-semibold text-white hover:bg-slate-800"><Navigation className="h-4 w-4" />Get directions</a>}
+            {!thela && (
+              <Btn
+                data-testid="store-chat-call"
+                variant="secondary"
+                onClick={() => {
+                  if (!isAuthed) return toast.error("Sign in to chat or call this store.");
+                  setStoreChatOpen(true);
+                }}
+                className="h-11 px-5 text-sm"
+              >
+                <Phone className="h-4 w-4 shrink-0" />
+                Chat / Call Store
+              </Btn>
+            )}
             {thela && <ThelaActions s={s} chatOpen={thelaChatOpen} setChatOpen={setThelaChatOpen} />}
           </div>
         </div>
@@ -271,6 +286,16 @@ export default function StorePage() {
         </aside>
       </div>
       {reviews && <StoreReviews store={s} open={reviews} onOpenChange={setReviews} />}
+      {!thela && (
+        <ThelaChatCallModal
+          kind="store"
+          open={storeChatOpen}
+          onClose={() => setStoreChatOpen(false)}
+          mode="customer"
+          peerId={s.id}
+          peerName={s.name}
+        />
+      )}
     </div>
   );
 }
