@@ -21,17 +21,19 @@ export async function sendPushToUser(userId, payload) {
   );
 
   if (webPush && rows.length > 0) {
-    for (const row of rows) {
-      try {
-        await webPush.sendNotification(row.subscription_json, JSON.stringify(payload));
-      } catch (error) {
-        if (error.statusCode === 410 || error.statusCode === 404) {
-          await query("update push_subscriptions set is_active=false where endpoint=$1", [
-            row.endpoint,
-          ]);
+    await Promise.allSettled(
+      rows.map(async (row) => {
+        try {
+          await webPush.sendNotification(row.subscription_json, JSON.stringify(payload), { timeout: 3000 });
+        } catch (error) {
+          if (error.statusCode === 410 || error.statusCode === 404) {
+            await query("update push_subscriptions set is_active=false where endpoint=$1", [
+              row.endpoint,
+            ]).catch(() => null);
+          }
         }
-      }
-    }
+      }),
+    );
   }
 
   await query(

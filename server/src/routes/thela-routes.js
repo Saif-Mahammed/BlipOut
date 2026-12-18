@@ -725,7 +725,7 @@ router.post("/:thelaUserId/stop-requests", requireRole(ROLES.CUSTOMER), asyncHan
     [req.params.thelaUserId, req.auth.profile.id, Number(latitude), Number(longitude)],
   );
   if (!rows[0]) throw new AppError("You already have a stop request waiting for this cart.", 409, "THELA_STOP_REQUEST_PENDING");
-  await notifyThelaStop({ thelaUserId: req.params.thelaUserId, customerName: req.auth.profile.full_name || "A nearby customer" }).catch(() => null);
+  void notifyThelaStop({ thelaUserId: req.params.thelaUserId, customerName: req.auth.profile.full_name || "A nearby customer" }).catch(() => null);
   res.status(201).json({ success: true, data: rows[0] });
 }));
 
@@ -818,7 +818,7 @@ router.post("/messages/:customerUserId", requireRole(ROLES.THELA_VENDOR), asyncH
   );
 
   if (messageType === "text" || messageType === "call_offer") {
-    await sendNotification("USER", req.params.customerUserId, {
+    void sendNotification("USER", req.params.customerUserId, {
       title: messageType === "call_offer"
         ? `Incoming voice call from ${req.auth.profile.full_name || "Street Cart"}`
         : `Message from ${req.auth.profile.full_name || "Street Cart"}`,
@@ -872,7 +872,7 @@ router.post("/:thelaUserId/messages", requireRole(ROLES.CUSTOMER), asyncHandler(
   );
 
   if (messageType === "text" || messageType === "call_offer") {
-    await sendNotification("VENDOR", req.params.thelaUserId, {
+    void sendNotification("VENDOR", req.params.thelaUserId, {
       title: messageType === "call_offer"
         ? `Incoming voice call from ${req.auth.profile.full_name || "Customer"}`
         : `Message from ${req.auth.profile.full_name || "Customer"}`,

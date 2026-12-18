@@ -53,7 +53,7 @@ export default function NotificationBell({ dark = false }) {
   useEffect(() => {
     const ids = new Set(unread.map((n) => n.id));
     const newCall = seen.current
-      ? unread.find((n) => !seen.current.has(n.id) && (n.type === "dispute_seller_call_reminder" || n.data?.call === true))
+      ? unread.find((n) => !seen.current.has(n.id) && (n.type === "dispute_seller_call_reminder" || n.kind === "thela_call" || n.type === "thela_call" || n.data?.call === true))
       : null;
     if (newCall) {
       startRingtone();
@@ -119,7 +119,7 @@ export default function NotificationBell({ dark = false }) {
     }
     if (role === "thela_vendor") {
       if (n.kind.includes("message") || n.kind.includes("chat") || n.kind.includes("call")) return "/thela?tab=messages";
-      if (n.kind.includes("stop")) return "/thela?tab=map";
+      if (n.kind.includes("stop")) return "/thela";
       return "/thela";
     }
     if (n.orderId) return `/orders/${n.orderId}`;
