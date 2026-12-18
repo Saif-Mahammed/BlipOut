@@ -29,9 +29,19 @@ export default function AriaCallModal({ open, onOpenChange }) {
   const mountedRef = useRef(true);
   const speakerRef = useRef(true);
   const mutedRef = useRef(false);
+  const speakingRef = useRef(false);
+  const callLangRef = useRef(callLang);
 
   useEffect(() => { speakerRef.current = speakerOn; }, [speakerOn]);
   useEffect(() => { mutedRef.current = muted; }, [muted]);
+  useEffect(() => { speakingRef.current = speaking; }, [speaking]);
+  useEffect(() => {
+    callLangRef.current = callLang;
+    if (open && phase === "live" && !mutedRef.current && !speakingRef.current) {
+      startMic(callLang);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [callLang]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -54,20 +64,26 @@ export default function AriaCallModal({ open, onOpenChange }) {
     return `${mm}:${ss}`;
   };
 
-  const startMic = () => {
+  const startMic = (langOverride) => {
     if (mutedRef.current || !mountedRef.current) return;
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRec) return;
     try { recRef.current?.stop(); } catch { /* ignore */ }
+    const activeLang = langOverride || callLangRef.current;
     const rec = new SpeechRec();
-    rec.lang = callLang === "te" ? "te-IN" : callLang === "hi" ? "hi-IN" : "en-IN";
+    rec.lang = activeLang === "te" ? "te-IN" : activeLang === "hi" ? "hi-IN" : "en-IN";
     rec.interimResults = false;
     rec.onresult = (ev) => {
       const said = ev.results?.[0]?.[0]?.transcript || "";
       setListening(false);
       if (said.trim()) sendVoiceTurn(said.trim());
     };
-    rec.onerror = () => setListening(false);
+    rec.onerror = (ev) => {
+      setListening(false);
+      if (ev?.error === "no-speech" && mountedRef.current && !mutedRef.current && !speakingRef.current) {
+        window.setTimeout(() => startMic(), 300);
+      }
+    };
     rec.onend = () => setListening(false);
     recRef.current = rec;
     try {
@@ -84,6 +100,7 @@ export default function AriaCallModal({ open, onOpenChange }) {
       return;
     }
     await playOpenAiVoice(text, {
+      lang: callLangRef.current,
       onStart: () => { if (mountedRef.current) setSpeaking(true); },
       onEnd: () => {
         if (!mountedRef.current) return;

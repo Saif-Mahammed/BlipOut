@@ -186,7 +186,7 @@ export function startRingtone() {
   ringTimer = setInterval(playPulse, 2200);
 }
 
-export async function playOpenAiVoice(text, { onStart, onEnd } = {}) {
+export async function playOpenAiVoice(text, { lang = "en", onStart, onEnd } = {}) {
   const clean = String(text || "").trim();
   if (!clean) {
     onEnd?.();
@@ -212,11 +212,15 @@ export async function playOpenAiVoice(text, { onStart, onEnd } = {}) {
   } catch {
     if ("speechSynthesis" in window) {
       const u = new SpeechSynthesisUtterance(clean);
+      u.lang = lang === "te" ? "te-IN" : lang === "hi" ? "hi-IN" : "en-IN";
       const voices = window.speechSynthesis.getVoices?.() || [];
-      const fem = voices.find((v) => /female|samantha|victoria|karen|zira|aria|google.*english/i.test(v.name));
+      const langPrefix = u.lang.slice(0, 2);
+      const fem = voices.find((v) => v.lang?.toLowerCase().startsWith(langPrefix) && /female|samantha|victoria|karen|zira|aria|google/i.test(v.name))
+        || voices.find((v) => v.lang?.toLowerCase().startsWith(langPrefix))
+        || voices.find((v) => /female|samantha|victoria|karen|zira|aria|google.*english/i.test(v.name));
       if (fem) u.voice = fem;
-      u.pitch = 1.1;
-      u.rate = 1.02;
+      u.pitch = 1.05;
+      u.rate = 0.98;
       u.onend = () => onEnd?.();
       u.onerror = () => onEnd?.();
       window.speechSynthesis.speak(u);

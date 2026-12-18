@@ -151,7 +151,7 @@ function formatTextForIndianSpeech(text) {
     .slice(0, 900);
 }
 
-export async function synthesizeOpenAiSpeech({ text, voice = "nova" }) {
+export async function synthesizeOpenAiSpeech({ text, voice = "coral" }) {
   if (!env.openaiApiKey) {
     throw new AppError("OpenAI voice is not configured.", 503, "OPENAI_NOT_CONFIGURED");
   }
@@ -160,21 +160,39 @@ export async function synthesizeOpenAiSpeech({ text, voice = "nova" }) {
     throw new AppError("Text is required for speech.", 400, "VALIDATION_ERROR");
   }
 
-  const res = await fetch("https://api.openai.com/v1/audio/speech", {
+  const headers = {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${env.openaiApiKey}`,
+  };
+
+  let res = await fetch("https://api.openai.com/v1/audio/speech", {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${env.openaiApiKey}`,
-    },
+    headers,
     body: JSON.stringify({
-      model: "tts-1",
-      voice,
+      model: "gpt-4o-mini-tts",
+      voice: voice === "nova" ? "coral" : voice,
       input: cleanText,
+      instructions: "Speak warmly, naturally, and conversationally like a kind, helpful human Indian assistant. When speaking Telugu or Hindi, pronounce every syllable smoothly and naturally with native Indian cadence.",
       response_format: "mp3",
-      speed: 1.05,
+      speed: 1.0,
     }),
     signal: AbortSignal.timeout(15000),
   });
+
+  if (!res.ok) {
+    res = await fetch("https://api.openai.com/v1/audio/speech", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        model: "tts-1",
+        voice,
+        input: cleanText,
+        response_format: "mp3",
+        speed: 1.02,
+      }),
+      signal: AbortSignal.timeout(15000),
+    });
+  }
 
   if (!res.ok) {
     const errText = await res.text().catch(() => "");
