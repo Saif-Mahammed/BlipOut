@@ -35,13 +35,28 @@ export default function NotificationBell({ dark = false }) {
   const [pushSubscribed, setPushSubscribed] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
   const seen = useRef(null);
+  const serverLoaded = useRef(false);
   const nav = useNavigate();
 
   useEffect(() => {
-    if (!isAuthed) { setServer([]); return; }
+    if (!isAuthed) {
+      setServer([]);
+      seen.current = null;
+      serverLoaded.current = false;
+      return undefined;
+    }
     let live = true;
     const run = () => api.notifications()
-      .then((d) => { if (live) { setServer(asList(d, "notifications").map(toNote)); setServerError(null); } })
+      .then((d) => {
+        if (!live) return;
+        const notes = asList(d, "notifications").map(toNote);
+        setServer(notes);
+        setServerError(null);
+        if (!serverLoaded.current) {
+          serverLoaded.current = true;
+          seen.current = new Set(notes.filter((n) => !n.read).map((n) => n.id));
+        }
+      })
       .catch((e) => { if (live) setServerError(errorMessage(e)); });
     run();
     const t = setInterval(run, 8000);
@@ -81,7 +96,7 @@ export default function NotificationBell({ dark = false }) {
         });
       }
     }
-    if (seen.current) {
+    if (serverLoaded.current && seen.current) {
       const fresh = unread.filter((n) => !seen.current.has(n.id));
       fresh.slice(0, 2).forEach((n) => {
         toast(n.title || "BlipOut update", {
@@ -92,8 +107,10 @@ export default function NotificationBell({ dark = false }) {
       if (perm === "granted" && !pushSubscribed && document.hidden) {
         fresh.slice(0, 3).forEach((n) => new Notification(n.title, { body: n.body, icon: "/blipout-logo.png", tag: n.id }));
       }
+      seen.current = ids;
+    } else if (serverLoaded.current) {
+      seen.current = ids;
     }
-    seen.current = ids;
   }, [unread.map((n) => n.id).join(), perm, pushSubscribed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const enablePush = async () => {

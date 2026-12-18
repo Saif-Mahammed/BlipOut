@@ -30,6 +30,7 @@ export async function enablePushNotifications(api) {
 }
 
 export async function syncPushNotifications(api) {
-  if (!("Notification" in window) || Notification.permission !== "granted") return false;
+  if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return false;
+  if (Notification.permission !== "granted") return false;
   return persistPushSubscription(api);
 }
