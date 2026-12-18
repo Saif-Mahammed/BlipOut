@@ -191,6 +191,7 @@ export default function ThelaDashboard() {
   }, [loadWorkspace]);
 
   const seenStopIdsRef = useRef(null);
+  const seenInboxUnreadRef = useRef(null);
   const ringingForCallRef = useRef(false);
 
   useEffect(() => {
@@ -204,14 +205,29 @@ export default function ThelaDashboard() {
           if (seenStopIdsRef.current) {
             const freshStops = nextStops.filter((s) => !seenStopIdsRef.current.has(s.id));
             if (freshStops.length > 0) {
-              playBeep(740, 220);
+              playBeep(784, 240);
               toast.info(`${freshStops[0].customer_name || "A customer"} wants you to stop!`);
             }
           }
           seenStopIdsRef.current = new Set(nextStops.map((s) => s.id));
           setStopRequests(nextStops);
         }
-        if (inboxRes) setInbox(Array.isArray(inboxRes) ? inboxRes : Array.isArray(inboxRes?.data) ? inboxRes.data : []);
+        if (inboxRes) {
+          const nextInbox = Array.isArray(inboxRes) ? inboxRes : Array.isArray(inboxRes?.data) ? inboxRes.data : [];
+          const nextMap = new Map(nextInbox.map((t) => [String(t.customer_user_id), Number(t.unread_count || 0)]));
+          if (seenInboxUnreadRef.current) {
+            const freshMsg = nextInbox.find((t) => {
+              const prevCount = seenInboxUnreadRef.current.get(String(t.customer_user_id)) ?? 0;
+              return Number(t.unread_count || 0) > prevCount && t.sender_role === "customer";
+            });
+            if (freshMsg && !freshMsg.has_active_call) {
+              playBeep(880, 220);
+              toast.info(`New message from ${freshMsg.customer_name || "Customer"}`);
+            }
+          }
+          seenInboxUnreadRef.current = nextMap;
+          setInbox(nextInbox);
+        }
       });
     }, 5000);
     return () => window.clearInterval(timer);

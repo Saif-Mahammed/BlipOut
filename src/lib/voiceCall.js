@@ -3,6 +3,8 @@ import { api } from "@/lib/api";
 let sharedAudio = null;
 let ringAudio = null;
 let ringUrl = null;
+let beepAudio = null;
+let beepUrl = null;
 let ringTimer = null;
 let ringCtx = null;
 
@@ -36,12 +38,35 @@ function createToneWavUrl(freqA = 440, freqB = 480, durationSec = 0.45, volume =
   return URL.createObjectURL(new Blob([buffer], { type: "audio/wav" }));
 }
 
+function ensureAlertAudio() {
+  if (typeof URL === "undefined" || !URL.createObjectURL) return;
+  if (!ringUrl) ringUrl = createToneWavUrl(440, 554, 0.55, 0.65);
+  if (!ringAudio && ringUrl) ringAudio = new Audio(ringUrl);
+  if (!beepUrl) beepUrl = createToneWavUrl(784, 1046, 0.28, 0.65);
+  if (!beepAudio && beepUrl) beepAudio = new Audio(beepUrl);
+}
+
+function primeAudioEl(el) {
+  if (!el) return;
+  try {
+    el.muted = true;
+    el.play().then(() => {
+      el.pause();
+      el.currentTime = 0;
+      el.muted = false;
+    }).catch(() => { el.muted = false; });
+  } catch { /* ignore */ }
+}
+
 export function unlockVoiceAudio() {
   if (!sharedAudio) {
     sharedAudio = new Audio();
   }
   sharedAudio.src = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
   sharedAudio.play().then(() => sharedAudio?.pause()).catch(() => null);
+  ensureAlertAudio();
+  primeAudioEl(beepAudio);
+  primeAudioEl(ringAudio);
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (AudioCtx && !ringCtx) ringCtx = new AudioCtx();
@@ -75,8 +100,15 @@ export function stopRingtone() {
   }
 }
 
-export function playBeep(freq = 660, durationMs = 180) {
+export function playBeep(freq = 784, durationMs = 220) {
   try {
+    ensureAlertAudio();
+    if (beepAudio) {
+      beepAudio.muted = false;
+      beepAudio.currentTime = 0;
+      beepAudio.volume = 1;
+      beepAudio.play().catch(() => null);
+    }
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (AudioCtx) {
       if (!ringCtx) ringCtx = new AudioCtx();
@@ -87,7 +119,7 @@ export function playBeep(freq = 660, durationMs = 180) {
         osc.type = "sine";
         osc.frequency.setValueAtTime(freq, now);
         gain.gain.setValueAtTime(0.001, now);
-        gain.gain.exponentialRampToValueAtTime(0.28, now + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.35, now + 0.02);
         gain.gain.exponentialRampToValueAtTime(0.001, now + durationMs / 1000);
         osc.connect(gain);
         gain.connect(ringCtx.destination);
@@ -100,18 +132,13 @@ export function playBeep(freq = 660, durationMs = 180) {
         fire();
       }
     }
-    navigator.vibrate?.([120]);
+    navigator.vibrate?.([150]);
   } catch { /* ignore */ }
 }
 
 export function startRingtone() {
   stopRingtone();
-  if (!ringUrl && typeof URL !== "undefined" && URL.createObjectURL) {
-    ringUrl = createToneWavUrl(440, 554, 0.55, 0.5);
-  }
-  if (!ringAudio && ringUrl) {
-    ringAudio = new Audio(ringUrl);
-  }
+  ensureAlertAudio();
 
   const playPulse = () => {
     try {
