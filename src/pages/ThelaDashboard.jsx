@@ -135,6 +135,7 @@ export default function ThelaDashboard() {
   const [area, setArea] = useState("");
   const [address, setAddress] = useState("");
   const [savingArea, setSavingArea] = useState(false);
+  const [togglingLive, setTogglingLive] = useState(false);
 
   const [items, setItems] = useState([]);
   const [loadingItems, setLoadingItems] = useState(true);
@@ -200,6 +201,34 @@ export default function ThelaDashboard() {
     }, 6000);
     return () => window.clearInterval(timer);
   }, []);
+
+  const handleToggleLive = async () => {
+    if (togglingLive) return;
+    const nextLive = !status?.isBroadcasting;
+    setTogglingLive(true);
+    try {
+      let coords = null;
+      if (nextLive && navigator.geolocation) {
+        coords = await new Promise((resolve) => {
+          navigator.geolocation.getCurrentPosition(
+            (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+            () => resolve(null),
+            { enableHighAccuracy: true, timeout: 6000 },
+          );
+        });
+      }
+      const updated = await api.updateThelaBroadcast({
+        isBroadcasting: nextLive,
+        ...(coords || {}),
+      });
+      setStatus((prev) => ({ ...(prev || {}), ...(updated || {}), isBroadcasting: nextLive }));
+      toast.success(nextLive ? "Your cart is LIVE! It stays live even if you lock your phone." : "Your cart is now offline.");
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setTogglingLive(false);
+    }
+  };
 
   const handleSaveArea = async (e) => {
     e.preventDefault();
@@ -448,10 +477,30 @@ export default function ThelaDashboard() {
         </span>
       }
       actions={
-        <Link to="/account" className="inline-flex h-11 items-center gap-2 rounded-xl border border-[#E5DDD0] bg-white px-4 text-sm font-semibold text-[#1C1915] shadow-card transition hover:border-[#D8CBB8] hover:bg-[#F3EEE6]">
-          <Settings className="h-4 w-4 text-[#7C5E3C]" />
-          Account settings
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            data-testid="thela-go-live-btn"
+            disabled={togglingLive}
+            onClick={handleToggleLive}
+            className={`inline-flex h-11 items-center gap-2 rounded-xl px-4 text-sm font-semibold shadow-card transition disabled:opacity-60 ${
+              status?.isBroadcasting
+                ? "border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                : "bg-[#1C1915] text-[#FAF7F2] hover:bg-[#332D26]"
+            }`}
+          >
+            {togglingLive ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <span className={`h-2.5 w-2.5 rounded-full ${status?.isBroadcasting ? "bg-emerald-500 animate-pulse" : "bg-[#F09A2A]"}`} />
+            )}
+            {status?.isBroadcasting ? "Live · Tap to Pause" : "Go Live"}
+          </button>
+          <Link to="/account" className="inline-flex h-11 items-center gap-2 rounded-xl border border-[#E5DDD0] bg-white px-4 text-sm font-semibold text-[#1C1915] shadow-card transition hover:border-[#D8CBB8] hover:bg-[#F3EEE6]">
+            <Settings className="h-4 w-4 text-[#7C5E3C]" />
+            Account settings
+          </Link>
+        </div>
       }
     >
       {sessionError && (

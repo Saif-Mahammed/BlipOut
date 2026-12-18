@@ -59,7 +59,7 @@ function serializeThelaItem(row) {
 
 router.get("/status", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (req, res) => {
   const { rows } = await query(
-    `select (is_broadcasting and broadcast_at > now() - interval '15 minutes') as is_broadcasting,
+    `select (is_broadcasting and broadcast_at > now() - interval '12 hours') as is_broadcasting,
             broadcast_lat, broadcast_lon, broadcast_at, broadcast_started_at,
             thela_area, thela_address,
             coalesce(thela_specials, '[]'::jsonb) as thela_specials,
@@ -155,13 +155,27 @@ router.patch("/broadcast", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (
   }
 
   const { rows: current } = await query(
-    "select (is_broadcasting and broadcast_at > now() - interval '15 minutes') as is_broadcasting, broadcast_lat, broadcast_lon from profiles where id=$1 and default_role=$2 and deleted_at is null",
+    "select (is_broadcasting and broadcast_at > now() - interval '12 hours') as is_broadcasting, broadcast_lat, broadcast_lon, coalesce(thela_route, '[]'::jsonb) as thela_route from profiles where id=$1 and default_role=$2 and deleted_at is null",
     [req.auth.profile.id, ROLES.THELA_VENDOR],
   );
   if (!current[0]) throw new AppError("Thela profile not found.", 404, "THELA_PROFILE_NOT_FOUND");
 
   const nextLat = hasCoords ? Number(lat) : (current[0].broadcast_lat != null ? Number(current[0].broadcast_lat) : null);
   const nextLng = hasCoords ? Number(lng) : (current[0].broadcast_lon != null ? Number(current[0].broadcast_lon) : null);
+
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const existingRoute = Array.isArray(current[0].thela_route)
+    ? current[0].thela_route.filter((pt) => String(pt?.at || "").slice(0, 10) === todayStr)
+    : [];
+  let nextRoute = existingRoute;
+  if (nextLat != null && nextLng != null) {
+    const lastPt = existingRoute[existingRoute.length - 1];
+    const movedEnough = !lastPt
+      || distanceMetersBetween(Number(lastPt.lat), Number(lastPt.lng), nextLat, nextLng) >= 15;
+    if (movedEnough) {
+      nextRoute = [...existingRoute, { lat: nextLat, lng: nextLng, at: new Date().toISOString() }].slice(-60);
+    }
+  }
 
   const { rows } = await query(
     `update profiles
@@ -170,7 +184,7 @@ router.patch("/broadcast", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (
            broadcast_lon=$4,
            broadcast_at=now(),
            broadcast_started_at=case
-             when is_broadcasting and broadcast_at > now() - interval '15 minutes' then coalesce(broadcast_started_at, now())
+             when is_broadcasting and broadcast_at > now() - interval '12 hours' then coalesce(broadcast_started_at, now())
              else now()
            end,
            last_latitude=coalesce($3, last_latitude),
@@ -178,10 +192,11 @@ router.patch("/broadcast", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (
            last_location_at=case when $3 is not null then now() else last_location_at end,
            thela_area=coalesce($5, thela_area),
            thela_address=coalesce($6, thela_address),
+           thela_route=$7::jsonb,
            updated_at=now()
      where id=$1 and default_role=$2 and deleted_at is null
-     returning is_broadcasting, broadcast_lat, broadcast_lon, broadcast_at, broadcast_started_at, thela_area, thela_address`,
-    [req.auth.profile.id, ROLES.THELA_VENDOR, nextLat, nextLng, cleanArea ?? null, cleanAddress ?? null],
+     returning is_broadcasting, broadcast_lat, broadcast_lon, broadcast_at, broadcast_started_at, thela_area, thela_address, coalesce(thela_route, '[]'::jsonb) as thela_route`,
+    [req.auth.profile.id, ROLES.THELA_VENDOR, nextLat, nextLng, cleanArea ?? null, cleanAddress ?? null, JSON.stringify(nextRoute)],
   );
 
   if (nextLat != null && nextLng != null) {
@@ -708,7 +723,7 @@ router.post("/:thelaUserId/stop-requests", requireRole(ROLES.CUSTOMER), asyncHan
   const { rows: nearby } = await query(
     `select p.id from profiles p
       where p.id=$1 and p.default_role=$2 and p.is_broadcasting=true
-        and p.broadcast_at > now() - interval '15 minutes'`,
+        and p.broadcast_at > now() - interval '12 hours'`,
     [req.params.thelaUserId, ROLES.THELA_VENDOR],
   );
   if (!nearby[0]) throw new AppError("This street cart is no longer broadcasting nearby.", 409, "THELA_NOT_NEARBY");

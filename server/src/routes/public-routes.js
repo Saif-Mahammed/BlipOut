@@ -315,6 +315,7 @@ router.get("/thela/nearby", asyncHandler(async (req, res) => {
        p.broadcast_lat as latitude,
        p.broadcast_lon as longitude,
        p.broadcast_at as location_updated_at,
+       coalesce(p.thela_route, '[]'::jsonb) as route_today,
        coalesce(p.thela_specials, '[]'::jsonb) as specials,
        p.thela_specials_updated_at as specials_updated_at,
        'THELA' as vendor_type,
@@ -350,7 +351,7 @@ router.get("/thela/nearby", asyncHandler(async (req, res) => {
        and p.is_broadcasting = true
        and p.deleted_at is null
        and coalesce(p.is_active, true) = true
-       and p.broadcast_at > now() - interval '15 minutes'
+       and p.broadcast_at > now() - interval '12 hours'
        and (
          $1::numeric is null or $2::numeric is null or p.broadcast_lat is null or p.broadcast_lon is null
          or 6371 * 2 * asin(sqrt(
