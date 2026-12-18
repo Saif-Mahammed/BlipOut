@@ -25,7 +25,9 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import { api, errorMessage } from "@/lib/api";
 import { pickUser } from "@/lib/normalize";
+import { openRazorpay } from "@/lib/razorpay";
 import { playBeep, startRingtone, stopRingtone } from "@/lib/voiceCall";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Shell, Kpi, Panel, SubTabs, ListSkeleton, when } from "@/components/Dash";
 import { EmptyState, ErrorState, Img } from "@/components/Primitives";
 import { directionsUrl } from "@/components/Cards";
@@ -162,6 +164,8 @@ export default function ThelaDashboard() {
   const [editingItem, setEditingItem] = useState(null);
   const [savingEdit, setSavingEdit] = useState(false);
   const [voiceListeningTarget, setVoiceListeningTarget] = useState(null); // "new" | "edit" | null
+  const [passModalOpen, setPassModalOpen] = useState(false);
+  const [passBusy, setPassBusy] = useState(false);
 
   const loadWorkspace = useCallback(async () => {
     try {
@@ -236,6 +240,10 @@ export default function ThelaDashboard() {
   const handleToggleLive = async () => {
     if (togglingLive) return;
     const nextLive = !status?.isBroadcasting;
+    if (nextLive && !status?.hasActiveLivePass) {
+      setPassModalOpen(true);
+      return;
+    }
     setTogglingLive(true);
     try {
       let coords = null;
@@ -255,9 +263,58 @@ export default function ThelaDashboard() {
       setStatus((prev) => ({ ...(prev || {}), ...(updated || {}), isBroadcasting: nextLive }));
       toast.success(nextLive ? "Your cart is LIVE! It stays live even if you lock your phone." : "Your cart is now offline.");
     } catch (err) {
-      toast.error(errorMessage(err));
+      if (err?.response?.status === 402 || err?.response?.data?.code === "THELA_LIVE_PASS_REQUIRED") {
+        setPassModalOpen(true);
+      } else {
+        toast.error(errorMessage(err));
+      }
     } finally {
       setTogglingLive(false);
+    }
+  };
+
+  const handlePayDailyPass = async (method) => {
+    if (passBusy) return;
+    setPassBusy(true);
+    try {
+      let payload = { paymentMethod: "wallet" };
+      if (method === "razorpay") {
+        const order = await api.createThelaLivePassRazorpayOrder();
+        const p = await openRazorpay(
+          { ...order, id: order.razorpayOrderId, key: order.keyId, amount: order.amountPaise },
+          { user, description: "BlipOut 24-hour Street Cart Live Pass (₹30)" },
+        );
+        payload = {
+          paymentMethod: "razorpay",
+          razorpayOrderId: p.razorpay_order_id,
+          razorpayPaymentId: p.razorpay_payment_id,
+          razorpaySignature: p.razorpay_signature,
+        };
+      }
+      const passRes = await api.activateThelaLivePass(payload);
+      setStatus((prev) => ({
+        ...(prev || {}),
+        hasActiveLivePass: true,
+        livePassExpiresAt: passRes.livePassExpiresAt,
+      }));
+      setPassModalOpen(false);
+      toast.success("₹30 Daily Pass active for 24 hours! Going live…");
+      let coords = null;
+      if (navigator.geolocation) {
+        coords = await new Promise((resolve) => {
+          navigator.geolocation.getCurrentPosition(
+            (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+            () => resolve(null),
+            { enableHighAccuracy: true, timeout: 6000 },
+          );
+        });
+      }
+      const updated = await api.updateThelaBroadcast({ isBroadcasting: true, ...(coords || {}) });
+      setStatus((prev) => ({ ...(prev || {}), ...(updated || {}), isBroadcasting: true, hasActiveLivePass: true }));
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setPassBusy(false);
     }
   };
 
@@ -522,7 +579,7 @@ export default function ThelaDashboard() {
             <Radio className="h-3 w-3" />
             {status?.isBroadcasting ? "Live on map" : "Offline"}
           </span>
-          <span>Street cart · ₹5 reservations &amp; OTP handover</span>
+          <span>Street cart · ₹1/item reservation &amp; OTP handover</span>
         </span>
       }
       actions={
@@ -671,7 +728,7 @@ export default function ThelaDashboard() {
                           {res.customer_phone ? ` · ${res.customer_phone}` : ""}
                         </p>
                         <p className="mt-1 text-xs font-medium text-emerald-800">
-                          ₹5 BlipOut fee paid · Collect ₹{((Number(res.item_price_paise || 0) * Number(res.quantity || 1)) / 100).toLocaleString("en-IN")} at door
+                          ₹{Math.round(Number(res.reservation_fee_paise || 100) / 100)} BlipOut fee paid · Collect ₹{((Number(res.item_price_paise || 0) * Number(res.quantity || 1)) / 100).toLocaleString("en-IN")} at door
                         </p>
                       </div>
                       <button type="button" onClick={() => handleConfirmHandover(res.id)} disabled={otpBusy} className="inline-flex h-11 items-center gap-2 rounded-xl bg-emerald-600 px-5 text-sm font-semibold text-white hover:bg-emerald-700">
@@ -684,7 +741,7 @@ export default function ThelaDashboard() {
             </div>
           </Panel>
 
-          <Panel title="Customer Reservations" meta="₹5 BlipOut fee per reservation">
+          <Panel title="Customer Reservations" meta="₹1/item BlipOut fee · OTP handover">
             {reservations.length === 0 ? (
               <div className="p-5">
                 <EmptyState title="No reservations yet" text="Add items in My Cart Stock and go live on the map so nearby customers can reserve them." />
@@ -995,6 +1052,35 @@ export default function ThelaDashboard() {
         peerId={activeChatCustomer?.id}
         peerName={activeChatCustomer?.name || "Customer"}
       />
+
+      <Dialog open={passModalOpen} onOpenChange={setPassModalOpen}>
+        <DialogContent className="max-w-sm rounded-2xl border-[#E5DDD0] bg-[#FAF7F2]">
+          <DialogHeader>
+            <DialogTitle className="text-[#1C1915]">Go Live for 24 Hours · ₹30</DialogTitle>
+            <DialogDescription className="text-[#6B6156]">
+              Pay the ₹30 daily pass to show your street cart on the customer map for the next 24 hours.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="mt-2 space-y-2.5">
+            <button
+              type="button"
+              disabled={passBusy}
+              onClick={() => handlePayDailyPass("razorpay")}
+              className="flex h-12 w-full items-center justify-center rounded-xl bg-[#1C1915] px-4 text-sm font-semibold text-[#FAF7F2] hover:bg-[#332D26] disabled:opacity-60"
+            >
+              {passBusy ? "Opening payment…" : "Pay ₹30 with Razorpay"}
+            </button>
+            <button
+              type="button"
+              disabled={passBusy}
+              onClick={() => handlePayDailyPass("wallet")}
+              className="flex h-12 w-full items-center justify-center rounded-xl border border-[#D8CBB8] bg-white px-4 text-sm font-semibold text-[#1C1915] hover:bg-[#F3EEE6] disabled:opacity-60"
+            >
+              Pay ₹30 from BlipOut Wallet
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </Shell>
   );
 }

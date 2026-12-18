@@ -18,8 +18,10 @@ import { asyncHandler } from "../utils/async-handler.js";
 
 const router = Router();
 router.use(express.json({ limit: "3mb" }));
-const THELA_RESERVATION_FEE_PAISE = 500; // ₹5 flat BlipOut reservation fee
-const THELA_RESERVATION_FEE_RUPEES = 5;
+const THELA_RESERVATION_FEE_PAISE = 100; // ₹1 per item BlipOut platform fee
+const THELA_RESERVATION_FEE_RUPEES = 1;
+const THELA_DAILY_PASS_PAISE = 3000; // ₹30 per 24h Go-Live pass
+const THELA_DAILY_PASS_RUPEES = 30;
 
 const validCoordinate = (value, min, max) => value !== null && value !== ""
   && Number.isFinite(Number(value)) && Number(value) >= min && Number(value) <= max;
@@ -62,6 +64,7 @@ router.get("/status", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (req, 
     `select (is_broadcasting and broadcast_at > now() - interval '12 hours') as is_broadcasting,
             broadcast_lat, broadcast_lon, broadcast_at, broadcast_started_at,
             thela_area, thela_address,
+            thela_live_pass_expires_at,
             coalesce(thela_specials, '[]'::jsonb) as thela_specials,
             thela_specials_updated_at
        from profiles where id=$1 and default_role=$2 and deleted_at is null`,
@@ -69,6 +72,8 @@ router.get("/status", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (req, 
   );
   if (!rows[0]) throw new AppError("Thela profile not found.", 404, "THELA_PROFILE_NOT_FOUND");
   const status = rows[0];
+  const livePassExpiresAt = status.thela_live_pass_expires_at || null;
+  const hasActiveLivePass = Boolean(livePassExpiresAt && new Date(livePassExpiresAt).getTime() > Date.now());
   res.json({
     success: true,
     data: {
@@ -79,10 +84,97 @@ router.get("/status", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (req, 
       broadcastStartedAt: status.broadcast_started_at,
       area: status.thela_area || "",
       address: status.thela_address || "",
+      livePassExpiresAt,
+      hasActiveLivePass,
+      dailyPassRupees: THELA_DAILY_PASS_RUPEES,
       specials: Array.isArray(status.thela_specials) ? status.thela_specials : [],
       specialsUpdatedAt: status.thela_specials_updated_at || null,
     },
   });
+}));
+
+router.post("/live-pass/razorpay-order", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (req, res) => {
+  assertRazorpayConfigured();
+  const order = await createRazorpayOrder({
+    amount: THELA_DAILY_PASS_PAISE,
+    currency: "INR",
+    receipt: `tpass_${Date.now()}`,
+    notes: {
+      purpose: "thela_daily_pass",
+      thelaUserId: req.auth.profile.id,
+    },
+  });
+  res.status(201).json({
+    success: true,
+    data: {
+      razorpayOrderId: order.id,
+      amountPaise: THELA_DAILY_PASS_PAISE,
+      amountRupees: THELA_DAILY_PASS_RUPEES,
+      keyId: env.razorpayKeyId,
+    },
+  });
+}));
+
+router.post("/live-pass", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (req, res) => {
+  const paymentMethod = req.body?.paymentMethod === "wallet" ? "wallet" : "razorpay";
+  let gatewayOrderId = null;
+  let gatewayPaymentId = null;
+
+  if (paymentMethod === "razorpay") {
+    const { razorpayOrderId, razorpayPaymentId, razorpaySignature } = req.body || {};
+    if (!razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
+      throw new AppError("Razorpay payment verification fields are required.", 400, "PAYMENT_VERIFICATION_REQUIRED");
+    }
+    verifyRazorpaySignature({ razorpayOrderId, razorpayPaymentId, razorpaySignature });
+    const paidOrder = await fetchPaidRazorpayOrder(razorpayOrderId);
+    if (!paidOrder || Number(paidOrder.amount) < THELA_DAILY_PASS_PAISE) {
+      throw new AppError("Razorpay payment is not settled for the ₹30 daily pass.", 402, "PAYMENT_NOT_CAPTURED");
+    }
+    gatewayOrderId = razorpayOrderId;
+    gatewayPaymentId = razorpayPaymentId;
+  }
+
+  const result = await withTransaction(async (client) => {
+    const passId = crypto.randomUUID();
+    if (paymentMethod === "wallet") {
+      await debitWallet(client, {
+        userId: req.auth.profile.id,
+        amount: THELA_DAILY_PASS_RUPEES,
+        transactionType: WALLET_TRANSACTION_TYPE.PAYMENT,
+        referenceType: "thela_daily_pass",
+        referenceId: passId,
+        note: "BlipOut Thela 24-hour Go-Live pass (₹30)",
+      });
+    }
+
+    const updated = await client.query(
+      `update profiles
+          set thela_live_pass_expires_at = greatest(coalesce(thela_live_pass_expires_at, now()), now()) + interval '24 hours',
+              updated_at = now()
+        where id = $1 and default_role = $2 and deleted_at is null
+        returning thela_live_pass_expires_at`,
+      [req.auth.profile.id, ROLES.THELA_VENDOR],
+    );
+    if (!updated.rows[0]) throw new AppError("Thela profile not found.", 404, "THELA_PROFILE_NOT_FOUND");
+    const expiresAt = updated.rows[0].thela_live_pass_expires_at;
+
+    await client.query(
+      `insert into thela_daily_passes (
+         id, thela_user_id, amount_paise, payment_method, gateway_order_id, gateway_payment_id, expires_at
+       )
+       values ($1, $2, $3, $4, $5, $6, $7)`,
+      [passId, req.auth.profile.id, THELA_DAILY_PASS_PAISE, paymentMethod, gatewayOrderId, gatewayPaymentId, expiresAt],
+    );
+
+    return {
+      passId,
+      amountRupees: THELA_DAILY_PASS_RUPEES,
+      livePassExpiresAt: expiresAt,
+      hasActiveLivePass: true,
+    };
+  });
+
+  res.status(201).json({ success: true, data: result });
 }));
 
 router.patch("/specials", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (req, res) => {
@@ -155,10 +247,14 @@ router.patch("/broadcast", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (
   }
 
   const { rows: current } = await query(
-    "select (is_broadcasting and broadcast_at > now() - interval '12 hours') as is_broadcasting, broadcast_lat, broadcast_lon, coalesce(thela_route, '[]'::jsonb) as thela_route from profiles where id=$1 and default_role=$2 and deleted_at is null",
+    "select (is_broadcasting and broadcast_at > now() - interval '12 hours') as is_broadcasting, broadcast_lat, broadcast_lon, thela_live_pass_expires_at, coalesce(thela_route, '[]'::jsonb) as thela_route from profiles where id=$1 and default_role=$2 and deleted_at is null",
     [req.auth.profile.id, ROLES.THELA_VENDOR],
   );
   if (!current[0]) throw new AppError("Thela profile not found.", 404, "THELA_PROFILE_NOT_FOUND");
+  const passExp = current[0].thela_live_pass_expires_at;
+  if (!passExp || new Date(passExp).getTime() <= Date.now()) {
+    throw new AppError("Pay the ₹30 daily pass to go live for 24 hours.", 402, "THELA_LIVE_PASS_REQUIRED");
+  }
 
   const nextLat = hasCoords ? Number(lat) : (current[0].broadcast_lat != null ? Number(current[0].broadcast_lat) : null);
   const nextLng = hasCoords ? Number(lng) : (current[0].broadcast_lon != null ? Number(current[0].broadcast_lon) : null);
@@ -506,10 +602,25 @@ router.post("/reservations/verify-otp", requireRole(ROLES.THELA_VENDOR), asyncHa
   if (!rows[0]) {
     throw new AppError("No active reservation matches that OTP.", 404, "THELA_OTP_NOT_FOUND");
   }
-  res.json({ success: true, data: rows[0] });
+  const claimed = rows[0];
+  void Promise.allSettled([
+    sendNotification("USER", claimed.customer_user_id, {
+      title: "Reservation OTP Claimed!",
+      body: `Your OTP (${otp}) was claimed at ${req.auth.profile.full_name || "the street cart"}. Enjoy your items!`,
+      type: "thela_reservation_claimed",
+      data: { event: "thela_reservation_claimed", reservationId: claimed.id, thelaId: req.auth.profile.id },
+    }),
+    sendNotification("VENDOR", req.auth.profile.id, {
+      title: "Handover Complete!",
+      body: `OTP ${otp} verified and claimed.`,
+      type: "thela_reservation_claimed",
+      data: { event: "thela_reservation_claimed", reservationId: claimed.id },
+    }),
+  ]);
+  res.json({ success: true, data: claimed });
 }));
 
-// ── Customer Reservation Flows (₹5 flat BlipOut fee) ─────────────────────────
+// ── Customer Reservation Flows (₹1 per item BlipOut platform fee) ─────────────
 router.get("/my-reservations", requireRole(ROLES.CUSTOMER), asyncHandler(async (req, res) => {
   const { rows } = await query(
     `select
@@ -548,8 +659,9 @@ router.post("/items/:itemId/reserve/razorpay-order", requireRole(ROLES.CUSTOMER)
     throw new AppError(`Only ${rows[0].stock_qty} ${rows[0].unit} available to reserve.`, 409, "OUT_OF_STOCK");
   }
 
+  const feePaise = quantity * THELA_RESERVATION_FEE_PAISE;
   const order = await createRazorpayOrder({
-    amount: THELA_RESERVATION_FEE_PAISE,
+    amount: feePaise,
     currency: "INR",
     receipt: `thl_${Date.now()}`,
     notes: {
@@ -564,7 +676,7 @@ router.post("/items/:itemId/reserve/razorpay-order", requireRole(ROLES.CUSTOMER)
     success: true,
     data: {
       razorpayOrderId: order.id,
-      amountPaise: THELA_RESERVATION_FEE_PAISE,
+      amountPaise: feePaise,
       keyId: env.razorpayKeyId,
       itemName: rows[0].name,
       thelaName: rows[0].thela_name || "Street Cart",
@@ -583,6 +695,9 @@ router.post("/items/:itemId/reserve", requireRole(ROLES.CUSTOMER), asyncHandler(
   let gatewayOrderId = null;
   let gatewayPaymentId = null;
 
+  const feePaise = quantity * THELA_RESERVATION_FEE_PAISE;
+  const feeRupees = quantity * THELA_RESERVATION_FEE_RUPEES;
+
   if (paymentMethod === "razorpay") {
     const { razorpayOrderId, razorpayPaymentId, razorpaySignature } = req.body || {};
     if (!razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
@@ -594,8 +709,8 @@ router.post("/items/:itemId/reserve", requireRole(ROLES.CUSTOMER), asyncHandler(
       razorpaySignature,
     });
     const paidOrder = await fetchPaidRazorpayOrder(razorpayOrderId);
-    if (!paidOrder || Number(paidOrder.amount) < THELA_RESERVATION_FEE_PAISE) {
-      throw new AppError("Razorpay payment is not settled for the ₹5 reservation fee.", 402, "PAYMENT_NOT_CAPTURED");
+    if (!paidOrder || Number(paidOrder.amount) < feePaise) {
+      throw new AppError(`Razorpay payment is not settled for the ₹${feeRupees} reservation fee.`, 402, "PAYMENT_NOT_CAPTURED");
     }
     gatewayOrderId = razorpayOrderId;
     gatewayPaymentId = razorpayPaymentId;
@@ -627,11 +742,11 @@ router.post("/items/:itemId/reserve", requireRole(ROLES.CUSTOMER), asyncHandler(
     if (paymentMethod === "wallet") {
       await debitWallet(client, {
         userId: req.auth.profile.id,
-        amount: THELA_RESERVATION_FEE_RUPEES,
+        amount: feeRupees,
         transactionType: WALLET_TRANSACTION_TYPE.PAYMENT,
         referenceType: "thela_reservation",
         referenceId: reservationId,
-        note: `BlipOut Thela reservation fee (₹5) for ${item.name}`,
+        note: `BlipOut platform fee (₹${feeRupees} for ${quantity} × ${item.name})`,
       });
     }
 
@@ -658,7 +773,7 @@ router.post("/items/:itemId/reserve", requireRole(ROLES.CUSTOMER), asyncHandler(
         req.auth.profile.id,
         quantity,
         Number(item.price_paise),
-        THELA_RESERVATION_FEE_PAISE,
+        feePaise,
         otpCode,
         paymentMethod,
         gatewayOrderId,
@@ -671,7 +786,7 @@ router.post("/items/:itemId/reserve", requireRole(ROLES.CUSTOMER), asyncHandler(
     return {
       reservation: inserted.rows[0],
       otpCode,
-      reservationFeeRupees: THELA_RESERVATION_FEE_RUPEES,
+      reservationFeeRupees: feeRupees,
       itemName: item.name,
       thelaName: item.thela_name || "Street Cart",
     };

@@ -37,7 +37,7 @@ const ItemCard = ({ item, busy, onReserve }) => {
           <button type="button" aria-label="Increase quantity" disabled={qty >= max} onClick={() => setQty(qty + 1)} className="grid h-11 w-11 place-items-center rounded-xl border border-[#D8CBB8] text-[#1C1915] hover:bg-[#F3EEE6] disabled:opacity-40"><Plus className="h-4 w-4" /></button>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button type="button" data-testid={`thela-reserve-${item.id}`} disabled={busy || soldOut} onClick={() => onReserve(item, qty, "razorpay")} className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-[#1C1915] px-3.5 text-xs font-semibold text-[#FAF7F2] hover:bg-[#332D26] disabled:opacity-50"><Zap className="h-3.5 w-3.5" />{busy ? "Reserving…" : "Reserve ₹5"}</button>
+          <button type="button" data-testid={`thela-reserve-${item.id}`} disabled={busy || soldOut} onClick={() => onReserve(item, qty, "razorpay")} className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-[#1C1915] px-3.5 text-xs font-semibold text-[#FAF7F2] hover:bg-[#332D26] disabled:opacity-50"><Zap className="h-3.5 w-3.5" />{busy ? "Reserving…" : `Reserve ₹${qty}`}</button>
           <button type="button" data-testid={`thela-reserve-wallet-${item.id}`} disabled={busy || soldOut} onClick={() => onReserve(item, qty, "wallet")} className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-[#D8CBB8] bg-white px-3 text-xs font-semibold text-[#1C1915] hover:bg-[#F3EEE6] disabled:opacity-50"><Wallet className="h-3.5 w-3.5" />Wallet</button>
         </div>
       </div>
@@ -45,7 +45,7 @@ const ItemCard = ({ item, busy, onReserve }) => {
   );
 };
 
-export default function ThelaItems({ thelas, q = "", onReserved, title = "Street cart items · ₹5 reservation" }) {
+export default function ThelaItems({ thelas, q = "", onReserved, title = "Street cart items · ₹1/item reservation" }) {
   const { isAuthed } = useAuth();
   const { refreshWallet } = useShop();
   const [reservingId, setReservingId] = useState(null);
@@ -67,7 +67,7 @@ export default function ThelaItems({ thelas, q = "", onReserved, title = "Street
       let body = { quantity, paymentMethod: "wallet" };
       if (method === "razorpay") {
         const order = await api.createThelaReservationRazorpayOrder(item.id, quantity);
-        const p = await openRazorpay({ ...order, id: order.razorpayOrderId, key: order.keyId, amount: order.amountPaise }, { description: `₹5 reservation fee · ${item.name}` });
+        const p = await openRazorpay({ ...order, id: order.razorpayOrderId, key: order.keyId, amount: order.amountPaise }, { description: `₹${quantity} BlipOut reservation fee · ${item.name}` });
         body = { quantity, paymentMethod: "razorpay", razorpayOrderId: p.razorpay_order_id, razorpayPaymentId: p.razorpay_payment_id, razorpaySignature: p.razorpay_signature };
       }
       const res = await api.reserveThelaItem(item.id, body);
