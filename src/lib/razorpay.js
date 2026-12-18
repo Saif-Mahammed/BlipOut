@@ -28,25 +28,21 @@ export async function openRazorpay(order, { user, description }) {
         contact: user?.phone || user?.mobile || "",
         email: user?.email || "",
       },
+      method: {
+        upi: true,
+        card: true,
+        netbanking: true,
+        wallet: true,
+      },
       config: {
         display: {
           blocks: {
             upi: {
               name: "UPI · PhonePe, GPay, Paytm, FamPay",
-              instruments: [
-                { method: "upi", flows: ["intent", "collect", "qr"] },
-              ],
-            },
-            other: {
-              name: "Cards, Wallets & Netbanking",
-              instruments: [
-                { method: "card" },
-                { method: "wallet" },
-                { method: "netbanking" },
-              ],
+              instruments: [{ method: "upi" }],
             },
           },
-          sequence: ["block.upi", "block.other"],
+          sequence: ["block.upi"],
           preferences: { show_default_blocks: true },
         },
       },
