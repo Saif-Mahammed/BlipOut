@@ -102,22 +102,41 @@ export default function CartDrawer() {
   const quoteInputs = groups.map((group) => orderInput(group, "gateway"));
   const quoteInputsRef = useRef(quoteInputs);
   quoteInputsRef.current = quoteInputs;
+  const needsDeliveryLoc = quoteInputs.some((q) => q.fulfillmentType === "delivery");
   const quoteKey = JSON.stringify({
     inputs: quoteInputs.map(({ storeId, fulfillmentType, deliveryAddress, items }) => ({ storeId, fulfillmentType, deliveryAddress, items })),
-    location: location ? { lat: location.lat, lng: location.lng, address: location.address, pincode: location.pincode } : null,
+    location: needsDeliveryLoc && location
+      ? { lat: Number(location.lat?.toFixed?.(4) ?? location.lat), lng: Number(location.lng?.toFixed?.(4) ?? location.lng), pincode: location.pincode }
+      : null,
   });
   useEffect(() => {
+    if (!cartOpen) return undefined;
     if (!isAuthed || !groups.length) {
       setQuoteState({ key: quoteKey, loading: false, error: null, quotes: [] });
       return undefined;
     }
     let active = true;
     setQuoteState({ key: quoteKey, loading: true, error: null, quotes: [] });
+    const safety = window.setTimeout(() => {
+      if (active) {
+        active = false;
+        setQuoteState({ key: quoteKey, loading: false, error: "Total calculation timed out. Tap Retry.", quotes: [] });
+      }
+    }, 10000);
     Promise.all(quoteInputsRef.current.map((input) => api.previewOrder(input)))
-      .then((quotes) => { if (active) setQuoteState({ key: quoteKey, loading: false, error: null, quotes }); })
-      .catch((error) => { if (active) setQuoteState({ key: quoteKey, loading: false, error: errorMessage(error), quotes: [] }); });
-    return () => { active = false; };
-  }, [isAuthed, groups.length, quoteKey, quoteAttempt]);
+      .then((quotes) => {
+        window.clearTimeout(safety);
+        if (active) setQuoteState({ key: quoteKey, loading: false, error: null, quotes });
+      })
+      .catch((error) => {
+        window.clearTimeout(safety);
+        if (active) setQuoteState({ key: quoteKey, loading: false, error: errorMessage(error), quotes: [] });
+      });
+    return () => {
+      active = false;
+      window.clearTimeout(safety);
+    };
+  }, [cartOpen, isAuthed, groups.length, quoteKey, quoteAttempt]);
   const quotesReady = quoteState.key === quoteKey && !quoteState.loading && !quoteState.error && quoteState.quotes.length === groups.length;
   const quotedTotal = quotesReady ? quoteState.quotes.reduce((sum, quote) => sum + Number(quote.grandTotal || 0), 0) : null;
 
