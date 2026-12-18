@@ -227,7 +227,7 @@ router.patch("/broadcast", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (
             and follower_user_id = any($2::uuid[])`,
         [req.auth.profile.id, nearbyFollowerIds],
       );
-      await notifyNearbyThela({
+      void notifyNearbyThela({
         thelaUserId: req.auth.profile.id,
         thelaName: req.auth.profile.full_name || "A street cart you follow",
         customerIds: nearbyFollowerIds,
@@ -246,7 +246,7 @@ router.patch("/broadcast", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (
         `update thela_followers set last_notified_at=now() where thela_user_id=$1 and follower_user_id=any($2::uuid[])`,
         [req.auth.profile.id, ids],
       );
-      await notifyNearbyThela({
+      void notifyNearbyThela({
         thelaUserId: req.auth.profile.id,
         thelaName: req.auth.profile.full_name || "A street cart you follow",
         customerIds: ids,

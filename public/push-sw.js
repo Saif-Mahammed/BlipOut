@@ -3,6 +3,9 @@ function getNotificationUrl(data) {
     || (data?.orderId ? `/orders/${data.orderId}` : null)
     || (data?.storeId ? `/s/${data.storeId}` : null)
     || (data?.thelaUserId ? `/s/${data.thelaUserId}` : null)
+    || (data?.thelaId ? `/s/${data.thelaId}` : null)
+    || (data?.customerId ? "/thela?tab=messages" : null)
+    || (data?.event === "thela_stop_request" ? "/thela" : null)
     || "/";
   try {
     const candidate = new URL(fallbackPath, self.location.origin);
@@ -22,8 +25,12 @@ self.addEventListener("push", (event) => {
 
   const title = payload.title || "BlipOut update";
   const data = payload.data || {};
-  const isCall = data.call === true || data.event === "dispute_seller_call_reminder" || data.type === "incoming_call";
-  const targetUrl = isCall && !data.url ? "/store?tab=settlements&answerCall=1" : getNotificationUrl(data);
+  const isCall = data.call === true || data.event === "dispute_seller_call_reminder" || data.event === "thela_call" || data.type === "incoming_call";
+  const targetUrl = data.event === "thela_call" && !data.url
+    ? (data.customerId ? "/thela?tab=messages" : data.thelaId ? `/s/${data.thelaId}` : "/thela?tab=messages")
+    : isCall && !data.url
+      ? "/store?tab=settlements&answerCall=1"
+      : getNotificationUrl(data);
 
   event.waitUntil(
     self.registration.showNotification(title, {

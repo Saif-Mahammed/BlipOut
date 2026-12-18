@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Bell, BellRing, Package, Flame, MessageCircle, Star, Info, Sparkles, XCircle } from "lucide-react";
+import { toast } from "sonner";
+import { Bell, BellRing, Package, Flame, MessageCircle, Star, Info, Sparkles, XCircle, PhoneIncoming, MapPin } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useAuth } from "@/context/AuthContext";
 import { useShop } from "@/context/ShopContext";
@@ -10,7 +11,19 @@ import { enablePushNotifications, syncPushNotifications } from "@/lib/push";
 import { startRingtone } from "@/lib/voiceCall";
 import { when } from "@/components/Dash";
 
-const ICON = { refund: Sparkles, cancel: XCircle, ai: Sparkles, order: Package, special: Flame, community: MessageCircle, review: Star };
+const ICON = {
+  refund: Sparkles,
+  cancel: XCircle,
+  ai: Sparkles,
+  order: Package,
+  special: Flame,
+  community: MessageCircle,
+  review: Star,
+  thela_call: PhoneIncoming,
+  thela_message: MessageCircle,
+  thela_stop_request: MapPin,
+  thela_nearby: MapPin,
+};
 const canPush = typeof window !== "undefined" && "Notification" in window;
 
 export default function NotificationBell({ dark = false }) {
@@ -31,8 +44,10 @@ export default function NotificationBell({ dark = false }) {
       .then((d) => { if (live) { setServer(asList(d, "notifications").map(toNote)); setServerError(null); } })
       .catch((e) => { if (live) setServerError(errorMessage(e)); });
     run();
-    const t = setInterval(run, 20000);
-    return () => { live = false; clearInterval(t); };
+    const t = setInterval(run, 8000);
+    const onFocus = () => run();
+    window.addEventListener("focus", onFocus);
+    return () => { live = false; clearInterval(t); window.removeEventListener("focus", onFocus); };
   }, [isAuthed]);
 
   useEffect(() => {
@@ -66,8 +81,18 @@ export default function NotificationBell({ dark = false }) {
         });
       }
     }
-    if (seen.current && perm === "granted" && !pushSubscribed && document.hidden)
-      unread.filter((n) => !seen.current.has(n.id)).slice(0, 3).forEach((n) => new Notification(n.title, { body: n.body, icon: "/blipout-logo.png", tag: n.id }));
+    if (seen.current) {
+      const fresh = unread.filter((n) => !seen.current.has(n.id));
+      fresh.slice(0, 2).forEach((n) => {
+        toast(n.title || "BlipOut update", {
+          description: n.body || undefined,
+          duration: 5000,
+        });
+      });
+      if (perm === "granted" && !pushSubscribed && document.hidden) {
+        fresh.slice(0, 3).forEach((n) => new Notification(n.title, { body: n.body, icon: "/blipout-logo.png", tag: n.id }));
+      }
+    }
     seen.current = ids;
   }, [unread.map((n) => n.id).join(), perm, pushSubscribed]); // eslint-disable-line react-hooks/exhaustive-deps
 
