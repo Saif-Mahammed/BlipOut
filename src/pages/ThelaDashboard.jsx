@@ -25,6 +25,7 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import { api, errorMessage } from "@/lib/api";
 import { pickUser } from "@/lib/normalize";
+import { startRingtone, stopRingtone } from "@/lib/voiceCall";
 import { Shell, Kpi, Panel, SubTabs, ListSkeleton, when } from "@/components/Dash";
 import { EmptyState, ErrorState, Img } from "@/components/Primitives";
 import { directionsUrl } from "@/components/Cards";
@@ -441,6 +442,15 @@ export default function ThelaDashboard() {
       (t) => t.message_type === "call_offer" && t.sender_role === "customer" && new Date(t.created_at).getTime() > cutoff,
     );
   }, [inbox]);
+
+  useEffect(() => {
+    if (incomingCallThread && !activeChatCustomer) {
+      startRingtone();
+      return () => stopRingtone();
+    }
+    stopRingtone();
+    return undefined;
+  }, [incomingCallThread, activeChatCustomer]);
 
   const mapCenter = useMemo(() => {
     if (Number.isFinite(status?.lat) && Number.isFinite(status?.lng)) {

@@ -2,9 +2,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2, Mic, MicOff, Phone, PhoneIncoming, PhoneOff, Send, X } from "lucide-react";
 import { toast } from "sonner";
 import { api, errorMessage } from "@/lib/api";
-import { unlockVoiceAudio } from "@/lib/voiceCall";
+import { playBeep, startRingtone, stopRingtone, unlockVoiceAudio } from "@/lib/voiceCall";
 
-const ICE_SERVERS = [{ urls: "stun:stun.l.google.com:19302" }];
+const ICE_SERVERS = [
+  { urls: "stun:stun.l.google.com:19302" },
+  { urls: "stun:stun1.l.google.com:19302" },
+  { urls: "stun:stun2.l.google.com:19302" },
+  { urls: "stun:stun.cloudflare.com:3478" },
+];
 
 function voiceCallErrorMessage(err) {
   if (err?.response || err?.code === "ERR_NETWORK" || err?.message === "Network Error") {
@@ -44,6 +49,9 @@ export default function ThelaChatCallModal({
   const localStreamRef = useRef(null);
   const remoteAudioRef = useRef(null);
   const handledSignalIdsRef = useRef(new Set());
+  const pendingIceRef = useRef([]);
+  const callStateRef = useRef(callState);
+  callStateRef.current = callState;
   const listEndRef = useRef(null);
 
   const fetchThread = useCallback(async () => {
@@ -62,6 +70,8 @@ export default function ThelaChatCallModal({
   }, [mode, peerId]);
 
   const cleanupCall = useCallback(() => {
+    stopRingtone();
+    pendingIceRef.current = [];
     if (pcRef.current) {
       try { pcRef.current.close(); } catch { /* ignore */ }
       pcRef.current = null;
@@ -74,6 +84,15 @@ export default function ThelaChatCallModal({
     setMuted(false);
     setCallSeconds(0);
     setPendingOffer(null);
+  }, []);
+
+  const flushPendingIce = useCallback(async (pc) => {
+    if (!pc?.remoteDescription || !pendingIceRef.current.length) return;
+    const queued = [...pendingIceRef.current];
+    pendingIceRef.current = [];
+    for (const candidate of queued) {
+      await pc.addIceCandidate(new RTCIceCandidate(candidate)).catch(() => null);
+    }
   }, []);
 
   const createPeerConnection = useCallback(() => {
@@ -147,8 +166,10 @@ export default function ThelaChatCallModal({
       const pc = createPeerConnection();
       stream.getTracks().forEach((track) => pc.addTrack(track, stream));
       await pc.setRemoteDescription(new RTCSessionDescription(pendingOffer.sdp));
+      await flushPendingIce(pc);
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
+      stopRingtone();
       setCallState("connected");
       setPendingOffer(null);
       await sendPayload({ messageType: "call_answer", payload: { sdp: answer } });
@@ -178,6 +199,20 @@ export default function ThelaChatCallModal({
   }, [callState]);
 
   useEffect(() => {
+    if (callState === "incoming") {
+      startRingtone();
+      return () => stopRingtone();
+    }
+    if (callState === "calling") {
+      playBeep(440, 220);
+      const ringback = window.setInterval(() => playBeep(440, 220), 2600);
+      return () => window.clearInterval(ringback);
+    }
+    stopRingtone();
+    return undefined;
+  }, [callState]);
+
+  useEffect(() => {
     if (!open || !peerId) {
       cleanupCall();
       return undefined;
@@ -202,14 +237,19 @@ export default function ThelaChatCallModal({
 
           if (new Date(msg.created_at).getTime() < recentThreshold) continue;
 
-          if (msg.message_type === "call_offer" && callState === "idle" && msg.payload_json?.sdp) {
+          if (msg.message_type === "call_offer" && callStateRef.current === "idle" && msg.payload_json?.sdp) {
             setPendingOffer(msg.payload_json);
             setCallState("incoming");
           } else if (msg.message_type === "call_answer" && pcRef.current && msg.payload_json?.sdp) {
             await pcRef.current.setRemoteDescription(new RTCSessionDescription(msg.payload_json.sdp)).catch(() => null);
+            await flushPendingIce(pcRef.current);
             setCallState("connected");
-          } else if (msg.message_type === "call_ice" && pcRef.current && msg.payload_json?.candidate) {
-            await pcRef.current.addIceCandidate(new RTCIceCandidate(msg.payload_json.candidate)).catch(() => null);
+          } else if (msg.message_type === "call_ice" && msg.payload_json?.candidate) {
+            if (pcRef.current?.remoteDescription) {
+              await pcRef.current.addIceCandidate(new RTCIceCandidate(msg.payload_json.candidate)).catch(() => null);
+            } else {
+              pendingIceRef.current.push(msg.payload_json.candidate);
+            }
           } else if (msg.message_type === "call_end" || msg.message_type === "call_reject") {
             cleanupCall();
           }
@@ -227,7 +267,7 @@ export default function ThelaChatCallModal({
       active = false;
       window.clearInterval(interval);
     };
-  }, [open, peerId, mode, fetchThread, cleanupCall, callState]);
+  }, [open, peerId, mode, fetchThread, cleanupCall, flushPendingIce]);
 
   useEffect(() => {
     listEndRef.current?.scrollIntoView({ behavior: "smooth" });

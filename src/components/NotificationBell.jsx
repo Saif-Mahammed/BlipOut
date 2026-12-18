@@ -8,7 +8,7 @@ import { useShop } from "@/context/ShopContext";
 import { api, asList, errorMessage } from "@/lib/api";
 import { toNote } from "@/lib/normalize";
 import { enablePushNotifications, syncPushNotifications } from "@/lib/push";
-import { startRingtone } from "@/lib/voiceCall";
+import { playBeep, startRingtone } from "@/lib/voiceCall";
 import { when } from "@/components/Dash";
 
 const ICON = {
@@ -98,6 +98,9 @@ export default function NotificationBell({ dark = false }) {
     }
     if (serverLoaded.current && seen.current) {
       const fresh = unread.filter((n) => !seen.current.has(n.id));
+      if (fresh.length > 0 && !newCall) {
+        playBeep(740, 180);
+      }
       fresh.slice(0, 2).forEach((n) => {
         toast(n.title || "BlipOut update", {
           description: n.body || undefined,

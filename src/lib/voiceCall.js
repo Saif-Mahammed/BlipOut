@@ -1,8 +1,40 @@
 import { api } from "@/lib/api";
 
 let sharedAudio = null;
+let ringAudio = null;
+let ringUrl = null;
 let ringTimer = null;
 let ringCtx = null;
+
+function createToneWavUrl(freqA = 440, freqB = 480, durationSec = 0.45, volume = 0.45) {
+  const sampleRate = 16000;
+  const numSamples = Math.floor(sampleRate * durationSec);
+  const buffer = new ArrayBuffer(44 + numSamples * 2);
+  const view = new DataView(buffer);
+  const writeStr = (offset, str) => {
+    for (let i = 0; i < str.length; i += 1) view.setUint8(offset + i, str.charCodeAt(i));
+  };
+  writeStr(0, "RIFF");
+  view.setUint32(4, 36 + numSamples * 2, true);
+  writeStr(8, "WAVE");
+  writeStr(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, "data");
+  view.setUint32(40, numSamples * 2, true);
+  for (let i = 0; i < numSamples; i += 1) {
+    const t = i / sampleRate;
+    const env = Math.min(1, t / 0.02) * Math.min(1, (durationSec - t) / 0.04);
+    const sample = 0.5 * (Math.sin(2 * Math.PI * freqA * t) + Math.sin(2 * Math.PI * freqB * t)) * env * volume;
+    view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, sample)) * 32767, true);
+  }
+  return URL.createObjectURL(new Blob([buffer], { type: "audio/wav" }));
+}
 
 export function unlockVoiceAudio() {
   if (!sharedAudio) {
@@ -17,6 +49,12 @@ export function unlockVoiceAudio() {
   } catch { /* ignore */ }
 }
 
+if (typeof window !== "undefined") {
+  const unlockOnce = () => unlockVoiceAudio();
+  window.addEventListener("pointerdown", unlockOnce, { once: true, passive: true });
+  window.addEventListener("keydown", unlockOnce, { once: true, passive: true });
+}
+
 export function stopAiVoice() {
   if (sharedAudio) {
     sharedAudio.pause();
@@ -29,43 +67,96 @@ export function stopRingtone() {
     clearInterval(ringTimer);
     ringTimer = null;
   }
+  if (ringAudio) {
+    try {
+      ringAudio.pause();
+      ringAudio.currentTime = 0;
+    } catch { /* ignore */ }
+  }
+}
+
+export function playBeep(freq = 660, durationMs = 180) {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (AudioCtx) {
+      if (!ringCtx) ringCtx = new AudioCtx();
+      const fire = () => {
+        const now = ringCtx.currentTime;
+        const osc = ringCtx.createOscillator();
+        const gain = ringCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.exponentialRampToValueAtTime(0.28, now + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + durationMs / 1000);
+        osc.connect(gain);
+        gain.connect(ringCtx.destination);
+        osc.start(now);
+        osc.stop(now + durationMs / 1000 + 0.02);
+      };
+      if (ringCtx.state === "suspended") {
+        ringCtx.resume().then(fire).catch(() => null);
+      } else {
+        fire();
+      }
+    }
+    navigator.vibrate?.([120]);
+  } catch { /* ignore */ }
 }
 
 export function startRingtone() {
   stopRingtone();
+  if (!ringUrl && typeof URL !== "undefined" && URL.createObjectURL) {
+    ringUrl = createToneWavUrl(440, 554, 0.55, 0.5);
+  }
+  if (!ringAudio && ringUrl) {
+    ringAudio = new Audio(ringUrl);
+  }
+
   const playPulse = () => {
     try {
+      if (ringAudio) {
+        ringAudio.currentTime = 0;
+        ringAudio.volume = 1;
+        ringAudio.play().catch(() => null);
+      }
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
-      if (!ringCtx) ringCtx = new AudioCtx();
-      if (ringCtx.state === "suspended") ringCtx.resume().catch(() => null);
-
-      const now = ringCtx.currentTime;
-      [0, 0.35].forEach((offset) => {
-        const osc1 = ringCtx.createOscillator();
-        const osc2 = ringCtx.createOscillator();
-        const gain = ringCtx.createGain();
-        osc1.type = "sine";
-        osc2.type = "sine";
-        osc1.frequency.setValueAtTime(440, now + offset);
-        osc2.frequency.setValueAtTime(480, now + offset);
-        gain.gain.setValueAtTime(0.001, now + offset);
-        gain.gain.exponentialRampToValueAtTime(0.08, now + offset + 0.03);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.28);
-        osc1.connect(gain);
-        osc2.connect(gain);
-        gain.connect(ringCtx.destination);
-        osc1.start(now + offset);
-        osc2.start(now + offset);
-        osc1.stop(now + offset + 0.3);
-        osc2.stop(now + offset + 0.3);
-      });
-      navigator.vibrate?.([200, 100, 200]);
+      if (AudioCtx) {
+        if (!ringCtx) ringCtx = new AudioCtx();
+        const fire = () => {
+          const now = ringCtx.currentTime;
+          [0, 0.38].forEach((offset) => {
+            const osc1 = ringCtx.createOscillator();
+            const osc2 = ringCtx.createOscillator();
+            const gain = ringCtx.createGain();
+            osc1.type = "sine";
+            osc2.type = "sine";
+            osc1.frequency.setValueAtTime(440, now + offset);
+            osc2.frequency.setValueAtTime(554, now + offset);
+            gain.gain.setValueAtTime(0.001, now + offset);
+            gain.gain.exponentialRampToValueAtTime(0.32, now + offset + 0.03);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.32);
+            osc1.connect(gain);
+            osc2.connect(gain);
+            gain.connect(ringCtx.destination);
+            osc1.start(now + offset);
+            osc2.start(now + offset);
+            osc1.stop(now + offset + 0.34);
+            osc2.stop(now + offset + 0.34);
+          });
+        };
+        if (ringCtx.state === "suspended") {
+          ringCtx.resume().then(fire).catch(() => null);
+        } else {
+          fire();
+        }
+      }
+      navigator.vibrate?.([250, 120, 250]);
     } catch { /* ignore autoplay restrictions */ }
   };
 
   playPulse();
-  ringTimer = setInterval(playPulse, 2400);
+  ringTimer = setInterval(playPulse, 2200);
 }
 
 export async function playOpenAiVoice(text, { onStart, onEnd } = {}) {
