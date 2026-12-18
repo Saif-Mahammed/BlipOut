@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2, Mic, MicOff, Phone, PhoneIncoming, PhoneOff, Send, X } from "lucide-react";
 import { toast } from "sonner";
 import { api, errorMessage } from "@/lib/api";
-import { playBeep, startRingtone, stopRingtone, unlockVoiceAudio } from "@/lib/voiceCall";
+import { playBeep, startRingtone, stopRingtone, suspendAudioForMic, unlockVoiceAudio } from "@/lib/voiceCall";
 
 const ICE_SERVERS = [
   { urls: "stun:stun.l.google.com:19302" },
@@ -22,7 +22,7 @@ function voiceCallErrorMessage(err) {
     return "No microphone found on this device.";
   }
   if (err?.name === "NotReadableError") {
-    return "Microphone is busy in another app. Close it and try again.";
+    return "Could not open microphone. Close other BlipOut tabs or check browser mic permission, then retry.";
   }
   return err?.message || "Could not start voice call. Check microphone permission.";
 }
@@ -133,17 +133,23 @@ export default function ThelaChatCallModal({
       localStreamRef.current.getTracks().forEach((t) => t.stop());
       localStreamRef.current = null;
     }
-    try {
-      return await navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch (firstErr) {
-      if (firstErr?.name === "NotReadableError") {
-        await new Promise((r) => setTimeout(r, 250));
-        return navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-        });
+    await suspendAudioForMic();
+    const attempts = [
+      { audio: true },
+      { audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } },
+      { audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false } },
+    ];
+    let lastErr = null;
+    for (let i = 0; i < attempts.length; i += 1) {
+      try {
+        return await navigator.mediaDevices.getUserMedia(attempts[i]);
+      } catch (err) {
+        lastErr = err;
+        if (err?.name !== "NotReadableError" && err?.name !== "AbortError") throw err;
+        await new Promise((r) => setTimeout(r, 300));
       }
-      throw firstErr;
     }
+    throw lastErr;
   }, []);
 
   const startVoiceCall = async () => {

@@ -100,6 +100,17 @@ export function stopRingtone() {
   }
 }
 
+export async function suspendAudioForMic() {
+  stopAiVoice();
+  stopRingtone();
+  if (beepAudio) {
+    try { beepAudio.pause(); } catch { /* ignore */ }
+  }
+  if (ringCtx && ringCtx.state === "running") {
+    try { await ringCtx.suspend(); } catch { /* ignore */ }
+  }
+}
+
 export function playBeep(freq = 784, durationMs = 220) {
   try {
     ensureAlertAudio();
