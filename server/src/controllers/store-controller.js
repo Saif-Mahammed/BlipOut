@@ -143,8 +143,9 @@ export async function postStoreInquiry(req, res) {
     actor: req.auth, storeId: req.params.storeId, question,
     latitude: req.body?.latitude, longitude: req.body?.longitude,
   }));
-  await Promise.allSettled([
+  void Promise.allSettled([
     notifyLifecycle({
+      entityType: "VENDOR",
       userId: inquiry.owner_user_id,
       storeId: inquiry.store_id,
       event: "STORE_INQUIRY",
@@ -174,7 +175,7 @@ export async function postStoreInquiryReply(req, res) {
   if (reply.length < 2 || reply.length > 1200) return res.status(400).json({ success: false, error: "Reply must be between 2 and 1200 characters." });
   const data = await withTransaction((client) => replyToStoreInquiry(client, { actor: req.auth, storeId: req.params.storeId, inquiryId: req.params.inquiryId, reply }));
   const buyer = await query("select buyer_id from store_inquiries where id=$1", [data.id]);
-  await notifyLifecycle({ userId: buyer.rows[0]?.buyer_id, storeId: data.store_id, event: "STORE_INQUIRY_REPLY", title: "The store replied", body: reply.slice(0, 140), metadata: { inquiryId: data.id, storeId: data.store_id } }).catch(() => null);
+  void notifyLifecycle({ userId: buyer.rows[0]?.buyer_id, storeId: data.store_id, event: "STORE_INQUIRY_REPLY", title: "The store replied", body: reply.slice(0, 140), metadata: { inquiryId: data.id, storeId: data.store_id } }).catch(() => null);
   res.json({ success: true, data });
 }
 

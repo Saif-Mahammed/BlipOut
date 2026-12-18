@@ -98,15 +98,33 @@ export default function ThelaChatCallModal({
     return pc;
   }, [cleanupCall, sendPayload]);
 
+  const acquireMicrophone = useCallback(async () => {
+    if (localStreamRef.current) {
+      localStreamRef.current.getTracks().forEach((t) => t.stop());
+      localStreamRef.current = null;
+    }
+    try {
+      return await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (firstErr) {
+      if (firstErr?.name === "NotReadableError") {
+        await new Promise((r) => setTimeout(r, 250));
+        return navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+        });
+      }
+      throw firstErr;
+    }
+  }, []);
+
   const startVoiceCall = async () => {
     if (callState !== "idle") return;
     if (!navigator?.mediaDevices?.getUserMedia || typeof RTCPeerConnection === "undefined") {
       toast.error("Voice calling requires HTTPS and a supported browser.");
       return;
     }
-    unlockVoiceAudio();
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await acquireMicrophone();
+      unlockVoiceAudio();
       localStreamRef.current = stream;
       const pc = createPeerConnection();
       stream.getTracks().forEach((track) => pc.addTrack(track, stream));
@@ -122,9 +140,9 @@ export default function ThelaChatCallModal({
 
   const acceptIncomingCall = async () => {
     if (!pendingOffer?.sdp) return;
-    unlockVoiceAudio();
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await acquireMicrophone();
+      unlockVoiceAudio();
       localStreamRef.current = stream;
       const pc = createPeerConnection();
       stream.getTracks().forEach((track) => pc.addTrack(track, stream));

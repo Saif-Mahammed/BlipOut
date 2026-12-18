@@ -133,9 +133,9 @@ export async function markNotificationRead(userId, notificationId) {
   return Boolean(rows[0]);
 }
 
-export async function notifyLifecycle({ userId, storeId, event, title, body, metadata = {} }) {
+export async function notifyLifecycle({ entityType = "USER", userId, storeId, event, title, body, metadata = {} }) {
   if (!userId) return null;
-  return sendNotification("USER", userId, {
+  return sendNotification(entityType, userId, {
     type: event,
     title,
     body,

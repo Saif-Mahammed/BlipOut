@@ -74,11 +74,26 @@ const AskStore = ({ s }) => {
   );
 };
 
-const ThelaActions = ({ s }) => {
+const ThelaDirectChatCard = ({ s, onOpenChat }) => (
+  <div className="rounded-2xl border border-[#E5DDD0] bg-white p-4 shadow-card">
+    <p className="flex items-center gap-2 text-sm font-semibold text-[#1C1915]">
+      <Phone className="h-4 w-4 text-[#7C5E3C]" />
+      Chat or Call {s.name}
+    </p>
+    <p className="mt-1.5 text-xs leading-5 text-[#6B6156]">
+      Message or voice-call this street cart directly to ask about today&apos;s fresh items, prices, or where they are stopping next.
+    </p>
+    <Btn data-testid="thela-aside-chat-call" onClick={onOpenChat} className="mt-3 h-11 w-full">
+      <Phone className="h-4 w-4" />
+      Open Cart Chat &amp; Call
+    </Btn>
+  </div>
+);
+
+const ThelaActions = ({ s, chatOpen, setChatOpen }) => {
   const { isAuthed } = useAuth();
   const [following, setFollowing] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [chatOpen, setChatOpen] = useState(false);
   const uid = s.thelaUserId || s.id;
 
   useEffect(() => {
@@ -175,6 +190,7 @@ export default function StorePage() {
   const { isAuthed } = useAuth();
   const { add, setCartOpen, location } = useShop();
   const [reviews, setReviews] = useState(false);
+  const [thelaChatOpen, setThelaChatOpen] = useState(false);
   const s = (stores.data || []).find((x) => String(x.id) === String(storeId)) || cachedStore(storeId);
   const thela = s?.vendorType === "thela";
   const products = useLoad(() => (s && !thela ? api.products({ storeId: s.id }).then((d) => asList(d, "products").map(toProduct)) : Promise.resolve([])), [s?.id, thela], Boolean(s && !thela));
@@ -234,13 +250,25 @@ export default function StorePage() {
           <SpecialsStrip s={s} max={6} testid="store-page-specials" products={products.data} onOrderSpecial={handleOrderSpecial} />
           <div className="mt-4 grid gap-2 sm:flex">
             {s.lat != null && <a data-testid="store-page-directions" href={directionsUrl(s.lat, s.lng)} target="_blank" rel="noreferrer" className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 text-sm font-semibold text-white hover:bg-slate-800"><Navigation className="h-4 w-4" />Get directions</a>}
-            {thela && <ThelaActions s={s} />}
+            {thela && <ThelaActions s={s} chatOpen={thelaChatOpen} setChatOpen={setThelaChatOpen} />}
           </div>
         </div>
       </div>
       <div className="mt-2 grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0">{thela ? (s.items?.length ? <ThelaItems thelas={[s]} title="Today's cart items" onReserved={stores.reload} /> : <div className="mt-8"><EmptyState testid="thela-no-items" title="Nothing on the cart right now" text="Follow this cart to get an alert when fresh items are posted." /></div>) : <Products s={s} products={products} />}</div>
-        <aside className="mt-8 lg:mt-10"><AskStore s={s} /></aside>
+        <aside className="mt-8 lg:mt-10">
+          {thela ? (
+            <ThelaDirectChatCard
+              s={s}
+              onOpenChat={() => {
+                if (!isAuthed) return toast.error("Sign in to chat or call this cart.");
+                setThelaChatOpen(true);
+              }}
+            />
+          ) : (
+            <AskStore s={s} />
+          )}
+        </aside>
       </div>
       {reviews && <StoreReviews store={s} open={reviews} onOpenChange={setReviews} />}
     </div>
