@@ -28,24 +28,6 @@ export async function openRazorpay(order, { user, description }) {
         contact: user?.phone || user?.mobile || "",
         email: user?.email || "",
       },
-      method: {
-        upi: true,
-        card: true,
-        netbanking: true,
-        wallet: true,
-      },
-      config: {
-        display: {
-          blocks: {
-            upi: {
-              name: "UPI · PhonePe, GPay, Paytm, FamPay",
-              instruments: [{ method: "upi" }],
-            },
-          },
-          sequence: ["block.upi"],
-          preferences: { show_default_blocks: true },
-        },
-      },
       theme: { color: "#1C1915" },
       handler: (payment) => settle(resolve, payment),
       modal: { ondismiss: () => settle(reject, new Error("Payment cancelled")) },
