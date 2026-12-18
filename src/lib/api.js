@@ -95,6 +95,10 @@ export const api = {
     const result = await data(http.post("/api/v1/auth/verify-widget-otp", { accessToken }));
     return { ...result, user: normalizeProfile(result.user || result.profile) };
   },
+  loginWithEmail: async (email, password) => {
+    const result = await data(http.post("/api/v1/auth/login", { email, password }));
+    return { ...result, user: normalizeProfile(result.user || result.profile) };
+  },
   acceptTnc: (body, token) => data(http.post("/api/v1/auth/tnc/accept", body, token
     ? { headers: { Authorization: `Bearer ${token}` } }
     : undefined)),

@@ -28,7 +28,7 @@ const Header = ({ title, text, onBack }) => (
   </div>
 );
 
-const PhoneStep = ({ phone, setPhone, busy, initializing, widgetError, onRetryWidget, onSend, signup, setMode }) => (
+const PhoneStep = ({ phone, setPhone, busy, initializing, widgetError, onRetryWidget, onSend, signup, setMode, onSwitchToEmail }) => (
   <>
     <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#EFE8DC] p-1">
       {[["signin", "Sign in"], ["signup", "Sign up"]].map(([k, l]) => (
@@ -63,6 +63,52 @@ const PhoneStep = ({ phone, setPhone, busy, initializing, widgetError, onRetryWi
         {" "}and{" "}
         <Link to="/privacy" className="font-medium text-[#1C1915] underline underline-offset-2">Privacy Policy</Link>.
       </p>
+      {!signup && (
+        <div className="border-t border-[#EDE6DA] pt-3 text-center">
+          <button
+            type="button"
+            data-testid="auth-switch-email"
+            onClick={onSwitchToEmail}
+            className="text-xs font-semibold text-[#7C5E3C] underline underline-offset-4 hover:text-[#1C1915]"
+          >
+            Delivery driver or Admin? Sign in with Email &amp; Password
+          </button>
+        </div>
+      )}
+    </form>
+  </>
+);
+
+const EmailLoginStep = ({ email, setEmail, password, setPassword, busy, onSubmit, onBack }) => (
+  <>
+    <Header
+      onBack={onBack}
+      title="Email & Password Sign In"
+      text="For delivery partners (using store credentials) and BlipOut Admin."
+    />
+    <form onSubmit={(e) => { e.preventDefault(); onSubmit(); }} className="mt-5 space-y-3.5">
+      <input
+        type="email"
+        required
+        autoFocus
+        data-testid="auth-email-input"
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+        placeholder="Email address"
+        className="h-12 w-full rounded-2xl border border-[#D8CBB8] bg-white px-4 text-sm font-medium text-[#1C1915] shadow-card outline-none focus:border-[#1C1915]"
+      />
+      <input
+        type="password"
+        required
+        data-testid="auth-password-input"
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+        placeholder="Password"
+        className="h-12 w-full rounded-2xl border border-[#D8CBB8] bg-white px-4 text-sm font-medium text-[#1C1915] shadow-card outline-none focus:border-[#1C1915]"
+      />
+      <Btn data-testid="auth-email-submit" type="submit" disabled={!email.includes("@") || password.length < 6 || busy} className="h-12 w-full">
+        {busy ? "Signing in…" : "Sign in"}
+      </Btn>
     </form>
   </>
 );
@@ -245,8 +291,10 @@ const DetailsStep = ({ role, busy, user, onBack, onDone }) => {
 export default function Login() {
   const { isAuthed, role: authRole, signIn } = useAuth();
   const nav = useNavigate();
-  const [step, setStep] = useState("phone");
+  const [step, setStep] = useState("phone"); // phone | email | otp | role | details
   const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [otp, setOtp] = useState("");
   const [busy, setBusy] = useState(false);
   const [left, setLeft] = useState(0);
@@ -314,6 +362,25 @@ export default function Login() {
       return nav("/login", { replace: true });
     }
     nav(destination, { replace: true });
+  };
+
+  const sendEmailLogin = async () => {
+    if (busy || !email.includes("@") || password.length < 6) return;
+    setBusy(true);
+    try {
+      const res = await api.loginWithEmail(email.trim().toLowerCase(), password);
+      const token = pickToken(res);
+      if (!token) throw new Error("No session returned");
+      const user = pickUser(res);
+      localStorage.setItem(LEGAL_ACCEPTANCE_KEY, LEGAL_ACCEPTANCE_VERSION);
+      signIn(token, user);
+      toast.success("Welcome back");
+      go(user);
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const send = () => {
@@ -475,6 +542,18 @@ export default function Login() {
               onSend={send}
               signup={signup}
               setMode={setMode}
+              onSwitchToEmail={() => setStep("email")}
+            />
+          )}
+          {step === "email" && (
+            <EmailLoginStep
+              email={email}
+              setEmail={setEmail}
+              password={password}
+              setPassword={setPassword}
+              busy={busy}
+              onSubmit={sendEmailLogin}
+              onBack={() => setStep("phone")}
             />
           )}
           {step === "otp" && <OtpStep phone={phone} otp={otp} setOtp={setOtp} busy={busy} left={left} onVerify={verify} onResend={resend} onBack={() => setStep("phone")} />}
