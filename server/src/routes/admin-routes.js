@@ -119,8 +119,8 @@ router.get("/founder-summary", asyncHandler(async (_req, res) => {
     ...recentPasses.rows.map((x) => ({
       id: `pass-${x.id}`,
       kind: "Daily Cart Pass",
-      title: `${x.thela_name} paid ₹${Number(x.amount || 30)} to go live for 24 hours`,
-      amountRupees: Number(x.amount || 30),
+      title: `${x.thela_name} paid ₹${Number(x.amount || 5)} to go live for 24 hours`,
+      amountRupees: Number(x.amount || 5),
       method: x.payment_method || "razorpay",
       createdAt: x.created_at,
     })),

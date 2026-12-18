@@ -282,7 +282,7 @@ export default function ThelaDashboard() {
         const order = await api.createThelaLivePassRazorpayOrder();
         const p = await openRazorpay(
           { ...order, id: order.razorpayOrderId, key: order.keyId, amount: order.amountPaise },
-          { user, description: "BlipOut 24-hour Street Cart Live Pass (₹30)" },
+          { user, description: "BlipOut 24-hour Street Cart Live Pass (₹5)" },
         );
         payload = {
           paymentMethod: "razorpay",
@@ -298,7 +298,7 @@ export default function ThelaDashboard() {
         livePassExpiresAt: passRes.livePassExpiresAt,
       }));
       setPassModalOpen(false);
-      toast.success("₹30 Daily Pass active for 24 hours! Going live…");
+      toast.success("₹5 Daily Pass active for 24 hours! Going live…");
       let coords = null;
       if (navigator.geolocation) {
         coords = await new Promise((resolve) => {
@@ -1056,9 +1056,9 @@ export default function ThelaDashboard() {
       <Dialog open={passModalOpen} onOpenChange={setPassModalOpen}>
         <DialogContent className="max-w-sm rounded-2xl border-[#E5DDD0] bg-[#FAF7F2]">
           <DialogHeader>
-            <DialogTitle className="text-[#1C1915]">Go Live for 24 Hours · ₹30</DialogTitle>
+            <DialogTitle className="text-[#1C1915]">Go Live for 24 Hours · ₹5</DialogTitle>
             <DialogDescription className="text-[#6B6156]">
-              Pay the ₹30 daily pass to show your street cart on the customer map for the next 24 hours.
+              Pay the ₹5 daily pass to show your street cart on the customer map for the next 24 hours.
             </DialogDescription>
           </DialogHeader>
           <div className="mt-2 space-y-2.5">
@@ -1068,7 +1068,7 @@ export default function ThelaDashboard() {
               onClick={() => handlePayDailyPass("razorpay")}
               className="flex h-12 w-full items-center justify-center rounded-xl bg-[#1C1915] px-4 text-sm font-semibold text-[#FAF7F2] hover:bg-[#332D26] disabled:opacity-60"
             >
-              {passBusy ? "Opening payment…" : "Pay ₹30 with Razorpay"}
+              {passBusy ? "Opening payment…" : "Pay ₹5 with Razorpay"}
             </button>
             <button
               type="button"
@@ -1076,7 +1076,7 @@ export default function ThelaDashboard() {
               onClick={() => handlePayDailyPass("wallet")}
               className="flex h-12 w-full items-center justify-center rounded-xl border border-[#D8CBB8] bg-white px-4 text-sm font-semibold text-[#1C1915] hover:bg-[#F3EEE6] disabled:opacity-60"
             >
-              Pay ₹30 from BlipOut Wallet
+              Pay ₹5 from BlipOut Wallet
             </button>
           </div>
         </DialogContent>

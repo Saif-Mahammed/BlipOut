@@ -107,7 +107,7 @@ export default function AdminDashboard() {
           icon={IndianRupee}
           title="Money You Made Today"
           value={money(data?.moneyTodayRupees)}
-          subtext="From ₹1 cart reservations, ₹30 daily cart passes, and shop fees today."
+          subtext="From ₹1 cart reservations, ₹5 daily cart passes, and shop fees today."
         />
         <BigCard
           loading={loading}
@@ -128,7 +128,7 @@ export default function AdminDashboard() {
             <p className="mt-1 text-xs text-[#6B6156]">{counts.totalReservations || 0} reservations total</p>
           </div>
           <div className="rounded-2xl bg-[#FAF7F2] p-4">
-            <p className="text-xs font-semibold text-[#6B6156]">₹30 Daily Cart Passes</p>
+            <p className="text-xs font-semibold text-[#6B6156]">₹5 Daily Cart Passes</p>
             <p className="mt-1 text-2xl font-bold text-[#1C1915]">{money(breakdown.thelaDailyPassesRupees)}</p>
             <p className="mt-1 text-xs text-[#6B6156]">{counts.activeDailyPasses || 0} active right now</p>
           </div>
@@ -177,7 +177,7 @@ export default function AdminDashboard() {
       <div className="mt-6 rounded-3xl border border-[#E5DDD0] bg-white shadow-card">
         <div className="border-b border-[#EDE6DA] px-6 py-4">
           <h2 className="text-lg font-bold text-[#1C1915]">Recent Money &amp; Activity</h2>
-          <p className="text-xs text-[#6B6156]">Latest ₹1 reservations, ₹30 daily cart passes, and shop orders</p>
+          <p className="text-xs text-[#6B6156]">Latest ₹1 reservations, ₹5 daily cart passes, and shop orders</p>
         </div>
         {loading && !recent.length ? (
           <div className="space-y-3 p-6">

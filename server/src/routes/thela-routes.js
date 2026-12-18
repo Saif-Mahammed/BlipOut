@@ -20,8 +20,8 @@ const router = Router();
 router.use(express.json({ limit: "3mb" }));
 const THELA_RESERVATION_FEE_PAISE = 100; // ₹1 per item BlipOut platform fee
 const THELA_RESERVATION_FEE_RUPEES = 1;
-const THELA_DAILY_PASS_PAISE = 3000; // ₹30 per 24h Go-Live pass
-const THELA_DAILY_PASS_RUPEES = 30;
+const THELA_DAILY_PASS_PAISE = 500; // ₹5 per 24h Go-Live pass
+const THELA_DAILY_PASS_RUPEES = 5;
 
 const validCoordinate = (value, min, max) => value !== null && value !== ""
   && Number.isFinite(Number(value)) && Number(value) >= min && Number(value) <= max;
@@ -128,7 +128,7 @@ router.post("/live-pass", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (r
     verifyRazorpaySignature({ razorpayOrderId, razorpayPaymentId, razorpaySignature });
     const paidOrder = await fetchPaidRazorpayOrder(razorpayOrderId);
     if (!paidOrder || Number(paidOrder.amount) < THELA_DAILY_PASS_PAISE) {
-      throw new AppError("Razorpay payment is not settled for the ₹30 daily pass.", 402, "PAYMENT_NOT_CAPTURED");
+      throw new AppError("Razorpay payment is not settled for the ₹5 daily pass.", 402, "PAYMENT_NOT_CAPTURED");
     }
     gatewayOrderId = razorpayOrderId;
     gatewayPaymentId = razorpayPaymentId;
@@ -143,7 +143,7 @@ router.post("/live-pass", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (r
         transactionType: WALLET_TRANSACTION_TYPE.PAYMENT,
         referenceType: "thela_daily_pass",
         referenceId: passId,
-        note: "BlipOut Thela 24-hour Go-Live pass (₹30)",
+        note: "BlipOut Thela 24-hour Go-Live pass (₹5)",
       });
     }
 
@@ -253,7 +253,7 @@ router.patch("/broadcast", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (
   if (!current[0]) throw new AppError("Thela profile not found.", 404, "THELA_PROFILE_NOT_FOUND");
   const passExp = current[0].thela_live_pass_expires_at;
   if (!passExp || new Date(passExp).getTime() <= Date.now()) {
-    throw new AppError("Pay the ₹30 daily pass to go live for 24 hours.", 402, "THELA_LIVE_PASS_REQUIRED");
+    throw new AppError("Pay the ₹5 daily pass to go live for 24 hours.", 402, "THELA_LIVE_PASS_REQUIRED");
   }
 
   const nextLat = hasCoords ? Number(lat) : (current[0].broadcast_lat != null ? Number(current[0].broadcast_lat) : null);
