@@ -218,7 +218,7 @@ export default function StorePage() {
       <div className="relative mt-2 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-card">
         <Img src={s.image} name={s.name} className="aspect-[16/7] w-full sm:aspect-[16/5]" fallback={<StoreCover s={s} />} />
         <span className="absolute right-3 top-3"><OpenBadge open={s.isOpen} testid="store-page-open" /></span>
-        <FavButton id={s.id} className="absolute left-3 top-3" />
+        {!thela && <FavButton id={s.id} className="absolute left-3 top-3" />}
         <div className="p-4 sm:p-6">
           <h1 data-testid="store-page-name" className="break-words text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">{s.name}</h1>
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-slate-500">

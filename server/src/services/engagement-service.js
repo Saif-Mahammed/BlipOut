@@ -1,6 +1,6 @@
 import { FEATURE_FLAGS } from "../config/constants.js";
 import { loadBusinessConfig } from "./config-service.js";
-import { assertCondition } from "../utils/app-error.js";
+import { AppError, assertCondition } from "../utils/app-error.js";
 
 export async function addFavorite(client, { actor, input }) {
   const businessConfig = await loadBusinessConfig(client);
@@ -44,6 +44,13 @@ export async function addFavorite(client, { actor, input }) {
     );
 
     return restored.rows[0];
+  }
+
+  if (input.storeId) {
+    const storeCheck = await client.query("select id from stores where id = $1 and deleted_at is null", [input.storeId]);
+    if (!storeCheck.rowCount) {
+      throw new AppError("Store not found. For street carts, use Notify (100m) to follow.", 404, "STORE_NOT_FOUND");
+    }
   }
 
   const result = await client.query(

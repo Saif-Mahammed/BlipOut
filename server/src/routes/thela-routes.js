@@ -613,7 +613,7 @@ router.post("/items/:itemId/reserve", requireRole(ROLES.CUSTOMER), asyncHandler(
       await debitWallet(client, {
         userId: req.auth.profile.id,
         amount: THELA_RESERVATION_FEE_RUPEES,
-        transactionType: WALLET_TRANSACTION_TYPE.ORDER_PAYMENT,
+        transactionType: WALLET_TRANSACTION_TYPE.PAYMENT,
         referenceType: "thela_reservation",
         referenceId: reservationId,
         note: `BlipOut Thela reservation fee (₹5) for ${item.name}`,
