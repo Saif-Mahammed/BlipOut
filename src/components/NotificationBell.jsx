@@ -26,6 +26,31 @@ const ICON = {
 };
 const canPush = typeof window !== "undefined" && "Notification" in window;
 
+async function showSystemNotification(n, { requireInteraction = false, tag } = {}) {
+  if (!canPush || Notification.permission !== "granted") return;
+  const title = n?.title || "BlipOut update";
+  const options = {
+    body: n?.body || undefined,
+    icon: "/blipout-logo.png",
+    badge: "/blipout-logo.png",
+    tag: tag || n?.id || undefined,
+    renotify: true,
+    requireInteraction,
+  };
+  try {
+    if ("serviceWorker" in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg?.showNotification) {
+        await reg.showNotification(title, options);
+        return;
+      }
+    }
+  } catch { /* fall back to Notification constructor */ }
+  try {
+    new Notification(title, options);
+  } catch { /* ignore on Android WebView without SW */ }
+}
+
 export default function NotificationBell({ dark = false }) {
   const { isAuthed, role } = useAuth();
   const { localNotes, markLocalRead } = useShop();
@@ -87,14 +112,10 @@ export default function NotificationBell({ dark = false }) {
       : null;
     if (newCall) {
       startRingtone();
-      if (canPush && perm === "granted") {
-        new Notification(newCall.title || "Incoming Call · Aria", {
-          body: newCall.body,
-          icon: "/blipout-logo.png",
-          tag: `call-${newCall.id}`,
-          requireInteraction: true,
-        });
-      }
+      showSystemNotification(
+        { ...newCall, title: newCall.title || "Incoming Call · Aria" },
+        { requireInteraction: true, tag: `call-${newCall.id}` },
+      );
     }
     if (serverLoaded.current && seen.current) {
       const fresh = unread.filter((n) => !seen.current.has(n.id));
@@ -107,8 +128,8 @@ export default function NotificationBell({ dark = false }) {
           duration: 5000,
         });
       });
-      if (perm === "granted" && !pushSubscribed && document.hidden) {
-        fresh.slice(0, 3).forEach((n) => new Notification(n.title, { body: n.body, icon: "/blipout-logo.png", tag: n.id }));
+      if (perm === "granted") {
+        fresh.slice(0, 3).forEach((n) => showSystemNotification(n));
       }
       seen.current = ids;
     } else if (serverLoaded.current) {
