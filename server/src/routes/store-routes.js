@@ -423,6 +423,10 @@ router.post("/:storeId/messages", requireRole(ROLES.CUSTOMER, ROLES.ADMIN), asyn
 
 router.get("/:storeId/owner-messages", requireRole(ROLES.STORE_OWNER, ROLES.ADMIN), asyncHandler(async (req, res) => {
   const store = await assertStoreOwner(req, req.params.storeId);
+  // Direct store-to-customer chat is disabled; moderated Q&A stays in Aria Relay.
+  if (req.auth.profile.default_role !== ROLES.ADMIN) {
+    return res.json({ success: true, data: [] });
+  }
   const { rows } = await query(
     `select distinct on (m.customer_user_id)
             m.customer_user_id,
@@ -528,13 +532,7 @@ router.post("/:storeId/owner-messages/:customerUserId", requireRole(ROLES.STORE_
   }
   const isCleanupSignal = messageType === "call_end" || messageType === "call_reject";
   if (!isCleanupSignal && req.auth.profile.default_role !== ROLES.ADMIN) {
-    const linkedOrder = await findEligibleStoreOrder(query, {
-      customerId: req.params.customerUserId,
-      storeId: store.id,
-    });
-    if (!linkedOrder) {
-      throw new AppError("Direct chat is only available for customers with an active or recent (7-day) order.", 403, "STORE_ORDER_REQUIRED");
-    }
+    throw new AppError("Direct store-to-customer chat is disabled. Reply to customer questions through Aria Relay.", 403, "STORE_CHAT_DISABLED");
   }
 
   if (messageType === "text" && !messageText) {

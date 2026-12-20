@@ -235,13 +235,152 @@ export async function acquireCallMedia({ video = false, facingMode = "user" } = 
 const RINGTONE_STORAGE_KEY = "blipout_ringtone";
 
 export const RINGTONE_OPTIONS = [
+  { id: "midnight_blue", label: "Midnight Blue" },
+  { id: "lofi_dream", label: "Lo-Fi Dream" },
+  { id: "golden_hour", label: "Golden Hour" },
   { id: "marimba", label: "Warm Marimba" },
   { id: "chime", label: "Crystal Chime" },
   { id: "classic", label: "Soft Classic" },
   { id: "breeze", label: "Evening Breeze" },
 ];
 
+const CUSTOM_RINGTONE_NAME_KEY = "blipout_custom_ringtone_name";
+const CUSTOM_RINGTONE_DB = "blipout_ringtone_db";
+const CUSTOM_RINGTONE_STORE = "files";
+let customRingtoneUrl = null;
+
+function openRingtoneDb() {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === "undefined") { reject(new Error("IndexedDB unavailable")); return; }
+    const req = indexedDB.open(CUSTOM_RINGTONE_DB, 1);
+    req.onupgradeneeded = () => {
+      if (!req.result.objectStoreNames.contains(CUSTOM_RINGTONE_STORE)) {
+        req.result.createObjectStore(CUSTOM_RINGTONE_STORE);
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+export function getCustomRingtoneName() {
+  try { return localStorage.getItem(CUSTOM_RINGTONE_NAME_KEY) || ""; } catch { return ""; }
+}
+
+export async function loadCustomRingtoneUrl() {
+  if (customRingtoneUrl) return customRingtoneUrl;
+  try {
+    const db = await openRingtoneDb();
+    const blob = await new Promise((resolve, reject) => {
+      const tx = db.transaction(CUSTOM_RINGTONE_STORE, "readonly");
+      const req = tx.objectStore(CUSTOM_RINGTONE_STORE).get("ringtone");
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => reject(req.error);
+    });
+    if (blob instanceof Blob) {
+      customRingtoneUrl = URL.createObjectURL(blob);
+      return customRingtoneUrl;
+    }
+  } catch { /* ignore */ }
+  return null;
+}
+
+export async function saveCustomRingtone(file) {
+  if (!file || !(file instanceof Blob)) throw new Error("Choose an audio file.");
+  if (file.size > 10 * 1024 * 1024) throw new Error("Song file must be under 10 MB.");
+  const db = await openRingtoneDb();
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(CUSTOM_RINGTONE_STORE, "readwrite");
+    const req = tx.objectStore(CUSTOM_RINGTONE_STORE).put(file, "ringtone");
+    req.onsuccess = () => resolve();
+    req.onerror = () => reject(req.error);
+  });
+  if (customRingtoneUrl) { try { URL.revokeObjectURL(customRingtoneUrl); } catch { /* ignore */ } }
+  customRingtoneUrl = URL.createObjectURL(file);
+  const name = String(file.name || "Custom Song").slice(0, 48);
+  try {
+    localStorage.setItem(CUSTOM_RINGTONE_NAME_KEY, name);
+    localStorage.setItem(RINGTONE_STORAGE_KEY, "custom");
+  } catch { /* ignore */ }
+  if (ringAudio) ringAudio.src = customRingtoneUrl;
+  return name;
+}
+
+export async function clearCustomRingtone() {
+  try {
+    const db = await openRingtoneDb();
+    await new Promise((resolve) => {
+      const tx = db.transaction(CUSTOM_RINGTONE_STORE, "readwrite");
+      tx.objectStore(CUSTOM_RINGTONE_STORE).delete("ringtone");
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  } catch { /* ignore */ }
+  if (customRingtoneUrl) { try { URL.revokeObjectURL(customRingtoneUrl); } catch { /* ignore */ } }
+  customRingtoneUrl = null;
+  try {
+    localStorage.removeItem(CUSTOM_RINGTONE_NAME_KEY);
+    if (localStorage.getItem(RINGTONE_STORAGE_KEY) === "custom") {
+      localStorage.setItem(RINGTONE_STORAGE_KEY, "midnight_blue");
+    }
+  } catch { /* ignore */ }
+}
+
 const RINGTONE_NOTES = {
+  midnight_blue: {
+    duration: 3.4,
+    volume: 0.62,
+    intervalMs: 3600,
+    notes: [
+      // Dreamy slow electric-piano progression (original melody inspired by chill indie-pop vibes)
+      { freq: 329.63, start: 0.00, len: 1.45, decay: 1.8, gain: 0.62 }, // E4
+      { freq: 493.88, start: 0.08, len: 1.40, decay: 1.9, gain: 0.52 }, // B4
+      { freq: 659.25, start: 0.22, len: 1.25, decay: 2.0, gain: 0.78 }, // E5
+      { freq: 739.99, start: 0.46, len: 1.15, decay: 2.1, gain: 0.80 }, // F#5
+      { freq: 830.61, start: 0.70, len: 1.35, decay: 1.9, gain: 0.86 }, // G#5
+      { freq: 739.99, start: 1.05, len: 1.05, decay: 2.2, gain: 0.72 }, // F#5
+      { freq: 277.18, start: 1.45, len: 1.65, decay: 1.6, gain: 0.58 }, // C#4
+      { freq: 415.30, start: 1.54, len: 1.55, decay: 1.7, gain: 0.50 }, // G#4
+      { freq: 659.25, start: 1.66, len: 1.35, decay: 1.9, gain: 0.82 }, // E5
+      { freq: 587.33, start: 2.02, len: 1.10, decay: 2.1, gain: 0.70 }, // D5
+      { freq: 493.88, start: 2.34, len: 1.05, decay: 2.3, gain: 0.76 }, // B4
+      { freq: 659.25, start: 2.68, len: 0.72, decay: 2.6, gain: 0.68 }, // E5 resolve
+    ],
+  },
+  lofi_dream: {
+    duration: 3.1,
+    volume: 0.60,
+    intervalMs: 3400,
+    notes: [
+      { freq: 261.63, start: 0.00, len: 1.40, decay: 1.9, gain: 0.58 }, // C4
+      { freq: 392.00, start: 0.06, len: 1.35, decay: 2.0, gain: 0.52 }, // G4
+      { freq: 493.88, start: 0.14, len: 1.30, decay: 2.0, gain: 0.55 }, // B4
+      { freq: 659.25, start: 0.34, len: 1.15, decay: 2.2, gain: 0.78 }, // E5
+      { freq: 587.33, start: 0.72, len: 0.95, decay: 2.3, gain: 0.74 }, // D5
+      { freq: 493.88, start: 1.08, len: 0.95, decay: 2.4, gain: 0.70 }, // B4
+      { freq: 220.00, start: 1.45, len: 1.55, decay: 1.8, gain: 0.58 }, // A3
+      { freq: 329.63, start: 1.52, len: 1.45, decay: 1.9, gain: 0.52 }, // E4
+      { freq: 440.00, start: 1.66, len: 1.35, decay: 2.0, gain: 0.72 }, // A4
+      { freq: 523.25, start: 1.96, len: 1.10, decay: 2.2, gain: 0.80 }, // C5
+      { freq: 493.88, start: 2.34, len: 0.76, decay: 2.5, gain: 0.68 }, // B4
+    ],
+  },
+  golden_hour: {
+    duration: 2.9,
+    volume: 0.62,
+    intervalMs: 3200,
+    notes: [
+      { freq: 349.23, start: 0.00, len: 1.10, decay: 2.3, gain: 0.58 }, // F4
+      { freq: 523.25, start: 0.14, len: 1.00, decay: 2.4, gain: 0.76 }, // C5
+      { freq: 659.25, start: 0.28, len: 0.95, decay: 2.5, gain: 0.82 }, // E5
+      { freq: 783.99, start: 0.44, len: 1.05, decay: 2.4, gain: 0.86 }, // G5
+      { freq: 659.25, start: 0.80, len: 0.85, decay: 2.6, gain: 0.72 }, // E5
+      { freq: 880.00, start: 1.06, len: 1.05, decay: 2.2, gain: 0.88 }, // A5
+      { freq: 783.99, start: 1.46, len: 0.95, decay: 2.4, gain: 0.78 }, // G5
+      { freq: 659.25, start: 1.78, len: 0.90, decay: 2.6, gain: 0.72 }, // E5
+      { freq: 523.25, start: 2.08, len: 0.82, decay: 2.8, gain: 0.68 }, // C5
+    ],
+  },
   marimba: {
     duration: 2.35,
     volume: 0.58,
@@ -303,15 +442,19 @@ const RINGTONE_NOTES = {
 export function getSelectedRingtone() {
   try {
     const saved = localStorage.getItem(RINGTONE_STORAGE_KEY);
+    if (saved === "custom" && getCustomRingtoneName()) return "custom";
     if (saved && RINGTONE_NOTES[saved]) return saved;
   } catch { /* ignore */ }
-  return "marimba";
+  return "midnight_blue";
 }
 
 export function setSelectedRingtone(id) {
-  const safe = RINGTONE_NOTES[id] ? id : "marimba";
+  const safe = id === "custom" ? "custom" : (RINGTONE_NOTES[id] ? id : "midnight_blue");
   try { localStorage.setItem(RINGTONE_STORAGE_KEY, safe); } catch { /* ignore */ }
-  if (ringUrl && ringUrlMap[safe] !== ringUrl) {
+  if (safe === "custom" && customRingtoneUrl) {
+    ringUrl = customRingtoneUrl;
+    if (ringAudio) ringAudio.src = customRingtoneUrl;
+  } else if (ringUrl && ringUrlMap[safe] !== ringUrl) {
     ringUrl = ringUrlMap[safe] || null;
     if (ringAudio && ringUrl) {
       ringAudio.src = ringUrl;
@@ -427,7 +570,12 @@ function createSoftRingbackUrl() {
 function ensureAlertAudio() {
   if (typeof URL === "undefined" || !URL.createObjectURL) return;
   const chosenId = getSelectedRingtone();
-  ringUrl = getRingtoneUrl(chosenId);
+  ringUrl = chosenId === "custom" && customRingtoneUrl ? customRingtoneUrl : getRingtoneUrl(chosenId === "custom" ? "midnight_blue" : chosenId);
+  if (chosenId === "custom" && !customRingtoneUrl) {
+    void loadCustomRingtoneUrl().then((u) => {
+      if (u && getSelectedRingtone() === "custom" && ringAudio) ringAudio.src = u;
+    });
+  }
   if (!ringAudio && ringUrl) ringAudio = new Audio(ringUrl);
   if (ringAudio && ringUrl && ringAudio.getAttribute("src") !== ringUrl) ringAudio.src = ringUrl;
 
@@ -450,7 +598,20 @@ export function previewRingtone(id) {
   try {
     const safe = setSelectedRingtone(id);
     ensureAlertAudio();
+    if (safe === "custom") {
+      void loadCustomRingtoneUrl().then((u) => {
+        if (!u || !ringAudio) return;
+        ringAudio.pause();
+        ringAudio.src = u;
+        ringAudio.muted = false;
+        ringAudio.currentTime = 0;
+        ringAudio.volume = 0.92;
+        ringAudio.play().catch(() => null);
+      });
+      return;
+    }
     if (ringAudio) {
+      ringAudio.loop = false;
       ringAudio.pause();
       ringAudio.src = getRingtoneUrl(safe);
       ringAudio.muted = false;
@@ -629,7 +790,23 @@ export function startRingtone({ force = false } = {}) {
   stopRingtone();
   stopRingback();
   ensureAlertAudio();
-  const preset = RINGTONE_NOTES[getSelectedRingtone()] || RINGTONE_NOTES.marimba;
+  const isCustom = getSelectedRingtone() === "custom";
+  const preset = RINGTONE_NOTES[getSelectedRingtone()] || RINGTONE_NOTES.midnight_blue;
+  if (isCustom) {
+    ringTimer = setInterval(() => {
+      try { navigator.vibrate?.([300, 150, 300]); } catch { /* ignore */ }
+    }, 3000);
+    void loadCustomRingtoneUrl().then((u) => {
+      if (u && ringAudio && ringTimer) {
+        ringAudio.src = u;
+        ringAudio.loop = true;
+        ringAudio.muted = false;
+        ringAudio.volume = 0.95;
+        ringAudio.play().catch(() => null);
+      }
+    });
+    return;
+  }
 
   const playPulse = () => {
     try {

@@ -32,7 +32,7 @@ self.addEventListener("push", (event) => {
     || data.event === "direct_call"
     || data.type === "incoming_call";
   const targetUrl = data.event === "direct_call" && !data.url
-    ? "/?openDialer=1"
+    ? `/?openDialer=1${data.callId ? `&callId=${encodeURIComponent(data.callId)}` : ""}`
     : data.event === "store_call" && !data.url
       ? "/store?tab=messages"
       : data.event === "thela_call" && !data.url

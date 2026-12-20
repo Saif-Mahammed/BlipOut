@@ -5,7 +5,7 @@ import { api, errorMessage } from "@/lib/api";
 import { Panel, when } from "@/components/Dash";
 import { Btn, EmptyState, ErrorState } from "@/components/Primitives";
 
-export default function StoreMessages({ storeId, inquiries, chatThreads = [], onOpenChat }) {
+export default function StoreMessages({ storeId, inquiries }) {
   const [drafts, setDrafts] = useState({});
   const [busyId, setBusyId] = useState(null);
   const rows = inquiries.data || [];
@@ -28,39 +28,12 @@ export default function StoreMessages({ storeId, inquiries, chatThreads = [], on
   return (
     <div className="space-y-4">
       <Panel
-        title={<span className="flex items-center gap-2"><MessageSquare className="h-4 w-4 text-[#7C5E3C]" />Active Order Chats</span>}
-        meta="Only customers with an active or recent (7-day) order · outbound calling disabled"
+        title={<span className="flex items-center gap-2"><MessageSquare className="h-4 w-4 text-[#7C5E3C]" />Customer Communication Policy</span>}
+        meta="Direct chat & calling disabled"
       >
-        {!chatThreads.length ? (
-          <div className="p-4">
-            <EmptyState
-              title="No active order chats"
-              text="Threads appear here only for customers with an active or recent (7-day) order."
-            />
-          </div>
-        ) : (
-          <div className="divide-y divide-[#EDE6DA]">
-            {chatThreads.map((thread) => (
-              <div key={thread.customer_user_id} className="flex items-center justify-between gap-3 px-5 py-3.5">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-[#1C1915]">{thread.customer_name || "Order Customer"}</p>
-                  <p className="truncate text-xs text-[#6B6156]">
-                    {thread.message_text || (thread.message_type?.startsWith("call_") ? "Order call activity" : "New message")}
-                    {thread.created_at ? ` · ${when(thread.created_at)}` : ""}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onOpenChat?.(thread)}
-                  className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-[#1C1915] px-4 text-xs font-semibold text-[#FAF7F2] hover:bg-[#332D26]"
-                >
-                  <MessageSquare className="h-3.5 w-3.5" />
-                  Chat
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
+        <div className="px-5 py-4 text-xs leading-5 text-[#6B6156]">
+          For buyer safety, direct store-to-customer chat and outbound customer calling are disabled. Reply to stock questions through <strong className="text-[#1C1915]">Aria Relay</strong> below, and use the <strong className="text-[#1C1915]">Dialer</strong> only to call your assigned delivery partners.
+        </div>
       </Panel>
 
       <Panel

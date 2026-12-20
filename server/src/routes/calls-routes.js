@@ -310,6 +310,9 @@ async function evaluateCallEligibility({ caller, callee, requestedType = "audio"
             select 1 from thela_reservations
              where customer_user_id = $1 and thela_user_id = $2
                and (status = 'reserved' or created_at > now() - interval '7 days')
+         ) or exists (
+            select 1 from thela_followers
+             where follower_user_id = $1 and thela_user_id = $2
          ) as linked`,
         [callee.id, caller.id],
       );
@@ -320,8 +323,28 @@ async function evaluateCallEligibility({ caller, callee, requestedType = "audio"
           requiresPass: false,
           remainingCalls: 0,
           orderId: null,
-          reason: "You can only call customers who sent a stop request (24h) or reservation (7d).",
+          reason: "You can only call customers who requested a stop, reserved an item, or turned on cart notifications.",
         };
+      }
+      // If caller supplies coordinates and target also has coords, enforce 200m radius
+      if (callerCoords && Number.isFinite(Number(callerCoords.lat)) && Number.isFinite(Number(callerCoords.lon))) {
+        const targetLoc = await query("select broadcast_lat, broadcast_lon from profiles where id = $1", [callee.id]).catch(() => ({ rows: [] }));
+        const cLat = Number(targetLoc.rows[0]?.broadcast_lat);
+        const cLon = Number(targetLoc.rows[0]?.broadcast_lon);
+        if (Number.isFinite(cLat) && Number.isFinite(cLon)) {
+          const dist = haversineMeters(Number(callerCoords.lat), Number(callerCoords.lon), cLat, cLon);
+          if (dist > THELA_CALL_RADIUS_METERS) {
+            return {
+              canCall: false,
+              canVideo: false,
+              requiresPass: false,
+              remainingCalls: 0,
+              orderId: null,
+              distanceMeters: Math.round(dist),
+              reason: `Customer is ${Math.round(dist)}m away (street cart calls work within 200m).`,
+            };
+          }
+        }
       }
       return { canCall: true, canVideo: videoEnabledGlobally, requiresPass: false, remainingCalls: null, orderId: null, reason: null };
     }

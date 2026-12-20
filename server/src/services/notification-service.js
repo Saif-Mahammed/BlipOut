@@ -20,11 +20,22 @@ export async function sendPushToUser(userId, payload) {
     [userId],
   );
 
+  const isCall = payload.data?.call === true
+    || payload.data?.event === "direct_call"
+    || payload.data?.event === "store_call"
+    || payload.data?.event === "thela_call"
+    || payload.type === "direct_call"
+    || payload.type === "store_call"
+    || payload.type === "thela_call";
+  const pushOptions = isCall
+    ? { timeout: 6000, TTL: 60, urgency: "high" }
+    : { timeout: 4000, TTL: 86400, urgency: "normal" };
+
   if (webPush && rows.length > 0) {
     await Promise.allSettled(
       rows.map(async (row) => {
         try {
-          await webPush.sendNotification(row.subscription_json, JSON.stringify(payload), { timeout: 3000 });
+          await webPush.sendNotification(row.subscription_json, JSON.stringify(payload), pushOptions);
         } catch (error) {
           if (error.statusCode === 410 || error.statusCode === 404) {
             await query("update push_subscriptions set is_active=false where endpoint=$1", [

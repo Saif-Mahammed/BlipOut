@@ -29,11 +29,14 @@ import { ARIA_CALL_FORMATTED, SUPPORTED_LANGUAGES, getSavedLanguage, setSavedLan
 import {
   ARIA_VOICE_OPTIONS,
   RINGTONE_OPTIONS,
+  clearCustomRingtone,
+  getCustomRingtoneName,
   getSelectedAriaVoice,
   getSelectedRingtone,
   openBlipOutDialer,
   playOpenAiVoice,
   previewRingtone,
+  saveCustomRingtone,
   setSelectedAriaVoice,
   subscribeAriaVoice,
 } from "@/lib/voiceCall";
@@ -59,6 +62,7 @@ export default function Account() {
   const [copiedNum, setCopiedNum] = useState(false);
   const [appLang, setAppLang] = useState(() => getSavedLanguage("en"));
   const [ringtoneId, setRingtoneId] = useState(() => getSelectedRingtone());
+  const [customSongName, setCustomSongName] = useState(() => getCustomRingtoneName());
   const [ariaVoiceId, setAriaVoiceId] = useState(() => getSelectedAriaVoice());
 
   useEffect(() => subscribeAriaVoice((next) => setAriaVoiceId(next)), []);
@@ -257,6 +261,55 @@ export default function Account() {
                   {rt.label}
                 </button>
               ))}
+              {customSongName && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRingtoneId("custom");
+                    previewRingtone("custom");
+                    toast.success(`Ringtone set to ${customSongName}`);
+                  }}
+                  className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${ringtoneId === "custom" ? "bg-emerald-700 text-white" : "border border-[#E5DDD0] bg-[#FAF7F2] text-[#5C5347] hover:bg-[#F3EEE6]"}`}
+                >
+                  🎵 {customSongName}
+                </button>
+              )}
+              <label className="cursor-pointer rounded-full border border-dashed border-[#7C5E3C]/60 bg-[#FAF7F2] px-3 py-1.5 text-xs font-semibold text-[#7C5E3C] hover:bg-[#F3EEE6]">
+                + Upload Song
+                <input
+                  type="file"
+                  accept="audio/*"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (!file) return;
+                    try {
+                      const name = await saveCustomRingtone(file);
+                      setCustomSongName(name);
+                      setRingtoneId("custom");
+                      previewRingtone("custom");
+                      toast.success(`Custom ringtone saved: ${name}`);
+                    } catch (err) {
+                      toast.error(err?.message || "Could not load audio file.");
+                    }
+                  }}
+                />
+              </label>
+              {customSongName && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await clearCustomRingtone();
+                    setCustomSongName("");
+                    setRingtoneId("midnight_blue");
+                    toast.success("Custom ringtone removed");
+                  }}
+                  className="rounded-full px-2.5 py-1.5 text-[11px] font-medium text-rose-600 hover:bg-rose-50"
+                >
+                  Remove song
+                </button>
+              )}
             </div>
           </div>
         </div>
