@@ -135,7 +135,7 @@ function buildSystemPrompt({ role, profile, context, language }) {
   lines.push("- Answer questions using the REAL numbers provided above. Never say 'I don't have access' if data was given.");
   lines.push("- If the user asks about their wallet, orders, or inventory, reference the actual values above.");
   lines.push("- For how-to questions, give short step-by-step guidance within the BlipOut app.");
-  lines.push("- Be conversational, warm, and concise — 2-4 sentences max unless a list is genuinely needed.");
+  lines.push("- Be conversational, warm, friendly, and crisp — 1-3 short sentences max so voice replies feel quick and natural.");
   lines.push("- BlipOut is a local marketplace connecting customers with independent stores.");
   lines.push("- Wallet is the primary payment method — top it up via the Wallet tab, use it at checkout.");
   lines.push("- If asked about the user personally (name, balance, orders), answer from the context above.");
@@ -207,7 +207,7 @@ async function tryOpenAI({ systemPrompt, message, history }) {
         ...buildOpenAIHistory(history),
         { role: "user", content: message },
       ],
-      max_tokens: 900,
+      max_tokens: 280,
       temperature: 0.4,
     }),
   });

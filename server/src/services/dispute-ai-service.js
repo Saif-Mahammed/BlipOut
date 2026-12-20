@@ -185,16 +185,46 @@ function pickNeuralVoice(text, lang = "") {
   return "en-IN-NeerjaExpressiveNeural";
 }
 
+const TTS_CACHE = new Map();
+const TTS_CACHE_MAX = 80;
+const TTS_CACHE_TTL_MS = 60 * 60 * 1000;
+const VOICE_PROSODY = { rate: "+6%", pitch: "+4%" };
+
+function getCachedTts(key) {
+  const entry = TTS_CACHE.get(key);
+  if (!entry) return null;
+  if (Date.now() - entry.at > TTS_CACHE_TTL_MS) {
+    TTS_CACHE.delete(key);
+    return null;
+  }
+  TTS_CACHE.delete(key);
+  TTS_CACHE.set(key, entry);
+  return entry.buffer;
+}
+
+function setCachedTts(key, buffer) {
+  if (!buffer?.length || buffer.length > 512 * 1024) return;
+  if (TTS_CACHE.size >= TTS_CACHE_MAX) {
+    const oldest = TTS_CACHE.keys().next().value;
+    if (oldest) TTS_CACHE.delete(oldest);
+  }
+  TTS_CACHE.set(key, { buffer, at: Date.now() });
+}
+
 async function synthesizeEdgeNeuralSpeech(cleanText, neuralVoice) {
+  const cacheKey = `${neuralVoice}|${VOICE_PROSODY.rate}|${VOICE_PROSODY.pitch}|${cleanText}`;
+  const cached = getCachedTts(cacheKey);
+  if (cached) return cached;
+
   const { MsEdgeTTS, OUTPUT_FORMAT } = await import("msedge-tts");
   const tts = new MsEdgeTTS();
   let timer;
   try {
-    await tts.setMetadata(neuralVoice, OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3);
-    const { audioStream } = tts.toStream(escapeXml(cleanText));
+    await tts.setMetadata(neuralVoice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
+    const { audioStream } = tts.toStream(escapeXml(cleanText), VOICE_PROSODY);
     const chunks = [];
     const timeout = new Promise((_, reject) => {
-      timer = setTimeout(() => reject(new Error("Neural TTS timeout")), 12000);
+      timer = setTimeout(() => reject(new Error("Neural TTS timeout")), 10000);
     });
     const collect = (async () => {
       for await (const chunk of audioStream) {
@@ -204,6 +234,7 @@ async function synthesizeEdgeNeuralSpeech(cleanText, neuralVoice) {
     })();
     const buffer = await Promise.race([collect, timeout]);
     if (!buffer.length) throw new Error("Empty neural TTS audio");
+    setCachedTts(cacheKey, buffer);
     return buffer;
   } finally {
     clearTimeout(timer);
