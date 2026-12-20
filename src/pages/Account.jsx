@@ -175,11 +175,9 @@ export default function Account() {
               {copiedNum ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
               {copiedNum ? "Copied" : "Copy"}
             </Btn>
-            {role !== "thela_vendor" && (
-              <Btn className="h-9 bg-emerald-600 px-3 text-xs text-white hover:bg-emerald-700" onClick={() => openBlipOutDialer()}>
-                <Phone className="h-3.5 w-3.5" /> Open Dialer
-              </Btn>
-            )}
+            <Btn className="h-9 bg-emerald-600 px-3 text-xs text-white hover:bg-emerald-700" onClick={() => openBlipOutDialer()}>
+              <Phone className="h-3.5 w-3.5" /> Open Dialer
+            </Btn>
           </div>
         </div>
 

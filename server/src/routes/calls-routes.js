@@ -28,7 +28,7 @@ const ALLOWED_SIGNALS = new Set(["offer", "answer", "ice", "end", "reject"]);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Only store owners keep a fixed BlipOut number; customers, thelas, and delivery partners rotate numbers safely.
 const FIXED_NUMBER_ROLES = new Set(["store_owner"]);
-const DIAL_ALLOWED_ROLES = new Set(["customer", "store_owner", "local_mobility_provider", "admin"]);
+const DIAL_ALLOWED_ROLES = new Set(["customer", "store_owner", "thela_vendor", "local_mobility_provider", "admin"]);
 const ALLOWED_USER_CALL_REASONS = new Map([
   ["order_delivery", "Order / Delivery coordination"],
   ["family_pickup", "Family / Pickup help"],
@@ -289,6 +289,44 @@ async function evaluateCallEligibility({ caller, callee, requestedType = "audio"
     }
   }
 
+  // Street cart (thela) vendors: Dialer stays open, restricted strictly (never other carts or stores; customers only with active stop request / reservation)
+  if (callerRole === "thela_vendor") {
+    if (calleeRole === "thela_vendor") {
+      return { canCall: false, canVideo: false, requiresPass: false, remainingCalls: 0, orderId: null, reason: "Street cart-to-cart calling is disabled." };
+    }
+    if (calleeRole === "store_owner") {
+      return { canCall: false, canVideo: false, requiresPass: false, remainingCalls: 0, orderId: null, reason: "Street cart-to-store calling is disabled." };
+    }
+    if (calleeRole === "local_mobility_provider") {
+      return { canCall: false, canVideo: false, requiresPass: false, remainingCalls: 0, orderId: null, reason: "Street carts can only call customers with an active stop request or reservation (or Aria)." };
+    }
+    if (calleeRole === "customer") {
+      const linkRes = await query(
+        `select exists (
+            select 1 from thela_stop_requests
+             where customer_user_id = $1 and thela_user_id = $2
+               and created_at > now() - interval '24 hours'
+         ) or exists (
+            select 1 from thela_reservations
+             where customer_user_id = $1 and thela_user_id = $2
+               and (status = 'reserved' or created_at > now() - interval '7 days')
+         ) as linked`,
+        [callee.id, caller.id],
+      );
+      if (!linkRes.rows[0]?.linked) {
+        return {
+          canCall: false,
+          canVideo: false,
+          requiresPass: false,
+          remainingCalls: 0,
+          orderId: null,
+          reason: "You can only call customers who sent a stop request (24h) or reservation (7d).",
+        };
+      }
+      return { canCall: true, canVideo: videoEnabledGlobally, requiresPass: false, remainingCalls: null, orderId: null, reason: null };
+    }
+  }
+
   // Disable store-to-store and thela-to-thela calling completely
   if (callerRole === "store_owner" && calleeRole === "store_owner") {
     return { canCall: false, canVideo: false, requiresPass: false, remainingCalls: 0, orderId: null, reason: "Store-to-store calling is disabled." };
@@ -501,7 +539,7 @@ router.get("/access", asyncHandler(async (req, res) => {
     return res.json({ success: true, data: { showDialer: true, role, reason: "delivery_only" } });
   }
   if (role === "thela_vendor") {
-    return res.json({ success: true, data: { showDialer: false, role, reason: "receive_only" } });
+    return res.json({ success: true, data: { showDialer: true, role, reason: "restricted" } });
   }
   if (role === "local_mobility_provider") {
     const r = await query(
