@@ -4,15 +4,12 @@ import { useAuth } from "@/context/AuthContext";
 import { api } from "@/lib/api";
 import { openBlipOutDialer, startRingtone, stopRingtone, unlockVoiceAudio } from "@/lib/voiceCall";
 import ThelaChatCallModal from "@/components/thela/ThelaChatCallModal";
-import BlipOutDialerModal from "@/components/BlipOutDialerModal";
 
 export default function IncomingCallBanner() {
   const { isAuthed, role } = useAuth();
   const [incomingDirect, setIncomingDirect] = useState(null);
-  const [activeDirect, setActiveDirect] = useState(null);
   const [incomingLegacy, setIncomingLegacy] = useState(null);
   const [activeLegacy, setActiveLegacy] = useState(null);
-  const [dialerOpen, setDialerOpen] = useState(false);
 
   const ringingRef = useRef(false);
   const dismissedIdsRef = useRef(new Set());
@@ -71,7 +68,7 @@ export default function IncomingCallBanner() {
     }
   }, [isAuthed]);
 
-  const activeIncoming = (!activeDirect && !activeLegacy) ? (incomingDirect || incomingLegacy) : null;
+  const activeIncoming = !activeLegacy ? (incomingDirect || incomingLegacy) : null;
 
   useEffect(() => {
     if (activeIncoming) {
@@ -121,9 +118,9 @@ export default function IncomingCallBanner() {
     stopRingtone();
     if (isDirect && incomingDirect) {
       dismissedIdsRef.current.add(`d:${incomingDirect.id}`);
-      setActiveDirect(incomingDirect);
+      const target = incomingDirect;
       setIncomingDirect(null);
-      setDialerOpen(true);
+      openBlipOutDialer({ incomingCall: target });
     } else if (incomingLegacy) {
       dismissedIdsRef.current.add(`l:${incomingLegacy.offer_id}`);
       setActiveLegacy(incomingLegacy);
@@ -167,12 +164,6 @@ export default function IncomingCallBanner() {
           </div>
         </div>
       )}
-
-      <BlipOutDialerModal
-        open={dialerOpen}
-        initialIncomingCall={activeDirect}
-        onClose={() => { setDialerOpen(false); setActiveDirect(null); }}
-      />
 
       {activeLegacy && (
         <ThelaChatCallModal

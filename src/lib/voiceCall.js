@@ -128,8 +128,8 @@ export async function acquireCallMedia({ video = false, facingMode = "user" } = 
   } else {
     try {
       const immediate = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true },
-        video: { facingMode, width: { ideal: 640 }, height: { ideal: 480 } },
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        video: { facingMode: { ideal: facingMode }, width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24, max: 30 } },
       });
       activeCallStream = immediate;
       return { stream: immediate, videoFallback: false };
@@ -243,53 +243,59 @@ export const RINGTONE_OPTIONS = [
 
 const RINGTONE_NOTES = {
   marimba: {
-    duration: 1.85,
-    volume: 0.56,
-    intervalMs: 2600,
+    duration: 2.35,
+    volume: 0.58,
+    intervalMs: 2800,
     notes: [
-      { freq: 523.25, start: 0.00, len: 0.72, decay: 4.0, gain: 0.85 },
-      { freq: 659.25, start: 0.13, len: 0.72, decay: 4.0, gain: 0.85 },
-      { freq: 783.99, start: 0.26, len: 0.82, decay: 3.6, gain: 0.90 },
-      { freq: 987.77, start: 0.39, len: 0.95, decay: 3.2, gain: 0.82 },
-      { freq: 783.99, start: 0.78, len: 0.70, decay: 4.2, gain: 0.65 },
-      { freq: 1046.50, start: 0.91, len: 0.88, decay: 3.4, gain: 0.78 },
+      { freq: 523.25, start: 0.00, len: 0.90, decay: 3.4, gain: 0.85 }, // C5
+      { freq: 659.25, start: 0.14, len: 0.90, decay: 3.4, gain: 0.86 }, // E5
+      { freq: 783.99, start: 0.28, len: 1.00, decay: 3.1, gain: 0.92 }, // G5
+      { freq: 987.77, start: 0.42, len: 1.10, decay: 2.8, gain: 0.86 }, // B5
+      { freq: 1046.50, start: 0.56, len: 1.15, decay: 2.6, gain: 0.80 }, // C6
+      { freq: 783.99, start: 0.96, len: 0.85, decay: 3.8, gain: 0.58 }, // G5 echo
+      { freq: 987.77, start: 1.10, len: 0.90, decay: 3.4, gain: 0.62 }, // B5 echo
+      { freq: 1046.50, start: 1.24, len: 1.05, decay: 2.9, gain: 0.72 }, // C6 resolve
     ],
   },
   chime: {
-    duration: 1.9,
-    volume: 0.52,
-    intervalMs: 2700,
+    duration: 2.3,
+    volume: 0.54,
+    intervalMs: 2900,
     notes: [
-      { freq: 1046.50, start: 0.00, len: 0.85, decay: 3.4, gain: 0.82 },
-      { freq: 783.99, start: 0.16, len: 0.82, decay: 3.6, gain: 0.78 },
-      { freq: 880.00, start: 0.34, len: 0.85, decay: 3.5, gain: 0.85 },
-      { freq: 1174.66, start: 0.52, len: 1.15, decay: 2.9, gain: 0.86 },
-      { freq: 1046.50, start: 0.98, len: 0.88, decay: 3.2, gain: 0.72 },
+      { freq: 1046.50, start: 0.00, len: 0.95, decay: 3.0, gain: 0.84 },
+      { freq: 1318.51, start: 0.12, len: 0.95, decay: 2.9, gain: 0.68 },
+      { freq: 783.99, start: 0.28, len: 0.90, decay: 3.3, gain: 0.78 },
+      { freq: 880.00, start: 0.46, len: 0.95, decay: 3.1, gain: 0.86 },
+      { freq: 1174.66, start: 0.66, len: 1.20, decay: 2.6, gain: 0.88 },
+      { freq: 1046.50, start: 1.12, len: 1.10, decay: 2.8, gain: 0.76 },
     ],
   },
   classic: {
-    duration: 1.65,
-    volume: 0.44,
-    intervalMs: 2800,
+    duration: 2.1,
+    volume: 0.48,
+    intervalMs: 2900,
     notes: [
-      { freq: 440.00, start: 0.00, len: 0.38, decay: 1.6, gain: 0.72 },
-      { freq: 554.37, start: 0.00, len: 0.38, decay: 1.6, gain: 0.58 },
-      { freq: 440.00, start: 0.48, len: 0.42, decay: 1.5, gain: 0.74 },
-      { freq: 554.37, start: 0.48, len: 0.42, decay: 1.5, gain: 0.60 },
-      { freq: 659.25, start: 0.98, len: 0.58, decay: 2.8, gain: 0.56 },
+      { freq: 440.00, start: 0.00, len: 0.42, decay: 1.6, gain: 0.74 },
+      { freq: 554.37, start: 0.00, len: 0.42, decay: 1.6, gain: 0.58 },
+      { freq: 659.25, start: 0.00, len: 0.42, decay: 2.2, gain: 0.36 },
+      { freq: 440.00, start: 0.52, len: 0.46, decay: 1.5, gain: 0.76 },
+      { freq: 554.37, start: 0.52, len: 0.46, decay: 1.5, gain: 0.60 },
+      { freq: 659.25, start: 0.52, len: 0.46, decay: 2.2, gain: 0.38 },
+      { freq: 880.00, start: 1.08, len: 0.85, decay: 3.0, gain: 0.42 },
     ],
   },
   breeze: {
-    duration: 1.95,
-    volume: 0.54,
-    intervalMs: 2800,
+    duration: 2.4,
+    volume: 0.56,
+    intervalMs: 3000,
     notes: [
-      { freq: 392.00, start: 0.00, len: 0.82, decay: 3.5, gain: 0.84 },
-      { freq: 493.88, start: 0.18, len: 0.82, decay: 3.5, gain: 0.82 },
-      { freq: 587.33, start: 0.36, len: 0.86, decay: 3.3, gain: 0.86 },
-      { freq: 783.99, start: 0.54, len: 1.05, decay: 2.9, gain: 0.88 },
-      { freq: 659.25, start: 0.92, len: 0.85, decay: 3.3, gain: 0.72 },
-      { freq: 587.33, start: 1.14, len: 0.78, decay: 3.8, gain: 0.65 },
+      { freq: 392.00, start: 0.00, len: 1.05, decay: 3.0, gain: 0.82 },
+      { freq: 493.88, start: 0.18, len: 1.05, decay: 3.0, gain: 0.84 },
+      { freq: 587.33, start: 0.36, len: 1.08, decay: 2.9, gain: 0.88 },
+      { freq: 783.99, start: 0.54, len: 1.25, decay: 2.6, gain: 0.90 },
+      { freq: 659.25, start: 0.96, len: 1.05, decay: 3.0, gain: 0.72 },
+      { freq: 587.33, start: 1.22, len: 1.00, decay: 3.2, gain: 0.68 },
+      { freq: 783.99, start: 1.48, len: 0.88, decay: 3.4, gain: 0.58 },
     ],
   },
 };
@@ -354,17 +360,25 @@ function createMelodyWavUrl(notes, durationSec = 1.6, volume = 0.52) {
       const note = notes[n];
       const dt = t - note.start;
       if (dt < 0 || dt > note.len) continue;
-      // Soft marimba / warm bell envelope (quick warm attack, smooth exponential decay)
-      const attack = Math.min(1, dt / 0.012);
-      const decay = Math.exp(-dt * (note.decay || 4.8));
-      const tailFade = Math.min(1, (note.len - dt) / 0.04);
+      // Rich 4-voice acoustic chime with warm fifth/octave shimmer and soft echo tap
+      const attack = Math.min(1, dt / 0.010);
+      const decay = Math.exp(-dt * (note.decay || 4.2));
+      const tailFade = Math.min(1, (note.len - dt) / 0.06);
       const env = attack * decay * tailFade;
       const fundamental = Math.sin(2 * Math.PI * note.freq * dt);
-      const shimmer = 0.22 * Math.sin(2 * Math.PI * note.freq * 2 * dt) * Math.exp(-dt * 8.5);
-      const warmth = 0.08 * Math.sin(2 * Math.PI * note.freq * 3 * dt) * Math.exp(-dt * 12);
-      sum += (fundamental + shimmer + warmth) * env * (note.gain || 1);
+      const octave = 0.28 * Math.sin(2 * Math.PI * note.freq * 2 * dt) * Math.exp(-dt * 6.5);
+      const warmth = 0.12 * Math.sin(2 * Math.PI * note.freq * 3 * dt) * Math.exp(-dt * 10.5);
+      const air = 0.06 * Math.sin(2 * Math.PI * note.freq * 1.5 * dt) * Math.exp(-dt * 9.0);
+      let voice = (fundamental + octave + warmth + air) * env * (note.gain || 1);
+      // Soft early-reflection room echo (+115ms)
+      const ed = dt - 0.115;
+      if (ed > 0) {
+        const eEnv = Math.min(1, ed / 0.015) * Math.exp(-ed * ((note.decay || 4.2) + 1.2));
+        voice += 0.18 * Math.sin(2 * Math.PI * note.freq * ed) * eEnv * (note.gain || 1);
+      }
+      sum += voice;
     }
-    const sample = Math.tanh(sum * volume * 1.1);
+    const sample = Math.tanh(sum * volume * 1.05);
     view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, sample)) * 32767, true);
   }
   return URL.createObjectURL(new Blob([buffer], { type: "audio/wav" }));
@@ -545,7 +559,9 @@ export function playRingback() {
   ringbackTimer = setInterval(pulse, 3000);
 }
 
-export function startRingtone() {
+export function startRingtone({ force = false } = {}) {
+  // Idempotent: avoid double-starting/stuttering if already ringing
+  if (ringTimer && !force) return;
   stopRingtone();
   stopRingback();
   ensureAlertAudio();

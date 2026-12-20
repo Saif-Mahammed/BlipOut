@@ -108,19 +108,29 @@ export default function NotificationBell({ dark = false }) {
 
   useEffect(() => {
     const ids = new Set(unread.map((n) => n.id));
-    const newCall = seen.current
-      ? unread.find((n) => !seen.current.has(n.id) && (n.type === "dispute_seller_call_reminder" || n.kind === "thela_call" || n.type === "thela_call" || n.data?.call === true))
+    const isLiveCallNote = (n) => (
+      n?.kind === "direct_call"
+      || n?.type === "direct_call"
+      || n?.kind === "thela_call"
+      || n?.type === "thela_call"
+      || n?.kind === "store_call"
+      || n?.type === "store_call"
+      || n?.data?.call === true
+    );
+    const newDisputeCall = seen.current
+      ? unread.find((n) => !seen.current.has(n.id) && (n.type === "dispute_seller_call_reminder" || n.kind === "dispute_seller_call_reminder"))
       : null;
-    if (newCall) {
+    if (newDisputeCall) {
       startRingtone();
       showSystemNotification(
-        { ...newCall, title: newCall.title || "Incoming Call · Aria" },
-        { requireInteraction: true, tag: `call-${newCall.id}` },
+        { ...newDisputeCall, title: newDisputeCall.title || "Incoming Call · Aria" },
+        { requireInteraction: true, tag: `call-${newDisputeCall.id}` },
       );
     }
     if (serverLoaded.current && seen.current) {
-      const fresh = unread.filter((n) => !seen.current.has(n.id));
-      if (fresh.length > 0 && !newCall) {
+      // Live calls are rung and shown exclusively by IncomingCallBanner (avoid double ring/toast)
+      const fresh = unread.filter((n) => !seen.current.has(n.id) && !isLiveCallNote(n));
+      if (fresh.length > 0 && !newDisputeCall) {
         playBeep(740, 180);
       }
       fresh.slice(0, 2).forEach((n) => {

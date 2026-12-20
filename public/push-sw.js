@@ -41,8 +41,20 @@ self.addEventListener("push", (event) => {
           ? "/store?tab=settlements&answerCall=1"
           : getNotificationUrl(data);
 
-  event.waitUntil(
-    self.registration.showNotification(title, {
+  event.waitUntil((async () => {
+    if (isCall) {
+      const openClients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      const hasFocused = openClients.some((c) => {
+        try {
+          return new URL(c.url).origin === self.location.origin && c.visibilityState === "visible" && c.focused;
+        } catch {
+          return false;
+        }
+      });
+      // When the user is already looking at BlipOut, IncomingCallBanner rings & shows the live Answer bar (avoid double alert)
+      if (hasFocused) return;
+    }
+    await self.registration.showNotification(title, {
       body: payload.body || "Open BlipOut to see the latest update.",
       icon: "/blipout-logo.png",
       badge: "/blipout-logo.png",
@@ -52,8 +64,8 @@ self.addEventListener("push", (event) => {
       vibrate: isCall ? [400, 150, 400, 150, 400, 150, 400] : [200, 100, 200],
       actions: isCall ? [{ action: "answer", title: "Answer Call" }, { action: "dismiss", title: "Dismiss" }] : [],
       data: { url: targetUrl },
-    }),
-  );
+    });
+  })());
 });
 
 self.addEventListener("notificationclick", (event) => {

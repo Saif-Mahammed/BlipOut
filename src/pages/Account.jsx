@@ -26,9 +26,8 @@ import { useShop } from "@/context/ShopContext";
 import { inr, pickUser } from "@/lib/normalize";
 import { api, errorMessage } from "@/lib/api";
 import { ARIA_CALL_FORMATTED, SUPPORTED_LANGUAGES, getSavedLanguage, setSavedLanguage, subscribeLanguage } from "@/lib/languages";
-import { RINGTONE_OPTIONS, getSelectedRingtone, previewRingtone } from "@/lib/voiceCall";
+import { RINGTONE_OPTIONS, getSelectedRingtone, openBlipOutDialer, previewRingtone } from "@/lib/voiceCall";
 import { Monogram, Btn } from "@/components/Primitives";
-import BlipOutDialerModal from "@/components/BlipOutDialerModal";
 
 const ROLE_LABELS = {
   customer: "Customer",
@@ -47,7 +46,6 @@ export default function Account() {
   const [savingProfile, setSavingProfile] = useState(false);
   const [myCallNumber, setMyCallNumber] = useState("");
   const [copiedNum, setCopiedNum] = useState(false);
-  const [dialerOpen, setDialerOpen] = useState(false);
   const [appLang, setAppLang] = useState(() => getSavedLanguage("en"));
   const [ringtoneId, setRingtoneId] = useState(() => getSelectedRingtone());
 
@@ -165,7 +163,7 @@ export default function Account() {
               {copiedNum ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
               {copiedNum ? "Copied" : "Copy"}
             </Btn>
-            <Btn className="h-9 bg-emerald-600 px-3 text-xs text-white hover:bg-emerald-700" onClick={() => setDialerOpen(true)}>
+            <Btn className="h-9 bg-emerald-600 px-3 text-xs text-white hover:bg-emerald-700" onClick={() => openBlipOutDialer()}>
               <Phone className="h-3.5 w-3.5" /> Open Dialer
             </Btn>
           </div>
@@ -213,8 +211,6 @@ export default function Account() {
           </div>
         </div>
       </div>
-
-      <BlipOutDialerModal open={dialerOpen} onClose={() => setDialerOpen(false)} />
 
       {isPlaceholderName && (
         <div className="rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-sm text-amber-900">

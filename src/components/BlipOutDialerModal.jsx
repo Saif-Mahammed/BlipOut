@@ -7,8 +7,10 @@ import {
   Copy,
   Delete,
   Loader2,
+  Maximize2,
   Mic,
   MicOff,
+  Minimize2,
   Music2,
   Phone,
   PhoneIncoming,
@@ -43,7 +45,20 @@ import {
 } from "@/lib/voiceCall";
 import AriaCallModal from "@/components/AriaCallModal";
 
-const DIAL_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"];
+const DIAL_KEYS = [
+  { digit: "1", letters: "" },
+  { digit: "2", letters: "ABC" },
+  { digit: "3", letters: "DEF" },
+  { digit: "4", letters: "GHI" },
+  { digit: "5", letters: "JKL" },
+  { digit: "6", letters: "MNO" },
+  { digit: "7", letters: "PQRS" },
+  { digit: "8", letters: "TUV" },
+  { digit: "9", letters: "WXYZ" },
+  { digit: "*", letters: "" },
+  { digit: "0", letters: "+" },
+  { digit: "#", letters: "" },
+];
 
 function formatNumber(raw) {
   const d = String(raw || "").replace(/\D/g, "").slice(0, 8);
@@ -83,9 +98,13 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
   const [ariaOpen, setAriaOpen] = useState(false);
   const [micIssue, setMicIssue] = useState(null);
   const [listenOnly, setListenOnly] = useState(false);
+  const [minimized, setMinimized] = useState(false);
+  const [hasRemoteVideo, setHasRemoteVideo] = useState(false);
+  const [videoFit, setVideoFit] = useState("contain"); // contain | cover (tablet-friendly default)
 
   const pcRef = useRef(null);
   const localStreamRef = useRef(null);
+  const remoteStreamRef = useRef(null);
   const remoteVideoRef = useRef(null);
   const remoteAudioRef = useRef(null);
   const localVideoRef = useRef(null);
@@ -157,12 +176,15 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
     if (localVideoRef.current) localVideoRef.current.srcObject = null;
     if (remoteVideoRef.current) remoteVideoRef.current.srcObject = null;
     if (remoteAudioRef.current) remoteAudioRef.current.srcObject = null;
+    remoteStreamRef.current = null;
     setCallState("idle");
     setActiveCall(null);
     setMuted(false);
     setCamOff(false);
     setCallSeconds(0);
     setListenOnly(false);
+    setMinimized(false);
+    setHasRemoteVideo(false);
   }, []);
 
   const flushPendingIce = useCallback(async (pc) => {
@@ -181,31 +203,82 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
     }
   }, []);
 
-  const createPeerConnection = useCallback((callId, iceServers, isVideo) => {
-    const pc = new RTCPeerConnection({ iceServers });
+  const attachRemoteMedia = useCallback(() => {
+    const stream = remoteStreamRef.current;
+    if (!stream) return;
+    if (remoteAudioRef.current) {
+      if (remoteAudioRef.current.srcObject !== stream) remoteAudioRef.current.srcObject = stream;
+      remoteAudioRef.current.muted = false;
+      remoteAudioRef.current.volume = 1;
+      remoteAudioRef.current.play?.().catch(() => null);
+    }
+    if (remoteVideoRef.current && stream.getVideoTracks().some((t) => t.readyState === "live")) {
+      if (remoteVideoRef.current.srcObject !== stream) remoteVideoRef.current.srcObject = stream;
+      remoteVideoRef.current.play?.().catch(() => null);
+    }
+  }, []);
+
+  const tuneSenderQuality = useCallback((pc) => {
+    if (!pc?.getSenders) return;
+    pc.getSenders().forEach((sender) => {
+      try {
+        if (!sender.track || !sender.getParameters || !sender.setParameters) return;
+        const params = sender.getParameters() || {};
+        if (!params.encodings || !params.encodings.length) params.encodings = [{}];
+        if (sender.track.kind === "audio") {
+          params.encodings[0].maxBitrate = 32_000;
+          params.encodings[0].priority = "high";
+          params.encodings[0].networkPriority = "high";
+        } else if (sender.track.kind === "video") {
+          params.encodings[0].maxBitrate = 500_000;
+          params.encodings[0].maxFramerate = 24;
+        }
+        sender.setParameters(params).catch(() => null);
+      } catch { /* ignore unsupported browsers */ }
+    });
+  }, []);
+
+  const createPeerConnection = useCallback((callId, iceServers) => {
+    const pc = new RTCPeerConnection({ iceServers, iceCandidatePoolSize: 2 });
     pc.onicecandidate = (event) => {
       if (event.candidate && callId) {
         api.sendCallSignal(callId, { signalType: "ice", payload: { candidate: event.candidate.toJSON() } }).catch(() => null);
       }
     };
     pc.ontrack = (event) => {
-      const stream = event.streams?.[0] || new MediaStream([event.track]);
-      if (remoteAudioRef.current) {
-        remoteAudioRef.current.srcObject = stream;
-        remoteAudioRef.current.muted = false;
-        remoteAudioRef.current.volume = 1;
-        remoteAudioRef.current.play?.().catch(() => null);
+      // Combine all incoming audio & video tracks into a single persistent MediaStream
+      // so separate Android/tablet audio & video tracks never overwrite each other.
+      if (!remoteStreamRef.current) {
+        remoteStreamRef.current = new MediaStream();
       }
-      if (isVideo && remoteVideoRef.current) {
-        remoteVideoRef.current.srcObject = stream;
-        remoteVideoRef.current.play?.().catch(() => null);
+      const combined = remoteStreamRef.current;
+      const incomingTrack = event.track;
+      if (incomingTrack) {
+        combined.getTracks().forEach((existing) => {
+          if (existing.kind === incomingTrack.kind && existing.id !== incomingTrack.id) {
+            try { combined.removeTrack(existing); } catch { /* ignore */ }
+          }
+        });
+        if (!combined.getTracks().some((t) => t.id === incomingTrack.id)) {
+          combined.addTrack(incomingTrack);
+        }
+        if (incomingTrack.kind === "video") {
+          setHasRemoteVideo(true);
+          incomingTrack.onunmute = () => {
+            setHasRemoteVideo(true);
+            attachRemoteMedia();
+          };
+          incomingTrack.onended = () => setHasRemoteVideo(false);
+        }
       }
+      attachRemoteMedia();
       setCallState("connected");
     };
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === "connected") {
         stopRingtone();
         stopRingback();
+        attachRemoteMedia();
         setCallState("connected");
       } else if (pc.connectionState === "failed") {
         toast.error("Call connection failed. Please try again.");
@@ -218,6 +291,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
       if (pc.iceConnectionState === "connected" || pc.iceConnectionState === "completed") {
         stopRingtone();
         stopRingback();
+        attachRemoteMedia();
         setCallState("connected");
       } else if (pc.iceConnectionState === "failed") {
         toast.error("Audio/video connection lost. Please retry.");
@@ -226,7 +300,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
     };
     pcRef.current = pc;
     return pc;
-  }, [cleanupCall]);
+  }, [attachRemoteMedia, cleanupCall]);
 
   const placeCall = async (targetDigits, requestedType = "audio", { allowListenOnly = false } = {}) => {
     const clean = String(targetDigits || digits).replace(/\D/g, "");
@@ -269,7 +343,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
         attachLocalPreview(stream);
       }
 
-      const pc = createPeerConnection(null, iceServers, wantVideo && !videoFallback);
+      const pc = createPeerConnection(null, iceServers);
       const localIceQueue = [];
       pc.onicecandidate = (event) => {
         if (!event.candidate) return;
@@ -284,8 +358,12 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
 
       if (stream) {
         stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+        tuneSenderQuality(pc);
       } else {
         pc.addTransceiver("audio", { direction: "recvonly" });
+      }
+      if (wantVideo && !videoFallback && (!stream || stream.getVideoTracks().length === 0)) {
+        pc.addTransceiver("video", { direction: "recvonly" });
       }
       const offer = await pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: wantVideo && !videoFallback });
       await pc.setLocalDescription(offer);
@@ -333,7 +411,6 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
       ]);
       let stream = null;
       let videoFallback = false;
-      let answeredListenOnly = false;
       try {
         const mediaRes = await acquireCallMedia({ video: isVideo, facingMode });
         stream = mediaRes.stream;
@@ -344,7 +421,6 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
         }
       } catch (mediaErr) {
         if (mediaErr?.name === "NotReadableError" || mediaErr?.name === "AbortError") {
-          answeredListenOnly = true;
           setCallType("audio");
           setListenOnly(true);
           toast.warning("Mic unavailable — answered listen-only.");
@@ -362,11 +438,15 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
       const offerSig = signals.find((s) => s.signal_type === "offer" && s.payload_json?.sdp);
       if (!offerSig) throw new Error("Call offer expired. Ask the caller to dial again.");
 
-      const pc = createPeerConnection(callObj.id, iceServers, isVideo && !videoFallback && !answeredListenOnly);
+      const pc = createPeerConnection(callObj.id, iceServers);
       if (stream) {
         stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+        tuneSenderQuality(pc);
       } else {
         pc.addTransceiver("audio", { direction: "recvonly" });
+      }
+      if (isVideo && (!stream || stream.getVideoTracks().length === 0)) {
+        pc.addTransceiver("video", { direction: "recvonly" });
       }
       await pc.setRemoteDescription(new RTCSessionDescription(offerSig.payload_json.sdp));
 
@@ -387,7 +467,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
       cleanupCall();
       toast.error(callErrorMessage(err));
     }
-  }, [attachLocalPreview, cleanupCall, createPeerConnection, facingMode, flushPendingIce]);
+  }, [attachLocalPreview, cleanupCall, createPeerConnection, facingMode, flushPendingIce, tuneSenderQuality]);
 
   const endCall = async (reject = false) => {
     const cid = activeCallRef.current?.id;
@@ -415,12 +495,17 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
     setFacingMode(nextMode);
     if (!localStreamRef.current || !pcRef.current) return;
     try {
-      const nextStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: nextMode } });
+      const nextStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: nextMode }, width: { ideal: 640 }, height: { ideal: 480 } },
+      });
       const newTrack = nextStream.getVideoTracks()[0];
       if (!newTrack) return;
       const sender = pcRef.current.getSenders().find((s) => s.track?.kind === "video");
       if (sender) await sender.replaceTrack(newTrack);
-      localStreamRef.current.getVideoTracks().forEach((t) => t.stop());
+      localStreamRef.current.getVideoTracks().forEach((t) => {
+        t.stop();
+        localStreamRef.current.removeTrack(t);
+      });
       localStreamRef.current.addTrack(newTrack);
       attachLocalPreview(localStreamRef.current);
     } catch {
@@ -510,7 +595,9 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
         }
       } catch { /* ignore transient poll error */ }
     };
-    const timer = window.setInterval(poll, 1500);
+    const pollMs = callState === "connected" ? 2500 : 600;
+    poll();
+    const timer = window.setInterval(poll, pollMs);
     return () => {
       active = false;
       window.clearInterval(timer);
@@ -564,14 +651,18 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
     return () => window.removeEventListener("keydown", onKeyDown);
   });
 
-  // Re-attach local preview if video ref mounts after stream acquired
+  // Re-attach local & remote media whenever layout/minimization/video state changes
   useEffect(() => {
-    if (localStreamRef.current && callType === "video") {
+    if (localStreamRef.current && (callType === "video" || hasRemoteVideo)) {
       attachLocalPreview(localStreamRef.current);
     }
-  }, [callState, callType, attachLocalPreview]);
+    attachRemoteMedia();
+  }, [callState, callType, hasRemoteVideo, minimized, attachLocalPreview, attachRemoteMedia]);
 
-  if (!open && !ariaOpen) return null;
+  const inCall = callState !== "idle";
+  const showModal = open && !minimized;
+  const showFloatingBar = inCall && minimized;
+  if (!showModal && !showFloatingBar && !ariaOpen) return null;
 
   const copyMyNumber = async () => {
     if (!myNumber) return;
@@ -607,14 +698,60 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
       || item.formatted.includes(q);
   });
 
-  const inCall = callState !== "idle";
-
   return (
     <>
-      {open && (
-        <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/55 p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label="BlipOut Phone Dialer">
-          <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />
-          <div className="flex max-h-[92dvh] w-full max-w-sm flex-col overflow-hidden rounded-t-3xl border border-[#3E352B] bg-[#1C1915] text-white shadow-2xl sm:rounded-3xl">
+      {/* Persistent hidden remote audio stays mounted even while minimized */}
+      <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />
+
+      {showFloatingBar && (
+        <div
+          role="region"
+          aria-label="Active call"
+          className="fixed bottom-[calc(env(safe-area-inset-bottom)+72px)] right-3 z-[75] flex max-w-[calc(100vw-1.5rem)] items-center gap-2.5 rounded-full border border-emerald-400/40 bg-[#1C1915]/95 px-3.5 py-2 text-white shadow-2xl backdrop-blur lg:bottom-6 lg:right-6"
+        >
+          <button
+            type="button"
+            onClick={() => setMinimized(false)}
+            className="flex min-w-0 items-center gap-2 text-left"
+            aria-label="Expand call"
+          >
+            <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-400 animate-pulse" />
+            <span className="max-w-32 truncate text-xs font-semibold">{activeCall?.peer_name || "On Call"}</span>
+            <span className="font-mono text-[11px] text-emerald-300">
+              {callState === "connected" ? formatTimer(callSeconds) : "Calling…"}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={toggleMute}
+            disabled={listenOnly}
+            aria-label={muted ? "Unmute" : "Mute"}
+            className={`grid h-8 w-8 shrink-0 place-items-center rounded-full disabled:opacity-40 ${listenOnly || muted ? "bg-white text-[#1C1915]" : "bg-white/15 text-white"}`}
+          >
+            {listenOnly || muted ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
+          </button>
+          <button
+            type="button"
+            onClick={() => setMinimized(false)}
+            aria-label="Maximize call"
+            className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/15 text-white hover:bg-white/25"
+          >
+            <Maximize2 className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => endCall(false)}
+            aria-label="End call"
+            className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-rose-600 text-white hover:bg-rose-700"
+          >
+            <PhoneOff className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {showModal && (
+        <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/55 backdrop-blur-[2px] p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label="BlipOut Phone Dialer">
+          <div className={`flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-[#3E352B] bg-gradient-to-b from-[#231F1A] to-[#161310] text-white shadow-2xl sm:rounded-3xl ${inCall && (callType === "video" || hasRemoteVideo) ? "max-w-2xl" : "max-w-sm"}`}>
             {/* Header */}
             <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
               <div>
@@ -637,6 +774,17 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                 </div>
               </div>
               <div className="flex items-center gap-1.5">
+                {inCall && (
+                  <button
+                    type="button"
+                    onClick={() => setMinimized(true)}
+                    aria-label="Minimize call to keep browsing"
+                    title="Minimize & keep talking"
+                    className="grid h-9 w-9 place-items-center rounded-full bg-white/10 text-[#D8CBB8] hover:bg-white/20"
+                  >
+                    <Minimize2 className="h-4 w-4" />
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setShowTones((v) => !v)}
@@ -649,12 +797,15 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                 <button
                   type="button"
                   onClick={async () => {
-                    if (inCall) await endCall(callState === "incoming");
+                    if (inCall) {
+                      setMinimized(true);
+                      return;
+                    }
                     setMicIssue(null);
                     setShowTones(false);
                     onClose();
                   }}
-                  aria-label="Close dialer"
+                  aria-label={inCall ? "Minimize call" : "Close dialer"}
                   className="grid h-9 w-9 place-items-center rounded-full bg-white/10 text-white hover:bg-white/20"
                 >
                   <X className="h-4 w-4" />
@@ -686,29 +837,65 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
 
             {inCall ? (
               <div className="relative flex flex-1 flex-col items-center justify-between p-6">
-                {callType === "video" ? (
-                  <div className="relative w-full overflow-hidden rounded-2xl bg-black" style={{ height: 340 }}>
-                    <video ref={remoteVideoRef} autoPlay playsInline className="h-full w-full object-cover" />
-                    <video ref={localVideoRef} autoPlay muted playsInline className="absolute bottom-3 right-3 h-28 w-20 rounded-xl border border-white/40 bg-[#14110E] object-cover shadow-lg" />
-                    <div className="absolute left-3 top-3 rounded-full bg-black/60 px-3 py-1 text-xs font-semibold text-white">
-                      {callState === "calling" && "Calling…"}
-                      {callState === "connecting" && "Connecting…"}
-                      {callState === "connected" && formatTimer(callSeconds)}
+                {callType === "video" || hasRemoteVideo ? (
+                  <div className="relative w-full overflow-hidden rounded-2xl bg-black aspect-[4/3] sm:aspect-video max-h-[60dvh]">
+                    <video
+                      ref={remoteVideoRef}
+                      autoPlay
+                      playsInline
+                      className={`h-full w-full ${videoFit === "cover" ? "object-cover" : "object-contain"}`}
+                    />
+                    {!hasRemoteVideo && (
+                      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-black/55 text-center">
+                        <Loader2 className="h-6 w-6 animate-spin text-[#D8CBB8]" />
+                        <p className="mt-2 text-xs text-white/80">Waiting for other person&apos;s camera…</p>
+                      </div>
+                    )}
+                    <video
+                      ref={localVideoRef}
+                      autoPlay
+                      muted
+                      playsInline
+                      className={`absolute bottom-3 right-3 h-28 w-24 sm:h-32 sm:w-28 rounded-xl border border-white/40 bg-[#14110E] object-cover shadow-lg ${facingMode === "user" ? "-scale-x-100" : ""}`}
+                    />
+                    <div className="absolute left-3 top-3 flex items-center gap-2">
+                      <span className="rounded-full bg-black/65 px-3 py-1 text-xs font-semibold text-white backdrop-blur">
+                        {callState === "calling" && "Calling…"}
+                        {callState === "connecting" && "Connecting…"}
+                        {callState === "connected" && formatTimer(callSeconds)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setVideoFit((f) => (f === "contain" ? "cover" : "contain"))}
+                        className="rounded-full bg-black/65 px-2.5 py-1 text-[10px] font-semibold text-[#D8CBB8] backdrop-blur hover:bg-black/80"
+                      >
+                        {videoFit === "contain" ? "Fill" : "Fit"}
+                      </button>
                     </div>
                   </div>
                 ) : (
-                  <div className="my-10 flex flex-col items-center text-center">
+                  <div className="my-8 flex flex-col items-center text-center">
                     <div className="relative grid h-28 w-28 place-items-center">
                       {(callState === "calling" || callState === "connecting") && (
                         <span className="absolute inset-0 animate-ping rounded-full bg-emerald-400/25" />
                       )}
-                      <div className="relative grid h-24 w-24 place-items-center rounded-full bg-gradient-to-br from-[#D8CBB8] to-[#8C6D46] text-[#1C1915]">
+                      {callState === "connected" && (
+                        <span className="absolute inset-0 rounded-full ring-2 ring-emerald-400/40 animate-pulse" />
+                      )}
+                      <div className="relative grid h-24 w-24 place-items-center rounded-full bg-gradient-to-br from-[#E6DAC8] to-[#8C6D46] text-[#1C1915] shadow-xl">
                         <Phone className="h-9 w-9" />
                       </div>
                     </div>
                     <h3 className="mt-5 text-xl font-bold">{activeCall?.peer_name || "BlipOut Call"}</h3>
                     <p className="mt-1 font-mono text-xs text-[#D8CBB8]">{activeCall?.peer_formatted || formatNumber(digits)}</p>
-                    <p className="mt-2 text-xs text-emerald-300">
+                    <p className="mt-2 flex items-center gap-1.5 text-xs text-emerald-300">
+                      {callState === "connected" && (
+                        <span className="inline-flex h-3 items-end gap-0.5" aria-hidden="true">
+                          <span className="h-1.5 w-0.5 animate-pulse rounded-full bg-emerald-400" />
+                          <span className="h-3 w-0.5 animate-pulse rounded-full bg-emerald-400 [animation-delay:120ms]" />
+                          <span className="h-2 w-0.5 animate-pulse rounded-full bg-emerald-400 [animation-delay:240ms]" />
+                        </span>
+                      )}
                       {callState === "calling" && "Ringing…"}
                       {callState === "incoming" && "Incoming call…"}
                       {callState === "connecting" && "Connecting audio…"}
@@ -864,18 +1051,23 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                     </div>
 
                     {/* Keypad */}
-                    <div className="grid grid-cols-3 gap-2">
-                      {DIAL_KEYS.map((k) => (
+                    <div className="grid grid-cols-3 gap-2.5">
+                      {DIAL_KEYS.map(({ digit, letters }) => (
                         <button
-                          key={k}
+                          key={digit}
                           type="button"
                           onClick={() => {
-                            if (k === "*" || k === "#") return;
-                            setDigits((d) => (d.length < 8 ? d + k : d));
+                            if (digit === "*" || digit === "#") return;
+                            setDigits((d) => (d.length < 8 ? d + digit : d));
                           }}
-                          className="h-12 rounded-2xl bg-white/10 text-lg font-semibold text-white transition hover:bg-white/20 active:scale-95"
+                          className="flex h-14 flex-col items-center justify-center rounded-2xl border border-white/5 bg-white/10 text-white transition hover:bg-white/20 active:scale-95"
                         >
-                          {k}
+                          <span className="text-xl font-semibold leading-none">{digit}</span>
+                          {letters ? (
+                            <span className="mt-0.5 text-[9px] font-medium tracking-[0.18em] text-[#D8CBB8]/75">{letters}</span>
+                          ) : (
+                            <span className="mt-0.5 h-2.5" aria-hidden="true" />
+                          )}
                         </button>
                       ))}
                     </div>
