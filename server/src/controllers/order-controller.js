@@ -96,7 +96,10 @@ export async function getOrders(req, res) {
   );
 
   if (isStoreOwner && req.query.storeId) {
-    const list = Array.isArray(data?.data) ? data.data : data;
+    const rawList = Array.isArray(data?.data) ? data.data : data;
+    const list = Array.isArray(rawList)
+      ? rawList.map((row) => ({ ...row, customer_phone: null }))
+      : rawList;
     return res.json({
       success: true,
       data: list,
@@ -143,10 +146,13 @@ export async function getOrderDetails(req, res) {
       }))
     : null;
 
+  const safeOrder = req.auth.profile.default_role === "store_owner"
+    ? { ...order, customer_phone: null }
+    : order;
   res.json({
     success: true,
     data: {
-      order: { ...order, ...(refund ? { refund } : {}), ...(buyerProtection ? { buyerProtection } : {}) },
+      order: { ...safeOrder, ...(refund ? { refund } : {}), ...(buyerProtection ? { buyerProtection } : {}) },
       items: itemResult.rows,
       proofs: proofResult.rows,
       comments: commentResult.rows,

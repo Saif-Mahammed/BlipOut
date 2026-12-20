@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Phone, Clock3, Bike } from "lucide-react";
+import { Clock3, Bike } from "lucide-react";
 import { api, errorMessage } from "@/lib/api";
 import { inr, toOrder } from "@/lib/normalize";
 import { StatusBadge, EmptyState, ErrorState, Btn } from "@/components/Primitives";
@@ -104,10 +104,9 @@ const OrderCard = ({ o, onChanged, drivers = [] }) => {
         <div className="min-w-0 flex-1 space-y-1">{items.length ? items.map((i, index) => <p key={`${i.name}-${index}`} className="text-slate-700"><span className="font-medium">{i.qty} ×</span> {i.name}</p>) : <p className="text-slate-500">Order items</p>}</div>
         <div className="shrink-0 text-right"><p className="text-[11px] text-slate-500">Order total</p><p className="mt-0.5 font-semibold tabular-nums text-slate-900">{inr(o.total)}</p></div>
       </div>
-      {(o.customerName || o.customerPhone || o.addressLabel) && (
+      {(o.customerName || o.addressLabel) && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-slate-600">
           {o.customerName && <span className="font-medium text-slate-800">{o.customerName}</span>}
-          {o.customerPhone && <a href={`tel:${o.customerPhone}`} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[#E5DDD0] bg-white px-2.5 hover:border-[#7C5E3C] hover:text-[#7C5E3C]"><Phone className="h-3.5 w-3.5" />Call customer</a>}
           {kind === "delivery" && o.addressLabel && <span className="w-full break-words text-slate-500">Customer location: {o.addressLabel}</span>}
         </div>
       )}

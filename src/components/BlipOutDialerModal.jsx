@@ -101,7 +101,7 @@ function formatTimer(sec) {
   return `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
 }
 
-export default function BlipOutDialerModal({ open, onClose, initialIncomingCall = null, initialNumber = null }) {
+export default function BlipOutDialerModal({ open, onClose, initialIncomingCall = null, initialNumber = null, initialStoreId = null, initialStoreName = null }) {
   const [tab, setTab] = useState("dial"); // dial | directory | recent
   const [myNumber, setMyNumber] = useState("");
   const [matrixCode, setMatrixCode] = useState("");
@@ -122,6 +122,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
   const [ringtoneId, setRingtoneId] = useState(() => getSelectedRingtone());
 
   const [digits, setDigits] = useState("");
+  const [targetStore, setTargetStore] = useState(null); // { id, name }
   const [lookup, setLookup] = useState(null);
   const [lookupError, setLookupError] = useState("");
   const [lookingUp, setLookingUp] = useState(false);
@@ -239,29 +240,18 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
   const loadDirectory = useCallback(async () => {
     setLoadingDir(true);
     try {
-      const res = await api.stores({});
-      const rows = Array.isArray(res?.stores) ? res.stores : Array.isArray(res?.data) ? res.data : [];
-      const mapped = rows
-        .map((s) => {
-          const rawNum = String(s.call_number || s.callNumber || "").replace(/\D/g, "");
-          if (rawNum.length !== 8) return null;
-          const isThela = String(s.vendor_type || s.vendorType || "").toUpperCase() === "THELA";
-          return {
-            id: s.id,
-            name: s.name || s.business_name || (isThela ? "Street Cart" : "Store"),
-            isThela,
-            callNumber: rawNum,
-            formatted: formatNumber(rawNum),
-            area: s.locality_name || s.area || "",
-          };
-        })
-        .filter(Boolean);
-      const seen = new Set();
-      setDirectory(mapped.filter((item) => {
-        if (seen.has(item.callNumber)) return false;
-        seen.add(item.callNumber);
-        return true;
-      }));
+      const res = await api.getCallDirectory();
+      const rows = Array.isArray(res?.items) ? res.items : Array.isArray(res) ? res : [];
+      setDirectory(rows.map((item) => ({
+        id: item.id,
+        storeId: item.storeId || null,
+        name: item.name || (item.isThela ? "Street Cart" : "Store"),
+        isThela: Boolean(item.isThela),
+        canCall: item.canCall !== false,
+        callNumber: item.callNumber || null,
+        formatted: item.formatted || null,
+        area: item.area || "",
+      })));
     } catch { /* ignore */ } finally {
       setLoadingDir(false);
     }
@@ -481,21 +471,50 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
     return pc;
   }, [attachRemoteMedia, cleanupCall]);
 
-  const placeCall = async (targetDigits, requestedType = "audio", { allowListenOnly = false } = {}) => {
+  const placeCall = async (targetDigits, requestedType = "audio", { allowListenOnly = false, storeId = null } = {}) => {
+    const resolvedStoreId = storeId || (!targetDigits && targetStore?.id ? targetStore.id : null);
     const clean = String(targetDigits || digits).replace(/\D/g, "");
-    if (clean.length !== 8) {
+    if (!resolvedStoreId && clean.length !== 8) {
       toast.error("Enter an 8-digit BlipOut number.");
       return;
     }
-    if (clean === ARIA_CALL_NUMBER) {
+    if (!resolvedStoreId && clean === ARIA_CALL_NUMBER) {
       setAriaOpen(true);
       return;
     }
     if (callState !== "idle") return;
 
+    // Pre-check server-side eligibility BEFORE touching microphone/camera!
+    try {
+      if (resolvedStoreId) {
+        const elig = await api.getStoreCallEligibility(resolvedStoreId);
+        if (!elig?.canCall) {
+          toast.error(elig?.reason || "Place an order with this store to unlock calling.");
+          return;
+        }
+      } else {
+        const elig = await api.lookupCallNumber(clean, coordsRef.current);
+        if (elig?.isAria) {
+          setAriaOpen(true);
+          return;
+        }
+        if (elig?.canCall === false) {
+          toast.error(elig?.reason || "This call is not allowed right now.");
+          return;
+        }
+        if (elig?.requiresReason && !callReasonCode) {
+          toast.error("Select a specified reason before calling another customer.");
+          return;
+        }
+      }
+    } catch (err) {
+      toast.error(callErrorMessage(err));
+      return;
+    }
+
     setMicIssue(null);
     setCallSummary(null);
-    const wantVideo = !allowListenOnly && requestedType === "video";
+    const wantVideo = !allowListenOnly && !resolvedStoreId && requestedType === "video";
     setCallType(wantVideo ? "video" : "audio");
     setListenOnly(allowListenOnly);
     try {
@@ -550,7 +569,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
 
       setCallState("calling");
       const res = await api.dialCall({
-        toNumber: clean,
+        ...(resolvedStoreId ? { storeId: resolvedStoreId } : { toNumber: clean }),
         callType: wantVideo && !videoFallback ? "video" : "audio",
         offer,
         lat: coordsRef.current?.lat,
@@ -574,7 +593,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
       cleanupCall();
       const msg = callErrorMessage(err);
       if (!allowListenOnly && (err?.name === "NotReadableError" || err?.name === "AbortError")) {
-        setMicIssue({ targetDigits: clean, requestedType, message: msg });
+        setMicIssue({ targetDigits: clean, storeId: resolvedStoreId, requestedType, message: msg });
       }
       toast.error(msg);
     }
@@ -700,6 +719,31 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
   useEffect(() => {
     if (!open) return;
     loadInfo();
+    if (initialStoreId) {
+      setTargetStore({ id: initialStoreId, name: initialStoreName || "Store" });
+      setDigits("");
+      setTab("dial");
+      setLookingUp(true);
+      setLookupError("");
+      api.getStoreCallEligibility(initialStoreId)
+        .then((res) => setLookup({
+          isAria: false,
+          isStoreTarget: true,
+          storeId: initialStoreId,
+          name: res?.storeName || initialStoreName || "Store",
+          role: "store_owner",
+          roleLabel: "Verified Store",
+          canCall: Boolean(res?.canCall),
+          canVideo: false,
+          remainingCalls: res?.remainingCalls,
+          reason: res?.reason || null,
+          callNumber: null,
+        }))
+        .catch((e) => { setLookup(null); setLookupError(callErrorMessage(e)); })
+        .finally(() => setLookingUp(false));
+      return;
+    }
+    setTargetStore(null);
     if (initialNumber) {
       const clean = String(initialNumber).replace(/\D/g, "").slice(0, 8);
       if (clean) {
@@ -707,7 +751,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
         setTab("dial");
       }
     }
-  }, [open, initialNumber, loadInfo]);
+  }, [open, initialNumber, initialStoreId, initialStoreName, loadInfo]);
 
   // Auto-answer when opened from global IncomingCallBanner
   useEffect(() => {
@@ -718,6 +762,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
 
   // Live lookup when 8 digits entered
   useEffect(() => {
+    if (targetStore) return undefined;
     const clean = digits.replace(/\D/g, "");
     if (clean.length !== 8) {
       setLookup(null);
@@ -732,7 +777,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
       .catch((e) => { if (!cancelled) { setLookup(null); setLookupError(callErrorMessage(e)); } })
       .finally(() => { if (!cancelled) setLookingUp(false); });
     return () => { cancelled = true; };
-  }, [digits]);
+  }, [digits, targetStore]);
 
   // Poll signaling while in an active/calling/connecting call
   useEffect(() => {
@@ -901,17 +946,17 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
   const missedCount = history.filter((h) => h.direction === "incoming" && (h.status === "missed" || h.status === "rejected")).length;
   const storeDirCount = directory.filter((d) => !d.isThela).length;
   const thelaDirCount = directory.filter((d) => d.isThela).length;
-  const starredDirCount = directory.filter((d) => isFavorite(d.callNumber)).length;
+  const starredDirCount = directory.filter((d) => d.callNumber && isFavorite(d.callNumber)).length;
   const filteredDir = directory.filter((item) => {
     if (dirFilter === "store" && item.isThela) return false;
     if (dirFilter === "thela" && !item.isThela) return false;
-    if (dirFilter === "starred" && !isFavorite(item.callNumber)) return false;
+    if (dirFilter === "starred" && (!item.callNumber || !isFavorite(item.callNumber))) return false;
     const q = dirSearch.trim().toLowerCase();
     if (!q) return true;
     return item.name.toLowerCase().includes(q)
       || item.area.toLowerCase().includes(q)
-      || item.callNumber.includes(q.replace(/\D/g, ""))
-      || item.formatted.includes(q);
+      || (item.callNumber && item.callNumber.includes(q.replace(/\D/g, "")))
+      || (item.formatted && item.formatted.includes(q));
   });
 
   const handlePasteDigits = (e) => {
@@ -1278,14 +1323,14 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                     <div className="mt-2.5 flex gap-2">
                       <button
                         type="button"
-                        onClick={() => placeCall(micIssue.targetDigits, micIssue.requestedType)}
+                        onClick={() => placeCall(micIssue.targetDigits, micIssue.requestedType, { storeId: micIssue.storeId || null })}
                         className="flex-1 rounded-full bg-white/15 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-white/25"
                       >
                         Retry Mic
                       </button>
                       <button
                         type="button"
-                        onClick={() => placeCall(micIssue.targetDigits, "audio", { allowListenOnly: true })}
+                        onClick={() => placeCall(micIssue.targetDigits, "audio", { allowListenOnly: true, storeId: micIssue.storeId || null })}
                         className="flex-1 rounded-full bg-amber-500 px-3 py-1.5 text-[11px] font-semibold text-[#1C1915] hover:bg-amber-400"
                       >
                         Call Listen-Only
@@ -1320,6 +1365,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                       >
                         <Phone className="h-3 w-3" /> Call Again
                       </button>
+                      {callSummary.callNumber && (
                       <button
                         type="button"
                         onClick={() => toggleFavorite(callSummary)}
@@ -1328,6 +1374,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                         <Star className={`h-3 w-3 ${isFavorite(callSummary.callNumber) ? "fill-current" : ""}`} />
                         {isFavorite(callSummary.callNumber) ? "Saved" : "Star"}
                       </button>
+                      )}
                     </div>
                   </div>
                 )}
@@ -1376,7 +1423,9 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                       className="mb-2 flex min-h-14 flex-col items-center justify-center rounded-2xl bg-black/30 px-3 py-2 focus:outline-none focus:ring-1 focus:ring-[#D8CBB8]/40"
                     >
                       <p className="font-mono text-2xl font-bold tracking-wider text-white">
-                        {digits ? formatNumber(digits) : <span className="text-sm font-sans font-normal text-white/40">Enter or paste 8-digit number</span>}
+                        {targetStore
+                          ? <span className="font-sans text-lg">{targetStore.name}</span>
+                          : digits ? formatNumber(digits) : <span className="text-sm font-sans font-normal text-white/40">Enter or paste 8-digit number</span>}
                       </p>
                       {lookingUp && <p className="mt-0.5 flex items-center gap-1 text-[11px] text-[#D8CBB8]"><Loader2 className="h-3 w-3 animate-spin" /> Finding user…</p>}
                       {!lookingUp && lookup && (
@@ -1386,7 +1435,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                               {lookup.name} · {lookup.roleLabel}
                               {typeof lookup.remainingCalls === "number" && lookup.canCall !== false ? ` · ${lookup.remainingCalls} left` : ""}
                             </p>
-                            {!lookup.isAria && (
+                            {!lookup.isAria && lookup.callNumber && (
                               <button
                                 type="button"
                                 onClick={() => toggleFavorite(lookup)}
@@ -1462,7 +1511,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                       <button
                         type="button"
                         onClick={() => placeCall(digits, "video")}
-                        disabled={digits.replace(/\D/g, "").length !== 8 || (lookup && !lookup.canVideo)}
+                        disabled={Boolean(targetStore) || digits.replace(/\D/g, "").length !== 8 || (lookup && !lookup.canVideo)}
                         title={lookup && !lookup.canVideo ? "Video calls are only available with live Street Carts (Thelas) and Delivery Partners" : "Start video call"}
                         className="flex h-12 items-center justify-center gap-1.5 rounded-full bg-indigo-600 text-xs font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-40"
                       >
@@ -1470,15 +1519,18 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                       </button>
                       <button
                         type="button"
-                        onClick={() => placeCall(digits, "audio")}
-                        disabled={digits.replace(/\D/g, "").length !== 8 || (lookup && lookup.canCall === false) || (lookup?.requiresReason && !callReasonCode)}
+                        onClick={() => placeCall(targetStore ? "" : digits, "audio", { storeId: targetStore?.id || null })}
+                        disabled={(!targetStore && digits.replace(/\D/g, "").length !== 8) || (lookup && lookup.canCall === false) || (lookup?.requiresReason && !callReasonCode)}
                         className="flex h-12 items-center justify-center gap-1.5 rounded-full bg-emerald-600 text-xs font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-40"
                       >
                         <Phone className="h-4 w-4" /> Voice
                       </button>
                       <button
                         type="button"
-                        onClick={() => setDigits((d) => d.slice(0, -1))}
+                        onClick={() => {
+                          if (targetStore) { setTargetStore(null); setLookup(null); return; }
+                          setDigits((d) => d.slice(0, -1));
+                        }}
                         aria-label="Backspace"
                         className="flex h-12 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20"
                       >
@@ -1538,9 +1590,9 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                           <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading stores &amp; carts…
                         </div>
                       ) : filteredDir.length === 0 ? (
-                        <p className="py-8 text-center text-xs text-white/50">No matching stores or street carts with a call number.</p>
+                        <p className="py-8 text-center text-xs text-white/50">Place an order with a store to unlock calling it here, or move within 200m of a live street cart.</p>
                       ) : filteredDir.map((item) => (
-                        <div key={item.callNumber} className="flex items-center justify-between gap-2 rounded-2xl bg-white/5 px-3 py-2.5">
+                        <div key={item.storeId || item.callNumber || item.id} className="flex items-center justify-between gap-2 rounded-2xl bg-white/5 px-3 py-2.5">
                           <div className="min-w-0">
                             <p className="truncate text-xs font-semibold text-white">
                               {item.name}
@@ -1549,19 +1601,26 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                               </span>
                             </p>
                             <p className="truncate font-mono text-[10px] text-[#D8CBB8]">
-                              {item.isThela ? `${item.formatted} · within 200m` : "Order to unlock call"}{item.area ? ` · ${item.area}` : ""}
+                              {item.isThela ? `${item.formatted} · within 200m` : "Active order · Verified store"}{item.area ? ` · ${item.area}` : ""}
                             </p>
                           </div>
                           <div className="flex shrink-0 items-center gap-1">
+                            {item.callNumber && (
+                              <button
+                                type="button"
+                                onClick={() => toggleFavorite(item)}
+                                aria-label={isFavorite(item.callNumber) ? `Unstar ${item.name}` : `Star ${item.name}`}
+                                className={`grid h-8 w-8 place-items-center rounded-full ${isFavorite(item.callNumber) ? "bg-amber-400/20 text-amber-300" : "bg-white/5 text-white/50 hover:text-amber-300"}`}
+                              >
+                                <Star className={`h-3.5 w-3.5 ${isFavorite(item.callNumber) ? "fill-current" : ""}`} />
+                              </button>
+                            )}
                             <button
                               type="button"
-                              onClick={() => toggleFavorite(item)}
-                              aria-label={isFavorite(item.callNumber) ? `Unstar ${item.name}` : `Star ${item.name}`}
-                              className={`grid h-8 w-8 place-items-center rounded-full ${isFavorite(item.callNumber) ? "bg-amber-400/20 text-amber-300" : "bg-white/5 text-white/50 hover:text-amber-300"}`}
+                              onClick={() => placeCall(item.isThela ? item.callNumber : "", "audio", { storeId: item.isThela ? null : (item.storeId || item.id) })}
+                              className="grid h-8 w-8 place-items-center rounded-full bg-emerald-600/85 text-white hover:bg-emerald-600"
+                              aria-label={`Voice call ${item.name}`}
                             >
-                              <Star className={`h-3.5 w-3.5 ${isFavorite(item.callNumber) ? "fill-current" : ""}`} />
-                            </button>
-                            <button type="button" onClick={() => placeCall(item.callNumber, "audio")} className="grid h-8 w-8 place-items-center rounded-full bg-emerald-600/85 text-white hover:bg-emerald-600" aria-label={`Voice call ${item.name}`}>
                               <Phone className="h-3.5 w-3.5" />
                             </button>
                             {item.isThela && (

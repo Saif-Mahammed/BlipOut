@@ -123,6 +123,7 @@ function MainAppContent() {
   const { pathname } = useLocation();
   const [dialerOpen, setDialerOpen] = useState(false);
   const [dialerPreset, setDialerPreset] = useState(null);
+  const [dialerStore, setDialerStore] = useState(null);
   const [dialerIncoming, setDialerIncoming] = useState(null);
   const [dialerAllowed, setDialerAllowed] = useState(false);
   const showCustomerUi = !isAuthed || role === "customer";
@@ -147,6 +148,7 @@ function MainAppContent() {
 
   useEffect(() => subscribeOpenDialer((opts) => {
     setDialerPreset(opts?.number ? String(opts.number) : null);
+    setDialerStore(opts?.storeId ? { id: String(opts.storeId), name: opts?.storeName || "Store" } : null);
     if (opts?.incomingCall) setDialerIncoming(opts.incomingCall);
     setDialerOpen(true);
   }), []);
@@ -201,8 +203,10 @@ function MainAppContent() {
           <BlipOutDialerModal
             open={dialerOpen}
             initialNumber={dialerPreset}
+            initialStoreId={dialerStore?.id || null}
+            initialStoreName={dialerStore?.name || null}
             initialIncomingCall={dialerIncoming}
-            onClose={() => { setDialerOpen(false); setDialerPreset(null); setDialerIncoming(null); }}
+            onClose={() => { setDialerOpen(false); setDialerPreset(null); setDialerStore(null); setDialerIncoming(null); }}
           />
         )}
         {showCustomerUi && <Onboarding />}

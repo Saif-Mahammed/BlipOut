@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { toast } from "sonner";
-import { Navigation, MapPin, Radio, MessageCircleQuestion, Clock, Search, Phone } from "lucide-react";
+import { Navigation, MapPin, Radio, MessageCircleQuestion, Clock, Search, Phone, Lock } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/context/AuthContext";
 import { useShop } from "@/context/ShopContext";
@@ -50,7 +50,8 @@ const AskStore = ({ s }) => {
   };
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-card">
-      <p className="flex items-center gap-2 text-sm font-semibold text-slate-900"><MessageCircleQuestion className="h-4 w-4" />Ask the store</p>
+      <p className="flex items-center gap-2 text-sm font-semibold text-slate-900"><MessageCircleQuestion className="h-4 w-4" />Ask Aria about this store</p>
+      <p className="mt-1 text-xs text-slate-500">Aria answers first from store catalog &amp; hours. Stock questions are relayed without sharing your number.</p>
       <label htmlFor="ask-store" className="sr-only">Your question</label>
       <textarea id="ask-store" data-testid="ask-store-input" value={q} onChange={(e) => setQ(e.target.value)} maxLength={1000} rows={2} placeholder="Stock, timings, delivery…" className="mt-3 w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm outline-none focus:border-slate-400 focus:bg-white" />
       <Btn data-testid="ask-store-send" disabled={busy || q.trim().length < 3} onClick={send} className="mt-2 h-10 w-full">{busy ? "Sending…" : "Send question"}</Btn>
@@ -192,9 +193,32 @@ export default function StorePage() {
   const [reviews, setReviews] = useState(false);
   const [thelaChatOpen, setThelaChatOpen] = useState(false);
   const [storeChatOpen, setStoreChatOpen] = useState(false);
+  const [storeContactAccess, setStoreContactAccess] = useState({ checked: false, canContact: false, reason: "" });
   const s = (stores.data || []).find((x) => String(x.id) === String(storeId)) || cachedStore(storeId);
   const thela = s?.vendorType === "thela";
   const products = useLoad(() => (s && !thela ? api.products({ storeId: s.id }).then((d) => asList(d, "products").map(toProduct)) : Promise.resolve([])), [s?.id, thela], Boolean(s && !thela));
+
+  useEffect(() => {
+    if (!isAuthed || !s?.id || thela) {
+      setStoreContactAccess({ checked: false, canContact: false, reason: "" });
+      return undefined;
+    }
+    let alive = true;
+    api.getStoreContactAccess(s.id)
+      .then((res) => {
+        if (alive) {
+          setStoreContactAccess({
+            checked: true,
+            canContact: Boolean(res?.canContact),
+            reason: res?.reason || "Place an order with this store to unlock calling and chat (stays open for 7 days after delivery).",
+          });
+        }
+      })
+      .catch(() => {
+        if (alive) setStoreContactAccess({ checked: true, canContact: false, reason: "Place an order with this store to unlock calling and chat (stays open for 7 days after delivery)." });
+      });
+    return () => { alive = false; };
+  }, [isAuthed, s?.id, thela]);
 
   const handleOrderSpecial = async (special, matchedProduct) => {
     if (matchedProduct) {
@@ -256,13 +280,25 @@ export default function StorePage() {
                 data-testid="store-chat-call"
                 variant="secondary"
                 onClick={() => {
-                  if (!isAuthed) return toast.error("Sign in to chat or call this store.");
+                  if (!isAuthed) return toast.error("Sign in and place an order to chat or call this store.");
+                  if (!storeContactAccess.canContact) {
+                    return toast.info(storeContactAccess.reason || "Place an order with this store to unlock calling and chat (stays open for 7 days after delivery).");
+                  }
                   setStoreChatOpen(true);
                 }}
                 className="h-11 px-5 text-sm"
               >
-                <Phone className="h-4 w-4 shrink-0" />
-                Chat / Call Store
+                {isAuthed && storeContactAccess.canContact ? (
+                  <>
+                    <Phone className="h-4 w-4 shrink-0" />
+                    Chat / Call Store
+                  </>
+                ) : (
+                  <>
+                    <Lock className="h-4 w-4 shrink-0" />
+                    Order to Chat &amp; Call
+                  </>
+                )}
               </Btn>
             )}
             {thela && <ThelaActions s={s} chatOpen={thelaChatOpen} setChatOpen={setThelaChatOpen} />}
@@ -286,7 +322,7 @@ export default function StorePage() {
         </aside>
       </div>
       {reviews && <StoreReviews store={s} open={reviews} onOpenChange={setReviews} />}
-      {!thela && (
+      {!thela && storeContactAccess.canContact && (
         <ThelaChatCallModal
           kind="store"
           open={storeChatOpen}
@@ -294,7 +330,6 @@ export default function StorePage() {
           mode="customer"
           peerId={s.id}
           peerName={s.name}
-          callNumber={s.callNumber}
         />
       )}
     </div>

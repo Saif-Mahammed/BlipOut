@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ImagePlus, Loader2, Mic, MicOff, Phone, PhoneIncoming, PhoneOff, Send, X } from "lucide-react";
+import { ImagePlus, Loader2, Lock, Mic, MicOff, Phone, PhoneIncoming, PhoneOff, Send, X } from "lucide-react";
 import { toast } from "sonner";
 import { api, errorMessage } from "@/lib/api";
 import {
@@ -30,6 +30,7 @@ export default function ThelaChatCallModal({
 }) {
   const [messages, setMessages] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [lockedReason, setLockedReason] = useState("");
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
@@ -149,6 +150,10 @@ export default function ThelaChatCallModal({
     // Unified calling: route every call through the single BlipOut Phone Dialer
     await endVoiceCall(false);
     onClose?.();
+    if (kind === "store") {
+      openBlipOutDialer({ storeId: mode === "vendor" ? storeId : peerId, storeName: peerName });
+      return;
+    }
     openBlipOutDialer({ number: callNumber || undefined });
   };
 
@@ -221,6 +226,7 @@ export default function ThelaChatCallModal({
       try {
         const list = await fetchThread();
         if (!active) return;
+        setLockedReason("");
         const textMessages = list.filter((m) => m.message_type === "text" || m.message_type === "image");
         setMessages(textMessages);
 
@@ -259,8 +265,13 @@ export default function ThelaChatCallModal({
             cleanupCall();
           }
         }
-      } catch {
-        // ignore transient poll errors
+      } catch (err) {
+        if (!active) return;
+        const code = err?.response?.data?.code || err?.code;
+        if (err?.response?.status === 403 || code === "STORE_ORDER_REQUIRED") {
+          setLockedReason(errorMessage(err) || "Place an order with this store to unlock chat and calling.");
+          setMessages([]);
+        }
       } finally {
         if (active) setLoading(false);
       }
@@ -342,7 +353,7 @@ export default function ThelaChatCallModal({
             <h3 className="truncate text-base font-bold text-[#1c1915]">{peerName}</h3>
           </div>
           <div className="flex items-center gap-2">
-            {callState === "idle" ? (
+            {callState === "idle" && !lockedReason && !(kind === "store" && mode === "vendor") ? (
               <button
                 type="button"
                 onClick={startVoiceCall}
@@ -436,6 +447,14 @@ export default function ThelaChatCallModal({
             <div className="flex h-full items-center justify-center text-sm text-[#7b6558]">
               <Loader2 className="mr-2 size-4 animate-spin" /> Loading messages…
             </div>
+          ) : lockedReason ? (
+            <div className="flex h-full flex-col items-center justify-center px-6 text-center">
+              <span className="mb-3 grid size-12 place-items-center rounded-full bg-[#f3e7db] text-[#7b6558]">
+                <Lock className="size-5" />
+              </span>
+              <p className="text-sm font-semibold text-[#1c1915]">Order required to chat or call</p>
+              <p className="mt-1.5 max-w-xs text-xs leading-5 text-[#7b6558]">{lockedReason}</p>
+            </div>
           ) : messages.length === 0 ? (
             <div className="flex h-full flex-col items-center justify-center text-center">
               <p className="text-sm font-semibold text-[#1c1915]">No messages yet</p>
@@ -482,6 +501,7 @@ export default function ThelaChatCallModal({
         </div>
 
         {/* Input */}
+        {!lockedReason && (
         <form onSubmit={handleSendText} className="flex items-center gap-2 border-t border-[#d8c7b8]/70 bg-white px-4 py-3">
           <input
             ref={photoInputRef}
@@ -517,6 +537,7 @@ export default function ThelaChatCallModal({
             {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
           </button>
         </form>
+        )}
       </div>
     </div>
   );

@@ -60,7 +60,7 @@ export async function listStoreInquiries(client, { actor, storeId }) {
   if (!ownership.rowCount || String(ownership.rows[0].owner_user_id) !== String(actor.profile.id)) throw new AppError("Store not found.", 404, "STORE_NOT_FOUND");
   const { rows } = await client.query(
     `select i.id, i.store_id, i.question, i.ai_reply, i.seller_reply, i.status, i.created_at, i.updated_at,
-            p.full_name as buyer_name, p.phone as buyer_phone
+            coalesce(nullif(p.full_name, ''), 'Customer') as buyer_name
        from store_inquiries i
        left join profiles p on p.id = i.buyer_id
       where i.store_id = $1

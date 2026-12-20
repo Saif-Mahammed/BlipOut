@@ -98,13 +98,7 @@ export default function StoreMessages({ storeId, inquiries, chatThreads = [], on
                     <div>
                       <p className="text-sm font-semibold text-slate-900">{sender}</p>
                       <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                        {inq.buyer_phone && (
-                          <a href={`tel:${inq.buyer_phone}`} className="inline-flex items-center gap-1 hover:text-slate-900 hover:underline">
-                            <Phone className="h-3 w-3" />
-                            {inq.buyer_phone}
-                          </a>
-                        )}
-                        {inq.created_at && <span>· {when(inq.created_at)}</span>}
+                        {inq.created_at && <span>{when(inq.created_at)}</span>}
                       </div>
                     </div>
                   </div>

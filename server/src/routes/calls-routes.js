@@ -11,6 +11,11 @@ import {
   moderateMessageText,
 } from "../services/moderation-service.js";
 import {
+  ORDER_REQUIRED_MSG,
+  findEligibleStoreOrder,
+  hasAnyEligibleOrderForCustomer,
+} from "../services/store-order-access.js";
+import {
   assertRazorpayConfigured,
   createRazorpayOrder,
   verifyRazorpaySignature,
@@ -254,29 +259,13 @@ async function evaluateCallEligibility({ caller, callee, requestedType = "audio"
     return { canCall: true, canVideo: true, requiresPass: false, remainingCalls: null, orderId: null, reason: null };
   }
 
-  // Customer <-> Store Owner: requires active order OR delivered within 7 days, capped at 24 calls / 24h per order
+  // Customer <-> Store Owner: requires genuinely placed order (paid or confirmed/active) OR delivered within 7 days, capped at 24 calls / 24h per order
   const isCustomerStore = (callerRole === "customer" && calleeRole === "store_owner")
     || (callerRole === "store_owner" && calleeRole === "customer");
   if (isCustomerStore) {
     const customerId = callerRole === "customer" ? caller.id : callee.id;
     const storeOwnerId = callerRole === "store_owner" ? caller.id : callee.id;
-    const orderRes = await query(
-      `select o.id, o.status
-         from orders o
-         join stores s on s.id = o.store_id
-        where o.user_id = $1
-          and s.owner_user_id = $2
-          and o.deleted_at is null
-          and o.status <> 'cancelled'
-          and (
-            o.status in ('pending','confirmed','accepted','preparing','ready_for_pickup','store_handoff','out_for_delivery')
-            or coalesce(o.delivered_at, o.updated_at) > now() - interval '7 days'
-          )
-        order by o.created_at desc
-        limit 1`,
-      [customerId, storeOwnerId],
-    );
-    const linkedOrder = orderRes.rows[0];
+    const linkedOrder = await findEligibleStoreOrder(query, { customerId, storeOwnerId });
     if (!linkedOrder) {
       return {
         canCall: false,
@@ -284,7 +273,7 @@ async function evaluateCallEligibility({ caller, callee, requestedType = "audio"
         requiresPass: false,
         remainingCalls: 0,
         orderId: null,
-        reason: "Place an order with this store to unlock calling (stays open for 7 days after delivery).",
+        reason: ORDER_REQUIRED_MSG,
       };
     }
     const countRes = await query(
@@ -471,23 +460,133 @@ router.get("/access", asyncHandler(async (req, res) => {
     );
     return res.json({ success: true, data: { showDialer: Boolean(r.rows[0]?.ok), role, hasActiveDelivery: Boolean(r.rows[0]?.ok) } });
   }
-  // Customer: show Dialer ONLY after placing an order, stop request, or reservation
-  const r = await query(
-    `select exists (
-        select 1 from orders
-        where user_id = $1 and deleted_at is null and status <> 'cancelled'
-          and (status in ('pending','confirmed','accepted','preparing','ready_for_pickup','store_handoff','out_for_delivery')
-            or coalesce(delivered_at, updated_at) > now() - interval '7 days')
-      ) or exists (
-        select 1 from thela_stop_requests
-        where customer_user_id = $1 and created_at > now() - interval '24 hours'
-      ) or exists (
-        select 1 from thela_reservations
-        where customer_user_id = $1 and (status = 'reserved' or created_at > now() - interval '7 days')
-      ) as ok`,
-    [userId],
+  // Customer: show Dialer ONLY after placing a real (paid/confirmed/active) order, stop request, or reservation
+  const ok = await hasAnyEligibleOrderForCustomer(query, userId);
+  res.json({ success: true, data: { showDialer: ok, role, hasActiveOrder: ok } });
+}));
+
+// Authenticated directory: shows ONLY stores with an eligible placed order (never exposing raw store numbers) + live street carts
+router.get("/directory", asyncHandler(async (req, res) => {
+  const userId = req.auth.profile.id;
+  const role = req.auth.profile.default_role;
+  const items = [];
+
+  if (role === "customer" || role === "admin") {
+    const storeSql = role === "admin"
+      ? `select s.id, s.business_name as name, coalesce(s.locality_name, s.city, '') as area, null::uuid as order_id
+           from stores s
+          where s.deleted_at is null and coalesce(s.vendor_type, 'SHOP') <> 'THELA'
+          order by s.business_name asc
+          limit 50`
+      : `select distinct on (s.id)
+                s.id,
+                s.business_name as name,
+                coalesce(s.locality_name, s.city, '') as area,
+                o.id as order_id
+           from orders o
+           join stores s on s.id = o.store_id
+          where o.user_id = $1
+            and o.deleted_at is null
+            and s.deleted_at is null
+            and o.status not in ('cancelled', 'delivery_failed', 'returned')
+            and (
+              o.payment_status = 'paid'
+              or o.status in ('confirmed', 'accepted', 'preparing', 'ready_for_pickup', 'store_handoff', 'out_for_delivery', 'delivered', 'disputed')
+            )
+            and (
+              o.status in ('pending', 'confirmed', 'accepted', 'preparing', 'ready_for_pickup', 'store_handoff', 'out_for_delivery', 'disputed')
+              or (o.status = 'delivered' and coalesce(o.delivered_at, o.updated_at) > now() - interval '7 days')
+            )
+          order by s.id, o.created_at desc
+          limit 40`;
+    const storeRes = await query(storeSql, role === "admin" ? [] : [userId]);
+    for (const row of storeRes.rows) {
+      items.push({
+        id: row.id,
+        storeId: row.id,
+        orderId: row.order_id,
+        name: row.name || "Store",
+        area: row.area || "",
+        isThela: false,
+        canCall: true,
+        callNumber: null,
+        formatted: null,
+      });
+    }
+
+    const thelaRes = await query(
+      `select p.id, coalesce(nullif(p.full_name, ''), 'Street Cart') as name,
+              coalesce(p.thela_area, p.thela_address, '') as area,
+              p.call_number
+         from profiles p
+        where p.default_role = 'thela_vendor'
+          and p.deleted_at is null
+          and p.call_number is not null
+          and coalesce(p.is_broadcasting, false) = true
+        order by p.broadcast_at desc nulls last
+        limit 30`,
+    );
+    for (const row of thelaRes.rows) {
+      items.push({
+        id: row.id,
+        storeId: null,
+        name: row.name,
+        area: row.area,
+        isThela: true,
+        canCall: true,
+        callNumber: row.call_number,
+        formatted: formatCallNumber(row.call_number),
+      });
+    }
+  }
+
+  res.json({ success: true, data: { items } });
+}));
+
+// Check whether the signed-in user has unlocked calling & chat with a specific store
+router.get("/store-eligibility/:storeId", asyncHandler(async (req, res) => {
+  const { storeId } = req.params;
+  if (!UUID_RE.test(storeId)) throw new AppError("Invalid store ID.", 400, "INVALID_STORE_ID");
+  const storeRes = await query(
+    "select id, owner_user_id, business_name from stores where id = $1 and deleted_at is null",
+    [storeId],
   );
-  res.json({ success: true, data: { showDialer: Boolean(r.rows[0]?.ok), role, hasActiveOrder: Boolean(r.rows[0]?.ok) } });
+  const store = storeRes.rows[0];
+  if (!store) throw new AppError("Store not found.", 404, "STORE_NOT_FOUND");
+  if (req.auth.profile.default_role === "admin") {
+    return res.json({ success: true, data: { canCall: true, canChat: true, orderId: null, storeName: store.business_name, remainingCalls: null, reason: null } });
+  }
+  const linkedOrder = await findEligibleStoreOrder(query, { customerId: req.auth.profile.id, storeId: store.id });
+  if (!linkedOrder) {
+    return res.json({
+      success: true,
+      data: {
+        canCall: false,
+        canChat: false,
+        orderId: null,
+        storeName: store.business_name,
+        remainingCalls: 0,
+        reason: ORDER_REQUIRED_MSG,
+      },
+    });
+  }
+  const countRes = await query(
+    "select count(*)::int as cnt from voice_calls where order_id = $1 and created_at > now() - interval '24 hours'",
+    [linkedOrder.id],
+  );
+  const remaining = Math.max(0, ORDER_CALL_24H_LIMIT - Number(countRes.rows[0]?.cnt || 0));
+  res.json({
+    success: true,
+    data: {
+      canCall: remaining > 0,
+      canChat: true,
+      orderId: linkedOrder.id,
+      orderStatus: linkedOrder.status,
+      storeName: store.business_name,
+      remainingCalls: remaining,
+      reason: remaining > 0 ? null : `Daily limit of ${ORDER_CALL_24H_LIMIT} calls reached for this order. Try again later or ask Aria.`,
+    },
+  });
 }));
 
 router.get("/me", asyncHandler(async (req, res) => {
@@ -724,6 +823,7 @@ router.get("/lookup/:number", asyncHandler(async (req, res) => {
       ? { lat: Number(req.query.lat), lon: Number(req.query.lon) }
       : null,
   });
+  const hidePeerNumber = peer.default_role === "store_owner" && req.auth.profile.default_role !== "admin";
   res.json({
     success: true,
     data: {
@@ -732,8 +832,8 @@ router.get("/lookup/:number", asyncHandler(async (req, res) => {
       name: peer.name,
       role: peer.default_role,
       roleLabel: roleLabel(peer.default_role),
-      callNumber: peer.call_number,
-      formatted: formatCallNumber(peer.call_number),
+      callNumber: hidePeerNumber ? null : peer.call_number,
+      formatted: hidePeerNumber ? "Verified Store" : formatCallNumber(peer.call_number),
       ...eligibility,
     },
   });
@@ -741,30 +841,52 @@ router.get("/lookup/:number", asyncHandler(async (req, res) => {
 
 router.post("/dial", asyncHandler(async (req, res) => {
   const callerId = req.auth.profile.id;
+  const storeId = String(req.body?.storeId || "").trim();
   const digits = normalizeCallNumber(req.body?.toNumber);
   const callType = req.body?.callType === "video" ? "video" : "audio";
   const offer = req.body?.offer && typeof req.body.offer === "object" ? req.body.offer : null;
 
-  if (digits.length !== 8) {
+  if (!storeId && digits.length !== 8) {
     throw new AppError("Enter a valid 8-digit BlipOut number.", 400, "INVALID_CALL_NUMBER");
   }
-  if (digits === ARIA_CALL_NUMBER) {
+  if (!storeId && digits === ARIA_CALL_NUMBER) {
     return res.json({ success: true, data: { isAria: true } });
   }
   if (!offer?.sdp) {
     throw new AppError("Call offer is missing. Please retry.", 400, "CALL_OFFER_REQUIRED");
   }
 
-  const calleeRes = await query(
-    `select id, coalesce(nullif(full_name, ''), 'BlipOut User') as name, default_role, call_number
-       from profiles
-      where call_number = $1
-        and deleted_at is null
-        and coalesce(is_active, true) = true
-      limit 1`,
-    [digits],
-  );
-  const callee = calleeRes.rows[0];
+  let callee;
+  if (storeId) {
+    if (!UUID_RE.test(storeId)) throw new AppError("Invalid store ID.", 400, "INVALID_STORE_ID");
+    const storeCalleeRes = await query(
+      `select p.id, coalesce(nullif(s.business_name, ''), nullif(p.full_name, ''), 'Store') as name,
+              p.default_role, p.call_number
+         from stores s
+         join profiles p on p.id = s.owner_user_id
+        where s.id = $1
+          and s.deleted_at is null
+          and p.deleted_at is null
+          and coalesce(p.is_active, true) = true
+        limit 1`,
+      [storeId],
+    );
+    callee = storeCalleeRes.rows[0];
+    if (!callee) {
+      throw new AppError("Store is not available for calling.", 404, "STORE_NOT_FOUND");
+    }
+  } else {
+    const calleeRes = await query(
+      `select id, coalesce(nullif(full_name, ''), 'BlipOut User') as name, default_role, call_number
+         from profiles
+        where call_number = $1
+          and deleted_at is null
+          and coalesce(is_active, true) = true
+        limit 1`,
+      [digits],
+    );
+    callee = calleeRes.rows[0];
+  }
   if (!callee) {
     throw new AppError("No BlipOut user found with that number.", 404, "CALL_NUMBER_NOT_FOUND");
   }
@@ -832,6 +954,7 @@ router.post("/dial", asyncHandler(async (req, res) => {
     },
   }).catch(() => null);
 
+  const hidePeerNumber = callee.default_role === "store_owner" && req.auth.profile.default_role !== "admin";
   res.status(201).json({
     success: true,
     data: {
@@ -841,8 +964,8 @@ router.post("/dial", asyncHandler(async (req, res) => {
         peer_name: callee.name,
         peer_role: callee.default_role,
         peer_role_label: roleLabel(callee.default_role),
-        peer_call_number: callee.call_number,
-        peer_formatted: formatCallNumber(callee.call_number),
+        peer_call_number: hidePeerNumber ? null : callee.call_number,
+        peer_formatted: hidePeerNumber ? "Verified Store" : formatCallNumber(callee.call_number),
       },
     },
   });

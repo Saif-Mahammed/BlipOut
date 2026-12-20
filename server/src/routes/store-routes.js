@@ -32,6 +32,7 @@ import { AppError } from "../utils/app-error.js";
 import { getStoreProductTierStatus } from "../services/product-tier-service.js";
 import { sendNotification } from "../services/notification-service.js";
 import { alertTelegramModeration, moderateMessageText } from "../services/moderation-service.js";
+import { ORDER_REQUIRED_MSG, findEligibleStoreOrder } from "../services/store-order-access.js";
 
 const router = Router();
 
@@ -297,8 +298,38 @@ async function assertStoreOwner(req, storeId) {
   return store;
 }
 
+router.get("/:storeId/contact-access", requireRole(ROLES.CUSTOMER, ROLES.ADMIN), asyncHandler(async (req, res) => {
+  await assertStoreExists(req.params.storeId);
+  if (req.auth.profile.default_role === ROLES.ADMIN) {
+    return res.json({ success: true, data: { canContact: true, hasOrder: true, orderId: null, reason: null } });
+  }
+  const linkedOrder = await findEligibleStoreOrder(query, {
+    customerId: req.auth.profile.id,
+    storeId: req.params.storeId,
+  });
+  res.json({
+    success: true,
+    data: {
+      canContact: Boolean(linkedOrder),
+      hasOrder: Boolean(linkedOrder),
+      orderId: linkedOrder?.id || null,
+      orderStatus: linkedOrder?.status || null,
+      reason: linkedOrder ? null : ORDER_REQUIRED_MSG,
+    },
+  });
+}));
+
 router.get("/:storeId/messages", requireRole(ROLES.CUSTOMER, ROLES.ADMIN), asyncHandler(async (req, res) => {
   await assertStoreExists(req.params.storeId);
+  if (req.auth.profile.default_role !== ROLES.ADMIN) {
+    const linkedOrder = await findEligibleStoreOrder(query, {
+      customerId: req.auth.profile.id,
+      storeId: req.params.storeId,
+    });
+    if (!linkedOrder) {
+      throw new AppError(ORDER_REQUIRED_MSG, 403, "STORE_ORDER_REQUIRED");
+    }
+  }
   const { rows } = await query(
     `select *
        from (
@@ -329,6 +360,21 @@ router.post("/:storeId/messages", requireRole(ROLES.CUSTOMER, ROLES.ADMIN), asyn
   const messageType = ALLOWED_STORE_MSG_TYPES.has(req.body?.messageType) ? req.body.messageType : "text";
   const messageText = String(req.body?.messageText || "").trim().slice(0, 1000);
   const payloadJson = req.body?.payload && typeof req.body.payload === "object" ? req.body.payload : {};
+
+  // Strictly block direct store chat, photo, and call_offer signals unless a real order has been placed
+  const isCleanupSignal = messageType === "call_end" || messageType === "call_reject";
+  if (!isCleanupSignal && req.auth.profile.default_role !== ROLES.ADMIN) {
+    const linkedOrder = await findEligibleStoreOrder(query, {
+      customerId: req.auth.profile.id,
+      storeId: store.id,
+    });
+    if (!linkedOrder) {
+      throw new AppError(ORDER_REQUIRED_MSG, 403, "STORE_ORDER_REQUIRED");
+    }
+  }
+  if (messageType === "call_offer") {
+    throw new AppError("Use the BlipOut Phone Dialer to call this store for your active order.", 400, "USE_BLIPOUT_DIALER");
+  }
 
   if (messageType === "text" && !messageText) {
     throw new AppError("Message cannot be empty.", 400, "MESSAGE_EMPTY");
@@ -452,6 +498,20 @@ router.post("/:storeId/owner-messages/:customerUserId", requireRole(ROLES.STORE_
   const messageType = ALLOWED_STORE_MSG_TYPES.has(req.body?.messageType) ? req.body.messageType : "text";
   const messageText = String(req.body?.messageText || "").trim().slice(0, 1000);
   const payloadJson = req.body?.payload && typeof req.body.payload === "object" ? req.body.payload : {};
+
+  if (messageType === "call_offer") {
+    throw new AppError("Outbound calling is disabled for Store accounts.", 403, "STORE_OUTBOUND_CALL_DISABLED");
+  }
+  const isCleanupSignal = messageType === "call_end" || messageType === "call_reject";
+  if (!isCleanupSignal && req.auth.profile.default_role !== ROLES.ADMIN) {
+    const linkedOrder = await findEligibleStoreOrder(query, {
+      customerId: req.params.customerUserId,
+      storeId: store.id,
+    });
+    if (!linkedOrder) {
+      throw new AppError("Direct chat is only available for customers with an active or recent (7-day) order.", 403, "STORE_ORDER_REQUIRED");
+    }
+  }
 
   if (messageType === "text" && !messageText) {
     throw new AppError("Message cannot be empty.", 400, "MESSAGE_EMPTY");

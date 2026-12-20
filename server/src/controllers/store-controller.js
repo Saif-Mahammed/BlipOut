@@ -143,20 +143,20 @@ export async function postStoreInquiry(req, res) {
     actor: req.auth, storeId: req.params.storeId, question,
     latitude: req.body?.latitude, longitude: req.body?.longitude,
   }));
-  void Promise.allSettled([
-    notifyLifecycle({
-      entityType: "VENDOR",
-      userId: inquiry.owner_user_id,
-      storeId: inquiry.store_id,
-      event: "STORE_INQUIRY",
-      title: "New customer message",
-      body: question.slice(0, 140),
-      metadata: { inquiryId: inquiry.id, storeId: inquiry.store_id },
-    }),
-    ...(inquiry.status === "NEEDS_SELLER"
-      ? [notifyLifecycle({ userId: req.auth.profile.id, storeId: inquiry.store_id, event: "STORE_INQUIRY", title: "Store owner notified", body: "The store owner has been asked to confirm current availability.", metadata: { inquiryId: inquiry.id } })]
-      : []),
-  ]);
+  if (inquiry.status === "NEEDS_SELLER") {
+    void Promise.allSettled([
+      notifyLifecycle({
+        entityType: "VENDOR",
+        userId: inquiry.owner_user_id,
+        storeId: inquiry.store_id,
+        event: "STORE_INQUIRY",
+        title: "Aria Relay question",
+        body: question.slice(0, 140),
+        metadata: { inquiryId: inquiry.id, storeId: inquiry.store_id },
+      }),
+      notifyLifecycle({ userId: req.auth.profile.id, storeId: inquiry.store_id, event: "STORE_INQUIRY", title: "Aria asked the store owner", body: "The store owner has been asked to confirm current availability.", metadata: { inquiryId: inquiry.id } }),
+    ]);
+  }
   res.status(201).json({ success: true, data: inquiry });
 }
 

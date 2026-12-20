@@ -253,7 +253,10 @@ export async function listPublicStores(client, filters = {}) {
     self_delivery_enabled: store.self_delivery_enabled,
     pickup_enabled: store.pickup_enabled,
     vendor_type: store.public_vendor_type || store.vendor_type,
-    call_number: store.owner_call_number || null,
+    // Keep permanent store BlipOut numbers strictly server-side (never exposed publicly)
+    call_number: String(store.public_vendor_type || store.vendor_type || "").toUpperCase() === "THELA"
+      ? (store.owner_call_number || null)
+      : null,
     store_hours: store.store_hours,
     specials: store.specials,
     specials_updated_at: store.specials_updated_at,

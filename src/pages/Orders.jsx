@@ -2,13 +2,14 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import BackButton from "@/components/BackButton";
-import { ChevronRight, Star, LifeBuoy, ReceiptText, Download, Package } from "lucide-react";
+import { ChevronRight, Star, LifeBuoy, ReceiptText, Download, Package, Phone } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/context/AuthContext";
 import { api, asList, errorMessage } from "@/lib/api";
 import { toOrder, inr } from "@/lib/normalize";
 import { StatusBadge, ErrorState, EmptyState, Btn } from "@/components/Primitives";
 import { Tracker, RatingDialog, IssueSheet, AiOrderStatus, ReturnRequest } from "@/components/OrderParts";
+import ThelaChatCallModal from "@/components/thela/ThelaChatCallModal";
 
 const FINAL = ["delivered", "cancelled"];
 const when = (d) => (d ? new Date(d).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "");
@@ -18,6 +19,7 @@ const OrderDetail = ({ id }) => {
   const [error, setError] = useState(null);
   const [rateOpen, setRateOpen] = useState(false);
   const [issueOpen, setIssueOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
   const [invoiceLoading, setInvoiceLoading] = useState(false);
   const [invoiceError, setInvoiceError] = useState(null);
   const [invoiceUrl, setInvoiceUrl] = useState(null);
@@ -40,6 +42,10 @@ const OrderDetail = ({ id }) => {
   if (error && !order) return <ErrorState testid="order-error" message={error} onRetry={load} />;
   if (!order) return <Skeleton className="h-[480px] rounded-2xl bg-slate-200/70" />;
   const finished = order.status === "delivered";
+  const canContactStore = Boolean(order.storeId) && !["cancelled", "delivery_failed", "returned"].includes(order.status) && (
+    order.status !== "delivered"
+    || (order.createdAt && Date.now() - new Date(order.createdAt).getTime() <= 7 * 24 * 60 * 60 * 1000)
+  );
 
   const openInvoice = async () => {
     if (invoiceLoading) return;
@@ -71,6 +77,12 @@ const OrderDetail = ({ id }) => {
         <li className="flex justify-between px-3 py-2 text-sm font-semibold"><span>Total</span><span data-testid="order-detail-total" className="tabular-nums">{inr(order.total)}</span></li>
       </ul>
       <div className="grid gap-2 sm:grid-cols-2">
+        {canContactStore && (
+          <Btn data-testid="order-chat-call-store" variant="secondary" onClick={() => setChatOpen(true)} className="sm:col-span-2">
+            <Phone className="h-4 w-4" />
+            Chat / Call Store
+          </Btn>
+        )}
         <Btn data-testid="order-invoice-btn" variant="secondary" disabled={invoiceLoading} onClick={openInvoice}><ReceiptText className="h-4 w-4" />{invoiceLoading ? "Preparing receipt…" : "View receipt / bill"}</Btn>
         <Btn data-testid="rate-order-btn" disabled={!finished} onClick={() => setRateOpen(true)}><Star className="h-4 w-4" />{order.rating ? `Rated ${order.rating}/5` : "Rate order"}</Btn>
         <Btn data-testid="report-issue-btn" variant="secondary" onClick={() => setIssueOpen(true)}><LifeBuoy className="h-4 w-4" />Report an issue</Btn>
@@ -79,6 +91,16 @@ const OrderDetail = ({ id }) => {
       {invoiceError && <p role="alert" className="text-sm text-red-600">{invoiceError}</p>}
       <RatingDialog order={order} open={rateOpen} onOpenChange={setRateOpen} onDone={load} />
       <IssueSheet order={order} open={issueOpen} onOpenChange={setIssueOpen} onDone={load} />
+      {canContactStore && (
+        <ThelaChatCallModal
+          kind="store"
+          mode="customer"
+          open={chatOpen}
+          onClose={() => setChatOpen(false)}
+          peerId={order.storeId}
+          peerName={order.storeName || "Store"}
+        />
+      )}
       <Dialog open={!!invoiceUrl} onOpenChange={(o) => !o && setInvoiceUrl(null)}>
         <DialogContent data-testid="invoice-dialog" className="flex h-[85dvh] w-[calc(100vw-1.5rem)] max-w-3xl flex-col gap-3 rounded-2xl p-4">
           <DialogHeader><DialogTitle>Receipt · #{order.code}</DialogTitle><DialogDescription className="sr-only">Order receipt</DialogDescription></DialogHeader>
