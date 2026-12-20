@@ -287,13 +287,14 @@ export async function authenticateVerifiedWidgetIdentifier(identifier) {
     if (existing.rowCount) return { ...buildAuthPayload(existing.rows[0]), isNewUser: false };
 
     const subject = `msg91:${crypto.randomUUID()}`;
+    const callNumber = String(20000000 + crypto.randomInt(0, 80000000));
     const created = await client.query(
       `insert into profiles (
          auth_subject, auth_provider, email, full_name, phone, default_role,
-         email_verified, phone_verified
-       ) values ($1, 'local', $2, $3, $4, $5, $6, $7)
+         email_verified, phone_verified, call_number
+       ) values ($1, 'local', $2, $3, $4, $5, $6, $7, $8)
        on conflict do nothing returning *`,
-      [subject, email, email ? email.split("@")[0] : "BlipOut Customer", phone, ROLES.CUSTOMER, Boolean(email), Boolean(phone)],
+      [subject, email, email ? email.split("@")[0] : "BlipOut Customer", phone, ROLES.CUSTOMER, Boolean(email), Boolean(phone), callNumber],
     );
     const profile = created.rows[0] || (await client.query(
       `select * from profiles

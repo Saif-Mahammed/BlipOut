@@ -1,0 +1,722 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Camera,
+  CameraOff,
+  Check,
+  Clock,
+  Copy,
+  Delete,
+  Loader2,
+  Mic,
+  MicOff,
+  Phone,
+  PhoneIncoming,
+  PhoneMissed,
+  PhoneOff,
+  PhoneOutgoing,
+  RefreshCw,
+  Sparkles,
+  SwitchCamera,
+  Video,
+  X,
+} from "lucide-react";
+import { toast } from "sonner";
+import { api } from "@/lib/api";
+import { ARIA_CALL_FORMATTED, ARIA_CALL_NUMBER } from "@/lib/languages";
+import {
+  acquireCallMedia,
+  callErrorMessage,
+  getIceServers,
+  playBeep,
+  releaseCallMedia,
+  startRingtone,
+  stopRingtone,
+  unlockVoiceAudio,
+} from "@/lib/voiceCall";
+import AriaCallModal from "@/components/AriaCallModal";
+
+const DIAL_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"];
+
+function formatNumber(raw) {
+  const d = String(raw || "").replace(/\D/g, "").slice(0, 8);
+  if (d.length > 4) return `${d.slice(0, 4)}-${d.slice(4)}`;
+  return d;
+}
+
+function formatTimer(sec) {
+  return `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
+}
+
+export default function BlipOutDialerModal({ open, onClose, initialIncomingCall = null }) {
+  const [tab, setTab] = useState("dial"); // dial | recent
+  const [myNumber, setMyNumber] = useState("");
+  const [history, setHistory] = useState([]);
+  const [loadingInfo, setLoadingInfo] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const [digits, setDigits] = useState("");
+  const [lookup, setLookup] = useState(null);
+  const [lookupError, setLookupError] = useState("");
+  const [lookingUp, setLookingUp] = useState(false);
+
+  // Active call state
+  const [callState, setCallState] = useState("idle"); // idle | calling | incoming | connecting | connected
+  const [callType, setCallType] = useState("audio"); // audio | video
+  const [activeCall, setActiveCall] = useState(null);
+  const [muted, setMuted] = useState(false);
+  const [camOff, setCamOff] = useState(false);
+  const [facingMode, setFacingMode] = useState("user");
+  const [callSeconds, setCallSeconds] = useState(0);
+  const [ariaOpen, setAriaOpen] = useState(false);
+
+  const pcRef = useRef(null);
+  const localStreamRef = useRef(null);
+  const remoteVideoRef = useRef(null);
+  const remoteAudioRef = useRef(null);
+  const localVideoRef = useRef(null);
+  const handledSignalIdsRef = useRef(new Set());
+  const pendingIceRef = useRef([]);
+  const pendingOfferRef = useRef(null);
+  const activeCallRef = useRef(null);
+  activeCallRef.current = activeCall;
+  const myUserIdRef = useRef(null);
+
+  const loadInfo = useCallback(async () => {
+    setLoadingInfo(true);
+    try {
+      const info = await api.myCallInfo();
+      setMyNumber(info?.formatted || formatNumber(info?.callNumber));
+      setHistory(Array.isArray(info?.history) ? info.history : []);
+      const me = await api.session().catch(() => null);
+      myUserIdRef.current = me?.profile?.id || me?.id || null;
+    } catch { /* ignore */ } finally {
+      setLoadingInfo(false);
+    }
+  }, []);
+
+  const cleanupCall = useCallback(() => {
+    stopRingtone();
+    pendingIceRef.current = [];
+    pendingOfferRef.current = null;
+    handledSignalIdsRef.current.clear();
+    if (pcRef.current) {
+      try { pcRef.current.close(); } catch { /* ignore */ }
+      pcRef.current = null;
+    }
+    if (localStreamRef.current) {
+      releaseCallMedia(localStreamRef.current);
+      localStreamRef.current = null;
+    }
+    if (localVideoRef.current) localVideoRef.current.srcObject = null;
+    if (remoteVideoRef.current) remoteVideoRef.current.srcObject = null;
+    if (remoteAudioRef.current) remoteAudioRef.current.srcObject = null;
+    setCallState("idle");
+    setActiveCall(null);
+    setMuted(false);
+    setCamOff(false);
+    setCallSeconds(0);
+  }, []);
+
+  const flushPendingIce = useCallback(async (pc) => {
+    if (!pc?.remoteDescription || !pendingIceRef.current.length) return;
+    const queued = [...pendingIceRef.current];
+    pendingIceRef.current = [];
+    for (const candidate of queued) {
+      await pc.addIceCandidate(new RTCIceCandidate(candidate)).catch(() => null);
+    }
+  }, []);
+
+  const attachLocalPreview = useCallback((stream) => {
+    if (localVideoRef.current && stream) {
+      localVideoRef.current.srcObject = stream;
+      localVideoRef.current.play?.().catch(() => null);
+    }
+  }, []);
+
+  const createPeerConnection = useCallback((callId, iceServers, isVideo) => {
+    const pc = new RTCPeerConnection({ iceServers });
+    pc.onicecandidate = (event) => {
+      if (event.candidate && callId) {
+        api.sendCallSignal(callId, { signalType: "ice", payload: { candidate: event.candidate.toJSON() } }).catch(() => null);
+      }
+    };
+    pc.ontrack = (event) => {
+      const stream = event.streams?.[0] || new MediaStream([event.track]);
+      if (remoteAudioRef.current) {
+        remoteAudioRef.current.srcObject = stream;
+        remoteAudioRef.current.muted = false;
+        remoteAudioRef.current.volume = 1;
+        remoteAudioRef.current.play?.().catch(() => null);
+      }
+      if (isVideo && remoteVideoRef.current) {
+        remoteVideoRef.current.srcObject = stream;
+        remoteVideoRef.current.play?.().catch(() => null);
+      }
+      setCallState("connected");
+    };
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === "connected") {
+        stopRingtone();
+        setCallState("connected");
+      } else if (pc.connectionState === "failed") {
+        toast.error("Call connection failed. Please try again.");
+        cleanupCall();
+      } else if (pc.connectionState === "closed") {
+        cleanupCall();
+      }
+    };
+    pc.oniceconnectionstatechange = () => {
+      if (pc.iceConnectionState === "connected" || pc.iceConnectionState === "completed") {
+        stopRingtone();
+        setCallState("connected");
+      } else if (pc.iceConnectionState === "failed") {
+        toast.error("Audio/video connection lost. Please retry.");
+        cleanupCall();
+      }
+    };
+    pcRef.current = pc;
+    return pc;
+  }, [cleanupCall]);
+
+  const placeCall = async (targetDigits, requestedType = "audio") => {
+    const clean = String(targetDigits || digits).replace(/\D/g, "");
+    if (clean.length !== 8) {
+      toast.error("Enter an 8-digit BlipOut number.");
+      return;
+    }
+    if (clean === ARIA_CALL_NUMBER) {
+      setAriaOpen(true);
+      return;
+    }
+    if (callState !== "idle") return;
+
+    const wantVideo = requestedType === "video";
+    setCallType(requestedType);
+    try {
+      const [{ stream, videoFallback }, iceServers] = await Promise.all([
+        acquireCallMedia({ video: wantVideo, facingMode }),
+        getIceServers(),
+      ]);
+      if (videoFallback) {
+        setCallType("audio");
+        toast.info("Camera unavailable — connecting as voice call.");
+      }
+      unlockVoiceAudio();
+      localStreamRef.current = stream;
+      attachLocalPreview(stream);
+
+      const pc = createPeerConnection(null, iceServers, wantVideo && !videoFallback);
+      const localIceQueue = [];
+      pc.onicecandidate = (event) => {
+        if (!event.candidate) return;
+        const cJson = event.candidate.toJSON();
+        const cid = activeCallRef.current?.id;
+        if (cid) {
+          api.sendCallSignal(cid, { signalType: "ice", payload: { candidate: cJson } }).catch(() => null);
+        } else {
+          localIceQueue.push(cJson);
+        }
+      };
+
+      stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+      const offer = await pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: wantVideo && !videoFallback });
+      await pc.setLocalDescription(offer);
+
+      setCallState("calling");
+      const res = await api.dialCall({
+        toNumber: clean,
+        callType: wantVideo && !videoFallback ? "video" : "audio",
+        offer,
+      });
+      if (res?.isAria) {
+        cleanupCall();
+        setAriaOpen(true);
+        return;
+      }
+      const callObj = res?.call;
+      if (!callObj?.id) throw new Error("Could not place call.");
+      activeCallRef.current = callObj;
+      setActiveCall(callObj);
+
+      for (const cJson of localIceQueue) {
+        api.sendCallSignal(callObj.id, { signalType: "ice", payload: { candidate: cJson } }).catch(() => null);
+      }
+    } catch (err) {
+      cleanupCall();
+      toast.error(callErrorMessage(err));
+    }
+  };
+
+  const acceptIncoming = useCallback(async (callObj) => {
+    if (!callObj?.id) return;
+    const isVideo = callObj.call_type === "video";
+    setCallType(isVideo ? "video" : "audio");
+    setActiveCall(callObj);
+    activeCallRef.current = callObj;
+    try {
+      const [{ stream, videoFallback }, iceServers, sigRes] = await Promise.all([
+        acquireCallMedia({ video: isVideo, facingMode }),
+        getIceServers(),
+        api.getCallSignals(callObj.id),
+      ]);
+      if (videoFallback) {
+        setCallType("audio");
+        toast.info("Camera unavailable — answering as voice call.");
+      }
+      unlockVoiceAudio();
+      localStreamRef.current = stream;
+      attachLocalPreview(stream);
+
+      const signals = Array.isArray(sigRes?.signals) ? sigRes.signals : [];
+      const offerSig = signals.find((s) => s.signal_type === "offer" && s.payload_json?.sdp);
+      if (!offerSig) throw new Error("Call offer expired. Ask the caller to dial again.");
+
+      const pc = createPeerConnection(callObj.id, iceServers, isVideo && !videoFallback);
+      stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+      await pc.setRemoteDescription(new RTCSessionDescription(offerSig.payload_json.sdp));
+
+      for (const s of signals) {
+        handledSignalIdsRef.current.add(s.id);
+        if (s.signal_type === "ice" && s.payload_json?.candidate && String(s.sender_user_id) !== String(myUserIdRef.current)) {
+          await pc.addIceCandidate(new RTCIceCandidate(s.payload_json.candidate)).catch(() => null);
+        }
+      }
+      await flushPendingIce(pc);
+
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      stopRingtone();
+      setCallState("connecting");
+      await api.sendCallSignal(callObj.id, { signalType: "answer", payload: { sdp: answer } });
+    } catch (err) {
+      cleanupCall();
+      toast.error(callErrorMessage(err));
+    }
+  }, [attachLocalPreview, cleanupCall, createPeerConnection, facingMode, flushPendingIce]);
+
+  const endCall = async (reject = false) => {
+    const cid = activeCallRef.current?.id;
+    if (cid) {
+      await api.sendCallSignal(cid, { signalType: reject ? "reject" : "end", payload: {} }).catch(() => null);
+    }
+    cleanupCall();
+    loadInfo();
+  };
+
+  const toggleMute = () => {
+    const next = !muted;
+    localStreamRef.current?.getAudioTracks().forEach((t) => { t.enabled = !next; });
+    setMuted(next);
+  };
+
+  const toggleCamera = () => {
+    const next = !camOff;
+    localStreamRef.current?.getVideoTracks().forEach((t) => { t.enabled = !next; });
+    setCamOff(next);
+  };
+
+  const flipCamera = async () => {
+    const nextMode = facingMode === "user" ? "environment" : "user";
+    setFacingMode(nextMode);
+    if (!localStreamRef.current || !pcRef.current) return;
+    try {
+      const nextStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: nextMode } });
+      const newTrack = nextStream.getVideoTracks()[0];
+      if (!newTrack) return;
+      const sender = pcRef.current.getSenders().find((s) => s.track?.kind === "video");
+      if (sender) await sender.replaceTrack(newTrack);
+      localStreamRef.current.getVideoTracks().forEach((t) => t.stop());
+      localStreamRef.current.addTrack(newTrack);
+      attachLocalPreview(localStreamRef.current);
+    } catch {
+      toast.error("Could not switch camera on this device.");
+    }
+  };
+
+  // Load BlipOut number & recent history on open
+  useEffect(() => {
+    if (!open) return;
+    loadInfo();
+  }, [open, loadInfo]);
+
+  // Auto-answer when opened from global IncomingCallBanner
+  useEffect(() => {
+    if (!open || !initialIncomingCall?.id) return;
+    if (activeCallRef.current?.id === initialIncomingCall.id) return;
+    acceptIncoming(initialIncomingCall);
+  }, [open, initialIncomingCall, acceptIncoming]);
+
+  // Live lookup when 8 digits entered
+  useEffect(() => {
+    const clean = digits.replace(/\D/g, "");
+    if (clean.length !== 8) {
+      setLookup(null);
+      setLookupError("");
+      return;
+    }
+    let cancelled = false;
+    setLookingUp(true);
+    setLookupError("");
+    api.lookupCallNumber(clean)
+      .then((res) => { if (!cancelled) setLookup(res); })
+      .catch((e) => { if (!cancelled) { setLookup(null); setLookupError(callErrorMessage(e)); } })
+      .finally(() => { if (!cancelled) setLookingUp(false); });
+    return () => { cancelled = true; };
+  }, [digits]);
+
+  // Poll signaling while in an active/calling/connecting call
+  useEffect(() => {
+    const cid = activeCall?.id;
+    if (!cid || !["calling", "connecting", "connected", "incoming"].includes(callState)) return undefined;
+    let active = true;
+    const poll = async () => {
+      try {
+        const res = await api.getCallSignals(cid);
+        if (!active) return;
+        const callRow = res?.call;
+        if (callRow && ["ended", "rejected", "missed"].includes(callRow.status)) {
+          if (callState === "calling" && callRow.status === "rejected") toast.info("Call declined.");
+          cleanupCall();
+          loadInfo();
+          return;
+        }
+        const signals = Array.isArray(res?.signals) ? res.signals : [];
+        for (const sig of signals) {
+          if (handledSignalIdsRef.current.has(sig.id)) continue;
+          if (myUserIdRef.current && String(sig.sender_user_id) === String(myUserIdRef.current)) {
+            handledSignalIdsRef.current.add(sig.id);
+            continue;
+          }
+          handledSignalIdsRef.current.add(sig.id);
+          if (sig.signal_type === "answer" && pcRef.current && sig.payload_json?.sdp) {
+            await pcRef.current.setRemoteDescription(new RTCSessionDescription(sig.payload_json.sdp)).catch(() => null);
+            await flushPendingIce(pcRef.current);
+            setCallState("connecting");
+          } else if (sig.signal_type === "ice" && sig.payload_json?.candidate) {
+            if (pcRef.current?.remoteDescription) {
+              await pcRef.current.addIceCandidate(new RTCIceCandidate(sig.payload_json.candidate)).catch(() => null);
+            } else {
+              pendingIceRef.current.push(sig.payload_json.candidate);
+            }
+          } else if (sig.signal_type === "end" || sig.signal_type === "reject") {
+            cleanupCall();
+            loadInfo();
+            return;
+          } else if (sig.signal_type === "offer") {
+            pendingOfferRef.current = sig.payload_json;
+          }
+        }
+      } catch { /* ignore transient poll error */ }
+    };
+    const timer = window.setInterval(poll, 1500);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [activeCall?.id, callState, cleanupCall, flushPendingIce, loadInfo]);
+
+  // Call duration timer
+  useEffect(() => {
+    if (callState !== "connected") return undefined;
+    const t = window.setInterval(() => setCallSeconds((s) => s + 1), 1000);
+    return () => window.clearInterval(t);
+  }, [callState]);
+
+  // Ringback / ringtone
+  useEffect(() => {
+    if (callState === "incoming") {
+      startRingtone();
+      return () => stopRingtone();
+    }
+    if (callState === "calling") {
+      playBeep(440, 220);
+      const t = window.setInterval(() => playBeep(440, 220), 2600);
+      return () => window.clearInterval(t);
+    }
+    stopRingtone();
+    return undefined;
+  }, [callState]);
+
+  // Re-attach local preview if video ref mounts after stream acquired
+  useEffect(() => {
+    if (localStreamRef.current && callType === "video") {
+      attachLocalPreview(localStreamRef.current);
+    }
+  }, [callState, callType, attachLocalPreview]);
+
+  if (!open && !ariaOpen) return null;
+
+  const copyMyNumber = async () => {
+    if (!myNumber) return;
+    try {
+      await navigator.clipboard.writeText(myNumber);
+      setCopied(true);
+      toast.success("BlipOut number copied!");
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      toast.info(`Your number: ${myNumber}`);
+    }
+  };
+
+  const inCall = callState !== "idle";
+
+  return (
+    <>
+      {open && (
+        <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/55 p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label="BlipOut Phone Dialer">
+          <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />
+          <div className="flex max-h-[92dvh] w-full max-w-sm flex-col overflow-hidden rounded-t-3xl border border-[#3E352B] bg-[#1C1915] text-white shadow-2xl sm:rounded-3xl">
+            {/* Header */}
+            <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#D8CBB8]">BlipOut Phone</p>
+                <div className="mt-0.5 flex items-center gap-2">
+                  <span className="font-mono text-sm font-bold text-white">
+                    {loadingInfo && !myNumber ? "Loading…" : (myNumber || "—")}
+                  </span>
+                  {myNumber && (
+                    <button type="button" onClick={copyMyNumber} className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-[#D8CBB8] hover:bg-white/20">
+                      {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+                      {copied ? "Copied" : "Copy"}
+                    </button>
+                  )}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={async () => {
+                  if (inCall) await endCall(callState === "incoming");
+                  onClose();
+                }}
+                aria-label="Close dialer"
+                className="grid h-9 w-9 place-items-center rounded-full bg-white/10 text-white hover:bg-white/20"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {inCall ? (
+              <div className="relative flex flex-1 flex-col items-center justify-between p-6">
+                {callType === "video" ? (
+                  <div className="relative w-full overflow-hidden rounded-2xl bg-black" style={{ height: 340 }}>
+                    <video ref={remoteVideoRef} autoPlay playsInline className="h-full w-full object-cover" />
+                    <video ref={localVideoRef} autoPlay muted playsInline className="absolute bottom-3 right-3 h-28 w-20 rounded-xl border border-white/40 bg-[#14110E] object-cover shadow-lg" />
+                    <div className="absolute left-3 top-3 rounded-full bg-black/60 px-3 py-1 text-xs font-semibold text-white">
+                      {callState === "calling" && "Calling…"}
+                      {callState === "connecting" && "Connecting…"}
+                      {callState === "connected" && formatTimer(callSeconds)}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="my-10 flex flex-col items-center text-center">
+                    <div className="relative grid h-28 w-28 place-items-center">
+                      {(callState === "calling" || callState === "connecting") && (
+                        <span className="absolute inset-0 animate-ping rounded-full bg-emerald-400/25" />
+                      )}
+                      <div className="relative grid h-24 w-24 place-items-center rounded-full bg-gradient-to-br from-[#D8CBB8] to-[#8C6D46] text-[#1C1915]">
+                        <Phone className="h-9 w-9" />
+                      </div>
+                    </div>
+                    <h3 className="mt-5 text-xl font-bold">{activeCall?.peer_name || "BlipOut Call"}</h3>
+                    <p className="mt-1 font-mono text-xs text-[#D8CBB8]">{activeCall?.peer_formatted || formatNumber(digits)}</p>
+                    <p className="mt-2 text-xs text-emerald-300">
+                      {callState === "calling" && "Ringing…"}
+                      {callState === "incoming" && "Incoming call…"}
+                      {callState === "connecting" && "Connecting audio…"}
+                      {callState === "connected" && `Connected · ${formatTimer(callSeconds)}`}
+                    </p>
+                  </div>
+                )}
+
+                <div className="mt-5 flex w-full items-center justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={toggleMute}
+                    aria-label={muted ? "Unmute" : "Mute"}
+                    className={`grid h-12 w-12 place-items-center rounded-full ${muted ? "bg-white text-[#1C1915]" : "bg-white/15 text-white"}`}
+                  >
+                    {muted ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
+                  </button>
+                  {callType === "video" && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={toggleCamera}
+                        aria-label={camOff ? "Turn camera on" : "Turn camera off"}
+                        className={`grid h-12 w-12 place-items-center rounded-full ${camOff ? "bg-white text-[#1C1915]" : "bg-white/15 text-white"}`}
+                      >
+                        {camOff ? <CameraOff className="h-5 w-5" /> : <Camera className="h-5 w-5" />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={flipCamera}
+                        aria-label="Switch camera"
+                        className="grid h-12 w-12 place-items-center rounded-full bg-white/15 text-white"
+                      >
+                        <SwitchCamera className="h-5 w-5" />
+                      </button>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => endCall(false)}
+                    aria-label="End call"
+                    className="grid h-12 w-12 place-items-center rounded-full bg-rose-600 text-white hover:bg-rose-700"
+                  >
+                    <PhoneOff className="h-5 w-5" />
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                {/* Tabs */}
+                <div className="grid grid-cols-2 border-b border-white/10 text-xs font-semibold">
+                  <button
+                    type="button"
+                    onClick={() => setTab("dial")}
+                    className={`py-2.5 ${tab === "dial" ? "border-b-2 border-[#D8CBB8] text-white" : "text-white/60"}`}
+                  >
+                    Dialpad
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setTab("recent"); loadInfo(); }}
+                    className={`flex items-center justify-center gap-1.5 py-2.5 ${tab === "recent" ? "border-b-2 border-[#D8CBB8] text-white" : "text-white/60"}`}
+                  >
+                    <Clock className="h-3.5 w-3.5" /> Recent
+                  </button>
+                </div>
+
+                {tab === "dial" ? (
+                  <div className="p-4">
+                    {/* Quick Aria speed-dial */}
+                    <button
+                      type="button"
+                      onClick={() => { onClose(); setAriaOpen(true); }}
+                      className="mb-3 flex w-full items-center justify-between rounded-2xl border border-[#D8CBB8]/25 bg-white/5 px-3.5 py-2.5 text-left transition hover:bg-white/10"
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <span className="grid h-9 w-9 place-items-center rounded-full bg-gradient-to-br from-[#D8CBB8] to-[#8C6D46] text-[#1C1915]">
+                          <Sparkles className="h-4 w-4" />
+                        </span>
+                        <span>
+                          <span className="block text-xs font-bold text-white">Aria · BlipOut AI</span>
+                          <span className="block font-mono text-[11px] text-[#D8CBB8]">{ARIA_CALL_FORMATTED}</span>
+                        </span>
+                      </span>
+                      <span className="rounded-full bg-emerald-600/90 px-2.5 py-1 text-[11px] font-semibold text-white">Call</span>
+                    </button>
+
+                    {/* Number display */}
+                    <div className="mb-2 flex min-h-14 flex-col items-center justify-center rounded-2xl bg-black/30 px-3 py-2">
+                      <p className="font-mono text-2xl font-bold tracking-wider text-white">
+                        {digits ? formatNumber(digits) : <span className="text-sm font-sans font-normal text-white/40">Enter 8-digit BlipOut number</span>}
+                      </p>
+                      {lookingUp && <p className="mt-0.5 flex items-center gap-1 text-[11px] text-[#D8CBB8]"><Loader2 className="h-3 w-3 animate-spin" /> Finding user…</p>}
+                      {!lookingUp && lookup && (
+                        <p className="mt-0.5 text-xs font-semibold text-emerald-300">
+                          {lookup.name} · {lookup.roleLabel}
+                        </p>
+                      )}
+                      {!lookingUp && lookupError && (
+                        <p className="mt-0.5 text-[11px] text-rose-300">{lookupError}</p>
+                      )}
+                    </div>
+
+                    {/* Keypad */}
+                    <div className="grid grid-cols-3 gap-2">
+                      {DIAL_KEYS.map((k) => (
+                        <button
+                          key={k}
+                          type="button"
+                          onClick={() => {
+                            if (k === "*" || k === "#") return;
+                            setDigits((d) => (d.length < 8 ? d + k : d));
+                          }}
+                          className="h-12 rounded-2xl bg-white/10 text-lg font-semibold text-white transition hover:bg-white/20 active:scale-95"
+                        >
+                          {k}
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* Actions */}
+                    <div className="mt-3 grid grid-cols-3 items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => placeCall(digits, "video")}
+                        disabled={digits.replace(/\D/g, "").length !== 8}
+                        className="flex h-12 items-center justify-center gap-1.5 rounded-full bg-indigo-600 text-xs font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-40"
+                      >
+                        <Video className="h-4 w-4" /> Video
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => placeCall(digits, "audio")}
+                        disabled={digits.replace(/\D/g, "").length !== 8}
+                        className="flex h-12 items-center justify-center gap-1.5 rounded-full bg-emerald-600 text-xs font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-40"
+                      >
+                        <Phone className="h-4 w-4" /> Voice
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDigits((d) => d.slice(0, -1))}
+                        aria-label="Backspace"
+                        className="flex h-12 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20"
+                      >
+                        <Delete className="h-5 w-5" />
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="max-h-96 overflow-y-auto p-3">
+                    <div className="mb-2 flex justify-end">
+                      <button type="button" onClick={loadInfo} className="inline-flex items-center gap-1 text-[11px] text-[#D8CBB8] hover:text-white">
+                        <RefreshCw className="h-3 w-3" /> Refresh
+                      </button>
+                    </div>
+                    {history.length === 0 ? (
+                      <p className="py-10 text-center text-xs text-white/50">No recent calls yet.</p>
+                    ) : (
+                      <div className="space-y-1.5">
+                        {history.map((h) => {
+                          const Icon = h.status === "missed" || h.status === "rejected"
+                            ? PhoneMissed
+                            : h.direction === "incoming"
+                              ? PhoneIncoming
+                              : PhoneOutgoing;
+                          return (
+                            <div key={h.id} className="flex items-center justify-between gap-2 rounded-2xl bg-white/5 px-3 py-2.5">
+                              <div className="flex min-w-0 items-center gap-2.5">
+                                <Icon className={`h-4 w-4 shrink-0 ${h.status === "missed" || h.status === "rejected" ? "text-rose-400" : "text-emerald-400"}`} />
+                                <div className="min-w-0">
+                                  <p className="truncate text-xs font-semibold text-white">{h.peer_name}</p>
+                                  <p className="truncate font-mono text-[10px] text-[#D8CBB8]">
+                                    {h.peer_formatted} · {h.call_type === "video" ? "Video" : "Voice"}{h.duration_seconds > 0 ? ` · ${formatTimer(h.duration_seconds)}` : ""}
+                                  </p>
+                                </div>
+                              </div>
+                              <div className="flex shrink-0 items-center gap-1">
+                                <button type="button" onClick={() => placeCall(h.peer_call_number, "audio")} className="grid h-8 w-8 place-items-center rounded-full bg-emerald-600/80 text-white hover:bg-emerald-600" aria-label="Voice call back">
+                                  <Phone className="h-3.5 w-3.5" />
+                                </button>
+                                <button type="button" onClick={() => placeCall(h.peer_call_number, "video")} className="grid h-8 w-8 place-items-center rounded-full bg-indigo-600/80 text-white hover:bg-indigo-600" aria-label="Video call back">
+                                  <Video className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      )}
+      <AriaCallModal open={ariaOpen} onOpenChange={setAriaOpen} />
+    </>
+  );
+}

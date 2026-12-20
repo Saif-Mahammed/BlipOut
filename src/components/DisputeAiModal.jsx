@@ -100,7 +100,7 @@ export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
     let savedLang = "en";
     try {
       const s = localStorage.getItem("blipout_aria_lang");
-      if (s === "te" || s === "hi" || s === "ur" || s === "en") savedLang = s;
+      if (["en", "te", "hi", "ur", "kn", "ml", "ta"].includes(s)) savedLang = s;
     } catch { /* ignore */ }
     await playOpenAiVoice(text, {
       lang: savedLang,

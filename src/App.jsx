@@ -1,5 +1,5 @@
 import "@/App.css";
-import { Component, useEffect } from "react";
+import { Component, useEffect, useState } from "react";
 import { BrowserRouter, Routes, Route, useLocation, Navigate } from "react-router-dom";
 import { MotionConfig } from "framer-motion";
 import { Toaster } from "@/components/ui/sonner";
@@ -16,6 +16,8 @@ import CartBar from "@/components/CartBar";
 import Onboarding from "@/components/Onboarding";
 import BlipChat from "@/components/BlipChat";
 import IncomingCallBanner from "@/components/IncomingCallBanner";
+import BlipOutDialerModal from "@/components/BlipOutDialerModal";
+import { Phone } from "lucide-react";
 import { useTranslateWidget } from "@/components/LangSwitch";
 import Home from "@/pages/Home";
 import Landing from "@/pages/Landing";
@@ -117,7 +119,10 @@ const AuthedRoute = ({ children }) => {
 
 function MainAppContent() {
   const { role, isAuthed } = useAuth();
+  const { pathname } = useLocation();
+  const [dialerOpen, setDialerOpen] = useState(false);
   const showCustomerUi = !isAuthed || role === "customer";
+  const showDialerFab = isAuthed && pathname !== "/" && pathname !== "/login";
   return (
     <>
       <ScrollTop />
@@ -152,7 +157,20 @@ function MainAppContent() {
         </main>
         {showCustomerUi && <Chrome><BottomTabs /></Chrome>}
         {showCustomerUi && <CartBar />}
-        {isAuthed && role === "customer" && <IncomingCallBanner />}
+        {isAuthed && <IncomingCallBanner />}
+        {showDialerFab && (
+          <button
+            type="button"
+            onClick={() => setDialerOpen(true)}
+            aria-label="Open BlipOut Phone Dialer"
+            title="Call any BlipOut number or Aria (1000-0000)"
+            className={`fixed left-3 z-30 flex h-12 items-center gap-2 rounded-full bg-emerald-600 px-3.5 text-xs font-semibold text-white shadow-[0_18px_40px_-12px_rgba(5,150,105,.55)] ring-1 ring-white/25 transition hover:bg-emerald-700 active:scale-95 sm:h-14 sm:px-4 sm:text-sm lg:left-6 ${["store_owner", "thela_vendor", "local_mobility_provider", "admin"].includes(role) ? "bottom-5 lg:bottom-6" : "bottom-[calc(env(safe-area-inset-bottom)+68px)] lg:bottom-6"}`}
+          >
+            <Phone className="h-4 w-4 sm:h-5 sm:w-5" />
+            <span className="hidden sm:inline">Dialer</span>
+          </button>
+        )}
+        {isAuthed && <BlipOutDialerModal open={dialerOpen} onClose={() => setDialerOpen(false)} />}
         {showCustomerUi && <Onboarding />}
         {role !== "thela_vendor" && role !== "admin" && <BlipChat />}
         {showCustomerUi && <CartDrawer />}

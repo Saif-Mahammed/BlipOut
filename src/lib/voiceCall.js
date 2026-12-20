@@ -1,6 +1,142 @@
 import { api } from "@/lib/api";
+import { getLangMeta } from "@/lib/languages";
 
 let sharedAudio = null;
+let activeCallStream = null;
+let cachedIceServers = null;
+let cachedIceAt = 0;
+
+const FALLBACK_ICE_SERVERS = [
+  { urls: "stun:stun.l.google.com:19302" },
+  { urls: "stun:stun1.l.google.com:19302" },
+  { urls: "stun:stun2.l.google.com:19302" },
+  { urls: "stun:stun.cloudflare.com:3478" },
+];
+
+export async function getIceServers() {
+  if (cachedIceServers && Date.now() - cachedIceAt < 30 * 60 * 1000) {
+    return cachedIceServers;
+  }
+  try {
+    const res = await api.iceServers();
+    const list = Array.isArray(res?.iceServers) && res.iceServers.length ? res.iceServers : null;
+    if (list) {
+      cachedIceServers = list;
+      cachedIceAt = Date.now();
+      return list;
+    }
+  } catch { /* fall back to STUN */ }
+  return FALLBACK_ICE_SERVERS;
+}
+
+export function releaseCallMedia(stream) {
+  const target = stream || activeCallStream;
+  if (target) {
+    try {
+      target.getTracks().forEach((t) => {
+        try { t.stop(); } catch { /* ignore */ }
+      });
+    } catch { /* ignore */ }
+  }
+  if (!stream || stream === activeCallStream) {
+    activeCallStream = null;
+  }
+}
+
+export function callErrorMessage(err) {
+  if (err?.response) {
+    return err.response.data?.error?.message || err.response.data?.message || `Call request failed (${err.response.status}).`;
+  }
+  if (err?.code === "ECONNABORTED") {
+    return "Connection timed out. Please check your internet and retry.";
+  }
+  if (err?.code === "ERR_NETWORK" || err?.message === "Network Error") {
+    return "No connection to BlipOut. Check your internet and try again.";
+  }
+  if (err?.name === "NotAllowedError" || err?.name === "PermissionDeniedError") {
+    return "Microphone or camera permission was denied. Allow access in your browser/phone settings and retry.";
+  }
+  if (err?.name === "NotFoundError" || err?.name === "DevicesNotFoundError") {
+    return "No microphone found on this device.";
+  }
+  if (err?.name === "NotReadableError" || err?.name === "AbortError") {
+    return "Microphone is busy right now. Wait a second and tap Call again (or close any other tab using the mic).";
+  }
+  return err?.message || "Could not start call. Please try again.";
+}
+
+export async function acquireCallMedia({ video = false, facingMode = "user" } = {}) {
+  if (!navigator?.mediaDevices?.getUserMedia) {
+    throw new Error("Calling requires HTTPS and a supported browser.");
+  }
+  releaseCallMedia();
+  await suspendAudioForMic();
+  // Fully close AudioContext & release media elements so Android/iOS/macOS free the mic hardware
+  if (sharedAudio) {
+    try { sharedAudio.pause(); sharedAudio.removeAttribute("src"); sharedAudio.load?.(); } catch { /* ignore */ }
+  }
+  if (ringAudio) {
+    try { ringAudio.pause(); ringAudio.currentTime = 0; } catch { /* ignore */ }
+  }
+  if (beepAudio) {
+    try { beepAudio.pause(); beepAudio.currentTime = 0; } catch { /* ignore */ }
+  }
+  if (ringCtx) {
+    try { await ringCtx.close(); } catch { /* ignore */ }
+    ringCtx = null;
+  }
+  await new Promise((r) => setTimeout(r, 350));
+
+  const tryConstraints = async (constraintsList) => {
+    let lastErr = null;
+    for (let i = 0; i < constraintsList.length; i += 1) {
+      try {
+        const s = await navigator.mediaDevices.getUserMedia(constraintsList[i]);
+        activeCallStream = s;
+        return s;
+      } catch (err) {
+        lastErr = err;
+        if (err?.name === "NotAllowedError" || err?.name === "PermissionDeniedError") throw err;
+        if (err?.name !== "NotReadableError" && err?.name !== "AbortError" && err?.name !== "OverconstrainedError") throw err;
+        await new Promise((r) => setTimeout(r, 400));
+      }
+    }
+    throw lastErr;
+  };
+
+  // Build explicit microphone candidates in case the OS default mic is broken/busy
+  const audioCandidates = [
+    { audio: true },
+    { audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } },
+    { audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false } },
+  ];
+  try {
+    if (navigator.mediaDevices.enumerateDevices) {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const mics = devices.filter((d) => d.kind === "audioinput" && d.deviceId && d.deviceId !== "default" && d.deviceId !== "communications");
+      for (const mic of mics.slice(0, 3)) {
+        audioCandidates.push({ audio: { deviceId: { exact: mic.deviceId } } });
+      }
+    }
+  } catch { /* ignore */ }
+
+  if (video) {
+    try {
+      const stream = await tryConstraints([
+        { audio: { echoCancellation: true, noiseSuppression: true }, video: { facingMode, width: { ideal: 640 }, height: { ideal: 480 } } },
+        { audio: true, video: true },
+      ]);
+      return { stream, videoFallback: false };
+    } catch (err) {
+      if (err?.name === "NotAllowedError" || err?.name === "PermissionDeniedError") throw err;
+      const stream = await tryConstraints(audioCandidates);
+      return { stream, videoFallback: true };
+    }
+  }
+
+  const stream = await tryConstraints(audioCandidates);
+  return { stream, videoFallback: false };
+}
 let ringAudio = null;
 let ringUrl = null;
 let beepAudio = null;
@@ -223,7 +359,7 @@ export async function playOpenAiVoice(text, { lang = "en", onStart, onEnd } = {}
   } catch {
     if ("speechSynthesis" in window) {
       const u = new SpeechSynthesisUtterance(clean);
-      u.lang = lang === "te" ? "te-IN" : lang === "hi" ? "hi-IN" : lang === "ur" ? "ur-IN" : "en-IN";
+      u.lang = getLangMeta(lang).speechLang;
       const voices = window.speechSynthesis.getVoices?.() || [];
       const langPrefix = u.lang.slice(0, 2);
       const fem = voices.find((v) => v.lang?.toLowerCase().startsWith(langPrefix) && /female|samantha|victoria|karen|zira|aria|google/i.test(v.name))

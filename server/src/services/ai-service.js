@@ -20,29 +20,31 @@ async function fetchWithTimeout(url, options) {
 }
 
 const LANGUAGE_NAMES = {
+  en: "English",
   te: "Telugu (తెలుగు)",
   hi: "Hindi (हिंदी)",
   ur: "Urdu (اردو)",
-  ta: "Tamil (தமிழ்)",
   kn: "Kannada (ಕನ್ನಡ)",
   ml: "Malayalam (മലയാളം)",
-  mr: "Marathi (मराठी)",
-  bn: "Bengali (বাংলা)",
-  gu: "Gujarati (ગુજરાતી)",
+  ta: "Tamil (தமிழ்)",
+};
+
+const STRICT_LANG_RULES = {
+  te: "STRICT LANGUAGE LOCK: Always reply ONLY in natural, warm, everyday spoken Telugu (తెలుగు) using Telugu script. Write brand names phonetically in Telugu script so speech sounds native (BlipOut -> బ్లిప్ అవుట్, Aria -> ఆరియా, Razorpay -> రేజర్ పే, OTP -> ఓటీపీ). Do NOT switch to any other language until the user changes the language selector.",
+  hi: "STRICT LANGUAGE LOCK: Always reply ONLY in natural, warm, everyday spoken Hindi (हिंदी) using Devanagari script. Write brand names phonetically in Devanagari so speech sounds native (BlipOut -> ब्लिप आउट, Aria -> आर्या, Razorpay -> रेज़रपे, OTP -> ओटीपी). Do NOT switch to any other language until the user changes the language selector.",
+  ur: "STRICT LANGUAGE LOCK: Always reply ONLY in natural, warm, polite everyday spoken Urdu (اردو) using Urdu script. Write brand names phonetically in Urdu so speech sounds native (BlipOut -> بلِپ آؤٹ, Aria -> آریا, Razorpay -> ریزر پے, OTP -> او ٹی پی). Do NOT switch to any other language until the user changes the language selector.",
+  kn: "STRICT LANGUAGE LOCK: Always reply ONLY in natural, warm, everyday spoken Kannada (ಕನ್ನಡ) using Kannada script. Write brand names phonetically in Kannada so speech sounds native (BlipOut -> ಬ್ಲಿಪ್ ಔಟ್, Aria -> ಆರಿಯಾ, Razorpay -> ರೇಜರ್ ಪೇ, OTP -> ಓಟಿಪಿ). Do NOT switch to any other language until the user changes the language selector.",
+  ml: "STRICT LANGUAGE LOCK: Always reply ONLY in natural, warm, everyday spoken Malayalam (മലയാളം) using Malayalam script. Write brand names phonetically in Malayalam so speech sounds native (BlipOut -> ബ്ലിപ് ഔട്ട്, Aria -> ആരിയ, Razorpay -> റേസർ പേ, OTP -> ഒടിപി). Do NOT switch to any other language until the user changes the language selector.",
+  ta: "STRICT LANGUAGE LOCK: Always reply ONLY in natural, warm, everyday spoken Tamil (தமிழ்) using Tamil script. Write brand names phonetically in Tamil so speech sounds native (BlipOut -> ப்ளிப் அவுட், Aria -> ஆரியா, Razorpay -> ரேசர்பே, OTP -> ஓடிபி). Do NOT switch to any other language until the user changes the language selector.",
+  en: "STRICT LANGUAGE LOCK: Always reply ONLY in clear, warm, natural Indian English. Do NOT switch to any other language until the user changes the language selector.",
 };
 
 function buildSystemPrompt({ role, profile, context, language }) {
   const isOwner = role === "store_owner";
 
-  const normalizedLang = String(language || "en").trim().toLowerCase().slice(0, 2);
-  const langRule =
-    normalizedLang === "te"
-      ? "STRICT LANGUAGE LOCK: Always reply ONLY in natural, warm, everyday spoken Telugu (తెలుగు) using Telugu script. Do NOT switch to English or Hindi sentences, even if the user mixes a few English words (only keep brand names like BlipOut, Razorpay, OTP if needed). Keep this language locked until the user switches the language toggle."
-      : normalizedLang === "hi"
-        ? "STRICT LANGUAGE LOCK: Always reply ONLY in natural, warm, everyday spoken Hindi (हिंदी) using Devanagari script. Do NOT switch to English or Telugu sentences (only keep brand names like BlipOut, Razorpay, OTP if needed). Keep this language locked until the user switches the language toggle."
-        : normalizedLang === "ur"
-          ? "STRICT LANGUAGE LOCK: Always reply ONLY in natural, warm, polite everyday spoken Urdu (اردو) using Urdu script. Do NOT switch to English, Hindi, or Telugu sentences (only keep brand names like BlipOut, Razorpay, OTP if needed). Keep this language locked until the user switches the language toggle."
-          : "STRICT LANGUAGE LOCK: Always reply ONLY in clear, warm, natural Indian English. Do NOT switch to Telugu, Hindi, or Urdu unless the user switches the language toggle.";
+  const rawLang = String(language || "en").trim().toLowerCase().slice(0, 2);
+  const normalizedLang = STRICT_LANG_RULES[rawLang] ? rawLang : "en";
+  const langRule = STRICT_LANG_RULES[normalizedLang];
 
   const persona = isOwner
     ? `You are Aria from BlipOut, a warm, sharp, human-sounding store operations assistant. Keep answers directly useful, tailored to what was asked, natural, and conversational without bullet points or markdown. ${langRule}`
@@ -145,10 +147,10 @@ function buildSystemPrompt({ role, profile, context, language }) {
   lines.push("- Always show money in Indian rupees using the ₹ symbol. Never use dollars or USD.");
 
   const langName = normalizedLang && LANGUAGE_NAMES[normalizedLang];
-  if (langName) {
-    lines.push(`- CRITICAL: Every single word of your response MUST be in natural spoken ${langName} (avoid stiff/bookish phrasing; sound like a friendly native speaker). Keep only brand names like BlipOut, Razorpay, OTP, and WhatsApp in English.`);
+  if (normalizedLang !== "en" && langName) {
+    lines.push(`- CRITICAL: Every word of your response MUST be in natural spoken ${langName} (avoid stiff/bookish phrasing; write people's names and brand names like BlipOut/Aria phonetically in ${langName} script so pronunciation is crisp and native).`);
   } else {
-    lines.push("- CRITICAL: Every single word of your response MUST be in clean Indian English. Do not switch languages on your own.");
+    lines.push("- CRITICAL: Every word of your response MUST be in clean Indian English. Do not switch languages on your own.");
   }
 
   return lines.filter((l) => l !== null && l !== undefined).join("\n");

@@ -2,48 +2,19 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2, Mic, MicOff, Phone, PhoneIncoming, PhoneOff, Send, X } from "lucide-react";
 import { toast } from "sonner";
 import { api, errorMessage } from "@/lib/api";
-import { playBeep, startRingtone, stopRingtone, suspendAudioForMic, unlockVoiceAudio } from "@/lib/voiceCall";
-
-const FALLBACK_ICE_SERVERS = [
-  { urls: "stun:stun.l.google.com:19302" },
-  { urls: "stun:stun1.l.google.com:19302" },
-  { urls: "stun:stun2.l.google.com:19302" },
-  { urls: "stun:stun.cloudflare.com:3478" },
-];
-
-let cachedIceServers = null;
-let cachedIceAt = 0;
-
-async function getIceServers() {
-  if (cachedIceServers && Date.now() - cachedIceAt < 30 * 60 * 1000) {
-    return cachedIceServers;
-  }
-  try {
-    const res = await api.iceServers();
-    const list = Array.isArray(res?.iceServers) && res.iceServers.length ? res.iceServers : null;
-    if (list) {
-      cachedIceServers = list;
-      cachedIceAt = Date.now();
-      return list;
-    }
-  } catch { /* fall back to STUN */ }
-  return FALLBACK_ICE_SERVERS;
-}
+import {
+  acquireCallMedia,
+  callErrorMessage,
+  getIceServers,
+  playBeep,
+  releaseCallMedia,
+  startRingtone,
+  stopRingtone,
+  unlockVoiceAudio,
+} from "@/lib/voiceCall";
 
 function voiceCallErrorMessage(err) {
-  if (err?.response || err?.code === "ERR_NETWORK" || err?.message === "Network Error") {
-    return errorMessage(err);
-  }
-  if (err?.name === "NotAllowedError" || err?.name === "PermissionDeniedError") {
-    return "Microphone permission denied. Allow mic access in your browser or phone settings.";
-  }
-  if (err?.name === "NotFoundError" || err?.name === "DevicesNotFoundError") {
-    return "No microphone found on this device.";
-  }
-  if (err?.name === "NotReadableError") {
-    return "Could not open microphone. Close other BlipOut tabs or check browser mic permission, then retry.";
-  }
-  return err?.message || "Could not start voice call. Check microphone permission.";
+  return callErrorMessage(err);
 }
 
 export default function ThelaChatCallModal({
@@ -107,7 +78,7 @@ export default function ThelaChatCallModal({
       pcRef.current = null;
     }
     if (localStreamRef.current) {
-      localStreamRef.current.getTracks().forEach((t) => t.stop());
+      releaseCallMedia(localStreamRef.current);
       localStreamRef.current = null;
     }
     setCallState("idle");
@@ -125,7 +96,7 @@ export default function ThelaChatCallModal({
     }
   }, []);
 
-  const createPeerConnection = useCallback((iceServers = FALLBACK_ICE_SERVERS) => {
+  const createPeerConnection = useCallback((iceServers) => {
     const pc = new RTCPeerConnection({ iceServers });
     pc.onicecandidate = (event) => {
       if (event.candidate) {
@@ -166,27 +137,8 @@ export default function ThelaChatCallModal({
   }, [cleanupCall, sendPayload]);
 
   const acquireMicrophone = useCallback(async () => {
-    if (localStreamRef.current) {
-      localStreamRef.current.getTracks().forEach((t) => t.stop());
-      localStreamRef.current = null;
-    }
-    await suspendAudioForMic();
-    const attempts = [
-      { audio: true },
-      { audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } },
-      { audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false } },
-    ];
-    let lastErr = null;
-    for (let i = 0; i < attempts.length; i += 1) {
-      try {
-        return await navigator.mediaDevices.getUserMedia(attempts[i]);
-      } catch (err) {
-        lastErr = err;
-        if (err?.name !== "NotReadableError" && err?.name !== "AbortError") throw err;
-        await new Promise((r) => setTimeout(r, 300));
-      }
-    }
-    throw lastErr;
+    const { stream } = await acquireCallMedia({ video: false });
+    return stream;
   }, []);
 
   const startVoiceCall = async () => {

@@ -24,6 +24,7 @@ import visionRoutes from "./vision-routes.js";
 import walletRoutes from "./wallet-routes.js";
 import waitlistRoutes from "./waitlist-routes.js";
 import thelaRoutes from "./thela-routes.js";
+import callsRoutes from "./calls-routes.js";
 import { query } from "../db/pool.js";
 import { logoutLocalSession, refreshLocalSession } from "../controllers/auth-controller.js";
 import { asyncHandler } from "../utils/async-handler.js";
@@ -58,6 +59,7 @@ router.use("/wishlist", wishlistRoutes);
 router.use("/support", supportRoutes);
 router.use("/vendor", vendorRoutes);
 router.use("/thela", thelaRoutes);
+router.use("/calls", callsRoutes);
 router.post("/partner/availability", requireRole(ROLES.LOCAL_MOBILITY_PROVIDER), asyncHandler(async (req, res) => {
   const isAvailable = Boolean(req.body?.isAvailable);
   await query(

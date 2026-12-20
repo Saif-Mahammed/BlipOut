@@ -90,14 +90,19 @@ export async function generateDisputeQuestions({ whatHappened, orderNumber, item
 export async function generateDisputeCallTurn({ whatHappened, answers, history = [], userReply = "", orderNumber, userName = "", language = "en" }) {
   const firstName = String(userName || "").trim().split(/\s+/)[0] || "";
   const turnCount = history.filter((m) => m.role === "user").length;
-  const langInstruction =
-    language === "te"
-      ? "CRITICAL LANGUAGE LOCK: Reply STRICTLY in natural, everyday conversational Telugu (తెలుగు) using Telugu script ONLY. Do NOT switch to English, Hindi, or Urdu sentences (keep only brand names like BlipOut, Razorpay, OTP if needed). Stay in Telugu on every turn until the user switches the language selector."
-      : language === "hi"
-        ? "CRITICAL LANGUAGE LOCK: Reply STRICTLY in natural, everyday conversational Hindi (हिंदी) using Devanagari script ONLY. Do NOT switch to English, Telugu, or Urdu sentences (keep only brand names like BlipOut, Razorpay, OTP if needed). Stay in Hindi on every turn until the user switches the language selector."
-        : language === "ur"
-          ? "CRITICAL LANGUAGE LOCK: Reply STRICTLY in natural, polite, everyday conversational Urdu (اردو) using Urdu script ONLY. Do NOT switch to English, Hindi, or Telugu sentences (keep only brand names like BlipOut, Razorpay, OTP if needed). Stay in Urdu on every turn until the user switches the language selector."
-          : "CRITICAL LANGUAGE LOCK: Reply STRICTLY in clear, warm, natural Indian English ONLY. Do NOT switch to Telugu, Hindi, or Urdu until the user switches the language selector.";
+  const lang = ["en", "te", "hi", "ur", "kn", "ml", "ta"].includes(String(language || "").toLowerCase().slice(0, 2))
+    ? String(language).toLowerCase().slice(0, 2)
+    : "en";
+  const langMap = {
+    en: "Indian English",
+    te: "Telugu (తెలుగు) using Telugu script",
+    hi: "Hindi (हिंदी) using Devanagari script",
+    ur: "Urdu (اردو) using Urdu script",
+    kn: "Kannada (ಕನ್ನಡ) using Kannada script",
+    ml: "Malayalam (മലയാളം) using Malayalam script",
+    ta: "Tamil (தமிழ்) using Tamil script",
+  };
+  const langInstruction = `CRITICAL LANGUAGE LOCK: Reply STRICTLY in natural, warm, polite everyday ${langMap[lang]} ONLY. Write brand names and names naturally in that script so speech pronunciation is crisp and native. Do NOT switch languages until the user switches the language selector.`;
 
   const systemPrompt = [
     "You are Aria from BlipOut Care on a quick voice call.",
@@ -131,30 +136,32 @@ export async function generateDisputeCallTurn({ whatHappened, answers, history =
   }
 
   if (!userReply) {
-    const greeting =
-      language === "te"
-        ? `హాయ్${firstName ? ` ${firstName}` : ""}, నేను BlipOut నుండి ఆరియాని. మీ ఆర్డర్ ${orderNumber || ""} రిపోర్ట్ అందింది. స్టోర్‌కు చెప్పడానికి ఇంకేమైనా ఉందా?`
-        : language === "hi"
-          ? `नमस्ते${firstName ? ` ${firstName}` : ""}, मैं BlipOut से आर्या हूँ। आपके ऑर्डर ${orderNumber || ""} की रिपोर्ट मिल गई है। क्या आप स्टोर के लिए कुछ और बताना चाहते हैं?`
-          : language === "ur"
-            ? `السلام علیکم${firstName ? ` ${firstName}` : ""}، میں BlipOut سے آریا ہوں۔ آپ کے آرڈر ${orderNumber || ""} کی رپورٹ مل گئی ہے۔ کیا آپ اسٹور کو کچھ اور بتانا چاہیں گے؟`
-            : `Hi${firstName ? ` ${firstName}` : ""}, this is Aria from BlipOut. I got your report for order ${orderNumber || ""}. Anything else you'd like to add for the store?`;
+    const greetings = {
+      te: `హాయ్${firstName ? ` ${firstName}` : ""}, నేను బ్లిప్ అవుట్ నుండి ఆరియాని. మీ ఆర్డర్ ${orderNumber || ""} రిపోర్ట్ అందింది. స్టోర్‌కు చెప్పడానికి ఇంకేమైనా ఉందా?`,
+      hi: `नमस्ते${firstName ? ` ${firstName}` : ""}, मैं ब्लिप आउट से आर्या हूँ। आपके ऑर्डर ${orderNumber || ""} की रिपोर्ट मिल गई है। क्या आप स्टोर के लिए कुछ और बताना चाहते हैं?`,
+      ur: `السلام علیکم${firstName ? ` ${firstName}` : ""}، میں بلِپ آؤٹ سے آریا ہوں۔ آپ کے آرڈر ${orderNumber || ""} کی رپورٹ مل گئی ہے۔ کیا آپ اسٹور کو کچھ اور بتانا چاہیں گے؟`,
+      kn: `ಹಾಯ್${firstName ? ` ${firstName}` : ""}, ನಾನು ಬ್ಲಿಪ್ ಔಟ್‌ನಿಂದ ಆರಿಯಾ. ನಿಮ್ಮ ಆರ್ಡರ್ ${orderNumber || ""} ವರದಿ ಸಿಕ್ಕಿದೆ. ಸ್ಟೋರ್‌ಗೆ ಇನ್ನೇನಾದರೂ ಹೇಳಬೇಕಾ?`,
+      ml: `ഹായ്${firstName ? ` ${firstName}` : ""}, ഞാൻ ബ്ലിപ് ഔട്ടിൽ നിന്നുള്ള ആരിയയാണ്. നിങ്ങളുടെ ഓർഡർ ${orderNumber || ""} റിപ്പോർട്ട് കിട്ടി. സ്റ്റോറിനോട് വേറെന്തെങ്കിലും പറയാനുണ്ടോ?`,
+      ta: `வணக்கம்${firstName ? ` ${firstName}` : ""}, நான் ப்ளிப் அவுட்டில் இருந்து ஆரியா. உங்கள் ஆர்டர் ${orderNumber || ""} புகார் கிடைத்தது. கடைக்கு வேறு ஏதாவது சொல்ல வேண்டுமா?`,
+      en: `Hi${firstName ? ` ${firstName}` : ""}, this is Aria from BlipOut. I got your report for order ${orderNumber || ""}. Anything else you'd like to add for the store?`,
+    };
     return {
-      assistantText: greeting,
+      assistantText: greetings[lang] || greetings.en,
       done: false,
       summary: "",
     };
   }
-  const wrapUp =
-    language === "te"
-      ? `సరే${firstName ? ` ${firstName}` : ""}, మీ వివరాలు స్టోర్‌కు పంపాను. వాళ్ళకి 15 నిమిషాల టైం ఉంటుంది, లేకపోతే మా టీమ్ చూసుకుంటుంది.`
-      : language === "hi"
-        ? `ठीक है${firstName ? ` ${firstName}` : ""}, मैंने यह जानकारी स्टोर को भेज दी है। उनके पास 15 मिनट का समय है, नहीं तो हमारी टीम इसे संभालेगी।`
-        : language === "ur"
-          ? `ٹھیک ہے${firstName ? ` ${firstName}` : ""}، میں نے آپ کی بات اسٹور کو بھیج دی ہے۔ ان کے پاس 15 منٹ ہیں، ورنہ ہماری ٹیم اسے دیکھ لے گی۔`
-          : `Got it${firstName ? `, ${firstName}` : ""}. I've sent this to the store—they have 15 minutes to resolve it, otherwise our team will handle it.`;
+  const wrapUps = {
+    te: `సరే${firstName ? ` ${firstName}` : ""}, మీ వివరాలు స్టోర్‌కు పంపాను. వాళ్ళకి 15 నిమిషాల టైం ఉంటుంది, లేకపోతే మా టీమ్ చూసుకుంటుంది.`,
+    hi: `ठीक है${firstName ? ` ${firstName}` : ""}, मैंने यह जानकारी स्टोर को भेज दी है। उनके पास 15 मिनट का समय है, नहीं तो हमारी टीम इसे संभालेगी।`,
+    ur: `ٹھیک ہے${firstName ? ` ${firstName}` : ""}، میں نے آپ کی بات اسٹور کو بھیج دی ہے۔ ان کے پاس 15 منٹ ہیں، ورنہ ہماری ٹیم اسے دیکھ لے گی۔`,
+    kn: `ಸರಿ${firstName ? ` ${firstName}` : ""}, ನಿಮ್ಮ ವಿವರಗಳನ್ನು ಸ್ಟೋರ್‌ಗೆ ಕಳುಹಿಸಿದ್ದೇನೆ. ಅವರಿಗೆ 15 ನಿಮಿಷ ಸಮಯ ಇದೆ, ಇಲ್ಲದಿದ್ದರೆ ನಮ್ಮ ಟೀಮ್ ನೋಡಿಕೊಳ್ಳುತ್ತದೆ.`,
+    ml: `ശരി${firstName ? ` ${firstName}` : ""}, നിങ്ങളുടെ വിവരങ്ങൾ സ്റ്റോറിന് അയച്ചു. അവർക്ക് 15 മിനിറ്റ് സമയമുണ്ട്, അല്ലെങ്കിൽ ഞങ്ങളുടെ ടീം ഇത് പരിഹരിക്കും.`,
+    ta: `சரி${firstName ? ` ${firstName}` : ""}, உங்கள் தகவலை கடைக்கு அனுப்பிவிட்டேன். அவர்களுக்கு 15 நிமிடம் நேரம் உள்ளது, இல்லையென்றால் எங்கள் குழு கவனித்துக்கொள்ளும்.`,
+    en: `Got it${firstName ? `, ${firstName}` : ""}. I've sent this to the store—they have 15 minutes to resolve it, otherwise our team will handle it.`,
+  };
   return {
-    assistantText: wrapUp,
+    assistantText: wrapUps[lang] || wrapUps.en,
     done: true,
     summary: `${whatHappened}. Follow-up: ${userReply}`.slice(0, 400),
   };
@@ -169,27 +176,114 @@ function escapeXml(str) {
     .replace(/'/g, "&apos;");
 }
 
+const PHONETIC_LEXICON = {
+  te: {
+    currency: " రూపాయలు",
+    BlipOut: "బ్లిప్ అవుట్",
+    Aria: "ఆరియా",
+    Razorpay: "రేజర్ పే",
+    WhatsApp: "వాట్సాప్",
+    OTP: "ఓటీపీ",
+    UPI: "యూపీఐ",
+    GST: "జీఎస్టీ",
+    Thela: "బండి",
+  },
+  hi: {
+    currency: " रुपये",
+    BlipOut: "ब्लिप आउट",
+    Aria: "आर्या",
+    Razorpay: "रेज़रपे",
+    WhatsApp: "व्हाट्सऐप",
+    OTP: "ओटीपी",
+    UPI: "यूपीआई",
+    GST: "जीएसटी",
+    Thela: "ठेला",
+  },
+  ur: {
+    currency: " روپے",
+    BlipOut: "بلِپ آؤٹ",
+    Aria: "آریا",
+    Razorpay: "ریزر پے",
+    WhatsApp: "واٹس ایپ",
+    OTP: "او ٹی پی",
+    UPI: "یو پی آئی",
+    GST: "جی ایس ٹی",
+    Thela: "ٹھیلا",
+  },
+  kn: {
+    currency: " ರೂಪಾಯಿಗಳು",
+    BlipOut: "ಬ್ಲಿಪ್ ಔಟ್",
+    Aria: "ಆರಿಯಾ",
+    Razorpay: "ರೇಜರ್ ಪೇ",
+    WhatsApp: "ವಾಟ್ಸಾಪ್",
+    OTP: "ಓಟಿಪಿ",
+    UPI: "ಯುಪಿಐ",
+    GST: "ಜಿಎಸ್ಟಿ",
+    Thela: "ಗಾಡಿ",
+  },
+  ml: {
+    currency: " രൂപ",
+    BlipOut: "ബ്ലിപ് ഔട്ട്",
+    Aria: "ആരിയ",
+    Razorpay: "റേസർ പേ",
+    WhatsApp: "വാട്സാപ്പ്",
+    OTP: "ഒടിപി",
+    UPI: "യുപിഐ",
+    GST: "ജിഎസ്ടി",
+    Thela: "വണ്ടി",
+  },
+  ta: {
+    currency: " ரூபாய்",
+    BlipOut: "ப்ளிப் அவுட்",
+    Aria: "ஆரியா",
+    Razorpay: "ரேசர்பே",
+    WhatsApp: "வாட்ஸ்அப்",
+    OTP: "ஓடிபி",
+    UPI: "யூபிஐ",
+    GST: "ஜிஎஸ்டி",
+    Thela: "வண்டி",
+  },
+  en: {
+    currency: " rupees",
+    BlipOut: "Blip Out",
+  },
+};
+
+function detectSpeechLang(text, lang = "") {
+  const s = String(text || "");
+  if (/[\u0C00-\u0C7F]/.test(s) || lang === "te") return "te";
+  if (/[\u0600-\u06FF]/.test(s) || lang === "ur") return "ur";
+  if (/[\u0C80-\u0CFF]/.test(s) || lang === "kn") return "kn";
+  if (/[\u0D00-\u0D7F]/.test(s) || lang === "ml") return "ml";
+  if (/[\u0B80-\u0BFF]/.test(s) || lang === "ta") return "ta";
+  if (/[\u0900-\u097F]/.test(s) || lang === "hi") return "hi";
+  return "en";
+}
+
 function formatTextForIndianSpeech(text, lang = "") {
-  const isTelugu = lang === "te" || /[\u0C00-\u0C7F]/.test(String(text || ""));
-  const isHindi = lang === "hi" || /[\u0900-\u097F]/.test(String(text || ""));
-  const isUrdu = lang === "ur" || /[\u0600-\u06FF]/.test(String(text || ""));
-  const currencyWord = isTelugu ? " రూపాయలు" : isUrdu ? " روپے" : isHindi ? " रुपये" : " rupees";
-  return String(text || "")
-    .replace(/₹\s*(\d[\d,]*(\.\d+)?)/g, `$1${currencyWord}`)
-    .replace(/\bRs\.?\s*(\d[\d,]*(\.\d+)?)/gi, `$1${currencyWord}`)
-    .replace(/[*_`#]/g, "")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 900);
+  const detected = detectSpeechLang(text, lang);
+  const lex = PHONETIC_LEXICON[detected] || PHONETIC_LEXICON.en;
+  let out = String(text || "")
+    .replace(/₹\s*(\d[\d,]*(\.\d+)?)/g, `$1${lex.currency}`)
+    .replace(/\bRs\.?\s*(\d[\d,]*(\.\d+)?)/gi, `$1${lex.currency}`)
+    .replace(/[*_`#]/g, "");
+
+  for (const [term, phonetic] of Object.entries(lex)) {
+    if (term === "currency") continue;
+    out = out.replace(new RegExp(`\\b${term}\\b`, "gi"), phonetic);
+  }
+
+  return out.replace(/\s+/g, " ").trim().slice(0, 900);
 }
 
 function pickNeuralVoice(text, lang = "") {
-  if (/[\u0C00-\u0C7F]/.test(text) || lang === "te") return "te-IN-ShrutiNeural";
-  if (/[\u0600-\u06FF]/.test(text) || lang === "ur") return "ur-IN-GulNeural";
-  if (/[\u0900-\u097F]/.test(text) || lang === "hi") return "hi-IN-SwaraNeural";
-  if (/[\u0B80-\u0BFF]/.test(text) || lang === "ta") return "ta-IN-PallaviNeural";
-  if (/[\u0C80-\u0CFF]/.test(text) || lang === "kn") return "kn-IN-SapnaNeural";
-  if (/[\u0D00-\u0D7F]/.test(text) || lang === "ml") return "ml-IN-SobhanaNeural";
+  const detected = detectSpeechLang(text, lang);
+  if (detected === "te") return "te-IN-ShrutiNeural";
+  if (detected === "ur") return "ur-IN-GulNeural";
+  if (detected === "hi") return "hi-IN-SwaraNeural";
+  if (detected === "ta") return "ta-IN-PallaviNeural";
+  if (detected === "kn") return "kn-IN-SapnaNeural";
+  if (detected === "ml") return "ml-IN-SobhanaNeural";
   return "en-IN-NeerjaExpressiveNeural";
 }
 

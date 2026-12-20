@@ -5,10 +5,13 @@ import {
   AlertTriangle,
   LifeBuoy,
   Check,
+  Copy,
   FileText,
+  Globe,
   LogOut,
   MapPin,
   Package,
+  Phone,
   RadioTower,
   Save,
   Shield,
@@ -21,7 +24,9 @@ import { useAuth } from "@/context/AuthContext";
 import { useShop } from "@/context/ShopContext";
 import { inr, pickUser } from "@/lib/normalize";
 import { api, errorMessage } from "@/lib/api";
+import { ARIA_CALL_FORMATTED, SUPPORTED_LANGUAGES, getSavedLanguage, setSavedLanguage, subscribeLanguage } from "@/lib/languages";
 import { Monogram, Btn } from "@/components/Primitives";
+import BlipOutDialerModal from "@/components/BlipOutDialerModal";
 
 const ROLE_LABELS = {
   customer: "Customer",
@@ -38,6 +43,16 @@ export default function Account() {
   const [fullName, setFullName] = useState(user?.name || "");
   const [email, setEmail] = useState(user?.email || "");
   const [savingProfile, setSavingProfile] = useState(false);
+  const [myCallNumber, setMyCallNumber] = useState("");
+  const [copiedNum, setCopiedNum] = useState(false);
+  const [dialerOpen, setDialerOpen] = useState(false);
+  const [appLang, setAppLang] = useState(() => getSavedLanguage("en"));
+
+  useEffect(() => subscribeLanguage((next) => setAppLang(next)), []);
+  useEffect(() => {
+    if (!isAuthed) return;
+    api.myCallInfo().then((info) => setMyCallNumber(info?.formatted || "")).catch(() => null);
+  }, [isAuthed]);
 
   const [deletionOpen, setDeletionOpen] = useState(false);
   const [deletionConfirmation, setDeletionConfirmation] = useState("");
@@ -115,6 +130,67 @@ export default function Account() {
           {ROLE_LABELS[role] || "Customer"}
         </span>
       </div>
+
+      {/* BlipOut Phone Number & Language Settings */}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="rounded-2xl border border-[#E5DDD0] bg-white p-5 shadow-card">
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#7C5E3C]">
+            <Phone className="h-3.5 w-3.5" /> Your BlipOut Number
+          </div>
+          <p className="mt-2 font-mono text-2xl font-bold text-[#1C1915]">
+            {myCallNumber || "Assigning…"}
+          </p>
+          <p className="mt-1 text-xs text-slate-500">
+            Anyone can dial this in BlipOut for voice or video calls. Call Aria anytime at <span className="font-mono font-semibold text-[#1C1915]">{ARIA_CALL_FORMATTED}</span>.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Btn
+              variant="secondary"
+              className="h-9 px-3 text-xs"
+              disabled={!myCallNumber}
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(myCallNumber);
+                  setCopiedNum(true);
+                  toast.success("BlipOut number copied!");
+                  window.setTimeout(() => setCopiedNum(false), 1800);
+                } catch {
+                  toast.info(`Your number: ${myCallNumber}`);
+                }
+              }}
+            >
+              {copiedNum ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+              {copiedNum ? "Copied" : "Copy"}
+            </Btn>
+            <Btn className="h-9 bg-emerald-600 px-3 text-xs text-white hover:bg-emerald-700" onClick={() => setDialerOpen(true)}>
+              <Phone className="h-3.5 w-3.5" /> Open Dialer
+            </Btn>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-[#E5DDD0] bg-white p-5 shadow-card">
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#7C5E3C]">
+            <Globe className="h-3.5 w-3.5" /> Voice &amp; AI Language
+          </div>
+          <p className="mt-1 text-xs text-slate-500">
+            Choose one of the 7 supported languages. Aria stays strictly in your chosen language until you switch.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {SUPPORTED_LANGUAGES.map((l) => (
+              <button
+                key={l.code}
+                type="button"
+                onClick={() => { setSavedLanguage(l.code); toast.success(`Language set to ${l.label}`); }}
+                className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${appLang === l.code ? "bg-[#1C1915] text-white" : "border border-[#E5DDD0] bg-[#FAF7F2] text-[#5C5347] hover:bg-[#F3EEE6]"}`}
+              >
+                {l.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <BlipOutDialerModal open={dialerOpen} onClose={() => setDialerOpen(false)} />
 
       {isPlaceholderName && (
         <div className="rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-sm text-amber-900">

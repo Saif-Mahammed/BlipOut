@@ -7,67 +7,20 @@ import { useAuth } from "@/context/AuthContext";
 import { useShop } from "@/context/ShopContext";
 import { api, errorMessage } from "@/lib/api";
 import { useRegion } from "@/lib/region";
+import {
+  CHAT_COPY,
+  SUPPORTED_LANGUAGES,
+  getLangMeta,
+  getSavedLanguage,
+  setSavedLanguage,
+  subscribeLanguage,
+} from "@/lib/languages";
 import { playOpenAiVoice, stopAiVoice, unlockVoiceAudio } from "@/lib/voiceCall";
 
 const SESSION_KEY = "blipout_chat_session";
 const HIST_KEY = "blipout_chat_history";
 const newSession = () => `chat_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 const read = (k, f) => { try { return JSON.parse(localStorage.getItem(k)) ?? f; } catch { return f; } };
-
-const CHAT_COPY = {
-  en: {
-    subtitle: "Voice & chat — orders, refunds, stores",
-    locked: "Locked until changed",
-    greet: "Hi there!",
-    intro: "I can find what's in stock nearby, cancel orders, check refunds and help sellers manage their shop.",
-    signInHint: " Sign in so I can see your orders.",
-    listening: "Listening… speak now",
-    placeholder: "Ask or speak to Aria…",
-    suggest: {
-      customer: ["Which street carts are open near me?", "Cancel my last order", "Where's my refund?", "Find fresh curd nearby"],
-      store_owner: ["How do I scan a product?", "Why was an order auto-cancelled?", "Post today's specials", "Pause my store for 1 hour"],
-    },
-  },
-  te: {
-    subtitle: "వాయిస్ & చాట్ — ఆర్డర్లు, రీఫండ్‌లు, స్టోర్లు",
-    locked: "మార్చే వరకు తెలుగులోనే",
-    greet: "హాయ్!",
-    intro: "దగ్గరలో ఏమేమి అందుబాటులో ఉన్నాయో, మీ ఆర్డర్ స్టేటస్, రీఫండ్‌లు మరియు స్టోర్ సహాయం కోసం నన్ను అడగండి.",
-    signInHint: " మీ ఆర్డర్లు చూడటానికి సైన్ ఇన్ చేయండి.",
-    listening: "వింటున్నాను… మాట్లాడండి",
-    placeholder: "ఆరియాను తెలుగులో అడగండి లేదా మాట్లాడండి…",
-    suggest: {
-      customer: ["నా దగ్గర ఏ వీధి బండ్లు తెరిచి ఉన్నాయి?", "నా చివరి ఆర్డర్ స్థితి ఏంటి?", "నా రీఫండ్ ఎక్కడ ఉంది?", "దగ్గరలో తాజా పెరుగు దొరుకుతుందా?"],
-      store_owner: ["ప్రొడక్ట్ స్కాన్ చేయడం ఎలా?", "ఆర్డర్ ఎందుకు రద్దయింది?", "ఈరోజు స్పెషల్స్ పెట్టడం ఎలా?", "స్టోర్‌ను 1 గంట ఆపండి"],
-    },
-  },
-  hi: {
-    subtitle: "वॉइस और चैट — ऑर्डर, रिफंड, स्टोर",
-    locked: "बदलने तक हिंदी में",
-    greet: "नमस्ते!",
-    intro: "आस-पास कौन से स्टोर खुले हैं, ऑर्डर स्टेटस, रिफंड और दुकान की मदद के लिए मुझसे पूछें।",
-    signInHint: " अपने ऑर्डर देखने के लिए साइन इन करें।",
-    listening: "सुन रही हूँ… बोलिए",
-    placeholder: "आर्या से हिंदी में पूछें या बोलें…",
-    suggest: {
-      customer: ["मेरे पास कौन से ठेले खुले हैं?", "मेरे पिछले ऑर्डर का स्टेटस क्या है?", "मेरा रिफंड कब मिलेगा?", "पास में ताज़ा दही कहाँ मिलेगा?"],
-      store_owner: ["प्रोडक्ट स्कैन कैसे करें?", "ऑर्डर ऑटो-कैंसल क्यों हुआ?", "आज के स्पेशल पोस्ट करें", "स्टोर 1 घंटे के लिए रोकें"],
-    },
-  },
-  ur: {
-    subtitle: "وائس اور چیٹ — آرڈرز، ریفنڈ، اسٹورز",
-    locked: "تبدیل کرنے تک اردو میں",
-    greet: "السلام علیکم!",
-    intro: "قریبی کھلے اسٹورز، آرڈر اسٹیٹس، ریفنڈ اور دکان کی مدد کے لیے مجھ سے پوچھیں۔",
-    signInHint: " اپنے آرڈرز دیکھنے کے لیے سائن ان کریں۔",
-    listening: "سن رہی ہوں… بولیں",
-    placeholder: "آریا سے اردو میں پوچھیں یا بولیں…",
-    suggest: {
-      customer: ["میرے قریب کون سے ٹھیلے کھلے ہیں؟", "میرے آخری آرڈر کا اسٹیٹس کیا ہے؟", "میرا ریفنڈ کب آئے گا؟", "قریب میں تازہ دہی کہاں ملے گا؟"],
-      store_owner: ["پروڈکٹ اسکین کیسے کریں؟", "آرڈر خود بخود کیوں منسوخ ہوا؟", "آج کے اسپیشلز پوسٹ کریں", "اسٹور 1 گھنٹے کے لیے بند کریں"],
-    },
-  },
-};
 
 const Bubble = ({ m }) => (
   <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
@@ -87,20 +40,14 @@ export default function BlipChat() {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [voiceOn, setVoiceOn] = useState(true);
-  const [chatLang, setChatLang] = useState(() => {
-    try {
-      const saved = localStorage.getItem("blipout_aria_lang");
-      if (saved === "en" || saved === "te" || saved === "hi" || saved === "ur") return saved;
-    } catch { /* ignore */ }
-    return ["te", "hi", "ur"].includes(region.lang) ? region.lang : "en";
-  });
+  const [chatLang, setChatLang] = useState(() => getSavedLanguage(region.lang));
   const [callOpen, setCallOpen] = useState(false);
   const [listening, setListening] = useState(false);
   const recRef = useRef(null);
   const end = useRef(null);
 
   useEffect(() => { localStorage.setItem(SESSION_KEY, session); }, [session]);
-  useEffect(() => { try { localStorage.setItem("blipout_aria_lang", chatLang); } catch { /* ignore */ } }, [chatLang]);
+  useEffect(() => subscribeLanguage((next) => setChatLang(next)), []);
   useEffect(() => { localStorage.setItem(HIST_KEY, JSON.stringify(msgs.slice(-40))); end.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs, busy]);
   useEffect(() => {
     if (!open) return undefined;
@@ -135,7 +82,7 @@ export default function BlipChat() {
     }
     unlockVoiceAudio();
     const rec = new SpeechRec();
-    rec.lang = chatLang === "te" ? "te-IN" : chatLang === "hi" ? "hi-IN" : chatLang === "ur" ? "ur-IN" : "en-IN";
+    rec.lang = getLangMeta(chatLang).speechLang;
     rec.interimResults = false;
     rec.onresult = (ev) => {
       const said = ev.results?.[0]?.[0]?.transcript || "";
@@ -178,18 +125,18 @@ export default function BlipChat() {
               <button type="button" data-testid="blipchat-reset" onClick={reset} aria-label="New chat" className="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10"><RotateCcw className="h-4 w-4" /></button>
               <button type="button" data-testid="blipchat-close" onClick={() => { stopAiVoice(); setOpen(false); }} aria-label="Close" className="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10"><X className="h-5 w-5" /></button>
             </div>
-            <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 bg-[#F3EEE6] px-4 py-2">
-              {[["en", "English"], ["te", "తెలుగు"], ["hi", "हिंदी"], ["ur", "اردو"]].map(([code, label]) => (
+            <div className="flex flex-wrap items-center gap-1 border-b border-slate-200 bg-[#F3EEE6] px-3 py-2">
+              {SUPPORTED_LANGUAGES.map((l) => (
                 <button
-                  key={code}
+                  key={l.code}
                   type="button"
-                  onClick={() => { stopAiVoice(); setChatLang(code); }}
-                  className={`rounded-full px-2.5 py-1 text-xs font-semibold transition-colors ${chatLang === code ? "bg-[#1C1915] text-white" : "bg-white text-[#6B6156] hover:bg-slate-100"}`}
+                  onClick={() => { stopAiVoice(); setSavedLanguage(l.code); setChatLang(l.code); }}
+                  className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${chatLang === l.code ? "bg-[#1C1915] text-white" : "bg-white text-[#6B6156] hover:bg-slate-100"}`}
                 >
-                  {label}
+                  {l.label}
                 </button>
               ))}
-              <span className="ml-auto text-[11px] text-[#6B6156]">{copy.locked}</span>
+              <span className="ml-auto text-[10px] text-[#6B6156]">{copy.locked}</span>
             </div>
             <div data-testid="blipchat-messages" className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
               {!msgs.length && (

@@ -17,7 +17,7 @@ export function reportFrontendError({ message, stack = "", source = "frontend", 
   if (typeof fetch === "function") fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: true }).catch(() => {});
 }
 
-const http = axios.create({ baseURL: API_BASE, timeout: 10000 });
+const http = axios.create({ baseURL: API_BASE, timeout: 20000 });
 http.interceptors.request.use((cfg) => {
   const t = localStorage.getItem(TOKEN_KEY);
   if (t) cfg.headers.Authorization = `Bearer ${t}`;
@@ -76,7 +76,8 @@ function checkoutKeyFor(groups) {
 }
 
 export const errorMessage = (e) => {
-  if (!e?.response) return "Can't reach BlipOut servers right now. Please try again shortly.";
+  if (e?.code === "ECONNABORTED") return "Request timed out. Please check your connection and try again.";
+  if (!e?.response) return "Network error — please check your internet connection and try again.";
   const d = e.response.data || {};
   return d.error?.message || d.message || d.error || (typeof d.detail === "string" ? d.detail : null) || `Request failed (${e.response.status})`;
 };
@@ -268,6 +269,12 @@ export const api = {
   sendStoreChatForCustomer: (storeId, payload) => data(http.post(`/api/v1/stores/${encodeURIComponent(storeId)}/messages`, payload)),
   iceServers: () => data(http.get("/api/v1/ice-servers")),
   incomingCalls: () => data(http.get("/api/v1/profile/incoming-calls")),
+  myCallInfo: () => data(http.get("/api/v1/calls/me")),
+  lookupCallNumber: (num) => data(http.get(`/api/v1/calls/lookup/${encodeURIComponent(num)}`)),
+  dialCall: (body) => data(http.post("/api/v1/calls/dial", body)),
+  incomingDirectCalls: () => data(http.get("/api/v1/calls/incoming")),
+  getCallSignals: (callId) => data(http.get(`/api/v1/calls/${encodeURIComponent(callId)}/signals`)),
+  sendCallSignal: (callId, body) => data(http.post(`/api/v1/calls/${encodeURIComponent(callId)}/signal`, body)),
   storeOrders: (storeId) => data(http.get("/api/v1/orders", { params: { storeId } })),
   updateOrderStatus: (id, status) => data(http.patch(`/api/v1/orders/${id}/status`, { status })),
   verifyDeliveryOtp: (id, otp) => data(http.post(`/api/v1/orders/${id}/verify-delivery-otp`, { otp })),
