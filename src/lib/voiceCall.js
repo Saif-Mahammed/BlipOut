@@ -93,7 +93,11 @@ export function callErrorMessage(err) {
     if (err.micPermission) parts.push(`perm: ${err.micPermission}`);
     const diag = parts.length ? ` [${parts.join(" · ")}]` : "";
     const raw = err.message ? ` (${err.name}: ${err.message})` : ` (${err.name})`;
-    return `Browser could not start the microphone${diag}${raw}. On macOS/Android, check System Settings → Privacy → Microphone, close other apps using the mic, disconnect Bluetooth hands-free if stuck, and refresh — or use Call Listen-Only.`;
+    const isAndroid = typeof navigator !== "undefined" && /android/i.test(navigator.userAgent || "");
+    const hint = isAndroid
+      ? "On the Google Play app, install the latest BlipOut app update (adds Android MODIFY_AUDIO_SETTINGS for calls) or open blipout.com in Chrome. You can also check Android App Info → Permissions → Microphone."
+      : "On macOS/Android, check System Settings → Privacy → Microphone, close other apps using the mic, disconnect Bluetooth hands-free if stuck, and refresh.";
+    return `Browser could not start the microphone${diag}${raw}. ${hint} Or tap Call Listen-Only.`;
   }
   return err?.message || "Could not start call. Please try again.";
 }
@@ -134,15 +138,20 @@ export async function acquireCallMedia({ video = false, facingMode = "user" } = 
     }
   }
 
-  // Release AudioContext completely and retry cleanly across relaxed constraints + explicit mic IDs
+  // Release AudioContext and active HTMLAudio elements completely so Android releases audio focus
   if (ringCtx) {
     try { await ringCtx.close(); } catch { /* ignore */ }
     ringCtx = null;
   }
-  if (sharedAudio) {
-    try { sharedAudio.pause(); sharedAudio.removeAttribute("src"); sharedAudio.load?.(); } catch { /* ignore */ }
-  }
-  await new Promise((r) => setTimeout(r, 350));
+  [sharedAudio, ringAudio, beepAudio].forEach((el) => {
+    if (!el) return;
+    try {
+      el.pause();
+      el.removeAttribute("src");
+      el.load?.();
+    } catch { /* ignore */ }
+  });
+  await new Promise((r) => setTimeout(r, 400));
 
   const tryConstraints = async (constraintsList) => {
     let lastErr = null;
@@ -161,8 +170,10 @@ export async function acquireCallMedia({ video = false, facingMode = "user" } = 
   };
 
   const audioCandidates = [
-    { audio: true },
+    { audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } },
     { audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } },
+    { audio: { sampleRate: 16000, channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false } },
+    { audio: true },
     { audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false } },
   ];
   let micCount = 0;
@@ -228,8 +239,8 @@ let beepUrl = null;
 let ringTimer = null;
 let ringCtx = null;
 
-function createToneWavUrl(freqA = 440, freqB = 480, durationSec = 0.45, volume = 0.45) {
-  const sampleRate = 16000;
+function createMelodyWavUrl(notes, durationSec = 1.6, volume = 0.52) {
+  const sampleRate = 44100;
   const numSamples = Math.floor(sampleRate * durationSec);
   const buffer = new ArrayBuffer(44 + numSamples * 2);
   const view = new DataView(buffer);
@@ -249,10 +260,25 @@ function createToneWavUrl(freqA = 440, freqB = 480, durationSec = 0.45, volume =
   view.setUint16(34, 16, true);
   writeStr(36, "data");
   view.setUint32(40, numSamples * 2, true);
+
   for (let i = 0; i < numSamples; i += 1) {
     const t = i / sampleRate;
-    const env = Math.min(1, t / 0.02) * Math.min(1, (durationSec - t) / 0.04);
-    const sample = 0.5 * (Math.sin(2 * Math.PI * freqA * t) + Math.sin(2 * Math.PI * freqB * t)) * env * volume;
+    let sum = 0;
+    for (let n = 0; n < notes.length; n += 1) {
+      const note = notes[n];
+      const dt = t - note.start;
+      if (dt < 0 || dt > note.len) continue;
+      // Soft marimba / warm bell envelope (quick warm attack, smooth exponential decay)
+      const attack = Math.min(1, dt / 0.012);
+      const decay = Math.exp(-dt * (note.decay || 4.8));
+      const tailFade = Math.min(1, (note.len - dt) / 0.04);
+      const env = attack * decay * tailFade;
+      const fundamental = Math.sin(2 * Math.PI * note.freq * dt);
+      const shimmer = 0.22 * Math.sin(2 * Math.PI * note.freq * 2 * dt) * Math.exp(-dt * 8.5);
+      const warmth = 0.08 * Math.sin(2 * Math.PI * note.freq * 3 * dt) * Math.exp(-dt * 12);
+      sum += (fundamental + shimmer + warmth) * env * (note.gain || 1);
+    }
+    const sample = Math.tanh(sum * volume * 1.1);
     view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, sample)) * 32767, true);
   }
   return URL.createObjectURL(new Blob([buffer], { type: "audio/wav" }));
@@ -260,10 +286,29 @@ function createToneWavUrl(freqA = 440, freqB = 480, durationSec = 0.45, volume =
 
 function ensureAlertAudio() {
   if (typeof URL === "undefined" || !URL.createObjectURL) return;
-  if (!ringUrl) ringUrl = createToneWavUrl(440, 554, 0.55, 0.65);
+  if (!ringUrl) {
+    // Warm modern BlipOut marimba ringtone (Fmaj9 airy chime)
+    ringUrl = createMelodyWavUrl([
+      { freq: 523.25, start: 0.00, len: 0.72, decay: 4.0, gain: 0.85 }, // C5
+      { freq: 659.25, start: 0.13, len: 0.72, decay: 4.0, gain: 0.85 }, // E5
+      { freq: 783.99, start: 0.26, len: 0.82, decay: 3.6, gain: 0.90 }, // G5
+      { freq: 987.77, start: 0.39, len: 0.95, decay: 3.2, gain: 0.82 }, // B5
+      { freq: 783.99, start: 0.78, len: 0.70, decay: 4.2, gain: 0.65 }, // G5 echo
+      { freq: 1046.50, start: 0.91, len: 0.88, decay: 3.4, gain: 0.78 }, // C6 resolve
+    ], 1.85, 0.56);
+  }
   if (!ringAudio && ringUrl) ringAudio = new Audio(ringUrl);
-  if (!beepUrl) beepUrl = createToneWavUrl(784, 1046, 0.28, 0.65);
+  if (ringAudio && !ringAudio.getAttribute("src") && ringUrl) ringAudio.src = ringUrl;
+
+  if (!beepUrl) {
+    // Soft two-note notification chime (G5 -> C6)
+    beepUrl = createMelodyWavUrl([
+      { freq: 783.99, start: 0.00, len: 0.30, decay: 7.5, gain: 0.80 }, // G5
+      { freq: 1046.50, start: 0.10, len: 0.42, decay: 5.5, gain: 0.88 }, // C6
+    ], 0.55, 0.48);
+  }
   if (!beepAudio && beepUrl) beepAudio = new Audio(beepUrl);
+  if (beepAudio && !beepAudio.getAttribute("src") && beepUrl) beepAudio.src = beepUrl;
 }
 
 function primeAudioEl(el) {
@@ -320,39 +365,16 @@ export async function suspendAudioForMic() {
   }
 }
 
-export function playBeep(freq = 784, durationMs = 220) {
+export function playBeep() {
   try {
     ensureAlertAudio();
     if (beepAudio) {
       beepAudio.muted = false;
       beepAudio.currentTime = 0;
-      beepAudio.volume = 1;
+      beepAudio.volume = 0.9;
       beepAudio.play().catch(() => null);
     }
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (AudioCtx && !activeCallStream) {
-      if (!ringCtx) ringCtx = new AudioCtx();
-      const fire = () => {
-        const now = ringCtx.currentTime;
-        const osc = ringCtx.createOscillator();
-        const gain = ringCtx.createGain();
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(freq, now);
-        gain.gain.setValueAtTime(0.001, now);
-        gain.gain.exponentialRampToValueAtTime(0.35, now + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + durationMs / 1000);
-        osc.connect(gain);
-        gain.connect(ringCtx.destination);
-        osc.start(now);
-        osc.stop(now + durationMs / 1000 + 0.02);
-      };
-      if (ringCtx.state === "suspended") {
-        ringCtx.resume().then(fire).catch(() => null);
-      } else {
-        fire();
-      }
-    }
-    navigator.vibrate?.([150]);
+    navigator.vibrate?.([120]);
   } catch { /* ignore */ }
 }
 
@@ -363,47 +385,17 @@ export function startRingtone() {
   const playPulse = () => {
     try {
       if (ringAudio) {
+        ringAudio.muted = false;
         ringAudio.currentTime = 0;
-        ringAudio.volume = 1;
+        ringAudio.volume = 0.95;
         ringAudio.play().catch(() => null);
       }
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (AudioCtx && !activeCallStream) {
-        if (!ringCtx) ringCtx = new AudioCtx();
-        const fire = () => {
-          const now = ringCtx.currentTime;
-          [0, 0.38].forEach((offset) => {
-            const osc1 = ringCtx.createOscillator();
-            const osc2 = ringCtx.createOscillator();
-            const gain = ringCtx.createGain();
-            osc1.type = "sine";
-            osc2.type = "sine";
-            osc1.frequency.setValueAtTime(440, now + offset);
-            osc2.frequency.setValueAtTime(554, now + offset);
-            gain.gain.setValueAtTime(0.001, now + offset);
-            gain.gain.exponentialRampToValueAtTime(0.32, now + offset + 0.03);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.32);
-            osc1.connect(gain);
-            osc2.connect(gain);
-            gain.connect(ringCtx.destination);
-            osc1.start(now + offset);
-            osc2.start(now + offset);
-            osc1.stop(now + offset + 0.34);
-            osc2.stop(now + offset + 0.34);
-          });
-        };
-        if (ringCtx.state === "suspended") {
-          ringCtx.resume().then(fire).catch(() => null);
-        } else {
-          fire();
-        }
-      }
-      navigator.vibrate?.([250, 120, 250]);
+      navigator.vibrate?.([220, 120, 220]);
     } catch { /* ignore autoplay restrictions */ }
   };
 
   playPulse();
-  ringTimer = setInterval(playPulse, 2200);
+  ringTimer = setInterval(playPulse, 2600);
 }
 
 export async function playOpenAiVoice(text, { lang = "en", onStart, onEnd } = {}) {
