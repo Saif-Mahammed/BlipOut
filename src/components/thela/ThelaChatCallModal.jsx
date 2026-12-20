@@ -353,7 +353,7 @@ export default function ThelaChatCallModal({
             <h3 className="truncate text-base font-bold text-[#1c1915]">{peerName}</h3>
           </div>
           <div className="flex items-center gap-2">
-            {callState === "idle" && !lockedReason && !(kind === "store" && mode === "vendor") ? (
+            {callState === "idle" && !lockedReason && mode !== "vendor" ? (
               <button
                 type="button"
                 onClick={startVoiceCall}

@@ -1011,6 +1011,9 @@ router.post("/messages/:customerUserId", requireRole(ROLES.THELA_VENDOR), asyncH
   const messageText = String(req.body?.messageText || "").trim().slice(0, 1000);
   const payloadJson = req.body?.payload && typeof req.body.payload === "object" ? req.body.payload : {};
 
+  if (messageType === "call_offer") {
+    throw new AppError("Outbound calling is disabled for Street Cart accounts.", 403, "THELA_OUTBOUND_CALL_DISABLED");
+  }
   if (messageType === "text" && !messageText) {
     throw new AppError("Message cannot be empty.", 400, "MESSAGE_EMPTY");
   }
@@ -1081,6 +1084,9 @@ router.post("/:thelaUserId/messages", requireRole(ROLES.CUSTOMER), asyncHandler(
   const messageText = String(req.body?.messageText || "").trim().slice(0, 1000);
   const payloadJson = req.body?.payload && typeof req.body.payload === "object" ? req.body.payload : {};
 
+  if (messageType === "call_offer") {
+    throw new AppError("Use the BlipOut Phone Dialer to call this street cart (within 200m).", 400, "USE_BLIPOUT_DIALER");
+  }
   if (messageType === "text" && !messageText) {
     throw new AppError("Message cannot be empty.", 400, "MESSAGE_EMPTY");
   }

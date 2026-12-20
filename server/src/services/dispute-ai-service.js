@@ -292,6 +292,72 @@ const TTS_CACHE_MAX = 80;
 const TTS_CACHE_TTL_MS = 60 * 60 * 1000;
 const VOICE_PROSODY = { rate: "+6%", pitch: "+4%" };
 
+// Automatic cooldown circuit-breaker when ElevenLabs hits rate limits or exhausts quota
+let elevenLabsCooldownUntil = 0;
+
+function pickElevenLabsModel(detectedLang) {
+  if (env.elevenlabsModelId) return env.elevenlabsModelId;
+  return detectedLang === "en" ? "eleven_flash_v2_5" : "eleven_multilingual_v2";
+}
+
+async function synthesizeElevenLabsSpeech(cleanText, detectedLang) {
+  if (!env.elevenlabsApiKey || Date.now() < elevenLabsCooldownUntil) {
+    return null;
+  }
+  const voiceId = String(env.elevenlabsVoiceId || "cgSgspJ2msm6clMCkdW9").trim();
+  const modelId = pickElevenLabsModel(detectedLang);
+  const cacheKey = `el|${voiceId}|${modelId}|${cleanText}`;
+  const cached = getCachedTts(cacheKey);
+  if (cached) return cached;
+
+  try {
+    const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "xi-api-key": env.elevenlabsApiKey,
+      },
+      body: JSON.stringify({
+        text: cleanText,
+        model_id: modelId,
+        voice_settings: {
+          stability: 0.45,
+          similarity_boost: 0.78,
+          style: 0.25,
+          use_speaker_boost: true,
+        },
+      }),
+      signal: AbortSignal.timeout(9000),
+    });
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      const isQuota = res.status === 402 || res.status === 401 || /quota_exceeded|paid_plan_required/i.test(errText);
+      const isRate = res.status === 429;
+      if (isQuota) {
+        elevenLabsCooldownUntil = Date.now() + 60 * 60 * 1000;
+        console.warn("[tts:elevenlabs-cooldown-60m]", res.status, errText.slice(0, 140));
+      } else if (isRate) {
+        elevenLabsCooldownUntil = Date.now() + 15 * 60 * 1000;
+        console.warn("[tts:elevenlabs-cooldown-15m]", res.status, errText.slice(0, 140));
+      } else {
+        elevenLabsCooldownUntil = Date.now() + 2 * 60 * 1000;
+        console.warn("[tts:elevenlabs-fallback]", res.status, errText.slice(0, 140));
+      }
+      return null;
+    }
+
+    const buffer = Buffer.from(await res.arrayBuffer());
+    if (!buffer.length) return null;
+    setCachedTts(cacheKey, buffer);
+    return buffer;
+  } catch (err) {
+    elevenLabsCooldownUntil = Date.now() + 2 * 60 * 1000;
+    console.warn("[tts:elevenlabs-error]", err?.message || err);
+    return null;
+  }
+}
+
 function getCachedTts(key) {
   const entry = TTS_CACHE.get(key);
   if (!entry) return null;
@@ -349,6 +415,14 @@ export async function synthesizeOpenAiSpeech({ text, voice = "coral", lang = "" 
   const cleanText = formatTextForIndianSpeech(text, normalizedLang);
   if (!cleanText) {
     throw new AppError("Text is required for speech.", 400, "VALIDATION_ERROR");
+  }
+
+  const detectedLang = detectSpeechLang(cleanText, normalizedLang);
+
+  // Try ElevenLabs first (young female voice), automatically falling back to Edge Neural -> OpenAI on quota/rate limits
+  const elevenAudio = await synthesizeElevenLabsSpeech(cleanText, detectedLang);
+  if (elevenAudio?.length) {
+    return elevenAudio;
   }
 
   const primaryVoice = pickNeuralVoice(cleanText, normalizedLang);
