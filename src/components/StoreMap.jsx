@@ -392,13 +392,13 @@ export default function StoreMap({ center, stores = [], onBrowse, mapProvider })
               {livePicked.locationUpdatedAt ? ` · ${formatFreshness(livePicked.locationUpdatedAt)}` : ""}
             </p>
           )}
-          {livePicked.callFormatted && (
+          {livePicked.vendorType === "thela" && livePicked.callFormatted && (
             <button
               type="button"
               onClick={() => openBlipOutDialer({ number: livePicked.callNumber })}
               className="inline-flex w-fit items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100"
             >
-              <Phone className="h-3 w-3" /> Call {livePicked.callFormatted}
+              <Phone className="h-3 w-3" /> Call (within 200m)
             </button>
           )}
           {showDirections && pickedDistKm != null && (

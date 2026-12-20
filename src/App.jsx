@@ -4,7 +4,7 @@ import { BrowserRouter, Routes, Route, useLocation, Navigate } from "react-route
 import { MotionConfig } from "framer-motion";
 import { Toaster } from "@/components/ui/sonner";
 import { ErrorState } from "@/components/Primitives";
-import { reportFrontendError } from "@/lib/api";
+import { api, reportFrontendError } from "@/lib/api";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { ShopProvider } from "@/context/ShopContext";
 import TopBar from "@/components/TopBar";
@@ -124,8 +124,26 @@ function MainAppContent() {
   const [dialerOpen, setDialerOpen] = useState(false);
   const [dialerPreset, setDialerPreset] = useState(null);
   const [dialerIncoming, setDialerIncoming] = useState(null);
+  const [dialerAllowed, setDialerAllowed] = useState(false);
   const showCustomerUi = !isAuthed || role === "customer";
-  const showDialerFab = isAuthed && role !== "store_owner" && pathname !== "/" && pathname !== "/login";
+  // Dialer button appears only after an order / stop request / reservation (or for Thela/Admin)
+  const showDialerFab = isAuthed && dialerAllowed && role !== "store_owner" && pathname !== "/" && pathname !== "/login";
+
+  useEffect(() => {
+    if (!isAuthed) {
+      setDialerAllowed(false);
+      return undefined;
+    }
+    let alive = true;
+    const check = () => {
+      api.callAccess()
+        .then((res) => { if (alive) setDialerAllowed(Boolean(res?.showDialer)); })
+        .catch(() => null);
+    };
+    check();
+    const timer = window.setInterval(check, 15000);
+    return () => { alive = false; window.clearInterval(timer); };
+  }, [isAuthed, pathname, role]);
 
   useEffect(() => subscribeOpenDialer((opts) => {
     setDialerPreset(opts?.number ? String(opts.number) : null);

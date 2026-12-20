@@ -322,7 +322,7 @@ router.patch("/broadcast", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (
     const { rows: followers } = await query(
       `select tf.id,
               tf.follower_user_id,
-              coalesce(tf.notify_radius_meters, 100) as notify_radius_meters,
+              coalesce(tf.notify_radius_meters, 200) as notify_radius_meters,
               tf.last_notified_at,
               coalesce(p.last_latitude, ua.latitude) as customer_lat,
               coalesce(p.last_longitude, ua.longitude) as customer_lon
@@ -349,7 +349,9 @@ router.patch("/broadcast", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (
           return !current[0].is_broadcasting;
         }
         const distMeters = distanceMetersBetween(nextLat, nextLng, cLat, cLon);
-        return distMeters <= Number(row.notify_radius_meters || 100);
+        // Strictly enforce <= 200m notification radius for moving street carts
+        const maxRadius = Math.min(Number(row.notify_radius_meters || 200), 200);
+        return distMeters <= maxRadius;
       })
       .map((row) => row.follower_user_id);
 
@@ -859,7 +861,7 @@ router.post("/:thelaUserId/follow", requireRole(ROLES.CUSTOMER), asyncHandler(as
   if (!vendor[0]) throw new AppError("Street cart not found.", 404, "THELA_NOT_FOUND");
   const lat = Number(req.body?.latitude ?? req.body?.lat);
   const lng = Number(req.body?.longitude ?? req.body?.lng);
-  const radius = Math.max(50, Math.min(5000, Math.round(Number(req.body?.notifyRadiusMeters || 100))));
+  const radius = Math.max(50, Math.min(200, Math.round(Number(req.body?.notifyRadiusMeters || 200))));
   if (Number.isFinite(lat) && Number.isFinite(lng)) {
     await query(
       `update profiles set last_latitude = $2, last_longitude = $3, updated_at = now() where id = $1`,
@@ -915,7 +917,7 @@ router.post("/:thelaUserId/stop-requests", requireRole(ROLES.CUSTOMER), asyncHan
 // ── Customer followed Thela IDs ──────────────────────────────────────────────
 router.get("/following", requireRole(ROLES.CUSTOMER), asyncHandler(async (req, res) => {
   const { rows } = await query(
-    `select thela_user_id, coalesce(notify_radius_meters, 100) as notify_radius_meters
+    `select thela_user_id, least(coalesce(notify_radius_meters, 200), 200) as notify_radius_meters
        from thela_followers
       where follower_user_id = $1`,
     [req.auth.profile.id],

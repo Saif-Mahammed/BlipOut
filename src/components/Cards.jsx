@@ -91,7 +91,7 @@ export const StoreCard = ({ s, fullWidth = false }) => {
           {s.isSponsored && <span data-testid={`store-sponsored-${s.id}`} className="inline-flex items-center rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-600/15">Sponsored</span>}
         </div>
         <SpecialsStrip s={s} testid={`store-specials-${s.id}`} />
-        {s.callFormatted && (
+        {s.vendorType === "thela" && s.callFormatted && (
           <button
             type="button"
             onClick={(e) => {

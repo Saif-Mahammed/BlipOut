@@ -29,6 +29,16 @@ const CALL_PASS_DAYS = 7;
 const FREE_SAME_ROLE_DAILY_LIMIT = 5;
 const PASS_SAME_ROLE_DAILY_LIMIT = 50;
 const ORDER_CALL_24H_LIMIT = 24;
+const THELA_CALL_RADIUS_METERS = 200;
+
+function haversineMeters(lat1, lon1, lat2, lon2) {
+  const toRad = (v) => (v * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const h = Math.sin(dLat / 2) ** 2
+    + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return 6371000 * 2 * Math.asin(Math.sqrt(h));
+}
 
 function moderateCallReason(raw) {
   return moderateMessageText(raw);
@@ -181,7 +191,7 @@ async function hasActiveCallPass(userId) {
   return res.rows[0]?.call_pass_expires_at || null;
 }
 
-async function evaluateCallEligibility({ caller, callee, requestedType = "audio" }) {
+async function evaluateCallEligibility({ caller, callee, requestedType = "audio", callerCoords = null }) {
   const callerRole = caller.default_role;
   const calleeRole = callee.default_role;
   const isAdmin = callerRole === "admin" || calleeRole === "admin";
@@ -285,12 +295,40 @@ async function evaluateCallEligibility({ caller, callee, requestedType = "audio"
     return { canCall: true, canVideo: false, requiresPass: false, remainingCalls: remaining, orderId: linkedOrder.id, reason: null };
   }
 
-  // Customer <-> Street Cart (Thela): requires stop request (24h) OR reservation (active / 7d)
+  // Customer <-> Street Cart (Thela): requires <= 200m live radius OR active stop request / reservation
   const isCustomerThela = (callerRole === "customer" && calleeRole === "thela_vendor")
     || (callerRole === "thela_vendor" && calleeRole === "customer");
   if (isCustomerThela) {
     const customerId = callerRole === "customer" ? caller.id : callee.id;
     const thelaId = callerRole === "thela_vendor" ? caller.id : callee.id;
+    const cLat = callerRole === "customer" ? Number(callerCoords?.lat) : null;
+    const cLon = callerRole === "customer" ? Number(callerCoords?.lon) : null;
+    const hasCallerCoords = Number.isFinite(cLat) && Number.isFinite(cLon);
+
+    const thelaLocRes = await query(
+      "select broadcast_lat, broadcast_lon, is_broadcasting from profiles where id = $1",
+      [thelaId],
+    );
+    const tLat = thelaLocRes.rows[0]?.broadcast_lat != null ? Number(thelaLocRes.rows[0].broadcast_lat) : null;
+    const tLon = thelaLocRes.rows[0]?.broadcast_lon != null ? Number(thelaLocRes.rows[0].broadcast_lon) : null;
+    const hasThelaCoords = Number.isFinite(tLat) && Number.isFinite(tLon);
+
+    if (callerRole === "customer" && hasCallerCoords && hasThelaCoords) {
+      const dist = haversineMeters(cLat, cLon, tLat, tLon);
+      if (dist > THELA_CALL_RADIUS_METERS) {
+        return {
+          canCall: false,
+          canVideo: false,
+          requiresPass: false,
+          remainingCalls: 0,
+          orderId: null,
+          distanceMeters: Math.round(dist),
+          reason: `This street cart is ${Math.round(dist)}m away. Calling unlocks within 200m (or ask Aria / send a Stop Request).`,
+        };
+      }
+      return { canCall: true, canVideo: true, requiresPass: false, remainingCalls: null, orderId: null, distanceMeters: Math.round(dist), reason: null };
+    }
+
     const linkRes = await query(
       `select exists (
           select 1 from thela_stop_requests
@@ -310,7 +348,7 @@ async function evaluateCallEligibility({ caller, callee, requestedType = "audio"
         requiresPass: false,
         remainingCalls: 0,
         orderId: null,
-        reason: "Send a Stop Request or Reserve an item from this street cart to unlock voice/video calling.",
+        reason: "Move within 200m of this street cart (or send a Stop Request / Reservation) to unlock voice & video calling.",
       };
     }
     return { canCall: true, canVideo: true, requiresPass: false, remainingCalls: null, orderId: null, reason: null };
@@ -386,6 +424,61 @@ async function evaluateCallEligibility({ caller, callee, requestedType = "audio"
   return { canCall: true, canVideo, requiresPass: false, remainingCalls: null, orderId: null, reason: null };
 }
 
+// Fast check controlling whether the floating Dialer button appears for this user
+router.get("/access", asyncHandler(async (req, res) => {
+  const userId = req.auth.profile.id;
+  const role = req.auth.profile.default_role;
+  if (role === "admin") {
+    return res.json({ success: true, data: { showDialer: true, role, reason: "admin" } });
+  }
+  if (role === "store_owner") {
+    const r = await query(
+      `select exists (
+          select 1 from orders o
+          join stores s on s.id = o.store_id
+          where s.owner_user_id = $1 and o.deleted_at is null and o.status <> 'cancelled'
+            and (o.status in ('pending','confirmed','accepted','preparing','ready_for_pickup','store_handoff','out_for_delivery')
+              or coalesce(o.delivered_at, o.updated_at) > now() - interval '7 days')
+       ) as ok`,
+      [userId],
+    );
+    return res.json({ success: true, data: { showDialer: Boolean(r.rows[0]?.ok), role, hasActiveOrder: Boolean(r.rows[0]?.ok) } });
+  }
+  if (role === "thela_vendor") {
+    return res.json({ success: true, data: { showDialer: true, role } });
+  }
+  if (role === "local_mobility_provider") {
+    const r = await query(
+      `select exists (
+          select 1 from orders o
+          join delivery_partners dp on dp.id = o.delivery_partner_id
+          where dp.user_id = $1 and o.deleted_at is null and o.status <> 'cancelled'
+            and (o.status in ('accepted','preparing','ready_for_pickup','store_handoff','out_for_delivery')
+              or coalesce(o.delivered_at, o.updated_at) > now() - interval '24 hours')
+       ) as ok`,
+      [userId],
+    );
+    return res.json({ success: true, data: { showDialer: Boolean(r.rows[0]?.ok), role, hasActiveDelivery: Boolean(r.rows[0]?.ok) } });
+  }
+  // Customer: show Dialer ONLY after placing an order, stop request, or reservation
+  const r = await query(
+    `select exists (
+        select 1 from orders
+        where user_id = $1 and deleted_at is null and status <> 'cancelled'
+          and (status in ('pending','confirmed','accepted','preparing','ready_for_pickup','store_handoff','out_for_delivery')
+            or coalesce(delivered_at, updated_at) > now() - interval '7 days')
+      ) or exists (
+        select 1 from thela_stop_requests
+        where customer_user_id = $1 and created_at > now() - interval '24 hours'
+      ) or exists (
+        select 1 from thela_reservations
+        where customer_user_id = $1 and (status = 'reserved' or created_at > now() - interval '7 days')
+      ) as ok`,
+    [userId],
+  );
+  res.json({ success: true, data: { showDialer: Boolean(r.rows[0]?.ok), role, hasActiveOrder: Boolean(r.rows[0]?.ok) } });
+}));
+
 router.get("/me", asyncHandler(async (req, res) => {
   const userId = req.auth.profile.id;
   const myRole = req.auth.profile.default_role;
@@ -418,10 +511,21 @@ router.get("/me", asyncHandler(async (req, res) => {
          from voice_calls c
          join profiles caller on caller.id = c.caller_user_id
          join profiles callee on callee.id = c.callee_user_id
-        where c.caller_user_id = $1 or c.callee_user_id = $1
+        where (c.caller_user_id = $1 or c.callee_user_id = $1)
+          and (
+            ($2 = 'thela_vendor' and (
+              (case when c.caller_user_id = $1 then callee.default_role else caller.default_role end) = $2
+              or c.callee_user_id = $1
+            ))
+            or (
+              $2 <> 'thela_vendor'
+              and (case when c.caller_user_id = $1 then callee.default_role else caller.default_role end) = $2
+            )
+            or $2 = 'admin'
+          )
         order by c.created_at desc
         limit 25`,
-      [userId],
+      [userId, myRole],
     );
     historyRows = histRes.rows;
   }
@@ -442,11 +546,17 @@ router.get("/me", asyncHandler(async (req, res) => {
       callPassDays: CALL_PASS_DAYS,
       ariaNumber: formatCallNumber(ARIA_CALL_NUMBER),
       ariaRaw: ARIA_CALL_NUMBER,
-      history: historyRows.map((row) => ({
-        ...row,
-        peer_formatted: formatCallNumber(row.peer_call_number),
-        peer_role_label: roleLabel(row.peer_role),
-      })),
+      history: historyRows.map((row) => {
+        const isSameRole = row.peer_role === myRole || myRole === "admin";
+        return {
+          ...row,
+          // For thelas viewing cross-role incoming calls: show WHO called, NEVER their number or call-back option
+          peer_call_number: isSameRole ? row.peer_call_number : null,
+          peer_formatted: isSameRole ? formatCallNumber(row.peer_call_number) : null,
+          peer_role_label: roleLabel(row.peer_role),
+          canCallBack: isSameRole,
+        };
+      }),
     },
   });
 }));
@@ -599,6 +709,9 @@ router.get("/lookup/:number", asyncHandler(async (req, res) => {
     caller: req.auth.profile,
     callee: peer,
     requestedType: "audio",
+    callerCoords: req.query?.lat != null && req.query?.lon != null
+      ? { lat: Number(req.query.lat), lon: Number(req.query.lon) }
+      : null,
   });
   res.json({
     success: true,
@@ -657,6 +770,9 @@ router.post("/dial", asyncHandler(async (req, res) => {
     caller: req.auth.profile,
     callee,
     requestedType: callType,
+    callerCoords: req.body?.lat != null && req.body?.lon != null
+      ? { lat: Number(req.body.lat), lon: Number(req.body.lon) }
+      : null,
   });
   if (!eligibility.canCall) {
     throw new AppError(eligibility.reason || "This call is not allowed right now.", 403, eligibility.requiresPass ? "CALL_PASS_REQUIRED" : "CALL_NOT_ALLOWED");

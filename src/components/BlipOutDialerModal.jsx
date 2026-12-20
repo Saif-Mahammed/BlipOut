@@ -156,6 +156,20 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
   const activeCallRef = useRef(null);
   activeCallRef.current = activeCall;
   const myUserIdRef = useRef(null);
+  const coordsRef = useRef(null);
+
+  useEffect(() => {
+    if (!open || !navigator?.geolocation?.getCurrentPosition) return;
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        if (Number.isFinite(pos.coords.latitude) && Number.isFinite(pos.coords.longitude)) {
+          coordsRef.current = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+        }
+      },
+      () => null,
+      { enableHighAccuracy: true, maximumAge: 10000, timeout: 6000 },
+    );
+  }, [open]);
 
   const loadInfo = useCallback(async () => {
     setLoadingInfo(true);
@@ -531,6 +545,8 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
         toNumber: clean,
         callType: wantVideo && !videoFallback ? "video" : "audio",
         offer,
+        lat: coordsRef.current?.lat,
+        lon: coordsRef.current?.lon,
       });
       if (res?.isAria) {
         cleanupCall();
@@ -702,7 +718,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
     let cancelled = false;
     setLookingUp(true);
     setLookupError("");
-    api.lookupCallNumber(clean)
+    api.lookupCallNumber(clean, coordsRef.current)
       .then((res) => { if (!cancelled) setLookup(res); })
       .catch((e) => { if (!cancelled) { setLookup(null); setLookupError(callErrorMessage(e)); } })
       .finally(() => { if (!cancelled) setLookingUp(false); });
@@ -1507,7 +1523,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                               </span>
                             </p>
                             <p className="truncate font-mono text-[10px] text-[#D8CBB8]">
-                              {item.formatted}{item.area ? ` · ${item.area}` : ""}
+                              {item.isThela ? `${item.formatted} · within 200m` : "Order to unlock call"}{item.area ? ` · ${item.area}` : ""}
                             </p>
                           </div>
                           <div className="flex shrink-0 items-center gap-1">
@@ -1556,26 +1572,30 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                                 <div className="min-w-0">
                                   <p className="truncate text-xs font-semibold text-white">{h.peer_name}</p>
                                   <p className="truncate font-mono text-[10px] text-[#D8CBB8]">
-                                    {h.peer_formatted} · {h.call_type === "video" ? "Video" : "Voice"}{h.duration_seconds > 0 ? ` · ${formatTimer(h.duration_seconds)}` : ""}
+                                    {h.canCallBack === false
+                                      ? `${h.peer_role_label || "Caller"} · Number hidden`
+                                      : `${h.peer_formatted || ""} · ${h.call_type === "video" ? "Video" : "Voice"}${h.duration_seconds > 0 ? ` · ${formatTimer(h.duration_seconds)}` : ""}`}
                                   </p>
                                 </div>
                               </div>
-                              <div className="flex shrink-0 items-center gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => toggleFavorite({ callNumber: h.peer_call_number, name: h.peer_name, roleLabel: h.peer_role_label || "BlipOut" })}
-                                  aria-label={isFavorite(h.peer_call_number) ? `Unstar ${h.peer_name}` : `Star ${h.peer_name}`}
-                                  className={`grid h-8 w-8 place-items-center rounded-full ${isFavorite(h.peer_call_number) ? "bg-amber-400/20 text-amber-300" : "bg-white/5 text-white/50 hover:text-amber-300"}`}
-                                >
-                                  <Star className={`h-3.5 w-3.5 ${isFavorite(h.peer_call_number) ? "fill-current" : ""}`} />
-                                </button>
-                                <button type="button" onClick={() => placeCall(h.peer_call_number, "audio")} className="grid h-8 w-8 place-items-center rounded-full bg-emerald-600/80 text-white hover:bg-emerald-600" aria-label="Voice call back">
-                                  <Phone className="h-3.5 w-3.5" />
-                                </button>
-                                <button type="button" onClick={() => placeCall(h.peer_call_number, "video")} className="grid h-8 w-8 place-items-center rounded-full bg-indigo-600/80 text-white hover:bg-indigo-600" aria-label="Video call back">
-                                  <Video className="h-3.5 w-3.5" />
-                                </button>
-                              </div>
+                              {h.canCallBack !== false && h.peer_call_number && (
+                                <div className="flex shrink-0 items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleFavorite({ callNumber: h.peer_call_number, name: h.peer_name, roleLabel: h.peer_role_label || "BlipOut" })}
+                                    aria-label={isFavorite(h.peer_call_number) ? `Unstar ${h.peer_name}` : `Star ${h.peer_name}`}
+                                    className={`grid h-8 w-8 place-items-center rounded-full ${isFavorite(h.peer_call_number) ? "bg-amber-400/20 text-amber-300" : "bg-white/5 text-white/50 hover:text-amber-300"}`}
+                                  >
+                                    <Star className={`h-3.5 w-3.5 ${isFavorite(h.peer_call_number) ? "fill-current" : ""}`} />
+                                  </button>
+                                  <button type="button" onClick={() => placeCall(h.peer_call_number, "audio")} className="grid h-8 w-8 place-items-center rounded-full bg-emerald-600/80 text-white hover:bg-emerald-600" aria-label="Voice call back">
+                                    <Phone className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button type="button" onClick={() => placeCall(h.peer_call_number, "video")} className="grid h-8 w-8 place-items-center rounded-full bg-indigo-600/80 text-white hover:bg-indigo-600" aria-label="Video call back">
+                                    <Video className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              )}
                             </div>
                           );
                         })}
