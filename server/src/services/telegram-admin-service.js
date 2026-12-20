@@ -548,8 +548,8 @@ export async function handleAdminTelegramCallback(callbackData) {
       return "Invalid toggle";
     }
     await query(
-      `insert into platform_config (key, value, description, updated_at)
-       values ($1, $2, 'Managed from Telegram Admin Bot', now())
+      `insert into platform_config (key, category, value, value_type, description, updated_at)
+       values ($1, 'calls', $2, 'string', 'Managed from Telegram Admin Bot', now())
        on conflict (key) do update set value = $2, updated_at = now()`,
       [key, val],
     );

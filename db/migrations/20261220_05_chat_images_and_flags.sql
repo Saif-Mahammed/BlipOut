@@ -20,11 +20,11 @@ BEGIN
 END $$;
 
 -- Seed Telegram-controllable live flags in platform_config
-INSERT INTO platform_config (key, value, description, updated_at)
+INSERT INTO platform_config (key, category, value, value_type, description, updated_at)
 VALUES
-  ('calls_enabled', 'true', 'Global toggle for BlipOut voice calling (managed via Telegram)', now()),
-  ('video_calls_enabled', 'true', 'Global toggle for Thela & Delivery video calling (managed via Telegram)', now()),
-  ('strict_chat_moderation', 'true', 'Auto-block phone/WhatsApp/UPI/off-app cash leaks in chats (managed via Telegram)', now())
+  ('calls_enabled', 'calls', 'true', 'string', 'Global toggle for BlipOut voice calling (managed via Telegram)', now()),
+  ('video_calls_enabled', 'calls', 'true', 'string', 'Global toggle for Thela & Delivery video calling (managed via Telegram)', now()),
+  ('strict_chat_moderation', 'calls', 'true', 'string', 'Auto-block phone/WhatsApp/UPI/off-app cash leaks in chats (managed via Telegram)', now())
 ON CONFLICT (key) DO NOTHING;
 
 COMMIT;
