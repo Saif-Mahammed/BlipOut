@@ -1,15 +1,22 @@
 import { useEffect, useRef, useState } from "react";
-import { Phone, PhoneIncoming, PhoneOff, Video } from "lucide-react";
+import { BellOff, Minimize2, Phone, PhoneIncoming, PhoneOff, Video } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/lib/api";
 import { openBlipOutDialer, startRingtone, stopRingtone, unlockVoiceAudio } from "@/lib/voiceCall";
 import ThelaChatCallModal from "@/components/thela/ThelaChatCallModal";
+
+function initialsOf(name) {
+  const parts = String(name || "B").trim().split(/\s+/).filter(Boolean);
+  return ((parts[0]?.[0] || "") + (parts[1]?.[0] || "")).toUpperCase() || "B";
+}
 
 export default function IncomingCallBanner() {
   const { isAuthed, role } = useAuth();
   const [incomingDirect, setIncomingDirect] = useState(null);
   const [incomingLegacy, setIncomingLegacy] = useState(null);
   const [activeLegacy, setActiveLegacy] = useState(null);
+  const [silenced, setSilenced] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
 
   const ringingRef = useRef(false);
   const dismissedIdsRef = useRef(new Set());
@@ -72,8 +79,13 @@ export default function IncomingCallBanner() {
 
   useEffect(() => {
     if (activeIncoming) {
-      ringingRef.current = true;
-      startRingtone();
+      if (!silenced) {
+        ringingRef.current = true;
+        startRingtone();
+      } else {
+        ringingRef.current = false;
+        stopRingtone();
+      }
       return () => {
         if (ringingRef.current) {
           ringingRef.current = false;
@@ -81,12 +93,14 @@ export default function IncomingCallBanner() {
         }
       };
     }
+    setSilenced(false);
+    setCollapsed(false);
     if (ringingRef.current) {
       ringingRef.current = false;
       stopRingtone();
     }
     return undefined;
-  }, [activeIncoming]);
+  }, [activeIncoming, silenced]);
 
   if (!isAuthed) return null;
 
@@ -130,9 +144,13 @@ export default function IncomingCallBanner() {
 
   return (
     <>
-      {activeIncoming && (
+      {activeIncoming && collapsed && (
         <div className="fixed inset-x-3 top-3 z-[80] mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl border border-emerald-400 bg-[#1C1915] px-4 py-3 text-white shadow-2xl">
-          <div className="flex min-w-0 items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setCollapsed(false)}
+            className="flex min-w-0 items-center gap-3 text-left"
+          >
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-emerald-500 text-white">
               {isDirect && incomingDirect?.call_type === "video" ? <Video className="h-5 w-5 animate-bounce" /> : <PhoneIncoming className="h-5 w-5 animate-bounce" />}
             </span>
@@ -140,11 +158,11 @@ export default function IncomingCallBanner() {
               <p className="truncate text-sm font-bold">{activeIncoming.peer_name}</p>
               <p className="text-xs text-emerald-300">
                 {isDirect
-                  ? `Incoming ${incomingDirect?.call_type === "video" ? "video" : "voice"} call · ${incomingDirect?.peer_formatted || ""}`
+                  ? `Incoming ${incomingDirect?.call_type === "video" ? "video" : "voice"} · ${incomingDirect?.peer_formatted || ""}`
                   : `Incoming ${incomingLegacy?.kind === "store" ? "store" : "street cart"} call…`}
               </p>
             </div>
-          </div>
+          </button>
           <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
@@ -161,6 +179,88 @@ export default function IncomingCallBanner() {
             >
               <PhoneOff className="h-4 w-4" />
             </button>
+          </div>
+        </div>
+      )}
+
+      {activeIncoming && !collapsed && (
+        <div
+          role="alertdialog"
+          aria-modal="true"
+          aria-label={`Incoming call from ${activeIncoming.peer_name}`}
+          className="fixed inset-0 z-[80] flex flex-col items-center justify-between bg-gradient-to-b from-[#2A221A] via-[#1C1915] to-[#0F0D0B] px-6 py-12 text-white"
+        >
+          <div className="flex w-full max-w-sm items-center justify-between">
+            <span className="rounded-full border border-emerald-400/35 bg-emerald-500/15 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-emerald-300">
+              {isDirect
+                ? `Incoming ${incomingDirect?.call_type === "video" ? "Video" : "Voice"} Call`
+                : `Incoming ${incomingLegacy?.kind === "store" ? "Store" : "Street Cart"} Call`}
+            </span>
+            <button
+              type="button"
+              onClick={() => setCollapsed(true)}
+              aria-label="Collapse incoming call"
+              className="grid h-9 w-9 place-items-center rounded-full bg-white/10 text-white/80 hover:bg-white/20"
+            >
+              <Minimize2 className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div className="flex flex-col items-center text-center">
+            <div className="relative grid h-36 w-36 place-items-center">
+              <span className="absolute inset-0 animate-ping rounded-full bg-emerald-400/20" />
+              <span className="absolute inset-3 animate-pulse rounded-full border border-[#D8CBB8]/30 bg-white/5" />
+              <div className="relative grid h-28 w-28 place-items-center rounded-full bg-gradient-to-br from-[#E6DAC8] to-[#8C6D46] text-3xl font-bold text-[#1C1915] shadow-2xl">
+                {initialsOf(activeIncoming.peer_name)}
+              </div>
+            </div>
+            <h2 className="mt-7 text-2xl font-bold tracking-tight">{activeIncoming.peer_name}</h2>
+            {isDirect && incomingDirect?.peer_formatted && (
+              <p className="mt-1.5 font-mono text-sm tracking-wider text-[#D8CBB8]">{incomingDirect.peer_formatted}</p>
+            )}
+            {isDirect && incomingDirect?.peer_role_label && (
+              <span className="mt-2 rounded-full bg-white/10 px-3 py-0.5 text-xs font-medium text-white/85">
+                {incomingDirect.peer_role_label}
+              </span>
+            )}
+          </div>
+
+          <div className="flex w-full max-w-xs items-center justify-around">
+            <div className="flex flex-col items-center gap-2">
+              <button
+                type="button"
+                onClick={decline}
+                aria-label="Decline call"
+                className="grid h-16 w-16 place-items-center rounded-full bg-rose-600 text-white shadow-xl transition hover:bg-rose-700 active:scale-95"
+              >
+                <PhoneOff className="h-7 w-7" />
+              </button>
+              <span className="text-xs font-medium text-white/75">Decline</span>
+            </div>
+
+            <div className="flex flex-col items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setSilenced((v) => !v)}
+                aria-label={silenced ? "Unmute ringtone" : "Silence ringtone"}
+                className={`grid h-12 w-12 place-items-center rounded-full transition active:scale-95 ${silenced ? "bg-amber-400 text-[#1C1915]" : "bg-white/15 text-white hover:bg-white/25"}`}
+              >
+                <BellOff className="h-5 w-5" />
+              </button>
+              <span className="text-[11px] font-medium text-white/70">{silenced ? "Silenced" : "Silence"}</span>
+            </div>
+
+            <div className="flex flex-col items-center gap-2">
+              <button
+                type="button"
+                onClick={answer}
+                aria-label="Answer call"
+                className="grid h-16 w-16 place-items-center rounded-full bg-emerald-500 text-white shadow-xl transition hover:bg-emerald-600 active:scale-95"
+              >
+                {isDirect && incomingDirect?.call_type === "video" ? <Video className="h-7 w-7" /> : <Phone className="h-7 w-7" />}
+              </button>
+              <span className="text-xs font-medium text-emerald-300">Answer</span>
+            </div>
           </div>
         </div>
       )}

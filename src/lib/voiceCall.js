@@ -516,6 +516,70 @@ export async function suspendAudioForMic() {
   }
 }
 
+const DTMF_FREQS = {
+  1: [697, 1209],
+  2: [697, 1336],
+  3: [697, 1477],
+  4: [770, 1209],
+  5: [770, 1336],
+  6: [770, 1477],
+  7: [852, 1209],
+  8: [852, 1336],
+  9: [852, 1477],
+  0: [941, 1336],
+};
+const dtmfUrlCache = {};
+let dtmfAudio = null;
+
+function createDtmfUrl(digit) {
+  const pair = DTMF_FREQS[digit];
+  if (!pair || typeof URL === "undefined" || !URL.createObjectURL) return null;
+  if (dtmfUrlCache[digit]) return dtmfUrlCache[digit];
+  const sampleRate = 16000;
+  const durationSec = 0.085;
+  const numSamples = Math.floor(sampleRate * durationSec);
+  const buffer = new ArrayBuffer(44 + numSamples * 2);
+  const view = new DataView(buffer);
+  const writeStr = (offset, str) => {
+    for (let i = 0; i < str.length; i += 1) view.setUint8(offset + i, str.charCodeAt(i));
+  };
+  writeStr(0, "RIFF");
+  view.setUint32(4, 36 + numSamples * 2, true);
+  writeStr(8, "WAVE");
+  writeStr(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, "data");
+  view.setUint32(40, numSamples * 2, true);
+  for (let i = 0; i < numSamples; i += 1) {
+    const t = i / sampleRate;
+    const env = Math.min(1, t / 0.008) * Math.min(1, (durationSec - t) / 0.015);
+    const s = 0.5 * (Math.sin(2 * Math.PI * pair[0] * t) + Math.sin(2 * Math.PI * pair[1] * t)) * env * 0.22;
+    view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, s)) * 32767, true);
+  }
+  const url = URL.createObjectURL(new Blob([buffer], { type: "audio/wav" }));
+  dtmfUrlCache[digit] = url;
+  return url;
+}
+
+export function playDtmfTone(digit) {
+  try {
+    const url = createDtmfUrl(String(digit));
+    if (!url) return;
+    if (!dtmfAudio) dtmfAudio = new Audio();
+    dtmfAudio.pause();
+    dtmfAudio.src = url;
+    dtmfAudio.currentTime = 0;
+    dtmfAudio.volume = 0.65;
+    dtmfAudio.play().catch(() => null);
+  } catch { /* ignore */ }
+}
+
 export function playBeep() {
   try {
     ensureAlertAudio();
