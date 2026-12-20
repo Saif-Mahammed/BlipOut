@@ -22,6 +22,7 @@ async function fetchWithTimeout(url, options) {
 const LANGUAGE_NAMES = {
   te: "Telugu (తెలుగు)",
   hi: "Hindi (हिंदी)",
+  ur: "Urdu (اردو)",
   ta: "Tamil (தமிழ்)",
   kn: "Kannada (ಕನ್ನಡ)",
   ml: "Malayalam (മലയാളം)",
@@ -39,7 +40,9 @@ function buildSystemPrompt({ role, profile, context, language }) {
       ? "STRICT LANGUAGE LOCK: Always reply ONLY in natural, warm, everyday spoken Telugu (తెలుగు) using Telugu script. Do NOT switch to English or Hindi sentences, even if the user mixes a few English words (only keep brand names like BlipOut, Razorpay, OTP if needed). Keep this language locked until the user switches the language toggle."
       : normalizedLang === "hi"
         ? "STRICT LANGUAGE LOCK: Always reply ONLY in natural, warm, everyday spoken Hindi (हिंदी) using Devanagari script. Do NOT switch to English or Telugu sentences (only keep brand names like BlipOut, Razorpay, OTP if needed). Keep this language locked until the user switches the language toggle."
-        : "STRICT LANGUAGE LOCK: Always reply ONLY in clear, warm, natural Indian English. Do NOT switch to Telugu or Hindi unless the user switches the language toggle.";
+        : normalizedLang === "ur"
+          ? "STRICT LANGUAGE LOCK: Always reply ONLY in natural, warm, polite everyday spoken Urdu (اردو) using Urdu script. Do NOT switch to English, Hindi, or Telugu sentences (only keep brand names like BlipOut, Razorpay, OTP if needed). Keep this language locked until the user switches the language toggle."
+          : "STRICT LANGUAGE LOCK: Always reply ONLY in clear, warm, natural Indian English. Do NOT switch to Telugu, Hindi, or Urdu unless the user switches the language toggle.";
 
   const persona = isOwner
     ? `You are Aria from BlipOut, a warm, sharp, human-sounding store operations assistant. Keep answers directly useful, tailored to what was asked, natural, and conversational without bullet points or markdown. ${langRule}`

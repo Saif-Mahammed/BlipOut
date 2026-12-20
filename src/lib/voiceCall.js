@@ -223,7 +223,7 @@ export async function playOpenAiVoice(text, { lang = "en", onStart, onEnd } = {}
   } catch {
     if ("speechSynthesis" in window) {
       const u = new SpeechSynthesisUtterance(clean);
-      u.lang = lang === "te" ? "te-IN" : lang === "hi" ? "hi-IN" : "en-IN";
+      u.lang = lang === "te" ? "te-IN" : lang === "hi" ? "hi-IN" : lang === "ur" ? "ur-IN" : "en-IN";
       const voices = window.speechSynthesis.getVoices?.() || [];
       const langPrefix = u.lang.slice(0, 2);
       const fem = voices.find((v) => v.lang?.toLowerCase().startsWith(langPrefix) && /female|samantha|victoria|karen|zira|aria|google/i.test(v.name))

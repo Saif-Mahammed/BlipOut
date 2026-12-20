@@ -22,9 +22,9 @@ export default function AriaCallModal({ open, onOpenChange }) {
   const [callLang, setCallLang] = useState(() => {
     try {
       const saved = localStorage.getItem("blipout_aria_lang");
-      if (saved === "en" || saved === "te" || saved === "hi") return saved;
+      if (saved === "en" || saved === "te" || saved === "hi" || saved === "ur") return saved;
     } catch { /* ignore */ }
-    return ["te", "hi"].includes(region.lang) ? region.lang : "en";
+    return ["te", "hi", "ur"].includes(region.lang) ? region.lang : "en";
   });
   const [sessionId, setSessionId] = useState("");
   const [transcript, setTranscript] = useState([]);
@@ -78,7 +78,7 @@ export default function AriaCallModal({ open, onOpenChange }) {
     try { recRef.current?.stop(); } catch { /* ignore */ }
     const activeLang = langOverride || callLangRef.current;
     const rec = new SpeechRec();
-    rec.lang = activeLang === "te" ? "te-IN" : activeLang === "hi" ? "hi-IN" : "en-IN";
+    rec.lang = activeLang === "te" ? "te-IN" : activeLang === "hi" ? "hi-IN" : activeLang === "ur" ? "ur-IN" : "en-IN";
     rec.interimResults = false;
     rec.onresult = (ev) => {
       const said = ev.results?.[0]?.[0]?.transcript || "";
@@ -142,7 +142,9 @@ export default function AriaCallModal({ open, onOpenChange }) {
         ? `హాయ్${firstName ? ` ${firstName}` : ""}! నేను BlipOut నుండి ఆరియాని. మీకు ఎలా సహాయం చేయగలను?`
         : callLang === "hi"
           ? `नमस्ते${firstName ? ` ${firstName}` : ""}! मैं BlipOut से आर्या हूँ। बताइए, मैं आपकी क्या मदद कर सकती हूँ?`
-          : `Hi${firstName ? ` ${firstName}` : ""}! I'm Aria from BlipOut. How can I help you today?`;
+          : callLang === "ur"
+            ? `السلام علیکم${firstName ? ` ${firstName}` : ""}! میں BlipOut سے آریا ہوں۔ بتائیں، میں آپ کی کیا مدد کر سکتی ہوں؟`
+            : `Hi${firstName ? ` ${firstName}` : ""}! I'm Aria from BlipOut. How can I help you today?`;
 
     setPhase("live");
     setTranscript([{ role: "assistant", text: greeting }]);
@@ -175,7 +177,9 @@ export default function AriaCallModal({ open, onOpenChange }) {
           ? "నేను వింటున్నాను — దయచేసి ఇంకోసారి చెప్పగలరా?"
           : callLangRef.current === "hi"
             ? "मैं सुन रही हूँ — क्या आप एक बार फिर कह सकते हैं?"
-            : "I'm here—could you say that one more time?"
+            : callLangRef.current === "ur"
+              ? "میں سن رہی ہوں — کیا آپ ایک بار پھر کہہ سکتے ہیں؟"
+              : "I'm here—could you say that one more time?"
       );
       setTranscript((prev) => [...prev, { role: "assistant", text: reply }]);
       await speakAria(reply);
@@ -230,8 +234,8 @@ export default function AriaCallModal({ open, onOpenChange }) {
           </div>
 
           <h3 className="mt-5 font-display text-xl font-semibold tracking-tight text-white">Aria</h3>
-          <div className="mt-2 flex items-center gap-1.5">
-            {[["en", "English"], ["te", "తెలుగు"], ["hi", "हिंदी"]].map(([code, label]) => (
+          <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5">
+            {[["en", "English"], ["te", "తెలుగు"], ["hi", "हिंदी"], ["ur", "اردو"]].map(([code, label]) => (
               <button
                 key={code}
                 type="button"
@@ -263,7 +267,7 @@ export default function AriaCallModal({ open, onOpenChange }) {
           {showCaptions && transcript.length > 0 && (
             <div className="mt-5 max-h-40 w-full space-y-2 overflow-y-auto rounded-2xl border border-white/10 bg-black/25 p-3 text-left">
               {transcript.slice(-4).map((m, i) => (
-                <p key={i} className={`text-xs leading-relaxed ${m.role === "assistant" ? "text-[#FAF7F2]" : "text-[#D8CBB8]"}`}>
+                <p key={i} dir="auto" className={`text-xs leading-relaxed ${m.role === "assistant" ? "text-[#FAF7F2]" : "text-[#D8CBB8]"}`}>
                   <span className="font-semibold">{m.role === "assistant" ? "Aria: " : "You: "}</span>
                   {m.text}
                 </p>

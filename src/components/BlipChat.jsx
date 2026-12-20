@@ -54,11 +54,24 @@ const CHAT_COPY = {
       store_owner: ["प्रोडक्ट स्कैन कैसे करें?", "ऑर्डर ऑटो-कैंसल क्यों हुआ?", "आज के स्पेशल पोस्ट करें", "स्टोर 1 घंटे के लिए रोकें"],
     },
   },
+  ur: {
+    subtitle: "وائس اور چیٹ — آرڈرز، ریفنڈ، اسٹورز",
+    locked: "تبدیل کرنے تک اردو میں",
+    greet: "السلام علیکم!",
+    intro: "قریبی کھلے اسٹورز، آرڈر اسٹیٹس، ریفنڈ اور دکان کی مدد کے لیے مجھ سے پوچھیں۔",
+    signInHint: " اپنے آرڈرز دیکھنے کے لیے سائن ان کریں۔",
+    listening: "سن رہی ہوں… بولیں",
+    placeholder: "آریا سے اردو میں پوچھیں یا بولیں…",
+    suggest: {
+      customer: ["میرے قریب کون سے ٹھیلے کھلے ہیں؟", "میرے آخری آرڈر کا اسٹیٹس کیا ہے؟", "میرا ریفنڈ کب آئے گا؟", "قریب میں تازہ دہی کہاں ملے گا؟"],
+      store_owner: ["پروڈکٹ اسکین کیسے کریں؟", "آرڈر خود بخود کیوں منسوخ ہوا؟", "آج کے اسپیشلز پوسٹ کریں", "اسٹور 1 گھنٹے کے لیے بند کریں"],
+    },
+  },
 };
 
 const Bubble = ({ m }) => (
   <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
-    <div className={`max-w-[85%] whitespace-pre-line rounded-2xl px-3.5 py-2.5 text-sm leading-6 ${m.role === "user" ? "rounded-br-md bg-slate-900 text-white" : m.error ? "rounded-bl-md bg-rose-50 text-rose-700" : "rounded-bl-md border border-slate-200 bg-white text-slate-800"}`}>{m.text}</div>
+    <div dir="auto" className={`max-w-[85%] whitespace-pre-line rounded-2xl px-3.5 py-2.5 text-sm leading-6 ${m.role === "user" ? "rounded-br-md bg-slate-900 text-white" : m.error ? "rounded-bl-md bg-rose-50 text-rose-700" : "rounded-bl-md border border-slate-200 bg-white text-slate-800"}`}>{m.text}</div>
   </motion.div>
 );
 
@@ -77,9 +90,9 @@ export default function BlipChat() {
   const [chatLang, setChatLang] = useState(() => {
     try {
       const saved = localStorage.getItem("blipout_aria_lang");
-      if (saved === "en" || saved === "te" || saved === "hi") return saved;
+      if (saved === "en" || saved === "te" || saved === "hi" || saved === "ur") return saved;
     } catch { /* ignore */ }
-    return ["te", "hi"].includes(region.lang) ? region.lang : "en";
+    return ["te", "hi", "ur"].includes(region.lang) ? region.lang : "en";
   });
   const [callOpen, setCallOpen] = useState(false);
   const [listening, setListening] = useState(false);
@@ -122,7 +135,7 @@ export default function BlipChat() {
     }
     unlockVoiceAudio();
     const rec = new SpeechRec();
-    rec.lang = chatLang === "te" ? "te-IN" : chatLang === "hi" ? "hi-IN" : "en-IN";
+    rec.lang = chatLang === "te" ? "te-IN" : chatLang === "hi" ? "hi-IN" : chatLang === "ur" ? "ur-IN" : "en-IN";
     rec.interimResults = false;
     rec.onresult = (ev) => {
       const said = ev.results?.[0]?.[0]?.transcript || "";
@@ -165,13 +178,13 @@ export default function BlipChat() {
               <button type="button" data-testid="blipchat-reset" onClick={reset} aria-label="New chat" className="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10"><RotateCcw className="h-4 w-4" /></button>
               <button type="button" data-testid="blipchat-close" onClick={() => { stopAiVoice(); setOpen(false); }} aria-label="Close" className="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10"><X className="h-5 w-5" /></button>
             </div>
-            <div className="flex items-center gap-1.5 border-b border-slate-200 bg-[#F3EEE6] px-4 py-2">
-              {[["en", "English"], ["te", "తెలుగు"], ["hi", "हिंदी"]].map(([code, label]) => (
+            <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 bg-[#F3EEE6] px-4 py-2">
+              {[["en", "English"], ["te", "తెలుగు"], ["hi", "हिंदी"], ["ur", "اردو"]].map(([code, label]) => (
                 <button
                   key={code}
                   type="button"
                   onClick={() => { stopAiVoice(); setChatLang(code); }}
-                  className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${chatLang === code ? "bg-[#1C1915] text-white" : "bg-white text-[#6B6156] hover:bg-slate-100"}`}
+                  className={`rounded-full px-2.5 py-1 text-xs font-semibold transition-colors ${chatLang === code ? "bg-[#1C1915] text-white" : "bg-white text-[#6B6156] hover:bg-slate-100"}`}
                 >
                   {label}
                 </button>
@@ -199,7 +212,7 @@ export default function BlipChat() {
             )}
             <form onSubmit={(e) => { e.preventDefault(); send(); }} className="flex items-center gap-2 border-t border-slate-200 bg-white p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
               <button type="button" onClick={toggleMic} aria-label="Speak to Aria" className={`grid h-11 w-11 shrink-0 place-items-center rounded-full border ${listening ? "border-emerald-600 bg-emerald-50 text-emerald-700" : "border-[#E5DDD0] bg-[#FAF7F2] text-[#1C1915]"}`}>{listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}</button>
-              <input data-testid="blipchat-input" value={text} onChange={(e) => setText(e.target.value)} placeholder={listening ? copy.listening : copy.placeholder} className="h-11 flex-1 rounded-full bg-slate-100 px-4 text-sm text-slate-900 outline-none focus:bg-white focus:ring-1 focus:ring-slate-900" />
+              <input dir="auto" data-testid="blipchat-input" value={text} onChange={(e) => setText(e.target.value)} placeholder={listening ? copy.listening : copy.placeholder} className="h-11 flex-1 rounded-full bg-slate-100 px-4 text-sm text-slate-900 outline-none focus:bg-white focus:ring-1 focus:ring-slate-900" />
               <button data-testid="blipchat-send" type="submit" disabled={busy || !text.trim()} aria-label="Send" className="grid h-11 w-11 place-items-center rounded-full bg-[#1C1915] text-white transition-transform hover:bg-[#332D26] active:scale-90 disabled:opacity-40"><Send className="h-4 w-4" /></button>
             </form>
           </motion.div>

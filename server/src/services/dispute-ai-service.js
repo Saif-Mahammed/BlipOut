@@ -92,10 +92,12 @@ export async function generateDisputeCallTurn({ whatHappened, answers, history =
   const turnCount = history.filter((m) => m.role === "user").length;
   const langInstruction =
     language === "te"
-      ? "CRITICAL LANGUAGE LOCK: Reply STRICTLY in natural, everyday conversational Telugu (తెలుగు) using Telugu script ONLY. Do NOT switch to English or Hindi sentences (keep only brand names like BlipOut, Razorpay, OTP if needed). Stay in Telugu on every turn until the user switches the language selector."
+      ? "CRITICAL LANGUAGE LOCK: Reply STRICTLY in natural, everyday conversational Telugu (తెలుగు) using Telugu script ONLY. Do NOT switch to English, Hindi, or Urdu sentences (keep only brand names like BlipOut, Razorpay, OTP if needed). Stay in Telugu on every turn until the user switches the language selector."
       : language === "hi"
-        ? "CRITICAL LANGUAGE LOCK: Reply STRICTLY in natural, everyday conversational Hindi (हिंदी) using Devanagari script ONLY. Do NOT switch to English or Telugu sentences (keep only brand names like BlipOut, Razorpay, OTP if needed). Stay in Hindi on every turn until the user switches the language selector."
-        : "CRITICAL LANGUAGE LOCK: Reply STRICTLY in clear, warm, natural Indian English ONLY. Do NOT switch to Telugu or Hindi until the user switches the language selector.";
+        ? "CRITICAL LANGUAGE LOCK: Reply STRICTLY in natural, everyday conversational Hindi (हिंदी) using Devanagari script ONLY. Do NOT switch to English, Telugu, or Urdu sentences (keep only brand names like BlipOut, Razorpay, OTP if needed). Stay in Hindi on every turn until the user switches the language selector."
+        : language === "ur"
+          ? "CRITICAL LANGUAGE LOCK: Reply STRICTLY in natural, polite, everyday conversational Urdu (اردو) using Urdu script ONLY. Do NOT switch to English, Hindi, or Telugu sentences (keep only brand names like BlipOut, Razorpay, OTP if needed). Stay in Urdu on every turn until the user switches the language selector."
+          : "CRITICAL LANGUAGE LOCK: Reply STRICTLY in clear, warm, natural Indian English ONLY. Do NOT switch to Telugu, Hindi, or Urdu until the user switches the language selector.";
 
   const systemPrompt = [
     "You are Aria from BlipOut Care on a quick voice call.",
@@ -134,7 +136,9 @@ export async function generateDisputeCallTurn({ whatHappened, answers, history =
         ? `హాయ్${firstName ? ` ${firstName}` : ""}, నేను BlipOut నుండి ఆరియాని. మీ ఆర్డర్ ${orderNumber || ""} రిపోర్ట్ అందింది. స్టోర్‌కు చెప్పడానికి ఇంకేమైనా ఉందా?`
         : language === "hi"
           ? `नमस्ते${firstName ? ` ${firstName}` : ""}, मैं BlipOut से आर्या हूँ। आपके ऑर्डर ${orderNumber || ""} की रिपोर्ट मिल गई है। क्या आप स्टोर के लिए कुछ और बताना चाहते हैं?`
-          : `Hi${firstName ? ` ${firstName}` : ""}, this is Aria from BlipOut. I got your report for order ${orderNumber || ""}. Anything else you'd like to add for the store?`;
+          : language === "ur"
+            ? `السلام علیکم${firstName ? ` ${firstName}` : ""}، میں BlipOut سے آریا ہوں۔ آپ کے آرڈر ${orderNumber || ""} کی رپورٹ مل گئی ہے۔ کیا آپ اسٹور کو کچھ اور بتانا چاہیں گے؟`
+            : `Hi${firstName ? ` ${firstName}` : ""}, this is Aria from BlipOut. I got your report for order ${orderNumber || ""}. Anything else you'd like to add for the store?`;
     return {
       assistantText: greeting,
       done: false,
@@ -146,7 +150,9 @@ export async function generateDisputeCallTurn({ whatHappened, answers, history =
       ? `సరే${firstName ? ` ${firstName}` : ""}, మీ వివరాలు స్టోర్‌కు పంపాను. వాళ్ళకి 15 నిమిషాల టైం ఉంటుంది, లేకపోతే మా టీమ్ చూసుకుంటుంది.`
       : language === "hi"
         ? `ठीक है${firstName ? ` ${firstName}` : ""}, मैंने यह जानकारी स्टोर को भेज दी है। उनके पास 15 मिनट का समय है, नहीं तो हमारी टीम इसे संभालेगी।`
-        : `Got it${firstName ? `, ${firstName}` : ""}. I've sent this to the store—they have 15 minutes to resolve it, otherwise our team will handle it.`;
+        : language === "ur"
+          ? `ٹھیک ہے${firstName ? ` ${firstName}` : ""}، میں نے آپ کی بات اسٹور کو بھیج دی ہے۔ ان کے پاس 15 منٹ ہیں، ورنہ ہماری ٹیم اسے دیکھ لے گی۔`
+          : `Got it${firstName ? `, ${firstName}` : ""}. I've sent this to the store—they have 15 minutes to resolve it, otherwise our team will handle it.`;
   return {
     assistantText: wrapUp,
     done: true,
@@ -166,7 +172,8 @@ function escapeXml(str) {
 function formatTextForIndianSpeech(text, lang = "") {
   const isTelugu = lang === "te" || /[\u0C00-\u0C7F]/.test(String(text || ""));
   const isHindi = lang === "hi" || /[\u0900-\u097F]/.test(String(text || ""));
-  const currencyWord = isTelugu ? " రూపాయలు" : isHindi ? " रुपये" : " rupees";
+  const isUrdu = lang === "ur" || /[\u0600-\u06FF]/.test(String(text || ""));
+  const currencyWord = isTelugu ? " రూపాయలు" : isUrdu ? " روپے" : isHindi ? " रुपये" : " rupees";
   return String(text || "")
     .replace(/₹\s*(\d[\d,]*(\.\d+)?)/g, `$1${currencyWord}`)
     .replace(/\bRs\.?\s*(\d[\d,]*(\.\d+)?)/gi, `$1${currencyWord}`)
@@ -178,6 +185,7 @@ function formatTextForIndianSpeech(text, lang = "") {
 
 function pickNeuralVoice(text, lang = "") {
   if (/[\u0C00-\u0C7F]/.test(text) || lang === "te") return "te-IN-ShrutiNeural";
+  if (/[\u0600-\u06FF]/.test(text) || lang === "ur") return "ur-IN-GulNeural";
   if (/[\u0900-\u097F]/.test(text) || lang === "hi") return "hi-IN-SwaraNeural";
   if (/[\u0B80-\u0BFF]/.test(text) || lang === "ta") return "ta-IN-PallaviNeural";
   if (/[\u0C80-\u0CFF]/.test(text) || lang === "kn") return "kn-IN-SapnaNeural";
