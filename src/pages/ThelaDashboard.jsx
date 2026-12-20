@@ -194,6 +194,48 @@ export default function ThelaDashboard() {
     loadWorkspace();
   }, [loadWorkspace]);
 
+  // Continuous live GPS tracking while Thela is broadcasting
+  const lastBroadcastRef = useRef({ lat: null, lng: null, at: 0 });
+  useEffect(() => {
+    if (!status?.isBroadcasting || !status?.hasActiveLivePass) return undefined;
+    if (!navigator?.geolocation?.watchPosition) return undefined;
+
+    const toRad = (v) => (v * Math.PI) / 180;
+    const distMeters = (lat1, lon1, lat2, lon2) => {
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return 6371000 * 2 * Math.asin(Math.sqrt(h));
+    };
+
+    const watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        const nextLat = pos.coords.latitude;
+        const nextLng = pos.coords.longitude;
+        if (!Number.isFinite(nextLat) || !Number.isFinite(nextLng)) return;
+        const prev = lastBroadcastRef.current;
+        const now = Date.now();
+        const moved = prev.lat == null ? Infinity : distMeters(prev.lat, prev.lng, nextLat, nextLng);
+        // Send update if moved >= 8m or at least every 8s
+        if (moved < 8 && now - prev.at < 8000) return;
+        lastBroadcastRef.current = { lat: nextLat, lng: nextLng, at: now };
+        api.updateThelaBroadcast({ isBroadcasting: true, lat: nextLat, lng: nextLng })
+          .then((updated) => {
+            if (updated) {
+              setStatus((curr) => (curr ? { ...curr, ...updated, isBroadcasting: true } : curr));
+            }
+          })
+          .catch(() => null);
+      },
+      () => null,
+      { enableHighAccuracy: true, maximumAge: 3000, timeout: 12000 },
+    );
+
+    return () => {
+      try { navigator.geolocation.clearWatch(watchId); } catch { /* ignore */ }
+    };
+  }, [status?.isBroadcasting, status?.hasActiveLivePass]);
+
   const seenStopIdsRef = useRef(null);
   const seenInboxUnreadRef = useRef(null);
   const ringingForCallRef = useRef(false);

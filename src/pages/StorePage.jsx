@@ -148,7 +148,7 @@ const ThelaActions = ({ s, chatOpen, setChatOpen }) => {
           setChatOpen(true);
         }} className="h-11 px-2 text-xs sm:px-3 sm:text-sm"><Phone className="h-4 w-4 shrink-0" />Chat / Call</Btn>
       </div>
-      <ThelaChatCallModal open={chatOpen} onClose={() => setChatOpen(false)} mode="customer" peerId={uid} peerName={s.name} />
+      <ThelaChatCallModal open={chatOpen} onClose={() => setChatOpen(false)} mode="customer" peerId={uid} peerName={s.name} callNumber={s.callNumber} />
     </>
   );
 };
@@ -294,6 +294,7 @@ export default function StorePage() {
           mode="customer"
           peerId={s.id}
           peerName={s.name}
+          callNumber={s.callNumber}
         />
       )}
     </div>

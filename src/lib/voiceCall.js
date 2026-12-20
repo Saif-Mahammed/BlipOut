@@ -3,8 +3,34 @@ import { getLangMeta } from "@/lib/languages";
 
 let sharedAudio = null;
 let activeCallStream = null;
+let activeSpeechRec = null;
 let cachedIceServers = null;
 let cachedIceAt = 0;
+
+const OPEN_DIALER_EVENT = "blipout:open-dialer";
+
+export function openBlipOutDialer(opts = {}) {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent(OPEN_DIALER_EVENT, { detail: opts }));
+}
+
+export function subscribeOpenDialer(cb) {
+  if (typeof window === "undefined") return () => {};
+  const handler = (e) => cb(e?.detail || {});
+  window.addEventListener(OPEN_DIALER_EVENT, handler);
+  return () => window.removeEventListener(OPEN_DIALER_EVENT, handler);
+}
+
+export function registerSpeechRec(rec) {
+  activeSpeechRec = rec;
+}
+
+export function stopActiveSpeechRec() {
+  if (!activeSpeechRec) return;
+  try { activeSpeechRec.abort?.(); } catch { /* ignore */ }
+  try { activeSpeechRec.stop?.(); } catch { /* ignore */ }
+  activeSpeechRec = null;
+}
 
 const FALLBACK_ICE_SERVERS = [
   { urls: "stun:stun.l.google.com:19302" },
@@ -60,7 +86,8 @@ export function callErrorMessage(err) {
     return "No microphone found on this device.";
   }
   if (err?.name === "NotReadableError" || err?.name === "AbortError") {
-    return "Microphone is busy right now. Wait a second and tap Call again (or close any other tab using the mic).";
+    const extra = typeof err.micCount === "number" ? ` (${err.micCount} mic${err.micCount === 1 ? "" : "s"} detected)` : "";
+    return `Browser could not start the microphone${extra}. On macOS/Android, check System Settings → Privacy → Microphone, disconnect Bluetooth hands-free if stuck, and refresh the page.`;
   }
   return err?.message || "Could not start call. Please try again.";
 }
@@ -69,21 +96,45 @@ export async function acquireCallMedia({ video = false, facingMode = "user" } = 
   if (!navigator?.mediaDevices?.getUserMedia) {
     throw new Error("Calling requires HTTPS and a supported browser.");
   }
+  // Stop any competing SpeechRecognition / prior stream / ringtone synchronously BEFORE awaiting
+  stopActiveSpeechRec();
   releaseCallMedia();
-  await suspendAudioForMic();
-  // Fully close AudioContext & release media elements so Android/iOS/macOS free the mic hardware
-  if (sharedAudio) {
-    try { sharedAudio.pause(); sharedAudio.removeAttribute("src"); sharedAudio.load?.(); } catch { /* ignore */ }
-  }
-  if (ringAudio) {
-    try { ringAudio.pause(); ringAudio.currentTime = 0; } catch { /* ignore */ }
-  }
+  stopAiVoice();
+  stopRingtone();
   if (beepAudio) {
     try { beepAudio.pause(); beepAudio.currentTime = 0; } catch { /* ignore */ }
   }
+
+  // First attempt: call getUserMedia immediately inside user gesture (critical for iOS/Android Chrome!)
+  if (!video) {
+    try {
+      const immediate = await navigator.mediaDevices.getUserMedia({ audio: true });
+      activeCallStream = immediate;
+      return { stream: immediate, videoFallback: false };
+    } catch (firstErr) {
+      if (firstErr?.name === "NotAllowedError" || firstErr?.name === "PermissionDeniedError") throw firstErr;
+      if (firstErr?.name !== "NotReadableError" && firstErr?.name !== "AbortError" && firstErr?.name !== "OverconstrainedError") throw firstErr;
+    }
+  } else {
+    try {
+      const immediate = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true },
+        video: { facingMode, width: { ideal: 640 }, height: { ideal: 480 } },
+      });
+      activeCallStream = immediate;
+      return { stream: immediate, videoFallback: false };
+    } catch (firstErr) {
+      if (firstErr?.name === "NotAllowedError" || firstErr?.name === "PermissionDeniedError") throw firstErr;
+    }
+  }
+
+  // Release AudioContext completely and retry cleanly across relaxed constraints + explicit mic IDs
   if (ringCtx) {
     try { await ringCtx.close(); } catch { /* ignore */ }
     ringCtx = null;
+  }
+  if (sharedAudio) {
+    try { sharedAudio.pause(); sharedAudio.removeAttribute("src"); sharedAudio.load?.(); } catch { /* ignore */ }
   }
   await new Promise((r) => setTimeout(r, 350));
 
@@ -97,45 +148,55 @@ export async function acquireCallMedia({ video = false, facingMode = "user" } = 
       } catch (err) {
         lastErr = err;
         if (err?.name === "NotAllowedError" || err?.name === "PermissionDeniedError") throw err;
-        if (err?.name !== "NotReadableError" && err?.name !== "AbortError" && err?.name !== "OverconstrainedError") throw err;
-        await new Promise((r) => setTimeout(r, 400));
+        await new Promise((r) => setTimeout(r, 350));
       }
     }
     throw lastErr;
   };
 
-  // Build explicit microphone candidates in case the OS default mic is broken/busy
   const audioCandidates = [
     { audio: true },
     { audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } },
     { audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false } },
   ];
+  let micCount = 0;
   try {
     if (navigator.mediaDevices.enumerateDevices) {
       const devices = await navigator.mediaDevices.enumerateDevices();
-      const mics = devices.filter((d) => d.kind === "audioinput" && d.deviceId && d.deviceId !== "default" && d.deviceId !== "communications");
-      for (const mic of mics.slice(0, 3)) {
-        audioCandidates.push({ audio: { deviceId: { exact: mic.deviceId } } });
-      }
+      const mics = devices.filter((d) => d.kind === "audioinput");
+      micCount = mics.length;
+      mics
+        .filter((d) => d.deviceId && d.deviceId !== "default" && d.deviceId !== "communications")
+        .slice(0, 4)
+        .forEach((mic) => audioCandidates.push({ audio: { deviceId: { exact: mic.deviceId } } }));
     }
   } catch { /* ignore */ }
 
   if (video) {
     try {
       const stream = await tryConstraints([
-        { audio: { echoCancellation: true, noiseSuppression: true }, video: { facingMode, width: { ideal: 640 }, height: { ideal: 480 } } },
         { audio: true, video: true },
       ]);
       return { stream, videoFallback: false };
     } catch (err) {
       if (err?.name === "NotAllowedError" || err?.name === "PermissionDeniedError") throw err;
-      const stream = await tryConstraints(audioCandidates);
-      return { stream, videoFallback: true };
+      try {
+        const stream = await tryConstraints(audioCandidates);
+        return { stream, videoFallback: true };
+      } catch (audioErr) {
+        audioErr.micCount = micCount;
+        throw audioErr;
+      }
     }
   }
 
-  const stream = await tryConstraints(audioCandidates);
-  return { stream, videoFallback: false };
+  try {
+    const stream = await tryConstraints(audioCandidates);
+    return { stream, videoFallback: false };
+  } catch (err) {
+    err.micCount = micCount;
+    throw err;
+  }
 }
 let ringAudio = null;
 let ringUrl = null;

@@ -47,7 +47,7 @@ function formatTimer(sec) {
   return `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
 }
 
-export default function BlipOutDialerModal({ open, onClose, initialIncomingCall = null }) {
+export default function BlipOutDialerModal({ open, onClose, initialIncomingCall = null, initialNumber = null }) {
   const [tab, setTab] = useState("dial"); // dial | recent
   const [myNumber, setMyNumber] = useState("");
   const [history, setHistory] = useState([]);
@@ -337,7 +337,14 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
   useEffect(() => {
     if (!open) return;
     loadInfo();
-  }, [open, loadInfo]);
+    if (initialNumber) {
+      const clean = String(initialNumber).replace(/\D/g, "").slice(0, 8);
+      if (clean) {
+        setDigits(clean);
+        setTab("dial");
+      }
+    }
+  }, [open, initialNumber, loadInfo]);
 
   // Auto-answer when opened from global IncomingCallBanner
   useEffect(() => {

@@ -23,6 +23,8 @@ export const toStore = (s = {}) => ({
   vendorType: (s.vendor_type ?? s.vendorType ?? "shop").toLowerCase(),
   locationUpdatedAt: s.location_updated_at ?? null,
   isBroadcasting: Boolean(s.is_broadcasting ?? s.isBroadcasting),
+  callNumber: s.call_number ?? s.callNumber ?? null,
+  callFormatted: (s.call_number ?? s.callNumber) ? `${String(s.call_number ?? s.callNumber).slice(0, 4)}-${String(s.call_number ?? s.callNumber).slice(4)}` : null,
   status: (s.onboarding_status ?? s.onboardingStatus ?? s.status ?? s.approval_status ?? "approved").toLowerCase(),
   kycStatus: String(s.kyc_status ?? (s.razorpay_route_account_id ? "VERIFIED" : "PENDING_VERIFICATION")).toUpperCase(),
   owner: s.owner?.name ?? s.owner_name ?? s.owner?.phone ?? null,

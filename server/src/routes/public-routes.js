@@ -318,6 +318,7 @@ router.get("/thela/nearby", asyncHandler(async (req, res) => {
        coalesce(p.thela_route, '[]'::jsonb) as route_today,
        coalesce(p.thela_specials, '[]'::jsonb) as specials,
        p.thela_specials_updated_at as specials_updated_at,
+       p.call_number as call_number,
        'THELA' as vendor_type,
        case
          when $1::numeric is not null and $2::numeric is not null and p.broadcast_lat is not null and p.broadcast_lon is not null

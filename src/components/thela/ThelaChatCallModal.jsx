@@ -6,6 +6,7 @@ import {
   acquireCallMedia,
   callErrorMessage,
   getIceServers,
+  openBlipOutDialer,
   playBeep,
   releaseCallMedia,
   startRingtone,
@@ -25,6 +26,7 @@ export default function ThelaChatCallModal({
   storeId,
   peerId,
   peerName = "Street Cart",
+  callNumber = null,
 }) {
   const [messages, setMessages] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -142,25 +144,10 @@ export default function ThelaChatCallModal({
   }, []);
 
   const startVoiceCall = async () => {
-    if (callState !== "idle") return;
-    if (!navigator?.mediaDevices?.getUserMedia || typeof RTCPeerConnection === "undefined") {
-      toast.error("Voice calling requires HTTPS and a supported browser.");
-      return;
-    }
-    try {
-      const [stream, iceServers] = await Promise.all([acquireMicrophone(), getIceServers()]);
-      unlockVoiceAudio();
-      localStreamRef.current = stream;
-      const pc = createPeerConnection(iceServers);
-      stream.getTracks().forEach((track) => pc.addTrack(track, stream));
-      const offer = await pc.createOffer({ offerToReceiveAudio: true });
-      await pc.setLocalDescription(offer);
-      setCallState("calling");
-      await sendPayload({ messageType: "call_offer", payload: { sdp: offer } });
-    } catch (err) {
-      cleanupCall();
-      toast.error(voiceCallErrorMessage(err));
-    }
+    // Unified calling: route every call through the single BlipOut Phone Dialer
+    await endVoiceCall(false);
+    onClose?.();
+    openBlipOutDialer({ number: callNumber || undefined });
   };
 
   const acceptIncomingCall = async () => {

@@ -15,7 +15,7 @@ export default function useNearbyStores() {
       list.forEach((s) => cache.set(String(s.id), s));
       return list;
     }),
-    [location?.lat, location?.lng], hasLoc, 15000,
+    [location?.lat, location?.lng], hasLoc, 5000,
   );
   return { ...res, hasLoc };
 }

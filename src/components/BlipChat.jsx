@@ -15,7 +15,7 @@ import {
   setSavedLanguage,
   subscribeLanguage,
 } from "@/lib/languages";
-import { playOpenAiVoice, stopAiVoice, unlockVoiceAudio } from "@/lib/voiceCall";
+import { playOpenAiVoice, registerSpeechRec, stopAiVoice, unlockVoiceAudio } from "@/lib/voiceCall";
 
 const SESSION_KEY = "blipout_chat_session";
 const HIST_KEY = "blipout_chat_history";
@@ -92,6 +92,7 @@ export default function BlipChat() {
     rec.onerror = () => setListening(false);
     rec.onend = () => setListening(false);
     recRef.current = rec;
+    registerSpeechRec(rec);
     setListening(true);
     rec.start();
   };

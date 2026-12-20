@@ -25,19 +25,28 @@ self.addEventListener("push", (event) => {
 
   const title = payload.title || "BlipOut update";
   const data = payload.data || {};
-  const isCall = data.call === true || data.event === "dispute_seller_call_reminder" || data.event === "thela_call" || data.type === "incoming_call";
-  const targetUrl = data.event === "thela_call" && !data.url
-    ? (data.customerId ? "/thela?tab=messages" : data.thelaId ? `/s/${data.thelaId}` : "/thela?tab=messages")
-    : isCall && !data.url
-      ? "/store?tab=settlements&answerCall=1"
-      : getNotificationUrl(data);
+  const isCall = data.call === true
+    || data.event === "dispute_seller_call_reminder"
+    || data.event === "thela_call"
+    || data.event === "store_call"
+    || data.event === "direct_call"
+    || data.type === "incoming_call";
+  const targetUrl = data.event === "direct_call" && !data.url
+    ? "/"
+    : data.event === "store_call" && !data.url
+      ? "/store?tab=messages"
+      : data.event === "thela_call" && !data.url
+        ? (data.customerId ? "/thela?tab=messages" : data.thelaId ? `/s/${data.thelaId}` : "/thela?tab=messages")
+        : isCall && !data.url
+          ? "/store?tab=settlements&answerCall=1"
+          : getNotificationUrl(data);
 
   event.waitUntil(
     self.registration.showNotification(title, {
       body: payload.body || "Open BlipOut to see the latest update.",
       icon: "/blipout-logo.png",
       badge: "/blipout-logo.png",
-      tag: isCall ? `call-${data.disputeId || data.orderId || "aria"}` : (data.orderId ? `order-${data.orderId}` : data.event || title),
+      tag: isCall ? `call-${data.callId || data.disputeId || data.orderId || data.customerId || "blip"}` : (data.orderId ? `order-${data.orderId}` : data.event || title),
       requireInteraction: isCall,
       renotify: isCall,
       vibrate: isCall ? [400, 150, 400, 150, 400, 150, 400] : [200, 100, 200],

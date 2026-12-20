@@ -201,6 +201,7 @@ export async function listPublicStores(client, filters = {}) {
     `
       select
         s.*,
+        owner_profile.call_number as owner_call_number,
         case when owner_profile.default_role = 'thela_vendor' then 'THELA' else s.vendor_type end as public_vendor_type,
         case
           when $2::numeric is null or $3::numeric is null or s.latitude is null or s.longitude is null
@@ -252,6 +253,7 @@ export async function listPublicStores(client, filters = {}) {
     self_delivery_enabled: store.self_delivery_enabled,
     pickup_enabled: store.pickup_enabled,
     vendor_type: store.public_vendor_type || store.vendor_type,
+    call_number: store.owner_call_number || null,
     store_hours: store.store_hours,
     specials: store.specials,
     specials_updated_at: store.specials_updated_at,

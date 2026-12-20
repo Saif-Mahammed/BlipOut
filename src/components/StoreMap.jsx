@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { ExternalLink, Navigation, X } from "lucide-react";
+import { ExternalLink, LocateFixed, Navigation, Phone, X } from "lucide-react";
 import { getMapsKey, loadMaps } from "@/lib/maps";
+import { openBlipOutDialer } from "@/lib/voiceCall";
 import { directionsUrl, VendorBadge, OpenBadge, FavButton } from "@/components/Cards";
 import { Img } from "@/components/Primitives";
 import { SpecialsStrip } from "@/components/Specials";
@@ -41,10 +42,21 @@ function distanceKmBetween(a, b) {
   return 6371 * 2 * Math.asin(Math.sqrt(h));
 }
 
-const GoogleMap = ({ center, stores, colorByThela, directionTarget, onPick, onFallback }) => {
+function formatFreshness(iso) {
+  if (!iso) return "";
+  const secs = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+  if (secs < 15) return "LIVE now";
+  if (secs < 60) return `Moved ${secs}s ago`;
+  const mins = Math.floor(secs / 60);
+  if (mins < 60) return `Moved ${mins}m ago`;
+  return `Updated ${new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}`;
+}
+
+const GoogleMap = ({ center, stores, colorByThela, directionTarget, fitNonce, onPick, onFallback }) => {
   const el = useRef(null);
   const mapRef = useRef(null);
   const objectsRef = useRef([]);
+  const didAutoFitRef = useRef(false);
   const initialCenterRef = useRef({ lat: center.lat, lng: center.lng });
   const [ready, setReady] = useState(false);
 
@@ -75,13 +87,13 @@ const GoogleMap = ({ center, stores, colorByThela, directionTarget, onPick, onFa
     const g = window.google;
     if (!ready || !map || !g?.maps) return;
     const pos = { lat: center.lat, lng: center.lng };
-    map.setCenter(pos);
     objectsRef.current.forEach((object) => object.setMap(null));
+    const pinnedStores = stores.filter((s) => s.lat != null && s.lng != null);
     const nextObjects = [
-      new g.maps.Circle({ map, center: pos, radius: 10000, strokeColor: "#1C1915", strokeOpacity: 0.3, strokeWeight: 1, fillColor: "#F09A2A", fillOpacity: 0.05 }),
+      new g.maps.Circle({ map, center: pos, radius: 10000, strokeColor: "#1C1915", strokeOpacity: 0.25, strokeWeight: 1, fillColor: "#F09A2A", fillOpacity: 0.04 }),
       new g.maps.Marker({ map, position: pos, icon: { path: g.maps.SymbolPath.CIRCLE, scale: 7, fillColor: "#1C1915", fillOpacity: 1, strokeColor: "#fff", strokeWeight: 3 } }),
     ];
-    stores.filter((s) => s.lat != null && s.lng != null).forEach((s) => {
+    pinnedStores.forEach((s) => {
       const isThela = s.vendorType === "thela";
       const pinColor = isThela ? (colorByThela.get(String(s.id)) || THELA_PALETTE[0]) : SHOP_COLOR;
       const m = new g.maps.Marker({
@@ -90,7 +102,7 @@ const GoogleMap = ({ center, stores, colorByThela, directionTarget, onPick, onFa
         title: s.name,
         icon: {
           path: g.maps.SymbolPath.CIRCLE,
-          scale: isThela ? 12 : 10,
+          scale: isThela ? 13 : 10,
           fillColor: pinColor,
           fillOpacity: 1,
           strokeColor: "#FAF7F2",
@@ -139,19 +151,26 @@ const GoogleMap = ({ center, stores, colorByThela, directionTarget, onPick, onFa
       bounds.extend(pos);
       bounds.extend({ lat: directionTarget.lat, lng: directionTarget.lng });
       map.fitBounds(bounds, 64);
+    } else if ((!didAutoFitRef.current && pinnedStores.length > 0) || fitNonce > 0) {
+      const bounds = new g.maps.LatLngBounds();
+      bounds.extend(pos);
+      pinnedStores.forEach((s) => bounds.extend({ lat: s.lat, lng: s.lng }));
+      map.fitBounds(bounds, 56);
+      if (pinnedStores.length > 0) didAutoFitRef.current = true;
     }
     objectsRef.current = nextObjects;
-  }, [ready, center.lat, center.lng, stores, colorByThela, directionTarget, onPick]);
+  }, [ready, center.lat, center.lng, stores, colorByThela, directionTarget, fitNonce, onPick]);
 
   return <div ref={el} className="h-full w-full" />;
 };
 
-const LeafletStreetMap = ({ center, stores, colorByThela, directionTarget, onPick }) => {
+const LeafletStreetMap = ({ center, stores, colorByThela, directionTarget, fitNonce, onPick }) => {
   const el = useRef(null);
   const mapRef = useRef(null);
   const layerGroupRef = useRef(null);
+  const didAutoFitRef = useRef(false);
   const initialCenterRef = useRef([center.lat, center.lng]);
-  const lastCenterRef = useRef(null);
+  const lastFitNonceRef = useRef(0);
 
   useEffect(() => {
     if (!el.current) return undefined;
@@ -163,7 +182,6 @@ const LeafletStreetMap = ({ center, stores, colorByThela, directionTarget, onPic
       attributionControl: false,
     });
     mapRef.current = map;
-    lastCenterRef.current = `${initial[0]},${initial[1]}`;
 
     L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
       maxZoom: 19,
@@ -184,21 +202,15 @@ const LeafletStreetMap = ({ center, stores, colorByThela, directionTarget, onPic
     const group = layerGroupRef.current;
     if (!map || !group) return;
 
-    const nextKey = `${center.lat},${center.lng}`;
-    if (lastCenterRef.current !== nextKey) {
-      map.setView([center.lat, center.lng], map.getZoom(), { animate: true });
-      lastCenterRef.current = nextKey;
-    }
-
     group.clearLayers();
 
     L.circle([center.lat, center.lng], {
       radius: 10000,
       color: "#7C5E3C",
       weight: 1.5,
-      opacity: 0.4,
+      opacity: 0.35,
       fillColor: "#F09A2A",
-      fillOpacity: 0.05,
+      fillOpacity: 0.04,
       dashArray: "6 6",
     }).addTo(group);
 
@@ -210,13 +222,17 @@ const LeafletStreetMap = ({ center, stores, colorByThela, directionTarget, onPic
     });
     L.marker([center.lat, center.lng], { icon: userIcon }).addTo(group);
 
-    stores.filter((s) => s.lat != null && s.lng != null).forEach((s) => {
+    const pinnedStores = stores.filter((s) => s.lat != null && s.lng != null);
+    pinnedStores.forEach((s) => {
       const isThela = s.vendorType === "thela";
       const pinColor = isThela ? (colorByThela.get(String(s.id)) || THELA_PALETTE[0]) : SHOP_COLOR;
       const badgeText = isThela ? "T" : "S";
+      const pulseRing = isThela
+        ? `<span style="position:absolute;inset:-6px;border-radius:9999px;border:2px solid ${pinColor};opacity:0.55;animation:ping 1.8s cubic-bezier(0,0,0.2,1) infinite;"></span>`
+        : "";
       const markerIcon = L.divIcon({
         className: "",
-        html: `<div style="position:relative;display:grid;place-items:center;width:${isThela ? 36 : 32}px;height:${isThela ? 36 : 32}px;border-radius:${isThela ? "9999px" : "10px"};background:${pinColor};color:#FAF7F2;font-weight:700;font-size:12px;border:3px solid #FAF7F2;box-shadow:0 4px 12px rgba(28,25,21,0.3);cursor:pointer;">${badgeText}</div>`,
+        html: `<div style="position:relative;display:grid;place-items:center;width:${isThela ? 36 : 32}px;height:${isThela ? 36 : 32}px;border-radius:${isThela ? "9999px" : "10px"};background:${pinColor};color:#FAF7F2;font-weight:700;font-size:12px;border:3px solid #FAF7F2;box-shadow:0 4px 12px rgba(28,25,21,0.3);cursor:pointer;">${pulseRing}${badgeText}</div>`,
         iconSize: [isThela ? 36 : 32, isThela ? 36 : 32],
         iconAnchor: [isThela ? 18 : 16, isThela ? 18 : 16],
       });
@@ -245,6 +261,9 @@ const LeafletStreetMap = ({ center, stores, colorByThela, directionTarget, onPic
       }
     });
 
+    const manualFit = fitNonce !== lastFitNonceRef.current;
+    if (manualFit) lastFitNonceRef.current = fitNonce;
+
     if (directionTarget?.lat != null && directionTarget?.lng != null) {
       const dirColor = directionTarget.vendorType === "thela"
         ? (colorByThela.get(String(directionTarget.id)) || THELA_PALETTE[0])
@@ -255,9 +274,17 @@ const LeafletStreetMap = ({ center, stores, colorByThela, directionTarget, onPic
         opacity: 0.9,
         dashArray: "8 8",
       }).addTo(group);
-      map.fitBounds(dirLine.getBounds(), { padding: [48, 48], maxZoom: 16 });
+      map.fitBounds(dirLine.getBounds(), { padding: [56, 56], maxZoom: 16 });
+    } else if ((!didAutoFitRef.current && pinnedStores.length > 0) || manualFit) {
+      const pts = [[center.lat, center.lng], ...pinnedStores.map((s) => [s.lat, s.lng])];
+      if (pts.length > 1) {
+        map.fitBounds(L.latLngBounds(pts), { padding: [56, 56], maxZoom: 16, animate: true });
+      } else {
+        map.setView([center.lat, center.lng], 14, { animate: true });
+      }
+      if (pinnedStores.length > 0) didAutoFitRef.current = true;
     }
-  }, [center.lat, center.lng, stores, colorByThela, directionTarget, onPick]);
+  }, [center.lat, center.lng, stores, colorByThela, directionTarget, fitNonce, onPick]);
 
   return (
     <div className="relative h-full w-full">
@@ -273,6 +300,7 @@ export default function StoreMap({ center, stores = [], onBrowse, mapProvider })
   const [picked, setPicked] = useState(null);
   const [showDirections, setShowDirections] = useState(false);
   const [useGoogle, setUseGoogle] = useState(false);
+  const [fitNonce, setFitNonce] = useState(0);
   const handleFallback = useCallback(() => setUseGoogle(false), []);
   const safeCenter = useMemo(
     () => (center?.lat != null && center?.lng != null ? center : { lat: 13.6288, lng: 79.4192 }),
@@ -301,9 +329,18 @@ export default function StoreMap({ center, stores = [], onBrowse, mapProvider })
     <div data-testid="store-map" className="relative overflow-hidden rounded-2xl border border-[#E5DDD0] bg-white shadow-card">
       <div className="h-[380px] sm:h-[460px]">
         {useGoogle && mapProvider !== "leaflet"
-          ? <GoogleMap center={safeCenter} stores={stores} colorByThela={colorByThela} directionTarget={directionTarget} onPick={handlePick} onFallback={handleFallback} />
-          : <LeafletStreetMap center={safeCenter} stores={stores} colorByThela={colorByThela} directionTarget={directionTarget} onPick={handlePick} />}
+          ? <GoogleMap center={safeCenter} stores={stores} colorByThela={colorByThela} directionTarget={directionTarget} fitNonce={fitNonce} onPick={handlePick} onFallback={handleFallback} />
+          : <LeafletStreetMap center={safeCenter} stores={stores} colorByThela={colorByThela} directionTarget={directionTarget} fitNonce={fitNonce} onPick={handlePick} />}
       </div>
+      {pinned > 0 && (
+        <button
+          type="button"
+          onClick={() => { setShowDirections(false); setFitNonce((n) => n + 1); }}
+          className="absolute left-3 top-3 z-[400] inline-flex items-center gap-1.5 rounded-full border border-[#E5DDD0] bg-[#FAF7F2]/95 px-3 py-1.5 text-[11px] font-semibold text-[#1C1915] shadow-card transition hover:bg-white"
+        >
+          <LocateFixed className="h-3.5 w-3.5 text-[#7C5E3C]" /> Fit all ({pinned})
+        </button>
+      )}
       {!pinned && (
         <p className="pointer-events-none absolute inset-x-0 top-4 z-[400] mx-auto w-fit rounded-full border border-[#E5DDD0] bg-[#FAF7F2]/95 px-3 py-1.5 text-xs font-medium text-[#5C5347] shadow-card">
           No pinned locations yet
@@ -332,7 +369,21 @@ export default function StoreMap({ center, stores = [], onBrowse, mapProvider })
               <X className="h-4 w-4" />
             </button>
           </div>
-          {picked.route?.length > 1 && <p data-testid="map-card-route" className="w-full text-xs font-medium text-[#9C4A0E]">On the move · {picked.route.length} stops today{picked.locationUpdatedAt ? ` · here since ${new Date(picked.locationUpdatedAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}` : ""}</p>}
+          {picked.vendorType === "thela" && (
+            <p data-testid="map-card-route" className="w-full text-xs font-medium text-[#9C4A0E]">
+              {picked.route?.length > 1 ? `On the move · ${picked.route.length} stops today` : "Live street cart"}
+              {picked.locationUpdatedAt ? ` · ${formatFreshness(picked.locationUpdatedAt)}` : ""}
+            </p>
+          )}
+          {picked.callFormatted && (
+            <button
+              type="button"
+              onClick={() => openBlipOutDialer({ number: picked.callNumber })}
+              className="inline-flex w-fit items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100"
+            >
+              <Phone className="h-3 w-3" /> Call {picked.callFormatted}
+            </button>
+          )}
           {showDirections && pickedDistKm != null && (
             <p className="w-full rounded-xl border border-[#E5DDD0] bg-white px-3 py-1.5 text-xs font-semibold text-[#1C1915]">
               {pickedDistKm < 1 ? `${Math.round(pickedDistKm * 1000)} m away` : `${pickedDistKm.toFixed(1)} km away`} · ~{Math.max(1, Math.round(pickedDistKm * 12))} min walk

@@ -16,7 +16,7 @@ import {
   setSavedLanguage,
   subscribeLanguage,
 } from "@/lib/languages";
-import { playOpenAiVoice, stopAiVoice, unlockVoiceAudio } from "@/lib/voiceCall";
+import { playOpenAiVoice, registerSpeechRec, stopAiVoice, unlockVoiceAudio } from "@/lib/voiceCall";
 
 export default function AriaCallModal({ open, onOpenChange }) {
   const { user, role, isAuthed } = useAuth();
@@ -97,6 +97,7 @@ export default function AriaCallModal({ open, onOpenChange }) {
     };
     rec.onend = () => setListening(false);
     recRef.current = rec;
+    registerSpeechRec(rec);
     try {
       setListening(true);
       rec.start();

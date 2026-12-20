@@ -17,6 +17,7 @@ import Onboarding from "@/components/Onboarding";
 import BlipChat from "@/components/BlipChat";
 import IncomingCallBanner from "@/components/IncomingCallBanner";
 import BlipOutDialerModal from "@/components/BlipOutDialerModal";
+import { subscribeOpenDialer } from "@/lib/voiceCall";
 import { Phone } from "lucide-react";
 import { useTranslateWidget } from "@/components/LangSwitch";
 import Home from "@/pages/Home";
@@ -121,8 +122,14 @@ function MainAppContent() {
   const { role, isAuthed } = useAuth();
   const { pathname } = useLocation();
   const [dialerOpen, setDialerOpen] = useState(false);
+  const [dialerPreset, setDialerPreset] = useState(null);
   const showCustomerUi = !isAuthed || role === "customer";
   const showDialerFab = isAuthed && pathname !== "/" && pathname !== "/login";
+
+  useEffect(() => subscribeOpenDialer((opts) => {
+    setDialerPreset(opts?.number ? String(opts.number) : null);
+    setDialerOpen(true);
+  }), []);
   return (
     <>
       <ScrollTop />
@@ -170,7 +177,13 @@ function MainAppContent() {
             <span className="hidden sm:inline">Dialer</span>
           </button>
         )}
-        {isAuthed && <BlipOutDialerModal open={dialerOpen} onClose={() => setDialerOpen(false)} />}
+        {isAuthed && (
+          <BlipOutDialerModal
+            open={dialerOpen}
+            initialNumber={dialerPreset}
+            onClose={() => { setDialerOpen(false); setDialerPreset(null); }}
+          />
+        )}
         {showCustomerUi && <Onboarding />}
         {role !== "thela_vendor" && role !== "admin" && <BlipChat />}
         {showCustomerUi && <CartDrawer />}

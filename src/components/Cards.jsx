@@ -1,4 +1,5 @@
-import { Clock, Navigation, Store as StoreIcon, Bike, Heart } from "lucide-react";
+import { openBlipOutDialer } from "@/lib/voiceCall";
+import { Clock, Navigation, Phone, Store as StoreIcon, Bike, Heart } from "lucide-react";
 import { Img, Badge, Stepper, LiveDot } from "@/components/Primitives";
 import { inr } from "@/lib/normalize";
 import { useShop } from "@/context/ShopContext";
@@ -90,7 +91,20 @@ export const StoreCard = ({ s, fullWidth = false }) => {
           {s.isSponsored && <span data-testid={`store-sponsored-${s.id}`} className="inline-flex items-center rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-600/15">Sponsored</span>}
         </div>
         <SpecialsStrip s={s} testid={`store-specials-${s.id}`} />
-        <div className="mt-auto grid grid-cols-2 gap-2 pt-4">
+        {s.callFormatted && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              openBlipOutDialer({ number: s.callNumber });
+            }}
+            data-testid={`store-call-number-${s.id}`}
+            className="mt-2.5 inline-flex w-fit items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-emerald-800 transition hover:bg-emerald-100"
+          >
+            <Phone className="h-3 w-3" /> {s.callFormatted}
+          </button>
+        )}
+        <div className="mt-auto grid grid-cols-2 gap-2 pt-3">
           {hasCoords ? (
             <a data-testid={`store-directions-${s.id}`} href={directionsUrl(s.lat, s.lng)} target="_blank" rel="noreferrer"
               className="inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#1C1915] px-2 text-xs font-semibold text-[#FAF7F2] hover:bg-[#332D26] active:scale-[0.98] transition-[background-color,transform] sm:text-sm">
