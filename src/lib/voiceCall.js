@@ -86,8 +86,14 @@ export function callErrorMessage(err) {
     return "No microphone found on this device.";
   }
   if (err?.name === "NotReadableError" || err?.name === "AbortError") {
-    const extra = typeof err.micCount === "number" ? ` (${err.micCount} mic${err.micCount === 1 ? "" : "s"} detected)` : "";
-    return `Browser could not start the microphone${extra}. On macOS/Android, check System Settings → Privacy → Microphone, disconnect Bluetooth hands-free if stuck, and refresh the page.`;
+    const parts = [];
+    if (typeof err.micCount === "number") {
+      parts.push(`${err.micCount} mic${err.micCount === 1 ? "" : "s"}${err.micLabel ? `: ${err.micLabel}` : ""}`);
+    }
+    if (err.micPermission) parts.push(`perm: ${err.micPermission}`);
+    const diag = parts.length ? ` [${parts.join(" · ")}]` : "";
+    const raw = err.message ? ` (${err.name}: ${err.message})` : ` (${err.name})`;
+    return `Browser could not start the microphone${diag}${raw}. On macOS/Android, check System Settings → Privacy → Microphone, close other apps using the mic, disconnect Bluetooth hands-free if stuck, and refresh — or use Call Listen-Only.`;
   }
   return err?.message || "Could not start call. Please try again.";
 }
@@ -160,17 +166,36 @@ export async function acquireCallMedia({ video = false, facingMode = "user" } = 
     { audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false } },
   ];
   let micCount = 0;
+  let micLabel = "";
+  let micPermission = "";
+  try {
+    if (navigator.permissions?.query) {
+      const p = await navigator.permissions.query({ name: "microphone" });
+      micPermission = p?.state || "";
+    }
+  } catch { /* ignore */ }
   try {
     if (navigator.mediaDevices.enumerateDevices) {
       const devices = await navigator.mediaDevices.enumerateDevices();
       const mics = devices.filter((d) => d.kind === "audioinput");
       micCount = mics.length;
+      const labeled = mics.find((d) => d.label && d.label.trim());
+      micLabel = labeled ? labeled.label.trim() : "";
       mics
         .filter((d) => d.deviceId && d.deviceId !== "default" && d.deviceId !== "communications")
         .slice(0, 4)
         .forEach((mic) => audioCandidates.push({ audio: { deviceId: { exact: mic.deviceId } } }));
     }
   } catch { /* ignore */ }
+
+  const attachDiag = (e) => {
+    if (e && typeof e === "object") {
+      e.micCount = micCount;
+      if (micLabel) e.micLabel = micLabel;
+      if (micPermission) e.micPermission = micPermission;
+    }
+    return e;
+  };
 
   if (video) {
     try {
@@ -179,13 +204,12 @@ export async function acquireCallMedia({ video = false, facingMode = "user" } = 
       ]);
       return { stream, videoFallback: false };
     } catch (err) {
-      if (err?.name === "NotAllowedError" || err?.name === "PermissionDeniedError") throw err;
+      if (err?.name === "NotAllowedError" || err?.name === "PermissionDeniedError") throw attachDiag(err);
       try {
         const stream = await tryConstraints(audioCandidates);
         return { stream, videoFallback: true };
       } catch (audioErr) {
-        audioErr.micCount = micCount;
-        throw audioErr;
+        throw attachDiag(audioErr);
       }
     }
   }
@@ -194,8 +218,7 @@ export async function acquireCallMedia({ video = false, facingMode = "user" } = 
     const stream = await tryConstraints(audioCandidates);
     return { stream, videoFallback: false };
   } catch (err) {
-    err.micCount = micCount;
-    throw err;
+    throw attachDiag(err);
   }
 }
 let ringAudio = null;
@@ -264,17 +287,6 @@ export function unlockVoiceAudio() {
   ensureAlertAudio();
   primeAudioEl(beepAudio);
   primeAudioEl(ringAudio);
-  try {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (AudioCtx && !ringCtx) ringCtx = new AudioCtx();
-    if (ringCtx?.state === "suspended") ringCtx.resume().catch(() => null);
-  } catch { /* ignore */ }
-}
-
-if (typeof window !== "undefined") {
-  const unlockOnce = () => unlockVoiceAudio();
-  window.addEventListener("pointerdown", unlockOnce, { once: true, passive: true });
-  window.addEventListener("keydown", unlockOnce, { once: true, passive: true });
 }
 
 export function stopAiVoice() {
@@ -318,7 +330,7 @@ export function playBeep(freq = 784, durationMs = 220) {
       beepAudio.play().catch(() => null);
     }
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (AudioCtx) {
+    if (AudioCtx && !activeCallStream) {
       if (!ringCtx) ringCtx = new AudioCtx();
       const fire = () => {
         const now = ringCtx.currentTime;
@@ -356,7 +368,7 @@ export function startRingtone() {
         ringAudio.play().catch(() => null);
       }
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (AudioCtx) {
+      if (AudioCtx && !activeCallStream) {
         if (!ringCtx) ringCtx = new AudioCtx();
         const fire = () => {
           const now = ringCtx.currentTime;

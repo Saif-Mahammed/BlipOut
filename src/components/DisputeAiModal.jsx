@@ -4,7 +4,7 @@ import { Camera, CheckCircle2, Film, Mic, MicOff, Phone, PhoneCall, PhoneOff, Se
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { api, errorMessage } from "@/lib/api";
 import { Btn } from "@/components/Primitives";
-import { playOpenAiVoice, startRingtone, stopAiVoice, stopRingtone, unlockVoiceAudio } from "@/lib/voiceCall";
+import { playOpenAiVoice, registerSpeechRec, startRingtone, stopAiVoice, stopRingtone, unlockVoiceAudio } from "@/lib/voiceCall";
 
 const QUICK_TOPICS = ["Missing item", "Wrong item", "Damaged / spoiled", "Late delivery", "Quality issue"];
 
@@ -76,6 +76,7 @@ export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
     recRef.current = rec;
     try {
       setListening(true);
+      registerSpeechRec(rec);
       rec.start();
     } catch {
       setListening(false);

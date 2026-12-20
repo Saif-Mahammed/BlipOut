@@ -68,6 +68,8 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
   const [facingMode, setFacingMode] = useState("user");
   const [callSeconds, setCallSeconds] = useState(0);
   const [ariaOpen, setAriaOpen] = useState(false);
+  const [micIssue, setMicIssue] = useState(null);
+  const [listenOnly, setListenOnly] = useState(false);
 
   const pcRef = useRef(null);
   const localStreamRef = useRef(null);
@@ -115,6 +117,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
     setMuted(false);
     setCamOff(false);
     setCallSeconds(0);
+    setListenOnly(false);
   }, []);
 
   const flushPendingIce = useCallback(async (pc) => {
@@ -178,7 +181,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
     return pc;
   }, [cleanupCall]);
 
-  const placeCall = async (targetDigits, requestedType = "audio") => {
+  const placeCall = async (targetDigits, requestedType = "audio", { allowListenOnly = false } = {}) => {
     const clean = String(targetDigits || digits).replace(/\D/g, "");
     if (clean.length !== 8) {
       toast.error("Enter an 8-digit BlipOut number.");
@@ -190,20 +193,34 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
     }
     if (callState !== "idle") return;
 
-    const wantVideo = requestedType === "video";
-    setCallType(requestedType);
+    setMicIssue(null);
+    const wantVideo = !allowListenOnly && requestedType === "video";
+    setCallType(wantVideo ? "video" : "audio");
+    setListenOnly(allowListenOnly);
     try {
-      const [{ stream, videoFallback }, iceServers] = await Promise.all([
-        acquireCallMedia({ video: wantVideo, facingMode }),
-        getIceServers(),
-      ]);
-      if (videoFallback) {
-        setCallType("audio");
-        toast.info("Camera unavailable — connecting as voice call.");
+      let stream = null;
+      let videoFallback = false;
+      let iceServers;
+
+      if (allowListenOnly) {
+        iceServers = await getIceServers();
+        unlockVoiceAudio();
+      } else {
+        const [mediaRes, iceRes] = await Promise.all([
+          acquireCallMedia({ video: wantVideo, facingMode }),
+          getIceServers(),
+        ]);
+        stream = mediaRes.stream;
+        videoFallback = mediaRes.videoFallback;
+        iceServers = iceRes;
+        if (videoFallback) {
+          setCallType("audio");
+          toast.info("Camera unavailable — connecting as voice call.");
+        }
+        unlockVoiceAudio();
+        localStreamRef.current = stream;
+        attachLocalPreview(stream);
       }
-      unlockVoiceAudio();
-      localStreamRef.current = stream;
-      attachLocalPreview(stream);
 
       const pc = createPeerConnection(null, iceServers, wantVideo && !videoFallback);
       const localIceQueue = [];
@@ -218,7 +235,11 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
         }
       };
 
-      stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+      if (stream) {
+        stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+      } else {
+        pc.addTransceiver("audio", { direction: "recvonly" });
+      }
       const offer = await pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: wantVideo && !videoFallback });
       await pc.setLocalDescription(offer);
 
@@ -243,36 +264,63 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
       }
     } catch (err) {
       cleanupCall();
-      toast.error(callErrorMessage(err));
+      const msg = callErrorMessage(err);
+      if (!allowListenOnly && (err?.name === "NotReadableError" || err?.name === "AbortError")) {
+        setMicIssue({ targetDigits: clean, requestedType, message: msg });
+      }
+      toast.error(msg);
     }
   };
 
   const acceptIncoming = useCallback(async (callObj) => {
     if (!callObj?.id) return;
+    setMicIssue(null);
     const isVideo = callObj.call_type === "video";
     setCallType(isVideo ? "video" : "audio");
     setActiveCall(callObj);
     activeCallRef.current = callObj;
     try {
-      const [{ stream, videoFallback }, iceServers, sigRes] = await Promise.all([
-        acquireCallMedia({ video: isVideo, facingMode }),
+      const [iceServers, sigRes] = await Promise.all([
         getIceServers(),
         api.getCallSignals(callObj.id),
       ]);
-      if (videoFallback) {
-        setCallType("audio");
-        toast.info("Camera unavailable — answering as voice call.");
+      let stream = null;
+      let videoFallback = false;
+      let answeredListenOnly = false;
+      try {
+        const mediaRes = await acquireCallMedia({ video: isVideo, facingMode });
+        stream = mediaRes.stream;
+        videoFallback = mediaRes.videoFallback;
+        if (videoFallback) {
+          setCallType("audio");
+          toast.info("Camera unavailable — answering as voice call.");
+        }
+      } catch (mediaErr) {
+        if (mediaErr?.name === "NotReadableError" || mediaErr?.name === "AbortError") {
+          answeredListenOnly = true;
+          setCallType("audio");
+          setListenOnly(true);
+          toast.warning("Mic unavailable — answered listen-only.");
+        } else {
+          throw mediaErr;
+        }
       }
       unlockVoiceAudio();
-      localStreamRef.current = stream;
-      attachLocalPreview(stream);
+      if (stream) {
+        localStreamRef.current = stream;
+        attachLocalPreview(stream);
+      }
 
       const signals = Array.isArray(sigRes?.signals) ? sigRes.signals : [];
       const offerSig = signals.find((s) => s.signal_type === "offer" && s.payload_json?.sdp);
       if (!offerSig) throw new Error("Call offer expired. Ask the caller to dial again.");
 
-      const pc = createPeerConnection(callObj.id, iceServers, isVideo && !videoFallback);
-      stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+      const pc = createPeerConnection(callObj.id, iceServers, isVideo && !videoFallback && !answeredListenOnly);
+      if (stream) {
+        stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+      } else {
+        pc.addTransceiver("audio", { direction: "recvonly" });
+      }
       await pc.setRemoteDescription(new RTCSessionDescription(offerSig.payload_json.sdp));
 
       for (const s of signals) {
@@ -493,6 +541,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                 type="button"
                 onClick={async () => {
                   if (inCall) await endCall(callState === "incoming");
+                  setMicIssue(null);
                   onClose();
                 }}
                 aria-label="Close dialer"
@@ -532,6 +581,11 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                       {callState === "connecting" && "Connecting audio…"}
                       {callState === "connected" && `Connected · ${formatTimer(callSeconds)}`}
                     </p>
+                    {listenOnly && (
+                      <p className="mt-2 rounded-full bg-amber-500/20 px-3 py-1 text-[11px] font-semibold text-amber-200">
+                        Listen-only (mic unavailable)
+                      </p>
+                    )}
                   </div>
                 )}
 
@@ -539,10 +593,11 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                   <button
                     type="button"
                     onClick={toggleMute}
-                    aria-label={muted ? "Unmute" : "Mute"}
-                    className={`grid h-12 w-12 place-items-center rounded-full ${muted ? "bg-white text-[#1C1915]" : "bg-white/15 text-white"}`}
+                    disabled={listenOnly}
+                    aria-label={listenOnly ? "Microphone unavailable" : muted ? "Unmute" : "Mute"}
+                    className={`grid h-12 w-12 place-items-center rounded-full disabled:opacity-40 ${listenOnly || muted ? "bg-white text-[#1C1915]" : "bg-white/15 text-white"}`}
                   >
-                    {muted ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
+                    {listenOnly || muted ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
                   </button>
                   {callType === "video" && (
                     <>
@@ -593,6 +648,39 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                     <Clock className="h-3.5 w-3.5" /> Recent
                   </button>
                 </div>
+
+                {micIssue && (
+                  <div className="mx-3 mt-3 rounded-2xl border border-amber-400/35 bg-amber-500/15 p-3 text-xs text-amber-100">
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="font-semibold text-amber-200">Microphone unavailable</p>
+                      <button
+                        type="button"
+                        onClick={() => setMicIssue(null)}
+                        aria-label="Dismiss microphone notice"
+                        className="rounded-full p-0.5 text-amber-200/80 hover:bg-white/10 hover:text-white"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                    <p className="mt-1 leading-relaxed text-amber-100/90">{micIssue.message}</p>
+                    <div className="mt-2.5 flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => placeCall(micIssue.targetDigits, micIssue.requestedType)}
+                        className="flex-1 rounded-full bg-white/15 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-white/25"
+                      >
+                        Retry Mic
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => placeCall(micIssue.targetDigits, "audio", { allowListenOnly: true })}
+                        className="flex-1 rounded-full bg-amber-500 px-3 py-1.5 text-[11px] font-semibold text-[#1C1915] hover:bg-amber-400"
+                      >
+                        Call Listen-Only
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {tab === "dial" ? (
                   <div className="p-4">

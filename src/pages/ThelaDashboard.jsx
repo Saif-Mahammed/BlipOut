@@ -26,7 +26,7 @@ import { useAuth } from "@/context/AuthContext";
 import { api, errorMessage } from "@/lib/api";
 import { pickUser } from "@/lib/normalize";
 import { openRazorpay } from "@/lib/razorpay";
-import { playBeep, startRingtone, stopRingtone } from "@/lib/voiceCall";
+import { playBeep, registerSpeechRec, startRingtone, stopRingtone } from "@/lib/voiceCall";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Shell, Kpi, Panel, SubTabs, ListSkeleton, when } from "@/components/Dash";
 import { EmptyState, ErrorState, Img } from "@/components/Primitives";
@@ -514,6 +514,7 @@ export default function ThelaDashboard() {
     };
     rec.onend = () => setVoiceListeningTarget(null);
     try {
+      registerSpeechRec(rec);
       rec.start();
     } catch {
       setVoiceListeningTarget(null);
