@@ -1110,17 +1110,29 @@ router.post("/:thelaUserId/messages", requireRole(ROLES.CUSTOMER), asyncHandler(
     [req.params.thelaUserId, req.auth.profile.id, messageType, messageText || null, JSON.stringify(payloadJson)],
   );
 
-  if (messageType === "text" || messageType === "image" || messageType === "call_offer") {
-    void sendNotification("VENDOR", req.params.thelaUserId, {
-      title: messageType === "call_offer"
-        ? `Incoming voice call from ${req.auth.profile.full_name || "Customer"}`
-        : messageType === "image"
+  if (messageType === "text" || messageType === "image") {
+    const allowedCheck = await query(
+      `select exists (
+          select 1 from thela_stop_requests
+           where customer_user_id = $1 and thela_user_id = $2
+             and created_at > now() - interval '24 hours'
+       ) or exists (
+          select 1 from thela_reservations
+           where customer_user_id = $1 and thela_user_id = $2
+             and (status = 'reserved' or created_at > now() - interval '7 days')
+       ) as ok`,
+      [req.auth.profile.id, req.params.thelaUserId],
+    );
+    if (allowedCheck.rows[0]?.ok) {
+      void sendNotification("VENDOR", req.params.thelaUserId, {
+        title: messageType === "image"
           ? `Photo from ${req.auth.profile.full_name || "Customer"}`
           : `Message from ${req.auth.profile.full_name || "Customer"}`,
-      body: messageType === "call_offer" ? "Open your Thela Workspace to answer." : (messageText || "Sent a photo").slice(0, 120),
-      type: messageType === "call_offer" ? "thela_call" : "thela_message",
-      data: { event: messageType === "call_offer" ? "thela_call" : "thela_message", customerId: req.auth.profile.id },
-    }).catch(() => null);
+        body: (messageText || "Sent a photo").slice(0, 120),
+        type: "thela_message",
+        data: { event: "thela_message", customerId: req.auth.profile.id },
+      }).catch(() => null);
+    }
   }
 
   res.status(201).json({ success: true, data: rows[0] });

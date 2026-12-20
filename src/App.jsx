@@ -127,8 +127,8 @@ function MainAppContent() {
   const [dialerIncoming, setDialerIncoming] = useState(null);
   const [dialerAllowed, setDialerAllowed] = useState(false);
   const showCustomerUi = !isAuthed || role === "customer";
-  // Dialer button appears only after an order / stop request / reservation (or for Thela/Admin)
-  const showDialerFab = isAuthed && dialerAllowed && role !== "store_owner" && role !== "thela_vendor" && pathname !== "/" && pathname !== "/login";
+  // Dialer button appears for Customers (after order/stop/reservation), Delivery Partners (active delivery), Store Owners (delivery partners only), and Admin
+  const showDialerFab = isAuthed && dialerAllowed && role !== "thela_vendor" && pathname !== "/" && pathname !== "/login";
 
   useEffect(() => {
     if (!isAuthed) {

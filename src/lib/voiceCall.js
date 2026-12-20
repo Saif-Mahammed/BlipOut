@@ -647,7 +647,38 @@ export function startRingtone({ force = false } = {}) {
   ringTimer = setInterval(playPulse, preset.intervalMs);
 }
 
-export async function playOpenAiVoice(text, { lang = "en", onStart, onEnd } = {}) {
+export const ARIA_VOICE_OPTIONS = [
+  { id: "jessica", label: "Jessica", hint: "Bright · Warm" },
+  { id: "sarah", label: "Sarah", hint: "Soft · Confident" },
+  { id: "laura", label: "Laura", hint: "Playful · Youthful" },
+  { id: "chandana", label: "Chandana", hint: "Telugu" },
+  { id: "navya", label: "Navya", hint: "Telugu" },
+  { id: "meher", label: "Meher", hint: "Hindi" },
+  { id: "shivani", label: "Shivani", hint: "Hinglish" },
+  { id: "maya", label: "Maya", hint: "Indian EN" },
+  { id: "vidya", label: "Vidya", hint: "Indian EN" },
+  { id: "thendral", label: "Thendral", hint: "Tamil" },
+  { id: "nila", label: "Nila", hint: "Tamil" },
+  { id: "mahnoor", label: "Mahnoor", hint: "Urdu" },
+];
+
+const ARIA_VOICE_KEY = "blipout_aria_voice";
+
+export function getSelectedAriaVoice() {
+  try {
+    const saved = localStorage.getItem(ARIA_VOICE_KEY);
+    if (saved && ARIA_VOICE_OPTIONS.some((v) => v.id === saved)) return saved;
+  } catch { /* ignore */ }
+  return "jessica";
+}
+
+export function setSelectedAriaVoice(id) {
+  const safe = ARIA_VOICE_OPTIONS.some((v) => v.id === id) ? id : "jessica";
+  try { localStorage.setItem(ARIA_VOICE_KEY, safe); } catch { /* ignore */ }
+  return safe;
+}
+
+export async function playOpenAiVoice(text, { lang = "en", voice = null, onStart, onEnd } = {}) {
   const clean = String(text || "").trim();
   if (!clean) {
     onEnd?.();
@@ -655,8 +686,9 @@ export async function playOpenAiVoice(text, { lang = "en", onStart, onEnd } = {}
   }
   stopAiVoice();
   onStart?.();
+  const chosenVoice = voice || getSelectedAriaVoice();
   try {
-    const blob = await api.aiTts(clean, "coral", lang);
+    const blob = await api.aiTts(clean, chosenVoice, lang);
     const url = URL.createObjectURL(blob);
     const audio = sharedAudio || new Audio();
     sharedAudio = audio;

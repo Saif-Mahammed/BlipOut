@@ -292,19 +292,47 @@ const TTS_CACHE_MAX = 80;
 const TTS_CACHE_TTL_MS = 60 * 60 * 1000;
 const VOICE_PROSODY = { rate: "+6%", pitch: "+4%" };
 
-// Automatic cooldown circuit-breaker when ElevenLabs hits rate limits or exhausts quota
+// All young female ElevenLabs voices (premade work immediately on free tier; library voices upgrade seamlessly with automatic native Neural fallback)
+const ELEVENLABS_VOICES = {
+  jessica: { id: "cgSgspJ2msm6clMCkdW9", library: false, neuralFallback: null },
+  sarah: { id: "EXAVITQu4vr4xnSDxMaL", library: false, neuralFallback: null },
+  laura: { id: "FGY2WhTYpPnrIDTdsKH5", library: false, neuralFallback: null },
+  chandana: { id: "fFhJf7dVF3he9U6MLiGZ", library: true, neuralFallback: "te-IN-ShrutiNeural" },
+  navya: { id: "p8g4KotoBhWkR93YRGb4", library: true, neuralFallback: "te-IN-ShrutiNeural" },
+  meher: { id: "D9tvdzFwiYo44t3iJBEe", library: true, neuralFallback: "hi-IN-SwaraNeural" },
+  shivani: { id: "u85ZUJcrmMUUrog2JcvZ", library: true, neuralFallback: "hi-IN-SwaraNeural" },
+  maya: { id: "qdIY0qopatSZG5w9Uv0M", library: true, neuralFallback: "en-IN-NeerjaExpressiveNeural" },
+  vidya: { id: "4By1WaCUGUql1U5YQfrG", library: true, neuralFallback: "en-IN-NeerjaExpressiveNeural" },
+  thendral: { id: "ZlBDYHEGOiRFvRY6BAQW", library: true, neuralFallback: "ta-IN-PallaviNeural" },
+  nila: { id: "GP07Alo8m1gL0xTZ6r1u", library: true, neuralFallback: "ta-IN-PallaviNeural" },
+  mahnoor: { id: "vS4crih74vZSDabYRsKh", library: true, neuralFallback: "ur-IN-GulNeural" },
+};
+const OPENAI_VOICES = new Set(["alloy", "ash", "ballad", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer", "verse"]);
+
+// Separate cooldowns so a free-tier library voice error never disables premade Jessica/Sarah/Laura
 let elevenLabsCooldownUntil = 0;
+let elevenLabsLibraryBlockedUntil = 0;
 
 function pickElevenLabsModel(detectedLang) {
   if (env.elevenlabsModelId) return env.elevenlabsModelId;
   return detectedLang === "en" ? "eleven_flash_v2_5" : "eleven_multilingual_v2";
 }
 
-async function synthesizeElevenLabsSpeech(cleanText, detectedLang) {
+function resolveElevenLabsVoice(requestedVoice) {
+  const key = String(requestedVoice || "").trim().toLowerCase();
+  if (ELEVENLABS_VOICES[key]) return { key, ...ELEVENLABS_VOICES[key] };
+  return { key: "default", id: String(env.elevenlabsVoiceId || "cgSgspJ2msm6clMCkdW9").trim(), library: false, neuralFallback: null };
+}
+
+async function synthesizeElevenLabsSpeech(cleanText, detectedLang, requestedVoice = "") {
   if (!env.elevenlabsApiKey || Date.now() < elevenLabsCooldownUntil) {
     return null;
   }
-  const voiceId = String(env.elevenlabsVoiceId || "cgSgspJ2msm6clMCkdW9").trim();
+  const chosen = resolveElevenLabsVoice(requestedVoice);
+  if (chosen.library && Date.now() < elevenLabsLibraryBlockedUntil) {
+    return null;
+  }
+  const voiceId = chosen.id;
   const modelId = pickElevenLabsModel(detectedLang);
   const cacheKey = `el|${voiceId}|${modelId}|${cleanText}`;
   const cached = getCachedTts(cacheKey);
@@ -332,9 +360,13 @@ async function synthesizeElevenLabsSpeech(cleanText, detectedLang) {
 
     if (!res.ok) {
       const errText = await res.text().catch(() => "");
-      const isQuota = res.status === 402 || res.status === 401 || /quota_exceeded|paid_plan_required/i.test(errText);
+      const isLibraryGate = chosen.library && (res.status === 402 || /paid_plan_required|library voices/i.test(errText));
+      const isQuota = res.status === 401 || /quota_exceeded/i.test(errText) || (res.status === 402 && !isLibraryGate);
       const isRate = res.status === 429;
-      if (isQuota) {
+      if (isLibraryGate) {
+        elevenLabsLibraryBlockedUntil = Date.now() + 6 * 60 * 60 * 1000;
+        console.warn("[tts:elevenlabs-library-cooldown-6h]", chosen.key);
+      } else if (isQuota) {
         elevenLabsCooldownUntil = Date.now() + 60 * 60 * 1000;
         console.warn("[tts:elevenlabs-cooldown-60m]", res.status, errText.slice(0, 140));
       } else if (isRate) {
@@ -418,14 +450,17 @@ export async function synthesizeOpenAiSpeech({ text, voice = "coral", lang = "" 
   }
 
   const detectedLang = detectSpeechLang(cleanText, normalizedLang);
+  const chosenVoice = resolveElevenLabsVoice(voice);
 
   // Try ElevenLabs first (young female voice), automatically falling back to Edge Neural -> OpenAI on quota/rate limits
-  const elevenAudio = await synthesizeElevenLabsSpeech(cleanText, detectedLang);
+  const elevenAudio = await synthesizeElevenLabsSpeech(cleanText, detectedLang, voice);
   if (elevenAudio?.length) {
     return elevenAudio;
   }
 
-  const primaryVoice = pickNeuralVoice(cleanText, normalizedLang);
+  const primaryVoice = (chosenVoice.library && chosenVoice.neuralFallback)
+    ? chosenVoice.neuralFallback
+    : pickNeuralVoice(cleanText, normalizedLang);
   try {
     return await synthesizeEdgeNeuralSpeech(cleanText, primaryVoice);
   } catch (err) {
@@ -446,12 +481,15 @@ export async function synthesizeOpenAiSpeech({ text, voice = "coral", lang = "" 
     Authorization: `Bearer ${env.openaiApiKey}`,
   };
 
+  const safeOpenAiVoice = OPENAI_VOICES.has(String(voice || "").toLowerCase())
+    ? (String(voice).toLowerCase() === "nova" ? "coral" : String(voice).toLowerCase())
+    : "coral";
   let res = await fetch("https://api.openai.com/v1/audio/speech", {
     method: "POST",
     headers,
     body: JSON.stringify({
       model: "gpt-4o-mini-tts",
-      voice: voice === "nova" ? "coral" : voice,
+      voice: safeOpenAiVoice,
       input: cleanText,
       instructions: "Speak warmly, naturally, and conversationally like a kind, helpful human Indian assistant.",
       response_format: "mp3",
@@ -466,7 +504,7 @@ export async function synthesizeOpenAiSpeech({ text, voice = "coral", lang = "" 
       headers,
       body: JSON.stringify({
         model: "tts-1",
-        voice,
+        voice: safeOpenAiVoice,
         input: cleanText,
         response_format: "mp3",
         speed: 1.02,

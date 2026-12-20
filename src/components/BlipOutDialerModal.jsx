@@ -247,6 +247,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
         storeId: item.storeId || null,
         name: item.name || (item.isThela ? "Street Cart" : "Store"),
         isThela: Boolean(item.isThela),
+        isDelivery: Boolean(item.isDelivery),
         canCall: item.canCall !== false,
         callNumber: item.callNumber || null,
         formatted: item.formatted || null,
@@ -1596,12 +1597,12 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                           <div className="min-w-0">
                             <p className="truncate text-xs font-semibold text-white">
                               {item.name}
-                              <span className={`ml-1.5 rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase ${item.isThela ? "bg-amber-500/20 text-amber-200" : "bg-white/15 text-[#D8CBB8]"}`}>
-                                {item.isThela ? "Cart" : "Store"}
+                              <span className={`ml-1.5 rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase ${item.isThela ? "bg-amber-500/20 text-amber-200" : item.isDelivery ? "bg-sky-500/20 text-sky-200" : "bg-white/15 text-[#D8CBB8]"}`}>
+                                {item.isThela ? "Cart" : item.isDelivery ? "Delivery" : "Store"}
                               </span>
                             </p>
                             <p className="truncate font-mono text-[10px] text-[#D8CBB8]">
-                              {item.isThela ? `${item.formatted} · within 200m` : "Active order · Verified store"}{item.area ? ` · ${item.area}` : ""}
+                              {item.isThela ? `${item.formatted} · within 200m` : item.isDelivery ? `${item.formatted} · Delivery partner` : "Active order · Verified store"}{item.area ? ` · ${item.area}` : ""}
                             </p>
                           </div>
                           <div className="flex shrink-0 items-center gap-1">
@@ -1617,13 +1618,13 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                             )}
                             <button
                               type="button"
-                              onClick={() => placeCall(item.isThela ? item.callNumber : "", "audio", { storeId: item.isThela ? null : (item.storeId || item.id) })}
+                              onClick={() => placeCall(item.isThela || item.isDelivery ? item.callNumber : "", "audio", { storeId: item.isThela || item.isDelivery ? null : (item.storeId || item.id) })}
                               className="grid h-8 w-8 place-items-center rounded-full bg-emerald-600/85 text-white hover:bg-emerald-600"
                               aria-label={`Voice call ${item.name}`}
                             >
                               <Phone className="h-3.5 w-3.5" />
                             </button>
-                            {item.isThela && (
+                            {(item.isThela || item.isDelivery) && (
                               <button type="button" onClick={() => placeCall(item.callNumber, "video")} className="grid h-8 w-8 place-items-center rounded-full bg-indigo-600/85 text-white hover:bg-indigo-600" aria-label={`Video call ${item.name}`}>
                                 <Video className="h-3.5 w-3.5" />
                               </button>

@@ -28,7 +28,7 @@ const ALLOWED_SIGNALS = new Set(["offer", "answer", "ice", "end", "reject"]);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Only store owners keep a fixed BlipOut number; customers, thelas, and delivery partners rotate numbers safely.
 const FIXED_NUMBER_ROLES = new Set(["store_owner"]);
-const DIAL_ALLOWED_ROLES = new Set(["customer", "local_mobility_provider", "admin"]);
+const DIAL_ALLOWED_ROLES = new Set(["customer", "store_owner", "local_mobility_provider", "admin"]);
 const ALLOWED_USER_CALL_REASONS = new Map([
   ["order_delivery", "Order / Delivery coordination"],
   ["family_pickup", "Family / Pickup help"],
@@ -234,6 +234,59 @@ async function evaluateCallEligibility({ caller, callee, requestedType = "audio"
       orderId: null,
       reason: "Outbound calling is disabled for Store and Street Cart accounts. Customers can call you for active orders or nearby stops.",
     };
+  }
+
+  // Store owners may ONLY place outbound calls to Delivery Partners (never customers, other stores, or street carts)
+  if (callerRole === "store_owner") {
+    if (calleeRole === "store_owner") {
+      return { canCall: false, canVideo: false, requiresPass: false, remainingCalls: 0, orderId: null, reason: "Store-to-store calling is disabled." };
+    }
+    if (calleeRole === "thela_vendor") {
+      return { canCall: false, canVideo: false, requiresPass: false, remainingCalls: 0, orderId: null, reason: "Store-to-street-cart calling is disabled." };
+    }
+    if (calleeRole === "customer") {
+      return { canCall: false, canVideo: false, requiresPass: false, remainingCalls: 0, orderId: null, reason: "Stores can only dial delivery partners (customers can call you for active orders)." };
+    }
+    if (calleeRole === "local_mobility_provider") {
+      const linkRes = await query(
+        `select o.id
+           from orders o
+           join stores s on s.id = o.store_id
+           join delivery_partners dp on dp.id = o.delivery_partner_id
+          where s.owner_user_id = $1
+            and dp.user_id = $2
+            and o.deleted_at is null
+            and o.status <> 'cancelled'
+            and (
+              o.status in ('pending','confirmed','accepted','preparing','ready_for_pickup','store_handoff','out_for_delivery')
+              or coalesce(o.delivered_at, o.updated_at) > now() - interval '24 hours'
+            )
+          order by o.created_at desc
+          limit 1`,
+        [caller.id, callee.id],
+      );
+      const assignedViaStore = await query(
+        `select 1
+           from delivery_partners dp
+           join stores s on s.id = dp.store_id
+          where s.owner_user_id = $1
+            and dp.user_id = $2
+            and dp.status = 'approved'
+          limit 1`,
+        [caller.id, callee.id],
+      );
+      if (!linkRes.rows[0] && assignedViaStore.rowCount === 0) {
+        return {
+          canCall: false,
+          canVideo: false,
+          requiresPass: false,
+          remainingCalls: 0,
+          orderId: null,
+          reason: "You can only call your store's delivery partners or partners assigned to an active order.",
+        };
+      }
+      return { canCall: true, canVideo: videoEnabledGlobally, requiresPass: false, remainingCalls: null, orderId: linkRes.rows[0]?.id || null, reason: null };
+    }
   }
 
   // Disable store-to-store and thela-to-thela calling completely
@@ -444,7 +497,10 @@ router.get("/access", asyncHandler(async (req, res) => {
   if (role === "admin") {
     return res.json({ success: true, data: { showDialer: true, role, reason: "admin" } });
   }
-  if (role === "store_owner" || role === "thela_vendor") {
+  if (role === "store_owner") {
+    return res.json({ success: true, data: { showDialer: true, role, reason: "delivery_only" } });
+  }
+  if (role === "thela_vendor") {
     return res.json({ success: true, data: { showDialer: false, role, reason: "receive_only" } });
   }
   if (role === "local_mobility_provider") {
@@ -465,11 +521,54 @@ router.get("/access", asyncHandler(async (req, res) => {
   res.json({ success: true, data: { showDialer: ok, role, hasActiveOrder: ok } });
 }));
 
-// Authenticated directory: shows ONLY stores with an eligible placed order (never exposing raw store numbers) + live street carts
+// Authenticated directory:
+// - Customers/Admin: eligible ordered stores (no raw store numbers) + live street carts
+// - Store Owners: ONLY their Delivery Partners (never customers or other stores)
 router.get("/directory", asyncHandler(async (req, res) => {
   const userId = req.auth.profile.id;
   const role = req.auth.profile.default_role;
   const items = [];
+
+  if (role === "store_owner") {
+    const dpRes = await query(
+      `select distinct on (p.id)
+              p.id,
+              coalesce(nullif(dp.full_name, ''), nullif(p.full_name, ''), 'Delivery Partner') as name,
+              coalesce(dp.vehicle_type, 'Delivery Partner') as area,
+              p.call_number
+         from delivery_partners dp
+         join profiles p on p.id = dp.user_id
+         left join stores s on s.id = dp.store_id
+         left join orders o on o.delivery_partner_id = dp.id and o.deleted_at is null and o.status <> 'cancelled'
+         left join stores os on os.id = o.store_id
+        where p.deleted_at is null
+          and p.call_number is not null
+          and (
+            (s.owner_user_id = $1 and dp.status = 'approved')
+            or (os.owner_user_id = $1 and (
+              o.status in ('pending','confirmed','accepted','preparing','ready_for_pickup','store_handoff','out_for_delivery')
+              or coalesce(o.delivered_at, o.updated_at) > now() - interval '24 hours'
+            ))
+          )
+        order by p.id, o.created_at desc nulls last
+        limit 40`,
+      [userId],
+    );
+    for (const row of dpRes.rows) {
+      items.push({
+        id: row.id,
+        storeId: null,
+        name: row.name,
+        area: row.area || "Delivery Partner",
+        isThela: false,
+        isDelivery: true,
+        canCall: true,
+        callNumber: row.call_number,
+        formatted: formatCallNumber(row.call_number),
+      });
+    }
+    return res.json({ success: true, data: { items } });
+  }
 
   if (role === "customer" || role === "admin") {
     const storeSql = role === "admin"

@@ -26,7 +26,16 @@ import { useShop } from "@/context/ShopContext";
 import { inr, pickUser } from "@/lib/normalize";
 import { api, errorMessage } from "@/lib/api";
 import { ARIA_CALL_FORMATTED, SUPPORTED_LANGUAGES, getSavedLanguage, setSavedLanguage, subscribeLanguage } from "@/lib/languages";
-import { RINGTONE_OPTIONS, getSelectedRingtone, openBlipOutDialer, previewRingtone } from "@/lib/voiceCall";
+import {
+  ARIA_VOICE_OPTIONS,
+  RINGTONE_OPTIONS,
+  getSelectedAriaVoice,
+  getSelectedRingtone,
+  openBlipOutDialer,
+  playOpenAiVoice,
+  previewRingtone,
+  setSelectedAriaVoice,
+} from "@/lib/voiceCall";
 import { Monogram, Btn } from "@/components/Primitives";
 
 const ROLE_LABELS = {
@@ -48,6 +57,7 @@ export default function Account() {
   const [copiedNum, setCopiedNum] = useState(false);
   const [appLang, setAppLang] = useState(() => getSavedLanguage("en"));
   const [ringtoneId, setRingtoneId] = useState(() => getSelectedRingtone());
+  const [ariaVoiceId, setAriaVoiceId] = useState(() => getSelectedAriaVoice());
 
   useEffect(() => subscribeLanguage((next) => setAppLang(next)), []);
   useEffect(() => {
@@ -165,7 +175,7 @@ export default function Account() {
               {copiedNum ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
               {copiedNum ? "Copied" : "Copy"}
             </Btn>
-            {role !== "store_owner" && role !== "thela_vendor" && (
+            {role !== "thela_vendor" && (
               <Btn className="h-9 bg-emerald-600 px-3 text-xs text-white hover:bg-emerald-700" onClick={() => openBlipOutDialer()}>
                 <Phone className="h-3.5 w-3.5" /> Open Dialer
               </Btn>
@@ -191,6 +201,41 @@ export default function Account() {
                 {l.label}
               </button>
             ))}
+          </div>
+          <div className="mt-4 border-t border-[#EDE6DA] pt-3.5">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#7C5E3C]">
+              <Music2 className="h-3.5 w-3.5" /> Aria Voice (Young Female)
+            </div>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {ARIA_VOICE_OPTIONS.map((v) => (
+                <button
+                  key={v.id}
+                  type="button"
+                  onClick={() => {
+                    const next = setSelectedAriaVoice(v.id);
+                    setAriaVoiceId(next);
+                    const sampleText = appLang === "te"
+                      ? "నమస్కారం! నేను ఆరియా, మీకు ఎలా సహాయం చేయగలను?"
+                      : appLang === "hi"
+                        ? "नमस्ते! मैं आर्या हूँ, मैं आपकी क्या मदद कर सकती हूँ?"
+                        : appLang === "ur"
+                          ? "السلام علیکم! میں آریا ہوں، میں آپ کی کیا مدد کر سکتی ہوں؟"
+                          : appLang === "ta"
+                            ? "வணக்கம்! நான் ஆரியா, நான் உங்களுக்கு எப்படி உதவ முடியும்?"
+                            : appLang === "kn"
+                              ? "ನಮಸ್ಕಾರ! ನಾನು ಆರಿಯಾ, ನಾನು ನಿಮಗೆ ಹೇಗೆ ಸಹಾಯ ಮಾಡಬಹುದು?"
+                              : appLang === "ml"
+                                ? "നമസ്കാരം! ഞാൻ ആരിയയാണ്, എനിക്ക് എങ്ങനെ സഹായിക്കാം?"
+                                : "Hi! I am Aria from BlipOut. How can I help you today?";
+                    playOpenAiVoice(sampleText, { lang: appLang, voice: next });
+                    toast.success(`Aria voice set to ${v.label}`);
+                  }}
+                  className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${ariaVoiceId === v.id ? "bg-[#7C5E3C] text-white" : "border border-[#E5DDD0] bg-[#FAF7F2] text-[#5C5347] hover:bg-[#F3EEE6]"}`}
+                >
+                  {v.label} <span className={`ml-1 text-[10px] font-normal ${ariaVoiceId === v.id ? "text-white/80" : "text-slate-400"}`}>{v.hint}</span>
+                </button>
+              ))}
+            </div>
           </div>
           <div className="mt-4 border-t border-[#EDE6DA] pt-3.5">
             <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#7C5E3C]">
