@@ -4,6 +4,7 @@ import { query } from "../db/pool.js";
 import { withTransaction } from "../db/transaction.js";
 import { requireRole } from "../middleware/require-role.js";
 import { notifyNearbyThela, notifyThelaStop, sendNotification } from "../services/notification-service.js";
+import { alertTelegramModeration, moderateMessageText } from "../services/moderation-service.js";
 import { debitWallet } from "../services/wallet-service.js";
 import {
   assertRazorpayConfigured,
@@ -925,6 +926,7 @@ router.get("/following", requireRole(ROLES.CUSTOMER), asyncHandler(async (req, r
 // ── Customer <-> Thela Chat & WebRTC Voice Call Signaling ────────────────────
 const ALLOWED_MESSAGE_TYPES = new Set([
   "text",
+  "image",
   "call_offer",
   "call_answer",
   "call_ice",
@@ -1010,6 +1012,16 @@ router.post("/messages/:customerUserId", requireRole(ROLES.THELA_VENDOR), asyncH
   if (messageType === "text" && !messageText) {
     throw new AppError("Message cannot be empty.", 400, "MESSAGE_EMPTY");
   }
+  if (messageType === "image" && (!payloadJson?.imageUrl || !String(payloadJson.imageUrl).startsWith("/uploads/chat-photos/"))) {
+    throw new AppError("Invalid chat photo URL.", 400, "INVALID_PHOTO");
+  }
+  if ((messageType === "text" || messageType === "image") && messageText) {
+    const mod = moderateMessageText(messageText);
+    if (mod.status === "blocked") {
+      alertTelegramModeration({ surface: "thela_chat", actorName: req.auth.profile.full_name, role: "thela_vendor", snippet: messageText });
+      throw new AppError(mod.note, 400, "MESSAGE_MODERATION_BLOCKED");
+    }
+  }
 
   const { rows } = await query(
     `insert into thela_messages (
@@ -1020,12 +1032,14 @@ router.post("/messages/:customerUserId", requireRole(ROLES.THELA_VENDOR), asyncH
     [req.auth.profile.id, req.params.customerUserId, messageType, messageText || null, JSON.stringify(payloadJson)],
   );
 
-  if (messageType === "text" || messageType === "call_offer") {
+  if (messageType === "text" || messageType === "image" || messageType === "call_offer") {
     void sendNotification("USER", req.params.customerUserId, {
       title: messageType === "call_offer"
         ? `Incoming voice call from ${req.auth.profile.full_name || "Street Cart"}`
-        : `Message from ${req.auth.profile.full_name || "Street Cart"}`,
-      body: messageType === "call_offer" ? "Tap to answer in BlipOut." : messageText.slice(0, 120),
+        : messageType === "image"
+          ? `Photo from ${req.auth.profile.full_name || "Street Cart"}`
+          : `Message from ${req.auth.profile.full_name || "Street Cart"}`,
+      body: messageType === "call_offer" ? "Tap to answer in BlipOut." : (messageText || "Sent a photo").slice(0, 120),
       type: messageType === "call_offer" ? "thela_call" : "thela_message",
       data: { event: messageType === "call_offer" ? "thela_call" : "thela_message", thelaId: req.auth.profile.id },
     }).catch(() => null);
@@ -1068,6 +1082,16 @@ router.post("/:thelaUserId/messages", requireRole(ROLES.CUSTOMER), asyncHandler(
   if (messageType === "text" && !messageText) {
     throw new AppError("Message cannot be empty.", 400, "MESSAGE_EMPTY");
   }
+  if (messageType === "image" && (!payloadJson?.imageUrl || !String(payloadJson.imageUrl).startsWith("/uploads/chat-photos/"))) {
+    throw new AppError("Invalid chat photo URL.", 400, "INVALID_PHOTO");
+  }
+  if ((messageType === "text" || messageType === "image") && messageText) {
+    const mod = moderateMessageText(messageText);
+    if (mod.status === "blocked") {
+      alertTelegramModeration({ surface: "thela_chat", actorName: req.auth.profile.full_name, role: "customer", snippet: messageText });
+      throw new AppError(mod.note, 400, "MESSAGE_MODERATION_BLOCKED");
+    }
+  }
 
   const { rows } = await query(
     `insert into thela_messages (
@@ -1078,12 +1102,14 @@ router.post("/:thelaUserId/messages", requireRole(ROLES.CUSTOMER), asyncHandler(
     [req.params.thelaUserId, req.auth.profile.id, messageType, messageText || null, JSON.stringify(payloadJson)],
   );
 
-  if (messageType === "text" || messageType === "call_offer") {
+  if (messageType === "text" || messageType === "image" || messageType === "call_offer") {
     void sendNotification("VENDOR", req.params.thelaUserId, {
       title: messageType === "call_offer"
         ? `Incoming voice call from ${req.auth.profile.full_name || "Customer"}`
-        : `Message from ${req.auth.profile.full_name || "Customer"}`,
-      body: messageType === "call_offer" ? "Open your Thela Workspace to answer." : messageText.slice(0, 120),
+        : messageType === "image"
+          ? `Photo from ${req.auth.profile.full_name || "Customer"}`
+          : `Message from ${req.auth.profile.full_name || "Customer"}`,
+      body: messageType === "call_offer" ? "Open your Thela Workspace to answer." : (messageText || "Sent a photo").slice(0, 120),
       type: messageType === "call_offer" ? "thela_call" : "thela_message",
       data: { event: messageType === "call_offer" ? "thela_call" : "thela_message", customerId: req.auth.profile.id },
     }).catch(() => null);

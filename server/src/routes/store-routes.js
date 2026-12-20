@@ -31,6 +31,7 @@ import { withTransaction } from "../db/transaction.js";
 import { AppError } from "../utils/app-error.js";
 import { getStoreProductTierStatus } from "../services/product-tier-service.js";
 import { sendNotification } from "../services/notification-service.js";
+import { alertTelegramModeration, moderateMessageText } from "../services/moderation-service.js";
 
 const router = Router();
 
@@ -271,6 +272,7 @@ router.patch(
 
 const ALLOWED_STORE_MSG_TYPES = new Set([
   "text",
+  "image",
   "call_offer",
   "call_answer",
   "call_ice",
@@ -331,6 +333,16 @@ router.post("/:storeId/messages", requireRole(ROLES.CUSTOMER, ROLES.ADMIN), asyn
   if (messageType === "text" && !messageText) {
     throw new AppError("Message cannot be empty.", 400, "MESSAGE_EMPTY");
   }
+  if (messageType === "image" && (!payloadJson?.imageUrl || !String(payloadJson.imageUrl).startsWith("/uploads/chat-photos/"))) {
+    throw new AppError("Invalid chat photo URL.", 400, "INVALID_PHOTO");
+  }
+  if ((messageType === "text" || messageType === "image") && messageText) {
+    const mod = moderateMessageText(messageText);
+    if (mod.status === "blocked") {
+      alertTelegramModeration({ surface: "store_chat", actorName: req.auth.profile.full_name, role: "customer", snippet: messageText });
+      throw new AppError(mod.note, 400, "MESSAGE_MODERATION_BLOCKED");
+    }
+  }
 
   const { rows } = await query(
     `insert into store_messages (
@@ -341,12 +353,14 @@ router.post("/:storeId/messages", requireRole(ROLES.CUSTOMER, ROLES.ADMIN), asyn
     [store.id, req.auth.profile.id, messageType, messageText || null, JSON.stringify(payloadJson)],
   );
 
-  if (messageType === "text" || messageType === "call_offer") {
+  if (messageType === "text" || messageType === "image" || messageType === "call_offer") {
     void sendNotification("VENDOR", store.owner_user_id, {
       title: messageType === "call_offer"
         ? `Incoming voice call from ${req.auth.profile.full_name || "Customer"}`
-        : `Message from ${req.auth.profile.full_name || "Customer"}`,
-      body: messageType === "call_offer" ? "Open Store Messages to answer." : messageText.slice(0, 120),
+        : messageType === "image"
+          ? `Photo from ${req.auth.profile.full_name || "Customer"}`
+          : `Message from ${req.auth.profile.full_name || "Customer"}`,
+      body: messageType === "call_offer" ? "Open Store Messages to answer." : (messageText || "Sent a photo").slice(0, 120),
       type: messageType === "call_offer" ? "store_call" : "store_message",
       storeId: store.id,
       data: {
@@ -442,6 +456,16 @@ router.post("/:storeId/owner-messages/:customerUserId", requireRole(ROLES.STORE_
   if (messageType === "text" && !messageText) {
     throw new AppError("Message cannot be empty.", 400, "MESSAGE_EMPTY");
   }
+  if (messageType === "image" && (!payloadJson?.imageUrl || !String(payloadJson.imageUrl).startsWith("/uploads/chat-photos/"))) {
+    throw new AppError("Invalid chat photo URL.", 400, "INVALID_PHOTO");
+  }
+  if ((messageType === "text" || messageType === "image") && messageText) {
+    const mod = moderateMessageText(messageText);
+    if (mod.status === "blocked") {
+      alertTelegramModeration({ surface: "store_chat", actorName: store.business_name, role: "store_owner", snippet: messageText });
+      throw new AppError(mod.note, 400, "MESSAGE_MODERATION_BLOCKED");
+    }
+  }
 
   const { rows } = await query(
     `insert into store_messages (
@@ -452,12 +476,14 @@ router.post("/:storeId/owner-messages/:customerUserId", requireRole(ROLES.STORE_
     [store.id, req.params.customerUserId, req.auth.profile.id, messageType, messageText || null, JSON.stringify(payloadJson)],
   );
 
-  if (messageType === "text" || messageType === "call_offer") {
+  if (messageType === "text" || messageType === "image" || messageType === "call_offer") {
     void sendNotification("USER", req.params.customerUserId, {
       title: messageType === "call_offer"
         ? `Incoming voice call from ${store.business_name || "Store"}`
-        : `Message from ${store.business_name || "Store"}`,
-      body: messageType === "call_offer" ? "Tap to answer in BlipOut." : messageText.slice(0, 120),
+        : messageType === "image"
+          ? `Photo from ${store.business_name || "Store"}`
+          : `Message from ${store.business_name || "Store"}`,
+      body: messageType === "call_offer" ? "Tap to answer in BlipOut." : (messageText || "Sent a photo").slice(0, 120),
       type: messageType === "call_offer" ? "store_call" : "store_message",
       storeId: store.id,
       data: {

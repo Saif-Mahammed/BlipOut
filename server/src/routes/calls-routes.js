@@ -4,6 +4,12 @@ import { query } from "../db/pool.js";
 import { asyncHandler } from "../utils/async-handler.js";
 import { AppError } from "../utils/app-error.js";
 import { sendNotification } from "../services/notification-service.js";
+import { chatPhotoUpload } from "../middleware/upload.js";
+import {
+  alertTelegramModeration,
+  getCallModerationConfig,
+  moderateMessageText,
+} from "../services/moderation-service.js";
 import {
   assertRazorpayConfigured,
   createRazorpayOrder,
@@ -24,15 +30,8 @@ const FREE_SAME_ROLE_DAILY_LIMIT = 5;
 const PASS_SAME_ROLE_DAILY_LIMIT = 50;
 const ORDER_CALL_24H_LIMIT = 24;
 
-const OFF_APP_LEAK_RE = /(?:\+?\d[\d\s-]{8,}\d|whatsapp|whats\s*app|telegram|@\w+(?:ybl|oksbi|okaxis|okicici|paytm|upi)|pay\s*(?:me|directly|cash\s*outside|outside\s*app))/i;
-
 function moderateCallReason(raw) {
-  const text = String(raw || "").trim();
-  if (!text) return { status: "clear", note: null };
-  if (OFF_APP_LEAK_RE.test(text)) {
-    return { status: "blocked", note: "Phone numbers, WhatsApp, UPI IDs, and off-app payment requests are not allowed." };
-  }
-  return { status: "clear", note: null };
+  return moderateMessageText(raw);
 }
 
 function matrixCandidateNumber(matrixCode, attempt = 0) {
@@ -186,10 +185,24 @@ async function evaluateCallEligibility({ caller, callee, requestedType = "audio"
   const callerRole = caller.default_role;
   const calleeRole = callee.default_role;
   const isAdmin = callerRole === "admin" || calleeRole === "admin";
-  // Video calling allowed for live Street Carts (Thelas), Delivery Partners, and Admin
+  const cfg = await getCallModerationConfig();
+
+  if (!isAdmin && cfg.calls_enabled === "false") {
+    return {
+      canCall: false,
+      canVideo: false,
+      requiresPass: false,
+      remainingCalls: 0,
+      orderId: null,
+      reason: "In-app calling is temporarily paused by BlipOut Admin. Please use chat or Aria Relay.",
+    };
+  }
+
+  // Video calling allowed for live Street Carts (Thelas), Delivery Partners, and Admin (unless disabled in Telegram)
   const involvesVideoRole = ["thela_vendor", "local_mobility_provider"].includes(callerRole)
     || ["thela_vendor", "local_mobility_provider"].includes(calleeRole);
-  const canVideo = isAdmin || involvesVideoRole;
+  const videoEnabledGlobally = cfg.video_calls_enabled !== "false";
+  const canVideo = isAdmin || (videoEnabledGlobally && involvesVideoRole);
 
   if (!DIAL_ALLOWED_ROLES.has(callerRole)) {
     return {
@@ -836,9 +849,29 @@ router.post("/:callId/moderate", asyncHandler(async (req, res) => {
       "update voice_calls set moderation_status = 'warned', moderation_note = $2, updated_at = now() where id = $1",
       [callId, check.note],
     );
+    alertTelegramModeration({
+      surface: "voice_call",
+      actorName: req.auth.profile.full_name,
+      role: req.auth.profile.default_role,
+      snippet,
+    });
     return res.json({ success: true, data: { flagged: true, warning: check.note } });
   }
   res.json({ success: true, data: { flagged: false, warning: null } });
+}));
+
+// Authenticated photo upload for Store & Street Cart chats (JPEG/PNG/WebP, max 5 MB)
+router.post("/chat-photo", chatPhotoUpload.single("file"), asyncHandler(async (req, res) => {
+  if (!req.file?.filename) {
+    throw new AppError("Please select a JPEG, PNG, or WebP photo.", 400, "PHOTO_REQUIRED");
+  }
+  res.status(201).json({
+    success: true,
+    data: {
+      url: `/uploads/chat-photos/${req.file.filename}`,
+      filename: req.file.filename,
+    },
+  });
 }));
 
 // Aria Moderated Store Relay Q&A (pre-order questions translated in 7 languages)

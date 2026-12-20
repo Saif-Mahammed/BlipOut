@@ -8,6 +8,7 @@ import { runOperationsWatchdogOnce } from "./operations-watchdog-service.js";
 import { sendTelegramMessage } from "./telegram-service.js";
 import { sendNotification } from "./notification-service.js";
 import { listOpenCasesForTelegram } from "./telegram-support-service.js";
+import { clearCallModerationConfigCache, getCallModerationConfig } from "./moderation-service.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -59,7 +60,11 @@ function mainMenuKeyboard() {
     inline_keyboard: [
       [
         { text: "📊 Stats", callback_data: "adm:stats" },
+        { text: "📞 Calls & Safety", callback_data: "adm:calls" },
+      ],
+      [
         { text: "🖥️ VPS & Health", callback_data: "adm:vps" },
+        { text: "⚙️ Feature Flags", callback_data: "adm:flags" },
       ],
       [
         { text: "⏳ Pending Stores", callback_data: "adm:pending" },
@@ -71,18 +76,17 @@ function mainMenuKeyboard() {
       ],
       [
         { text: "🎫 Support Tickets", callback_data: "sup:list:ALL" },
-        { text: "⚙️ Feature Flags", callback_data: "adm:flags" },
-      ],
-      [
         { text: "📋 Run Watchdog", callback_data: "adm:digest" },
+      ],
+      [
         { text: "📜 Backend Logs", callback_data: "adm:logs" },
-      ],
-      [
         { text: "🔄 Restart Backend", callback_data: "adm:restart_backend" },
-        { text: "🚀 Pull & Deploy", callback_data: "adm:deploy_vps" },
       ],
       [
+        { text: "🚀 Pull & Deploy", callback_data: "adm:deploy_vps" },
         { text: "🗄️ Run Migrations", callback_data: "adm:migrate_db" },
+      ],
+      [
         { text: "🔑 Env Key Status", callback_data: "adm:env_status" },
       ],
     ],
@@ -280,14 +284,63 @@ async function listTicketsText() {
 }
 
 async function listFlagsMenu() {
-  const { rows } = await query("select key, value from admin_config order by key asc limit 12").catch(() => ({ rows: [] }));
+  const { rows } = await query("select key, value from platform_config order by key asc limit 20").catch(() => ({ rows: [] }));
   if (!rows.length) {
     return { text: "⚙️ No config keys found.", replyMarkup: mainMenuKeyboard() };
   }
   const lines = rows.map((r) => `• \`${r.key}\`: ${JSON.stringify(r.value)}`);
   return {
-    text: `⚙️ *Platform Config*\n\n${lines.join("\n")}`,
+    text: `⚙️ *Platform Config*\n\n${lines.join("\n")}\n\nChange any key with \`/setconfig <key> <value>\``,
     replyMarkup: { inline_keyboard: [[{ text: "⬅️ Back to Menu", callback_data: "adm:menu" }]] },
+  };
+}
+
+async function getCallsControlMenu() {
+  const [callsAgg, passesAgg, rotatedAgg, inqAgg, cfg] = await Promise.all([
+    query(`select
+      count(*)::int as total_calls,
+      count(*) filter (where created_at >= date_trunc('day', now()))::int as calls_today,
+      count(*) filter (where call_type = 'video')::int as video_calls,
+      count(*) filter (where moderation_status in ('warned', 'blocked'))::int as flagged_calls
+      from voice_calls`).catch(() => ({ rows: [{}] })),
+    query(`select coalesce(sum(amount_paise), 0)::bigint as rev, count(*)::int as cnt from call_pass_purchases`).catch(() => ({ rows: [{}] })),
+    query("select count(*)::int as cnt from call_number_history").catch(() => ({ rows: [{ cnt: 0 }] })),
+    query("select count(*)::int as total, count(*) filter (where status = 'open')::int as open_cnt from ai_store_inquiries").catch(() => ({ rows: [{}] })),
+    getCallModerationConfig(),
+  ]);
+  const c = callsAgg.rows[0] || {};
+  const p = passesAgg.rows[0] || {};
+  const i = inqAgg.rows[0] || {};
+  const callsOn = cfg.calls_enabled !== "false";
+  const videoOn = cfg.video_calls_enabled !== "false";
+  const strictOn = cfg.strict_chat_moderation !== "false";
+  const text = [
+    "📞 *BlipOut Calls, Safety & Revenue*",
+    "",
+    `• Calls today: *${c.calls_today || 0}* (${c.total_calls || 0} total · ${c.video_calls || 0} video)`,
+    `• ₹29 Call Passes: *₹${(Number(p.rev || 0) / 100).toLocaleString("en-IN")}* (${p.cnt || 0} sold)`,
+    `• AI Moderation flags: *${c.flagged_calls || 0}*`,
+    `• Rotated numbers saved: *${rotatedAgg.rows[0]?.cnt || 0}*`,
+    `• Aria Relay Q&A: *${i.total || 0}* (${i.open_cnt || 0} open)`,
+    "",
+    `Calling: ${callsOn ? "🟢 ON" : "🔴 PAUSED"}`,
+    `Video (Thela/Delivery): ${videoOn ? "🟢 ON" : "🔴 PAUSED"}`,
+    `Strict Moderation: ${strictOn ? "🟢 ON" : "🟡 OFF"}`,
+  ].join("\n");
+  return {
+    text,
+    replyMarkup: {
+      inline_keyboard: [
+        [
+          { text: callsOn ? "⏸ Pause Calling" : "▶️ Enable Calling", callback_data: `adm:calltoggle:calls_enabled:${callsOn ? "false" : "true"}` },
+          { text: videoOn ? "📵 Pause Video" : "📹 Enable Video", callback_data: `adm:calltoggle:video_calls_enabled:${videoOn ? "false" : "true"}` },
+        ],
+        [
+          { text: strictOn ? "🛡️ Moderation: ON" : "🛡️ Moderation: OFF", callback_data: `adm:calltoggle:strict_chat_moderation:${strictOn ? "false" : "true"}` },
+          { text: "⬅️ Back", callback_data: "adm:menu" },
+        ],
+      ],
+    },
   };
 }
 
@@ -344,6 +397,12 @@ export async function handleAdminTelegramMessage(message) {
       return true;
     }
     const out = await inspectStore(arg);
+    await sendTelegramMessage(out.text, { replyMarkup: out.replyMarkup });
+    return true;
+  }
+
+  if (cmd === "/calls") {
+    const out = await getCallsControlMenu();
     await sendTelegramMessage(out.text, { replyMarkup: out.replyMarkup });
     return true;
   }
@@ -476,6 +535,28 @@ export async function handleAdminTelegramCallback(callbackData) {
       execFile("systemctl", ["restart", "blipout-backend"], () => {});
     }, 300);
     return "Restart triggered";
+  }
+  if (action === "calls") {
+    const out = await getCallsControlMenu();
+    await sendTelegramMessage(out.text, { replyMarkup: out.replyMarkup });
+    return "Calls menu loaded";
+  }
+  if (action === "calltoggle" && parts[2] && parts[3]) {
+    const key = parts[2];
+    const val = parts[3] === "true" ? "true" : "false";
+    if (!["calls_enabled", "video_calls_enabled", "strict_chat_moderation"].includes(key)) {
+      return "Invalid toggle";
+    }
+    await query(
+      `insert into platform_config (key, value, description, updated_at)
+       values ($1, $2, 'Managed from Telegram Admin Bot', now())
+       on conflict (key) do update set value = $2, updated_at = now()`,
+      [key, val],
+    );
+    clearCallModerationConfigCache();
+    const out = await getCallsControlMenu();
+    await sendTelegramMessage(`✅ Updated \`${key}\` = \`${val}\`\n\n${out.text}`, { replyMarkup: out.replyMarkup });
+    return `${key}=${val}`;
   }
   if (action === "env_status") {
     await sendTelegramMessage(getEnvKeyStatusText(), { replyMarkup: mainMenuKeyboard() });

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Loader2, Mic, MicOff, Phone, PhoneIncoming, PhoneOff, Send, X } from "lucide-react";
+import { ImagePlus, Loader2, Mic, MicOff, Phone, PhoneIncoming, PhoneOff, Send, X } from "lucide-react";
 import { toast } from "sonner";
 import { api, errorMessage } from "@/lib/api";
 import {
@@ -32,6 +32,8 @@ export default function ThelaChatCallModal({
   const [loading, setLoading] = useState(true);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const photoInputRef = useRef(null);
 
   // Voice call state
   const [callState, setCallState] = useState("idle"); // idle | calling | incoming | connecting | connected
@@ -219,7 +221,7 @@ export default function ThelaChatCallModal({
       try {
         const list = await fetchThread();
         if (!active) return;
-        const textMessages = list.filter((m) => m.message_type === "text");
+        const textMessages = list.filter((m) => m.message_type === "text" || m.message_type === "image");
         setMessages(textMessages);
 
         // Process recent call signals from peer
@@ -292,6 +294,33 @@ export default function ThelaChatCallModal({
       toast.error(errorMessage(err) || "Could not send message.");
     } finally {
       setSending(false);
+    }
+  };
+
+  const handlePhotoPick = async (e) => {
+    const file = e.target?.files?.[0];
+    e.target.value = "";
+    if (!file || uploadingPhoto) return;
+    setUploadingPhoto(true);
+    try {
+      const uploaded = await api.uploadChatPhoto(file);
+      const imageUrl = uploaded?.url;
+      if (!imageUrl) throw new Error("Upload failed.");
+      const caption = draft.trim();
+      const res = await sendPayload({
+        messageType: "image",
+        messageText: caption || "",
+        payload: { imageUrl },
+      });
+      const created = res?.id ? res : res?.data;
+      if (created?.id) {
+        setMessages((prev) => (prev.some((m) => m.id === created.id) ? prev : [...prev, created]));
+      }
+      setDraft("");
+    } catch (err) {
+      toast.error(errorMessage(err) || "Could not send photo.");
+    } finally {
+      setUploadingPhoto(false);
     }
   };
 
@@ -426,7 +455,21 @@ export default function ThelaChatCallModal({
                         : "rounded-bl-sm border border-[#d8c7b8]/70 bg-white text-[#221814]"
                     }`}
                   >
-                    <p className="whitespace-pre-wrap break-words">{msg.message_text}</p>
+                    {msg.message_type === "image" && msg.payload_json?.imageUrl && (
+                      <a
+                        href={msg.payload_json.imageUrl.startsWith("http") ? msg.payload_json.imageUrl : `${import.meta.env.VITE_API_URL || "https://api.blipout.tech"}${msg.payload_json.imageUrl}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="block"
+                      >
+                        <img
+                          src={msg.payload_json.imageUrl.startsWith("http") ? msg.payload_json.imageUrl : `${import.meta.env.VITE_API_URL || "https://api.blipout.tech"}${msg.payload_json.imageUrl}`}
+                          alt={msg.message_text || "Shared photo"}
+                          className="mb-1.5 max-h-56 w-auto rounded-xl object-cover"
+                        />
+                      </a>
+                    )}
+                    {msg.message_text && <p className="whitespace-pre-wrap break-words">{msg.message_text}</p>}
                     <p className={`mt-1 text-[10px] ${mine ? "text-white/70" : "text-[#7b6558]"}`}>
                       {new Date(msg.created_at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}
                     </p>
@@ -440,6 +483,23 @@ export default function ThelaChatCallModal({
 
         {/* Input */}
         <form onSubmit={handleSendText} className="flex items-center gap-2 border-t border-[#d8c7b8]/70 bg-white px-4 py-3">
+          <input
+            ref={photoInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            onChange={handlePhotoPick}
+            className="hidden"
+          />
+          <button
+            type="button"
+            onClick={() => photoInputRef.current?.click()}
+            disabled={uploadingPhoto}
+            aria-label="Send photo"
+            title="Send photo"
+            className="grid size-11 shrink-0 place-items-center rounded-full border border-[#d8c7b8] bg-[#faf7f2] text-[#1c1915] hover:bg-[#f3e7db] disabled:opacity-40"
+          >
+            {uploadingPhoto ? <Loader2 className="size-4 animate-spin" /> : <ImagePlus className="size-4" />}
+          </button>
           <input
             type="text"
             value={draft}

@@ -281,6 +281,11 @@ export const api = {
   myAriaInquiries: () => data(http.get("/api/v1/calls/inquiries/mine")),
   storeAriaInquiries: () => data(http.get("/api/v1/calls/inquiries/store")),
   replyAriaInquiry: (id, body) => data(http.post(`/api/v1/calls/inquiries/${id}/reply`, body)),
+  uploadChatPhoto: (file) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return data(http.post("/api/v1/calls/chat-photo", fd, { headers: { "Content-Type": "multipart/form-data" } }));
+  },
   incomingDirectCalls: () => data(http.get("/api/v1/calls/incoming")),
   getCallSignals: (callId) => data(http.get(`/api/v1/calls/${encodeURIComponent(callId)}/signals`)),
   sendCallSignal: (callId, body) => data(http.post(`/api/v1/calls/${encodeURIComponent(callId)}/signal`, body)),

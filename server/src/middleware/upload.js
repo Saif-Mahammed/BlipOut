@@ -14,6 +14,7 @@ const reviewPhotoDir = path.resolve("server/uploads/review-photos");
 const productImageDir = path.resolve("server/uploads/products");
 const storeAssetDir = path.resolve("server/uploads/stores");
 const disputeEvidenceDir = path.resolve("server/uploads/dispute-evidence");
+const chatPhotoDir = path.resolve("server/uploads/chat-photos");
 fs.mkdirSync(uploadDir, { recursive: true });
 fs.mkdirSync(vendorPhotoDir, { recursive: true });
 fs.mkdirSync(provisionDir, { recursive: true });
@@ -21,6 +22,7 @@ fs.mkdirSync(reviewPhotoDir, { recursive: true });
 fs.mkdirSync(productImageDir, { recursive: true });
 fs.mkdirSync(storeAssetDir, { recursive: true });
 fs.mkdirSync(disputeEvidenceDir, { recursive: true });
+fs.mkdirSync(chatPhotoDir, { recursive: true });
 
 const MIME_EXTENSIONS = {
   "image/jpeg": "jpg",
@@ -125,6 +127,7 @@ export const reviewPhotoUpload = createImageUpload(reviewPhotoDir);
 export const provisionUpload = createImageUpload(provisionDir);
 export const productImageUpload = createImageUpload(productImageDir, { maxFileSizeMb: "2" });
 export const storeAssetUpload = createImageUpload(storeAssetDir, { maxFileSizeMb: "2" });
+export const chatPhotoUpload = createImageUpload(chatPhotoDir, { maxFileSizeMb: "5" });
 
 const EVIDENCE_MIME_EXT = {
   "image/jpeg": "jpg",
