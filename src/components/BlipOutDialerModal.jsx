@@ -84,6 +84,13 @@ const DIAL_KEYS = [
   { digit: "#", letters: "" },
 ];
 
+const USER_CALL_REASONS = [
+  { code: "order_delivery", label: "Order / Delivery" },
+  { code: "family_pickup", label: "Family / Pickup" },
+  { code: "group_buy", label: "Group Buy" },
+  { code: "neighborhood_help", label: "Neighborhood Help" },
+];
+
 function formatNumber(raw) {
   const d = String(raw || "").replace(/\D/g, "").slice(0, 8);
   if (d.length > 4) return `${d.slice(0, 4)}-${d.slice(4)}`;
@@ -118,6 +125,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
   const [lookup, setLookup] = useState(null);
   const [lookupError, setLookupError] = useState("");
   const [lookingUp, setLookingUp] = useState(false);
+  const [callReasonCode, setCallReasonCode] = useState("");
 
   // Active call state
   const [callState, setCallState] = useState("idle"); // idle | calling | incoming | connecting | connected
@@ -547,6 +555,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
         offer,
         lat: coordsRef.current?.lat,
         lon: coordsRef.current?.lon,
+        reasonCode: callReasonCode || undefined,
       });
       if (res?.isAria) {
         cleanupCall();
@@ -1391,6 +1400,23 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                           {lookup.canCall === false && lookup.reason && (
                             <p className="max-w-xs text-center text-[10px] leading-snug text-amber-200/90">{lookup.reason}</p>
                           )}
+                          {lookup.requiresReason && lookup.canCall !== false && (
+                            <div className="mt-1.5 w-full">
+                              <p className="mb-1 text-center text-[10px] font-medium text-[#D8CBB8]">Pick a reason to unlock call:</p>
+                              <div className="flex flex-wrap justify-center gap-1">
+                                {USER_CALL_REASONS.map((r) => (
+                                  <button
+                                    key={r.code}
+                                    type="button"
+                                    onClick={() => setCallReasonCode(r.code)}
+                                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold transition ${callReasonCode === r.code ? "bg-emerald-500 text-white" : "bg-white/10 text-white/80 hover:bg-white/20"}`}
+                                  >
+                                    {r.label}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
                           {lookup.requiresPass && (
                             <button
                               type="button"
@@ -1445,7 +1471,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                       <button
                         type="button"
                         onClick={() => placeCall(digits, "audio")}
-                        disabled={digits.replace(/\D/g, "").length !== 8 || (lookup && lookup.canCall === false)}
+                        disabled={digits.replace(/\D/g, "").length !== 8 || (lookup && lookup.canCall === false) || (lookup?.requiresReason && !callReasonCode)}
                         className="flex h-12 items-center justify-center gap-1.5 rounded-full bg-emerald-600 text-xs font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-40"
                       >
                         <Phone className="h-4 w-4" /> Voice

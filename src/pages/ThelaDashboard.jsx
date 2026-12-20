@@ -586,9 +586,10 @@ export default function ThelaDashboard() {
       (t) => t.has_active_call || (t.message_type === "call_offer" && t.sender_role === "customer" && new Date(t.created_at).getTime() > cutoff),
     );
   }, [inbox]);
+  const incomingCallThreadId = incomingCallThread?.customer_user_id || null;
 
   useEffect(() => {
-    if (incomingCallThread && !activeChatCustomer) {
+    if (incomingCallThreadId && !activeChatCustomer) {
       ringingForCallRef.current = true;
       startRingtone();
       return () => {
@@ -603,7 +604,7 @@ export default function ThelaDashboard() {
       stopRingtone();
     }
     return undefined;
-  }, [incomingCallThread, activeChatCustomer]);
+  }, [incomingCallThreadId, activeChatCustomer]);
 
   const mapCenter = useMemo(() => {
     if (Number.isFinite(status?.lat) && Number.isFinite(status?.lng)) {

@@ -51,9 +51,10 @@ export default function StoreDashboard() {
 
   const storeInbox = storeInboxLoad.data || [];
   const incomingCustomerCall = storeInbox.find((t) => t.has_active_call);
+  const incomingCallId = incomingCustomerCall?.customer_user_id || null;
 
   useEffect(() => {
-    if (incomingCustomerCall && !activeChatCustomer) {
+    if (incomingCallId && !activeChatCustomer) {
       ringingCustomerRef.current = true;
       startRingtone();
       return () => {
@@ -68,7 +69,7 @@ export default function StoreDashboard() {
       stopRingtone();
     }
     return undefined;
-  }, [incomingCustomerCall, activeChatCustomer]);
+  }, [incomingCallId, activeChatCustomer]);
 
   const urgentDispute = (disputes.data || []).find(
     (d) => ["open", "opened"].includes(d.status) && d.seller_call_triggered_at && !d.escalated_to_telegram_at,

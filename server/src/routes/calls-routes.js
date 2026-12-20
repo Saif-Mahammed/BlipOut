@@ -23,7 +23,13 @@ const ALLOWED_SIGNALS = new Set(["offer", "answer", "ice", "end", "reject"]);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Only store owners keep a fixed BlipOut number; customers, thelas, and delivery partners rotate numbers safely.
 const FIXED_NUMBER_ROLES = new Set(["store_owner"]);
-const DIAL_ALLOWED_ROLES = new Set(["customer", "thela_vendor", "local_mobility_provider", "admin"]);
+const DIAL_ALLOWED_ROLES = new Set(["customer", "local_mobility_provider", "admin"]);
+const ALLOWED_USER_CALL_REASONS = new Map([
+  ["order_delivery", "Order / Delivery coordination"],
+  ["family_pickup", "Family / Pickup help"],
+  ["group_buy", "Group buy / Split order"],
+  ["neighborhood_help", "Neighborhood help"],
+]);
 const CALL_PASS_AMOUNT_PAISE = 2900; // ₹29
 const CALL_PASS_DAYS = 7;
 const FREE_SAME_ROLE_DAILY_LIMIT = 5;
@@ -221,8 +227,16 @@ async function evaluateCallEligibility({ caller, callee, requestedType = "audio"
       requiresPass: false,
       remainingCalls: 0,
       orderId: null,
-      reason: "Phone number dialing is available for Customers, Street Carts, and Delivery Partners. Stores receive order calls automatically.",
+      reason: "Outbound calling is disabled for Store and Street Cart accounts. Customers can call you for active orders or nearby stops.",
     };
+  }
+
+  // Disable store-to-store and thela-to-thela calling completely
+  if (callerRole === "store_owner" && calleeRole === "store_owner") {
+    return { canCall: false, canVideo: false, requiresPass: false, remainingCalls: 0, orderId: null, reason: "Store-to-store calling is disabled." };
+  }
+  if (callerRole === "thela_vendor" && calleeRole === "thela_vendor") {
+    return { canCall: false, canVideo: false, requiresPass: false, remainingCalls: 0, orderId: null, reason: "Street cart-to-cart calling is disabled." };
   }
 
   if (requestedType === "video" && !canVideo) {
@@ -390,8 +404,18 @@ async function evaluateCallEligibility({ caller, callee, requestedType = "audio"
     return { canCall: true, canVideo: false, requiresPass: false, remainingCalls: null, orderId: linked.id, reason: null };
   }
 
-  // Same-role calls (customer↔customer, store↔store, thela↔thela, rider↔rider)
+  // Same-role calls: only customers (with specified reason) & delivery partners / admin allowed
   if (callerRole === calleeRole) {
+    if (callerRole !== "customer" && callerRole !== "local_mobility_provider") {
+      return {
+        canCall: false,
+        canVideo: false,
+        requiresPass: false,
+        remainingCalls: 0,
+        orderId: null,
+        reason: "Calling between store or street cart accounts is disabled.",
+      };
+    }
     const passExpiry = await hasActiveCallPass(caller.id);
     const limit = passExpiry ? PASS_SAME_ROLE_DAILY_LIMIT : FREE_SAME_ROLE_DAILY_LIMIT;
     const countRes = await query(
@@ -417,7 +441,7 @@ async function evaluateCallEligibility({ caller, callee, requestedType = "audio"
           : `Free limit of ${FREE_SAME_ROLE_DAILY_LIMIT} calls/day reached. Get the ₹29 / 7-day Call Pass for up to ${PASS_SAME_ROLE_DAILY_LIMIT} calls/day.`,
       };
     }
-    return { canCall: true, canVideo, requiresPass: false, remainingCalls: remaining, orderId: null, reason: null };
+    return { canCall: true, canVideo, requiresPass: false, remainingCalls: remaining, orderId: null, requiresReason: callerRole === "customer", reason: null };
   }
 
   // Store <-> Delivery Partner (same active order assignment)
@@ -431,21 +455,8 @@ router.get("/access", asyncHandler(async (req, res) => {
   if (role === "admin") {
     return res.json({ success: true, data: { showDialer: true, role, reason: "admin" } });
   }
-  if (role === "store_owner") {
-    const r = await query(
-      `select exists (
-          select 1 from orders o
-          join stores s on s.id = o.store_id
-          where s.owner_user_id = $1 and o.deleted_at is null and o.status <> 'cancelled'
-            and (o.status in ('pending','confirmed','accepted','preparing','ready_for_pickup','store_handoff','out_for_delivery')
-              or coalesce(o.delivered_at, o.updated_at) > now() - interval '7 days')
-       ) as ok`,
-      [userId],
-    );
-    return res.json({ success: true, data: { showDialer: Boolean(r.rows[0]?.ok), role, hasActiveOrder: Boolean(r.rows[0]?.ok) } });
-  }
-  if (role === "thela_vendor") {
-    return res.json({ success: true, data: { showDialer: true, role } });
+  if (role === "store_owner" || role === "thela_vendor") {
+    return res.json({ success: true, data: { showDialer: false, role, reason: "receive_only" } });
   }
   if (role === "local_mobility_provider") {
     const r = await query(
@@ -778,12 +789,23 @@ router.post("/dial", asyncHandler(async (req, res) => {
     throw new AppError(eligibility.reason || "This call is not allowed right now.", 403, eligibility.requiresPass ? "CALL_PASS_REQUIRED" : "CALL_NOT_ALLOWED");
   }
 
+  // Customer-to-customer calls strictly require a specified valid reason
+  let finalModNote = modCheck.note;
+  if (req.auth.profile.default_role === "customer" && callee.default_role === "customer") {
+    const reasonCode = String(req.body?.reasonCode || "").trim();
+    const reasonLabel = ALLOWED_USER_CALL_REASONS.get(reasonCode);
+    if (!reasonLabel) {
+      throw new AppError("Select a specified reason before calling another customer.", 400, "CALL_REASON_REQUIRED");
+    }
+    finalModNote = `Reason: ${reasonLabel}`;
+  }
+
   const callerCallNumber = await ensureUserCallNumber(callerId);
   const callRes = await query(
     `insert into voice_calls (caller_user_id, callee_user_id, call_type, status, order_id, ai_approved, moderation_status, moderation_note)
      values ($1, $2, $3, 'ringing', $4, true, $5, $6)
      returning *`,
-    [callerId, callee.id, callType, eligibility.orderId, modCheck.status, modCheck.note],
+    [callerId, callee.id, callType, eligibility.orderId, modCheck.status, finalModNote],
   );
   const call = callRes.rows[0];
 
