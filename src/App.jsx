@@ -15,6 +15,7 @@ import LocationPicker from "@/components/LocationPicker";
 import CartBar from "@/components/CartBar";
 import Onboarding from "@/components/Onboarding";
 import BlipChat from "@/components/BlipChat";
+import IncomingCallBanner from "@/components/IncomingCallBanner";
 import { useTranslateWidget } from "@/components/LangSwitch";
 import Home from "@/pages/Home";
 import Landing from "@/pages/Landing";
@@ -151,6 +152,7 @@ function MainAppContent() {
         </main>
         {showCustomerUi && <Chrome><BottomTabs /></Chrome>}
         {showCustomerUi && <CartBar />}
+        {isAuthed && role === "customer" && <IncomingCallBanner />}
         {showCustomerUi && <Onboarding />}
         {role !== "thela_vendor" && role !== "admin" && <BlipChat />}
         {showCustomerUi && <CartDrawer />}

@@ -979,11 +979,15 @@ router.get("/messages", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (req
 router.get("/messages/:customerUserId", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (req, res) => {
   const { rows } = await query(
     `select *
-       from thela_messages
-      where thela_user_id = $1
-        and customer_user_id = $2
-      order by created_at asc
-      limit 120`,
+       from (
+         select *
+           from thela_messages
+          where thela_user_id = $1
+            and customer_user_id = $2
+          order by created_at desc
+          limit 120
+       ) recent
+      order by created_at asc`,
     [req.auth.profile.id, req.params.customerUserId],
   );
   await query(
@@ -1033,11 +1037,15 @@ router.post("/messages/:customerUserId", requireRole(ROLES.THELA_VENDOR), asyncH
 router.get("/:thelaUserId/messages", requireRole(ROLES.CUSTOMER), asyncHandler(async (req, res) => {
   const { rows } = await query(
     `select *
-       from thela_messages
-      where thela_user_id = $1
-        and customer_user_id = $2
-      order by created_at asc
-      limit 120`,
+       from (
+         select *
+           from thela_messages
+          where thela_user_id = $1
+            and customer_user_id = $2
+          order by created_at desc
+          limit 120
+       ) recent
+      order by created_at asc`,
     [req.params.thelaUserId, req.auth.profile.id],
   );
   await query(

@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { Router } from "express";
 import adminRoutes from "./admin-routes.js";
 import aiRoutes from "./ai-routes.js";
@@ -70,6 +71,31 @@ router.use("/partner", (_req, res) => res.status(410).json({
   error: { code: "DELIVERY_OPERATIONS_RETIRED", message: "BlipOut no longer manages delivery-partner workflows." },
 }));
 router.use("/waitlist", waitlistRoutes);
+
+router.get("/ice-servers", (_req, res) => {
+  const iceServers = [
+    { urls: "stun:stun.l.google.com:19302" },
+    { urls: "stun:stun1.l.google.com:19302" },
+    { urls: "stun:stun.cloudflare.com:3478" },
+  ];
+  const turnSecret = String(process.env.TURN_SECRET || "").trim();
+  const turnUrls = String(process.env.TURN_URLS || "")
+    .split(",")
+    .map((u) => u.trim())
+    .filter(Boolean);
+  if (turnSecret && turnUrls.length) {
+    const ttlSeconds = 3600;
+    const expiry = Math.floor(Date.now() / 1000) + ttlSeconds;
+    const username = `${expiry}:blipout`;
+    const credential = crypto.createHmac("sha1", turnSecret).update(username).digest("base64");
+    iceServers.push({
+      urls: turnUrls,
+      username,
+      credential,
+    });
+  }
+  res.json({ success: true, data: { iceServers } });
+});
 
 if (process.env.ENABLE_DEV_AUTH_BYPASS === "true") {
   router.post("/dev/reset-local-seed-data", asyncHandler(async (req, res) => {

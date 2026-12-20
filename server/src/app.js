@@ -194,7 +194,7 @@ app.use(
 app.use((req, res, next) => {
   res.setHeader(
     "Permissions-Policy",
-    'camera=(), microphone=(), geolocation=(self), payment=(self "https://checkout.razorpay.com" "https://api.razorpay.com"), usb=()',
+    'camera=(), microphone=(self), geolocation=(self), payment=(self "https://checkout.razorpay.com" "https://api.razorpay.com"), usb=()',
   );
   next();
 });

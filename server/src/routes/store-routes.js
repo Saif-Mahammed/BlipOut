@@ -299,11 +299,15 @@ router.get("/:storeId/messages", requireRole(ROLES.CUSTOMER, ROLES.ADMIN), async
   await assertStoreExists(req.params.storeId);
   const { rows } = await query(
     `select *
-       from store_messages
-      where store_id = $1
-        and customer_user_id = $2
-      order by created_at asc
-      limit 120`,
+       from (
+         select *
+           from store_messages
+          where store_id = $1
+            and customer_user_id = $2
+          order by created_at desc
+          limit 120
+       ) recent
+      order by created_at asc`,
     [req.params.storeId, req.auth.profile.id],
   );
   await query(
@@ -406,11 +410,15 @@ router.get("/:storeId/owner-messages/:customerUserId", requireRole(ROLES.STORE_O
   const store = await assertStoreOwner(req, req.params.storeId);
   const { rows } = await query(
     `select *
-       from store_messages
-      where store_id = $1
-        and customer_user_id = $2
-      order by created_at asc
-      limit 120`,
+       from (
+         select *
+           from store_messages
+          where store_id = $1
+            and customer_user_id = $2
+          order by created_at desc
+          limit 120
+       ) recent
+      order by created_at asc`,
     [store.id, req.params.customerUserId],
   );
   await query(

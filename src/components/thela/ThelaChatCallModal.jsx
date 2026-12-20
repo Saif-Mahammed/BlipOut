@@ -4,12 +4,31 @@ import { toast } from "sonner";
 import { api, errorMessage } from "@/lib/api";
 import { playBeep, startRingtone, stopRingtone, suspendAudioForMic, unlockVoiceAudio } from "@/lib/voiceCall";
 
-const ICE_SERVERS = [
+const FALLBACK_ICE_SERVERS = [
   { urls: "stun:stun.l.google.com:19302" },
   { urls: "stun:stun1.l.google.com:19302" },
   { urls: "stun:stun2.l.google.com:19302" },
   { urls: "stun:stun.cloudflare.com:3478" },
 ];
+
+let cachedIceServers = null;
+let cachedIceAt = 0;
+
+async function getIceServers() {
+  if (cachedIceServers && Date.now() - cachedIceAt < 30 * 60 * 1000) {
+    return cachedIceServers;
+  }
+  try {
+    const res = await api.iceServers();
+    const list = Array.isArray(res?.iceServers) && res.iceServers.length ? res.iceServers : null;
+    if (list) {
+      cachedIceServers = list;
+      cachedIceAt = Date.now();
+      return list;
+    }
+  } catch { /* fall back to STUN */ }
+  return FALLBACK_ICE_SERVERS;
+}
 
 function voiceCallErrorMessage(err) {
   if (err?.response || err?.code === "ERR_NETWORK" || err?.message === "Network Error") {
@@ -42,7 +61,7 @@ export default function ThelaChatCallModal({
   const [sending, setSending] = useState(false);
 
   // Voice call state
-  const [callState, setCallState] = useState("idle"); // idle | calling | incoming | connected
+  const [callState, setCallState] = useState("idle"); // idle | calling | incoming | connecting | connected
   const [muted, setMuted] = useState(false);
   const [callSeconds, setCallSeconds] = useState(0);
   const [pendingOffer, setPendingOffer] = useState(null);
@@ -106,21 +125,39 @@ export default function ThelaChatCallModal({
     }
   }, []);
 
-  const createPeerConnection = useCallback(() => {
-    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+  const createPeerConnection = useCallback((iceServers = FALLBACK_ICE_SERVERS) => {
+    const pc = new RTCPeerConnection({ iceServers });
     pc.onicecandidate = (event) => {
       if (event.candidate) {
         sendPayload({ messageType: "call_ice", payload: { candidate: event.candidate.toJSON() } }).catch(() => null);
       }
     };
     pc.ontrack = (event) => {
-      if (remoteAudioRef.current && event.streams?.[0]) {
-        remoteAudioRef.current.srcObject = event.streams[0];
-        remoteAudioRef.current.play?.().catch(() => null);
-      }
+      if (!remoteAudioRef.current) return;
+      const stream = event.streams?.[0] || new MediaStream([event.track]);
+      remoteAudioRef.current.srcObject = stream;
+      remoteAudioRef.current.muted = false;
+      remoteAudioRef.current.volume = 1;
+      remoteAudioRef.current.play?.().catch(() => null);
+      setCallState("connected");
     };
     pc.onconnectionstatechange = () => {
-      if (["disconnected", "failed", "closed"].includes(pc.connectionState)) {
+      if (pc.connectionState === "connected") {
+        stopRingtone();
+        setCallState("connected");
+      } else if (pc.connectionState === "failed") {
+        toast.error("Call connection failed. Please try again.");
+        cleanupCall();
+      } else if (pc.connectionState === "closed") {
+        cleanupCall();
+      }
+    };
+    pc.oniceconnectionstatechange = () => {
+      if (pc.iceConnectionState === "connected" || pc.iceConnectionState === "completed") {
+        stopRingtone();
+        setCallState("connected");
+      } else if (pc.iceConnectionState === "failed") {
+        toast.error("Audio connection lost. Please retry the call.");
         cleanupCall();
       }
     };
@@ -159,12 +196,12 @@ export default function ThelaChatCallModal({
       return;
     }
     try {
-      const stream = await acquireMicrophone();
+      const [stream, iceServers] = await Promise.all([acquireMicrophone(), getIceServers()]);
       unlockVoiceAudio();
       localStreamRef.current = stream;
-      const pc = createPeerConnection();
+      const pc = createPeerConnection(iceServers);
       stream.getTracks().forEach((track) => pc.addTrack(track, stream));
-      const offer = await pc.createOffer();
+      const offer = await pc.createOffer({ offerToReceiveAudio: true });
       await pc.setLocalDescription(offer);
       setCallState("calling");
       await sendPayload({ messageType: "call_offer", payload: { sdp: offer } });
@@ -177,17 +214,17 @@ export default function ThelaChatCallModal({
   const acceptIncomingCall = async () => {
     if (!pendingOffer?.sdp) return;
     try {
-      const stream = await acquireMicrophone();
+      const [stream, iceServers] = await Promise.all([acquireMicrophone(), getIceServers()]);
       unlockVoiceAudio();
       localStreamRef.current = stream;
-      const pc = createPeerConnection();
+      const pc = createPeerConnection(iceServers);
       stream.getTracks().forEach((track) => pc.addTrack(track, stream));
       await pc.setRemoteDescription(new RTCSessionDescription(pendingOffer.sdp));
       await flushPendingIce(pc);
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
       stopRingtone();
-      setCallState("connected");
+      setCallState("connecting");
       setPendingOffer(null);
       await sendPayload({ messageType: "call_answer", payload: { sdp: answer } });
     } catch (err) {
@@ -232,9 +269,11 @@ export default function ThelaChatCallModal({
   useEffect(() => {
     if (!open || !peerId) {
       cleanupCall();
+      handledSignalIdsRef.current.clear();
       return undefined;
     }
     let active = true;
+    handledSignalIdsRef.current.clear();
     const myRole = mode === "vendor" ? (kind === "store" ? "store_owner" : "thela_vendor") : "customer";
 
     const poll = async () => {
@@ -246,28 +285,36 @@ export default function ThelaChatCallModal({
 
         // Process recent call signals from peer
         const recentThreshold = Date.now() - 60_000;
+        const latestOffer = [...list]
+          .reverse()
+          .find((m) => m.sender_role !== myRole && m.message_type === "call_offer" && new Date(m.created_at).getTime() >= recentThreshold);
+        const latestOfferTime = latestOffer ? new Date(latestOffer.created_at).getTime() : 0;
+
         for (const msg of list) {
           if (msg.sender_role === myRole) continue;
           if (msg.message_type === "text") continue;
           if (handledSignalIdsRef.current.has(msg.id)) continue;
           handledSignalIdsRef.current.add(msg.id);
 
-          if (new Date(msg.created_at).getTime() < recentThreshold) continue;
+          const msgTime = new Date(msg.created_at).getTime();
+          if (msgTime < recentThreshold) continue;
 
           if (msg.message_type === "call_offer" && callStateRef.current === "idle" && msg.payload_json?.sdp) {
-            setPendingOffer(msg.payload_json);
-            setCallState("incoming");
+            if (!latestOffer || msg.id === latestOffer.id) {
+              setPendingOffer(msg.payload_json);
+              setCallState("incoming");
+            }
           } else if (msg.message_type === "call_answer" && pcRef.current && msg.payload_json?.sdp) {
             await pcRef.current.setRemoteDescription(new RTCSessionDescription(msg.payload_json.sdp)).catch(() => null);
             await flushPendingIce(pcRef.current);
-            setCallState("connected");
+            setCallState("connecting");
           } else if (msg.message_type === "call_ice" && msg.payload_json?.candidate) {
             if (pcRef.current?.remoteDescription) {
               await pcRef.current.addIceCandidate(new RTCIceCandidate(msg.payload_json.candidate)).catch(() => null);
             } else {
               pendingIceRef.current.push(msg.payload_json.candidate);
             }
-          } else if (msg.message_type === "call_end" || msg.message_type === "call_reject") {
+          } else if ((msg.message_type === "call_end" || msg.message_type === "call_reject") && msgTime >= latestOfferTime) {
             cleanupCall();
           }
         }
@@ -279,7 +326,7 @@ export default function ThelaChatCallModal({
     };
 
     poll();
-    const interval = window.setInterval(poll, 2000);
+    const interval = window.setInterval(poll, 1500);
     return () => {
       active = false;
       window.clearInterval(interval);
@@ -297,8 +344,9 @@ export default function ThelaChatCallModal({
     setSending(true);
     try {
       const res = await sendPayload({ messageType: "text", messageText: clean });
-      if (res?.data) {
-        setMessages((prev) => [...prev, res.data]);
+      const created = res?.id ? res : res?.data;
+      if (created?.id) {
+        setMessages((prev) => (prev.some((m) => m.id === created.id) ? prev : [...prev, created]));
       }
       setDraft("");
     } catch (err) {
@@ -321,7 +369,7 @@ export default function ThelaChatCallModal({
         <div className="flex items-center justify-between border-b border-[#d8c7b8]/70 bg-white px-5 py-4">
           <div className="min-w-0">
             <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#7b6558]">
-              {mode === "vendor" ? "Customer Chat & Call" : "Direct Street Cart Chat"}
+              {mode === "vendor" ? "Customer Chat & Call" : kind === "store" ? "Direct Store Chat & Call" : "Direct Street Cart Chat"}
             </p>
             <h3 className="truncate text-base font-bold text-[#1c1915]">{peerName}</h3>
           </div>
@@ -339,7 +387,12 @@ export default function ThelaChatCallModal({
             ) : null}
             <button
               type="button"
-              onClick={onClose}
+              onClick={async () => {
+                if (callStateRef.current !== "idle") {
+                  await endVoiceCall(callStateRef.current === "incoming");
+                }
+                onClose();
+              }}
               className="grid size-10 place-items-center rounded-full border border-[#d8c7b8] bg-[#faf7f2] text-[#5b4a40] hover:bg-[#f3e7db]"
               aria-label="Close chat"
             >
@@ -359,6 +412,7 @@ export default function ThelaChatCallModal({
                 <p className="text-xs font-bold text-[#1c1915]">
                   {callState === "calling" && `Calling ${peerName}…`}
                   {callState === "incoming" && `Incoming voice call from ${peerName}`}
+                  {callState === "connecting" && "Connecting audio…"}
                   {callState === "connected" && `Connected · ${formatTime(callSeconds)}`}
                 </p>
                 <p className="text-[11px] text-[#5b4a40]">In-app BlipOut voice audio</p>

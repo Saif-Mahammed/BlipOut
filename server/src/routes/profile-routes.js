@@ -11,6 +11,7 @@ import {
 import { getMySpendingAnalytics } from "../controllers/marketing-controller.js";
 import { deleteMySession, getMySessions } from "../controllers/session-controller.js";
 import { updateProfileSchema } from "../validators/profile.js";
+import { query } from "../db/pool.js";
 import { withTransaction } from "../db/transaction.js";
 import { AppError } from "../utils/app-error.js";
 import { ROLES } from "../config/constants.js";
@@ -20,6 +21,65 @@ const router = Router();
 router.get("/me", asyncHandler(getCurrentSessionProfile));
 router.get("/bootstrap", asyncHandler(getCurrentSessionBootstrap));
 router.get("/terms-status", asyncHandler(getCurrentTermsStatus));
+router.get("/incoming-calls", asyncHandler(async (req, res) => {
+  const userId = req.auth.profile.id;
+  const [thelaCalls, storeCalls] = await Promise.all([
+    query(
+      `select distinct on (m.thela_user_id)
+              'thela' as kind,
+              m.thela_user_id as peer_id,
+              null::uuid as store_id,
+              coalesce(nullif(p.full_name, ''), 'Street Cart') as peer_name,
+              m.id as offer_id,
+              m.created_at
+         from thela_messages m
+         join profiles p on p.id = m.thela_user_id
+        where m.customer_user_id = $1
+          and m.sender_role = 'thela_vendor'
+          and m.message_type = 'call_offer'
+          and m.created_at > now() - interval '60 seconds'
+          and not exists (
+            select 1
+              from thela_messages em
+             where em.thela_user_id = m.thela_user_id
+               and em.customer_user_id = m.customer_user_id
+               and em.message_type in ('call_answer', 'call_end', 'call_reject')
+               and em.created_at >= m.created_at
+          )
+        order by m.thela_user_id, m.created_at desc`,
+      [userId],
+    ),
+    query(
+      `select distinct on (m.store_id)
+              'store' as kind,
+              m.store_id as peer_id,
+              m.store_id as store_id,
+              coalesce(nullif(s.business_name, ''), 'Store') as peer_name,
+              m.id as offer_id,
+              m.created_at
+         from store_messages m
+         join stores s on s.id = m.store_id
+        where m.customer_user_id = $1
+          and m.sender_role = 'store_owner'
+          and m.message_type = 'call_offer'
+          and m.created_at > now() - interval '60 seconds'
+          and not exists (
+            select 1
+              from store_messages em
+             where em.store_id = m.store_id
+               and em.customer_user_id = m.customer_user_id
+               and em.message_type in ('call_answer', 'call_end', 'call_reject')
+               and em.created_at >= m.created_at
+          )
+        order by m.store_id, m.created_at desc`,
+      [userId],
+    ),
+  ]);
+  const calls = [...thelaCalls.rows, ...storeCalls.rows].sort(
+    (a, b) => new Date(b.created_at) - new Date(a.created_at),
+  );
+  res.json({ success: true, data: calls });
+}));
 router.get("/spending-analytics", asyncHandler(getMySpendingAnalytics));
 router.get("/sessions", asyncHandler(getMySessions));
 router.delete("/sessions/:sessionId", asyncHandler(deleteMySession));
