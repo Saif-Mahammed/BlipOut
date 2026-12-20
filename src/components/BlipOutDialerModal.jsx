@@ -1147,6 +1147,9 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                         Listen-only (mic unavailable)
                       </p>
                     )}
+                    <p className="mt-3 text-[10px] text-white/45">
+                      Protected by BlipOut · No off-app cash, UPI, or phone sharing
+                    </p>
                   </div>
                 )}
 
@@ -1418,7 +1421,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                         type="button"
                         onClick={() => placeCall(digits, "video")}
                         disabled={digits.replace(/\D/g, "").length !== 8 || (lookup && !lookup.canVideo)}
-                        title={lookup && !lookup.canVideo ? "Video calls are only available with live Street Carts (Thelas)" : "Start video call"}
+                        title={lookup && !lookup.canVideo ? "Video calls are only available with live Street Carts (Thelas) and Delivery Partners" : "Start video call"}
                         className="flex h-12 items-center justify-center gap-1.5 rounded-full bg-indigo-600 text-xs font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-40"
                       >
                         <Video className="h-4 w-4" /> Video

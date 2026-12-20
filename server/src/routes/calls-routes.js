@@ -15,7 +15,9 @@ const router = Router();
 export const ARIA_CALL_NUMBER = "10000000";
 const ALLOWED_SIGNALS = new Set(["offer", "answer", "ice", "end", "reject"]);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const FIXED_NUMBER_ROLES = new Set(["store_owner", "thela_vendor"]);
+// Only store owners keep a fixed BlipOut number; customers, thelas, and delivery partners rotate numbers safely.
+const FIXED_NUMBER_ROLES = new Set(["store_owner"]);
+const DIAL_ALLOWED_ROLES = new Set(["customer", "thela_vendor", "local_mobility_provider", "admin"]);
 const CALL_PASS_AMOUNT_PAISE = 2900; // ₹29
 const CALL_PASS_DAYS = 7;
 const FREE_SAME_ROLE_DAILY_LIMIT = 5;
@@ -99,6 +101,79 @@ function roleLabel(role) {
   return "Customer";
 }
 
+async function rotateUserNumberIfIdle(userId) {
+  try {
+    const roleRes = await query("select default_role, call_number, call_matrix_code from profiles where id = $1 and deleted_at is null", [userId]);
+    const row = roleRes.rows[0];
+    if (!row || FIXED_NUMBER_ROLES.has(row.default_role) || row.default_role === "admin") return null;
+    const busyRes = await query(
+      "select 1 from voice_calls where (caller_user_id = $1 or callee_user_id = $1) and status in ('ringing','active') limit 1",
+      [userId],
+    );
+    if (busyRes.rowCount > 0) return null;
+    const matrixCode = row.call_matrix_code || await ensureUserMatrixCode(userId);
+    for (let attempt = 0; attempt < 15; attempt += 1) {
+      const nextNum = matrixCandidateNumber(matrixCode, attempt);
+      if (nextNum === ARIA_CALL_NUMBER || nextNum === row.call_number) continue;
+      try {
+        const updated = await query(
+          "update profiles set call_number = $2, call_number_rotated_at = now(), updated_at = now() where id = $1 returning call_number",
+          [userId, nextNum],
+        );
+        if (updated.rows[0]?.call_number) {
+          if (row.call_number) {
+            await query(
+              "insert into call_number_history (user_id, call_number, matrix_code) values ($1, $2, $3)",
+              [userId, row.call_number, matrixCode],
+            ).catch(() => null);
+          }
+          return updated.rows[0].call_number;
+        }
+      } catch (err) {
+        if (err?.code !== "23505") throw err;
+      }
+    }
+  } catch { /* non-fatal auto-rotation */ }
+  return null;
+}
+
+async function translateViaOpenAi(text, targetLang = "en") {
+  const clean = String(text || "").trim();
+  if (!clean || !process.env.OPENAI_API_KEY) return clean;
+  const langNames = {
+    en: "English", te: "Telugu", hi: "Hindi", ur: "Urdu",
+    kn: "Kannada", ml: "Malayalam", ta: "Tamil",
+  };
+  const targetName = langNames[targetLang] || "English";
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3500);
+    const resp = await fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      signal: controller.signal,
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
+      },
+      body: JSON.stringify({
+        model: "gpt-4o-mini",
+        max_tokens: 140,
+        temperature: 0.1,
+        messages: [
+          { role: "system", content: `Translate concisely into natural ${targetName}. Return ONLY the translated text.` },
+          { role: "user", content: clean },
+        ],
+      }),
+    });
+    clearTimeout(timer);
+    if (!resp.ok) return clean;
+    const json = await resp.json();
+    return json?.choices?.[0]?.message?.content?.trim() || clean;
+  } catch {
+    return clean;
+  }
+}
+
 async function hasActiveCallPass(userId) {
   const res = await query(
     "select call_pass_expires_at from profiles where id = $1 and call_pass_expires_at > now()",
@@ -111,8 +186,21 @@ async function evaluateCallEligibility({ caller, callee, requestedType = "audio"
   const callerRole = caller.default_role;
   const calleeRole = callee.default_role;
   const isAdmin = callerRole === "admin" || calleeRole === "admin";
-  const involvesThela = callerRole === "thela_vendor" || calleeRole === "thela_vendor";
-  const canVideo = isAdmin || involvesThela;
+  // Video calling allowed for live Street Carts (Thelas), Delivery Partners, and Admin
+  const involvesVideoRole = ["thela_vendor", "local_mobility_provider"].includes(callerRole)
+    || ["thela_vendor", "local_mobility_provider"].includes(calleeRole);
+  const canVideo = isAdmin || involvesVideoRole;
+
+  if (!DIAL_ALLOWED_ROLES.has(callerRole)) {
+    return {
+      canCall: false,
+      canVideo: false,
+      requiresPass: false,
+      remainingCalls: 0,
+      orderId: null,
+      reason: "Phone number dialing is available for Customers, Street Carts, and Delivery Partners. Stores receive order calls automatically.",
+    };
+  }
 
   if (requestedType === "video" && !canVideo) {
     return {
@@ -121,7 +209,7 @@ async function evaluateCallEligibility({ caller, callee, requestedType = "audio"
       requiresPass: false,
       remainingCalls: 0,
       orderId: null,
-      reason: "Video calling is only available with live Street Carts (Thelas).",
+      reason: "Video calling is only available with live Street Carts (Thelas) and Delivery Partners.",
     };
   }
 
@@ -707,6 +795,8 @@ router.post("/:callId/signal", asyncHandler(async (req, res) => {
         where id = $1 and status in ('ringing', 'active')`,
       [callId],
     );
+    void rotateUserNumberIfIdle(call.caller_user_id);
+    void rotateUserNumberIfIdle(call.callee_user_id);
   } else if (signalType === "end") {
     await query(
       `update voice_calls
@@ -721,9 +811,182 @@ router.post("/:callId/signal", asyncHandler(async (req, res) => {
         where id = $1 and status in ('ringing', 'active')`,
       [callId, userId],
     );
+    void rotateUserNumberIfIdle(call.caller_user_id);
+    void rotateUserNumberIfIdle(call.callee_user_id);
   }
 
   res.status(201).json({ success: true, data: inserted[0] });
+}));
+
+// Fast non-blocking in-call moderation strike logger (regex first = ₹0)
+router.post("/:callId/moderate", asyncHandler(async (req, res) => {
+  const { callId } = req.params;
+  if (!UUID_RE.test(callId)) throw new AppError("Invalid call ID.", 400, "INVALID_CALL_ID");
+  const userId = req.auth.profile.id;
+  const snippet = String(req.body?.snippet || "").slice(0, 400);
+  const callRes = await query("select id, caller_user_id, callee_user_id from voice_calls where id = $1", [callId]);
+  const call = callRes.rows[0];
+  if (!call) throw new AppError("Call not found.", 404, "CALL_NOT_FOUND");
+  if (String(call.caller_user_id) !== String(userId) && String(call.callee_user_id) !== String(userId)) {
+    throw new AppError("Forbidden.", 403, "CALL_FORBIDDEN");
+  }
+  const check = moderateCallReason(snippet);
+  if (check.status === "blocked") {
+    await query(
+      "update voice_calls set moderation_status = 'warned', moderation_note = $2, updated_at = now() where id = $1",
+      [callId, check.note],
+    );
+    return res.json({ success: true, data: { flagged: true, warning: check.note } });
+  }
+  res.json({ success: true, data: { flagged: false, warning: null } });
+}));
+
+// Aria Moderated Store Relay Q&A (pre-order questions translated in 7 languages)
+router.post("/inquiries", asyncHandler(async (req, res) => {
+  const customerId = req.auth.profile.id;
+  const storeId = String(req.body?.storeId || "").trim();
+  const question = String(req.body?.question || "").trim();
+  const lang = ["en", "te", "hi", "ur", "kn", "ml", "ta"].includes(req.body?.lang) ? req.body.lang : "en";
+  if (!UUID_RE.test(storeId)) throw new AppError("Invalid store.", 400, "INVALID_STORE");
+  if (question.length < 3 || question.length > 500) {
+    throw new AppError("Write a short question (3–500 characters).", 400, "INVALID_QUESTION");
+  }
+  const check = moderateCallReason(question);
+  if (check.status === "blocked") {
+    throw new AppError(check.note, 400, "INQUIRY_MODERATION_BLOCKED");
+  }
+  const storeRes = await query("select id, business_name, owner_user_id from stores where id = $1 and deleted_at is null", [storeId]);
+  const store = storeRes.rows[0];
+  if (!store?.owner_user_id) throw new AppError("Store not found.", 404, "STORE_NOT_FOUND");
+  const translated = lang === "en" ? question : await translateViaOpenAi(question, "en");
+  const { rows } = await query(
+    `insert into ai_store_inquiries (customer_user_id, store_id, store_owner_user_id, customer_lang, question_text, question_translated)
+     values ($1, $2, $3, $4, $5, $6)
+     returning *`,
+    [customerId, store.id, store.owner_user_id, lang, question, translated],
+  );
+  void sendNotification("VENDOR", store.owner_user_id, {
+    title: `Aria Relay question for ${store.business_name}`,
+    body: translated,
+    type: "store_inquiry",
+    data: { event: "aria_inquiry", inquiryId: rows[0].id, storeId: store.id },
+  }).catch(() => null);
+  res.status(201).json({ success: true, data: rows[0] });
+}));
+
+router.get("/inquiries/mine", asyncHandler(async (req, res) => {
+  const { rows } = await query(
+    `select i.*, s.business_name as store_name
+       from ai_store_inquiries i
+       join stores s on s.id = i.store_id
+      where i.customer_user_id = $1
+      order by i.created_at desc
+      limit 30`,
+    [req.auth.profile.id],
+  );
+  res.json({ success: true, data: rows });
+}));
+
+router.get("/inquiries/store", asyncHandler(async (req, res) => {
+  const { rows } = await query(
+    `select i.id, i.store_id, i.customer_lang, i.question_text, i.question_translated,
+            i.reply_text, i.reply_translated, i.status, i.answered_at, i.created_at,
+            s.business_name as store_name
+       from ai_store_inquiries i
+       join stores s on s.id = i.store_id
+      where i.store_owner_user_id = $1
+      order by case when i.status = 'open' then 0 else 1 end, i.created_at desc
+      limit 40`,
+    [req.auth.profile.id],
+  );
+  res.json({ success: true, data: rows });
+}));
+
+router.post("/inquiries/:id/reply", asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  if (!UUID_RE.test(id)) throw new AppError("Invalid inquiry ID.", 400, "INVALID_INQUIRY");
+  const reply = String(req.body?.reply || "").trim();
+  if (reply.length < 2 || reply.length > 500) {
+    throw new AppError("Write a short reply (2–500 characters).", 400, "INVALID_REPLY");
+  }
+  const check = moderateCallReason(reply);
+  if (check.status === "blocked") {
+    throw new AppError(check.note, 400, "REPLY_MODERATION_BLOCKED");
+  }
+  const existing = await query("select * from ai_store_inquiries where id = $1 and store_owner_user_id = $2", [id, req.auth.profile.id]);
+  const row = existing.rows[0];
+  if (!row) throw new AppError("Inquiry not found.", 404, "INQUIRY_NOT_FOUND");
+  const translated = row.customer_lang === "en" ? reply : await translateViaOpenAi(reply, row.customer_lang);
+  const { rows: updated } = await query(
+    `update ai_store_inquiries
+        set reply_text = $2,
+            reply_translated = $3,
+            status = 'answered',
+            answered_at = now(),
+            updated_at = now()
+      where id = $1
+      returning *`,
+    [id, reply, translated],
+  );
+  void sendNotification("USER", row.customer_user_id, {
+    title: "Aria got an answer from the store!",
+    body: translated,
+    type: "ai",
+    data: { event: "aria_inquiry_reply", inquiryId: id, storeId: row.store_id },
+  }).catch(() => null);
+  res.json({ success: true, data: updated[0] });
+}));
+
+// Admin Calls, Safety & Call Pass stats
+router.get("/admin/stats", asyncHandler(async (req, res) => {
+  if (req.auth.profile.default_role !== "admin") {
+    throw new AppError("Admin access required.", 403, "ADMIN_ONLY");
+  }
+  const [callsAgg, passesAgg, rotatedAgg, inqAgg, storeRatios] = await Promise.all([
+    query(`select
+      count(*)::int as total_calls,
+      count(*) filter (where created_at >= date_trunc('day', now()))::int as calls_today,
+      count(*) filter (where call_type = 'video')::int as video_calls,
+      count(*) filter (where moderation_status in ('warned', 'blocked'))::int as flagged_calls
+      from voice_calls`),
+    query(`select
+      coalesce(sum(amount_paise), 0)::bigint as revenue_paise,
+      count(*)::int as purchases
+      from call_pass_purchases`),
+    query("select count(*)::int as cnt from call_number_history"),
+    query(`select
+      count(*)::int as total,
+      count(*) filter (where status = 'open')::int as open_cnt
+      from ai_store_inquiries`),
+    query(`select
+      s.id as store_id,
+      s.business_name,
+      (select count(*)::int from voice_calls vc where (vc.callee_user_id = s.owner_user_id or vc.caller_user_id = s.owner_user_id) and vc.created_at > now() - interval '30 days') as calls_30d,
+      (select count(*)::int from orders o where o.store_id = s.id and o.deleted_at is null and o.created_at > now() - interval '30 days') as orders_30d
+      from stores s
+      where s.deleted_at is null
+      order by calls_30d desc, orders_30d desc
+      limit 10`),
+  ]);
+  const activePassRes = await query("select count(*)::int as cnt from profiles where call_pass_expires_at > now()");
+  const c = callsAgg.rows[0] || {};
+  const p = passesAgg.rows[0] || {};
+  res.json({
+    success: true,
+    data: {
+      totalCalls: c.total_calls || 0,
+      callsToday: c.calls_today || 0,
+      videoCalls: c.video_calls || 0,
+      flaggedCalls: c.flagged_calls || 0,
+      callPassRevenueRupees: Number(p.revenue_paise || 0) / 100,
+      callPassPurchases: p.purchases || 0,
+      activeCallPasses: activePassRes.rows[0]?.cnt || 0,
+      rotatedNumbersCount: rotatedAgg.rows[0]?.cnt || 0,
+      inquiriesTotal: inqAgg.rows[0]?.total || 0,
+      inquiriesOpen: inqAgg.rows[0]?.open_cnt || 0,
+      storeRatios: storeRatios.rows,
+    },
+  });
 }));
 
 export default router;

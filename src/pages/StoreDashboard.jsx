@@ -20,6 +20,7 @@ import CoverUpload from "@/components/store/CoverUpload";
 import SpecialsEditor from "@/components/store/SpecialsEditor";
 import SellerKyc from "@/components/store/SellerKyc";
 import StoreMessages from "@/components/store/StoreMessages";
+import AriaRelayInbox from "@/components/store/AriaRelayInbox";
 import DeliveryPartners from "@/components/store/DeliveryPartners";
 import ThelaChatCallModal from "@/components/thela/ThelaChatCallModal";
 import { openRazorpay } from "@/lib/razorpay";
@@ -280,12 +281,15 @@ export default function StoreDashboard() {
               </>
             )}
             {tab === "messages" && (
-              <StoreMessages
-                storeId={storeId}
-                inquiries={inquiries}
-                chatThreads={storeInbox}
-                onOpenChat={(thread) => setActiveChatCustomer({ id: thread.customer_user_id, name: thread.customer_name || "Customer" })}
-              />
+              <>
+                <AriaRelayInbox />
+                <StoreMessages
+                  storeId={storeId}
+                  inquiries={inquiries}
+                  chatThreads={storeInbox}
+                  onOpenChat={(thread) => setActiveChatCustomer({ id: thread.customer_user_id, name: thread.customer_name || "Customer" })}
+                />
+              </>
             )}
             {tab === "delivery" && <DeliveryPartners storeId={storeId} />}
             {tab === "storefront" && (

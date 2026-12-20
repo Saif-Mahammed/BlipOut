@@ -1,0 +1,110 @@
+import { useCallback, useEffect, useState } from "react";
+import { Loader2, Send, Sparkles } from "lucide-react";
+import { toast } from "sonner";
+import { api, errorMessage } from "@/lib/api";
+
+export default function AriaRelayInbox() {
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [drafts, setDrafts] = useState({});
+  const [sendingId, setSendingId] = useState(null);
+
+  const load = useCallback(async () => {
+    try {
+      const res = await api.storeAriaInquiries();
+      setItems(Array.isArray(res) ? res : []);
+    } catch { /* ignore */ } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+    const timer = window.setInterval(load, 8000);
+    return () => window.clearInterval(timer);
+  }, [load]);
+
+  const sendReply = async (id) => {
+    const reply = String(drafts[id] || "").trim();
+    if (!reply || sendingId) return;
+    setSendingId(id);
+    try {
+      await api.replyAriaInquiry(id, { reply });
+      setDrafts((prev) => ({ ...prev, [id]: "" }));
+      toast.success("Reply moderated, translated, and sent via Aria!");
+      load();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setSendingId(null);
+    }
+  };
+
+  if (!loading && items.length === 0) return null;
+
+  return (
+    <div className="mb-4 rounded-2xl border border-[#D8CBB8] bg-[#FAF7F2] p-4 shadow-card">
+      <div className="flex items-center gap-2">
+        <span className="grid h-8 w-8 place-items-center rounded-xl bg-[#1C1915] text-[#D8CBB8]">
+          <Sparkles className="h-4 w-4" />
+        </span>
+        <div>
+          <h3 className="text-sm font-bold text-[#1C1915]">Aria Relay · Pre-Order Questions</h3>
+          <p className="text-[11px] text-[#6B6156]">Answers are auto-moderated &amp; translated into the customer&apos;s language. Phone numbers stay private.</p>
+        </div>
+      </div>
+
+      {loading ? (
+        <div className="mt-3 flex items-center gap-2 text-xs text-[#6B6156]">
+          <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading questions…
+        </div>
+      ) : (
+        <div className="mt-3 space-y-2.5">
+          {items.map((item) => (
+            <div key={item.id} className="rounded-xl border border-[#E5DDD0] bg-white p-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="rounded-full bg-[#FAF7F2] px-2 py-0.5 text-[10px] font-semibold uppercase text-[#7C5E3C]">
+                  {item.status === "open" ? "Waiting for reply" : "Answered"} · {String(item.customer_lang || "en").toUpperCase()}
+                </span>
+                <span className="text-[10px] text-[#8F8476]">
+                  {new Date(item.created_at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}
+                </span>
+              </div>
+              <p className="mt-1.5 text-sm font-semibold text-[#1C1915]">
+                {item.question_translated || item.question_text}
+              </p>
+              {item.question_translated && item.question_translated !== item.question_text && (
+                <p className="mt-0.5 text-[11px] text-[#6B6156]">Original: {item.question_text}</p>
+              )}
+              {item.status === "answered" ? (
+                <p className="mt-2 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-xs text-emerald-800">
+                  <strong>Replied:</strong> {item.reply_text}
+                </p>
+              ) : (
+                <div className="mt-2 flex gap-2">
+                  <input
+                    type="text"
+                    value={drafts[item.id] || ""}
+                    onChange={(e) => setDrafts((prev) => ({ ...prev, [item.id]: e.target.value }))}
+                    placeholder="Type a short reply (no phone/UPI)…"
+                    maxLength={500}
+                    className="h-9 flex-1 rounded-full border border-[#D8CBB8] bg-[#FAF7F2] px-3 text-xs text-[#1C1915] focus:border-[#1C1915] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    disabled={sendingId === item.id || !String(drafts[item.id] || "").trim()}
+                    onClick={() => sendReply(item.id)}
+                    className="inline-flex h-9 items-center gap-1 rounded-full bg-[#1C1915] px-3.5 text-xs font-semibold text-white hover:bg-[#332D26] disabled:opacity-40"
+                  >
+                    {sendingId === item.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+                    Send
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

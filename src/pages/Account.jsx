@@ -142,7 +142,9 @@ export default function Account() {
             {myCallNumber || "Assigning…"}
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Anyone can dial this in BlipOut for voice or video calls. Call Aria anytime at <span className="font-mono font-semibold text-[#1C1915]">{ARIA_CALL_FORMATTED}</span>.
+            {role === "store_owner"
+              ? "Your fixed BlipOut store number receives order calls automatically. Customer phone numbers stay private."
+              : <>Anyone can dial this in BlipOut for voice calls (video enabled for live Street Carts &amp; Delivery). Call Aria anytime at <span className="font-mono font-semibold text-[#1C1915]">{ARIA_CALL_FORMATTED}</span>.</>}
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <Btn
@@ -163,9 +165,11 @@ export default function Account() {
               {copiedNum ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
               {copiedNum ? "Copied" : "Copy"}
             </Btn>
-            <Btn className="h-9 bg-emerald-600 px-3 text-xs text-white hover:bg-emerald-700" onClick={() => openBlipOutDialer()}>
-              <Phone className="h-3.5 w-3.5" /> Open Dialer
-            </Btn>
+            {role !== "store_owner" && (
+              <Btn className="h-9 bg-emerald-600 px-3 text-xs text-white hover:bg-emerald-700" onClick={() => openBlipOutDialer()}>
+                <Phone className="h-3.5 w-3.5" /> Open Dialer
+              </Btn>
+            )}
           </div>
         </div>
 

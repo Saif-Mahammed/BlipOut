@@ -125,7 +125,7 @@ function MainAppContent() {
   const [dialerPreset, setDialerPreset] = useState(null);
   const [dialerIncoming, setDialerIncoming] = useState(null);
   const showCustomerUi = !isAuthed || role === "customer";
-  const showDialerFab = isAuthed && pathname !== "/" && pathname !== "/login";
+  const showDialerFab = isAuthed && role !== "store_owner" && pathname !== "/" && pathname !== "/login";
 
   useEffect(() => subscribeOpenDialer((opts) => {
     setDialerPreset(opts?.number ? String(opts.number) : null);

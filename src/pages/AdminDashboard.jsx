@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { RefreshCw, IndianRupee, Store, Users, Radio, ShoppingBag, Ticket, AlertCircle } from "lucide-react";
+import { RefreshCw, IndianRupee, Store, Users, Radio, ShoppingBag, Ticket, AlertCircle, Phone, ShieldAlert } from "lucide-react";
 import { api, errorMessage } from "@/lib/api";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -44,14 +44,19 @@ function BigCard({ title, value, subtext, icon: Icon, accent = false, loading = 
 
 export default function AdminDashboard() {
   const [data, setData] = useState(null);
+  const [callStats, setCallStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [lastUpdated, setLastUpdated] = useState(null);
 
   const load = useCallback(async () => {
     try {
-      const res = await api.adminFounderSummary();
+      const [res, cStats] = await Promise.all([
+        api.adminFounderSummary(),
+        api.adminCallStats().catch(() => null),
+      ]);
       setData(res);
+      if (cStats) setCallStats(cStats);
       setError("");
       setLastUpdated(new Date());
     } catch (err) {
@@ -171,6 +176,66 @@ export default function AdminDashboard() {
         <BigCard loading={loading} icon={Store} title="Active Shops" value={String(counts.activeStores || 0)} />
         <BigCard loading={loading} icon={Radio} title="Live Carts Now" value={String(counts.liveThelas || 0)} />
         <BigCard loading={loading} icon={AlertCircle} title="Open Issues" value={String(counts.openIssues || 0)} />
+      </div>
+
+      {/* Calls, Sales Protection & Aria Relay */}
+      <div className="mt-6 rounded-3xl border border-[#E5DDD0] bg-white p-6 shadow-card">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-bold text-[#1C1915]">Calls, Sales Protection &amp; Call Passes</h2>
+            <p className="text-xs text-[#6B6156]">Live watch on calls vs. orders, ₹29 / 7-day passes, rotating numbers, and AI moderation flags.</p>
+          </div>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
+            <Phone className="h-3.5 w-3.5" /> {callStats?.totalCalls ?? 0} calls total
+          </span>
+        </div>
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="rounded-2xl bg-[#FAF7F2] p-4">
+            <p className="text-xs font-semibold text-[#6B6156]">Calls Today</p>
+            <p className="mt-1 text-2xl font-bold text-[#1C1915]">{callStats?.callsToday ?? 0}</p>
+            <p className="mt-0.5 text-[11px] text-[#6B6156]">{callStats?.videoCalls ?? 0} video (Thela/Delivery)</p>
+          </div>
+          <div className="rounded-2xl bg-[#FAF7F2] p-4">
+            <p className="text-xs font-semibold text-[#6B6156]">₹29 Call Passes</p>
+            <p className="mt-1 text-2xl font-bold text-emerald-700">{money(callStats?.callPassRevenueRupees)}</p>
+            <p className="mt-0.5 text-[11px] text-[#6B6156]">{callStats?.activeCallPasses ?? 0} active now</p>
+          </div>
+          <div className="rounded-2xl bg-[#FAF7F2] p-4">
+            <p className="text-xs font-semibold text-[#6B6156]">AI Strikes / Flags</p>
+            <p className="mt-1 flex items-center gap-1.5 text-2xl font-bold text-[#1C1915]">
+              {(callStats?.flaggedCalls ?? 0) > 0 && <ShieldAlert className="h-5 w-5 text-rose-600" />}
+              {callStats?.flaggedCalls ?? 0}
+            </p>
+            <p className="mt-0.5 text-[11px] text-[#6B6156]">{callStats?.rotatedNumbersCount ?? 0} rotated numbers saved</p>
+          </div>
+          <div className="rounded-2xl bg-[#FAF7F2] p-4">
+            <p className="text-xs font-semibold text-[#6B6156]">Aria Store Relay</p>
+            <p className="mt-1 text-2xl font-bold text-[#1C1915]">{callStats?.inquiriesTotal ?? 0}</p>
+            <p className="mt-0.5 text-[11px] text-[#6B6156]">{callStats?.inquiriesOpen ?? 0} waiting for reply</p>
+          </div>
+        </div>
+        {Array.isArray(callStats?.storeRatios) && callStats.storeRatios.length > 0 && (
+          <div className="mt-4 overflow-x-auto rounded-2xl border border-[#EDE6DA]">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-[#FAF7F2] text-[#6B6156]">
+                <tr>
+                  <th className="px-4 py-2.5 font-semibold">Store</th>
+                  <th className="px-4 py-2.5 font-semibold">Calls (30d)</th>
+                  <th className="px-4 py-2.5 font-semibold">Orders (30d)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#EDE6DA]">
+                {callStats.storeRatios.map((s) => (
+                  <tr key={s.store_id}>
+                    <td className="px-4 py-2.5 font-semibold text-[#1C1915]">{s.business_name}</td>
+                    <td className="px-4 py-2.5 text-[#5C5347]">{s.calls_30d}</td>
+                    <td className="px-4 py-2.5 text-emerald-700 font-semibold">{s.orders_30d}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       {/* Recent Money Coming In */}
