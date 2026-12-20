@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Phone, PhoneIncoming, PhoneOff, Video } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/lib/api";
-import { startRingtone, stopRingtone, unlockVoiceAudio } from "@/lib/voiceCall";
+import { openBlipOutDialer, startRingtone, stopRingtone, unlockVoiceAudio } from "@/lib/voiceCall";
 import ThelaChatCallModal from "@/components/thela/ThelaChatCallModal";
 import BlipOutDialerModal from "@/components/BlipOutDialerModal";
 
@@ -59,6 +59,17 @@ export default function IncomingCallBanner() {
       window.clearInterval(timer);
     };
   }, [isAuthed, role]);
+
+  useEffect(() => {
+    if (!isAuthed || typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("openDialer") === "1") {
+      openBlipOutDialer();
+      params.delete("openDialer");
+      const next = params.toString();
+      window.history.replaceState({}, "", `${window.location.pathname}${next ? `?${next}` : ""}${window.location.hash}`);
+    }
+  }, [isAuthed]);
 
   const activeIncoming = (!activeDirect && !activeLegacy) ? (incomingDirect || incomingLegacy) : null;
 

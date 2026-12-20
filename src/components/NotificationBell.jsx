@@ -8,7 +8,7 @@ import { useShop } from "@/context/ShopContext";
 import { api, asList, errorMessage } from "@/lib/api";
 import { toNote } from "@/lib/normalize";
 import { enablePushNotifications, syncPushNotifications } from "@/lib/push";
-import { playBeep, startRingtone, unlockVoiceAudio } from "@/lib/voiceCall";
+import { openBlipOutDialer, playBeep, startRingtone, unlockVoiceAudio } from "@/lib/voiceCall";
 import { when } from "@/components/Dash";
 
 const ICON = {
@@ -20,6 +20,7 @@ const ICON = {
   community: MessageCircle,
   review: Star,
   thela_call: PhoneIncoming,
+  direct_call: PhoneIncoming,
   thela_message: MessageCircle,
   thela_stop_request: MapPin,
   thela_nearby: MapPin,
@@ -208,6 +209,10 @@ export default function NotificationBell({ dark = false }) {
           setServer((items) => items.map((item) => item.id === notification.id ? { ...item, read: true } : item));
         } catch (e) { setServerError(errorMessage(e)); }
       }
+    }
+    if (notification.kind === "direct_call" || notification.type === "direct_call") {
+      openBlipOutDialer();
+      return;
     }
     const to = destination(notification);
     if (to) nav(to);

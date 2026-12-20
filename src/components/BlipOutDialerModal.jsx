@@ -9,13 +9,17 @@ import {
   Loader2,
   Mic,
   MicOff,
+  Music2,
   Phone,
   PhoneIncoming,
   PhoneMissed,
   PhoneOff,
   PhoneOutgoing,
   RefreshCw,
+  Search,
+  Share2,
   Sparkles,
+  Store,
   SwitchCamera,
   Video,
   X,
@@ -24,12 +28,16 @@ import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { ARIA_CALL_FORMATTED, ARIA_CALL_NUMBER } from "@/lib/languages";
 import {
+  RINGTONE_OPTIONS,
   acquireCallMedia,
   callErrorMessage,
   getIceServers,
-  playBeep,
+  getSelectedRingtone,
+  playRingback,
+  previewRingtone,
   releaseCallMedia,
   startRingtone,
+  stopRingback,
   stopRingtone,
   unlockVoiceAudio,
 } from "@/lib/voiceCall";
@@ -48,11 +56,16 @@ function formatTimer(sec) {
 }
 
 export default function BlipOutDialerModal({ open, onClose, initialIncomingCall = null, initialNumber = null }) {
-  const [tab, setTab] = useState("dial"); // dial | recent
+  const [tab, setTab] = useState("dial"); // dial | directory | recent
   const [myNumber, setMyNumber] = useState("");
   const [history, setHistory] = useState([]);
+  const [directory, setDirectory] = useState([]);
+  const [dirSearch, setDirSearch] = useState("");
+  const [loadingDir, setLoadingDir] = useState(false);
   const [loadingInfo, setLoadingInfo] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [showTones, setShowTones] = useState(false);
+  const [ringtoneId, setRingtoneId] = useState(() => getSelectedRingtone());
 
   const [digits, setDigits] = useState("");
   const [lookup, setLookup] = useState(null);
@@ -96,8 +109,40 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
     }
   }, []);
 
+  const loadDirectory = useCallback(async () => {
+    setLoadingDir(true);
+    try {
+      const res = await api.stores({});
+      const rows = Array.isArray(res?.stores) ? res.stores : Array.isArray(res?.data) ? res.data : [];
+      const mapped = rows
+        .map((s) => {
+          const rawNum = String(s.call_number || s.callNumber || "").replace(/\D/g, "");
+          if (rawNum.length !== 8) return null;
+          const isThela = String(s.vendor_type || s.vendorType || "").toUpperCase() === "THELA";
+          return {
+            id: s.id,
+            name: s.name || s.business_name || (isThela ? "Street Cart" : "Store"),
+            isThela,
+            callNumber: rawNum,
+            formatted: formatNumber(rawNum),
+            area: s.locality_name || s.area || "",
+          };
+        })
+        .filter(Boolean);
+      const seen = new Set();
+      setDirectory(mapped.filter((item) => {
+        if (seen.has(item.callNumber)) return false;
+        seen.add(item.callNumber);
+        return true;
+      }));
+    } catch { /* ignore */ } finally {
+      setLoadingDir(false);
+    }
+  }, []);
+
   const cleanupCall = useCallback(() => {
     stopRingtone();
+    stopRingback();
     pendingIceRef.current = [];
     pendingOfferRef.current = null;
     handledSignalIdsRef.current.clear();
@@ -160,6 +205,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === "connected") {
         stopRingtone();
+        stopRingback();
         setCallState("connected");
       } else if (pc.connectionState === "failed") {
         toast.error("Call connection failed. Please try again.");
@@ -171,6 +217,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
     pc.oniceconnectionstatechange = () => {
       if (pc.iceConnectionState === "connected" || pc.iceConnectionState === "completed") {
         stopRingtone();
+        stopRingback();
         setCallState("connected");
       } else if (pc.iceConnectionState === "failed") {
         toast.error("Audio/video connection lost. Please retry.");
@@ -484,13 +531,38 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
       return () => stopRingtone();
     }
     if (callState === "calling") {
-      playBeep(440, 220);
-      const t = window.setInterval(() => playBeep(440, 220), 2600);
-      return () => window.clearInterval(t);
+      playRingback();
+      return () => stopRingback();
     }
     stopRingtone();
+    stopRingback();
     return undefined;
   }, [callState]);
+
+  // Load directory when opening Directory tab
+  useEffect(() => {
+    if (!open || tab !== "directory") return;
+    loadDirectory();
+  }, [open, tab, loadDirectory]);
+
+  // Keyboard dialing when Dialpad is open & idle
+  useEffect(() => {
+    if (!open || callState !== "idle" || tab !== "dial") return undefined;
+    const onKeyDown = (e) => {
+      const tag = e.target?.tagName?.toLowerCase();
+      if (tag === "input" || tag === "textarea") return;
+      if (/^[0-9]$/.test(e.key)) {
+        setDigits((d) => (d.length < 8 ? d + e.key : d));
+      } else if (e.key === "Backspace") {
+        setDigits((d) => d.slice(0, -1));
+      } else if (e.key === "Enter" && digits.replace(/\D/g, "").length === 8) {
+        e.preventDefault();
+        placeCall(digits, "audio");
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
 
   // Re-attach local preview if video ref mounts after stream acquired
   useEffect(() => {
@@ -513,6 +585,28 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
     }
   };
 
+  const shareMyNumber = async () => {
+    if (!myNumber) return;
+    const text = `Call me on BlipOut! My BlipOut number is ${myNumber}`;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: "My BlipOut Phone Number", text, url: "https://blipout.com" });
+        return;
+      } catch { /* user cancelled or share unavailable */ }
+    }
+    await copyMyNumber();
+  };
+
+  const missedCount = history.filter((h) => h.direction === "incoming" && (h.status === "missed" || h.status === "rejected")).length;
+  const filteredDir = directory.filter((item) => {
+    const q = dirSearch.trim().toLowerCase();
+    if (!q) return true;
+    return item.name.toLowerCase().includes(q)
+      || item.area.toLowerCase().includes(q)
+      || item.callNumber.includes(q.replace(/\D/g, ""))
+      || item.formatted.includes(q);
+  });
+
   const inCall = callState !== "idle";
 
   return (
@@ -530,26 +624,65 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                     {loadingInfo && !myNumber ? "Loading…" : (myNumber || "—")}
                   </span>
                   {myNumber && (
-                    <button type="button" onClick={copyMyNumber} className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-[#D8CBB8] hover:bg-white/20">
-                      {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
-                      {copied ? "Copied" : "Copy"}
-                    </button>
+                    <>
+                      <button type="button" onClick={copyMyNumber} className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-[#D8CBB8] hover:bg-white/20">
+                        {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+                        {copied ? "Copied" : "Copy"}
+                      </button>
+                      <button type="button" onClick={shareMyNumber} aria-label="Share number" className="grid h-6 w-6 place-items-center rounded-full bg-white/10 text-[#D8CBB8] hover:bg-white/20">
+                        <Share2 className="h-3 w-3" />
+                      </button>
+                    </>
                   )}
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={async () => {
-                  if (inCall) await endCall(callState === "incoming");
-                  setMicIssue(null);
-                  onClose();
-                }}
-                aria-label="Close dialer"
-                className="grid h-9 w-9 place-items-center rounded-full bg-white/10 text-white hover:bg-white/20"
-              >
-                <X className="h-4 w-4" />
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setShowTones((v) => !v)}
+                  aria-label="Choose ringtone"
+                  title="Ringtone"
+                  className={`grid h-9 w-9 place-items-center rounded-full transition ${showTones ? "bg-[#D8CBB8] text-[#1C1915]" : "bg-white/10 text-[#D8CBB8] hover:bg-white/20"}`}
+                >
+                  <Music2 className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (inCall) await endCall(callState === "incoming");
+                    setMicIssue(null);
+                    setShowTones(false);
+                    onClose();
+                  }}
+                  aria-label="Close dialer"
+                  className="grid h-9 w-9 place-items-center rounded-full bg-white/10 text-white hover:bg-white/20"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
             </div>
+
+            {showTones && (
+              <div className="border-b border-white/10 bg-black/25 px-4 py-2.5">
+                <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#D8CBB8]">Call Ringtone (tap to preview)</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {RINGTONE_OPTIONS.map((rt) => (
+                    <button
+                      key={rt.id}
+                      type="button"
+                      onClick={() => {
+                        setRingtoneId(rt.id);
+                        previewRingtone(rt.id);
+                        toast.success(`Ringtone: ${rt.label}`);
+                      }}
+                      className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${ringtoneId === rt.id ? "bg-emerald-600 text-white" : "bg-white/10 text-white/80 hover:bg-white/20"}`}
+                    >
+                      {rt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {inCall ? (
               <div className="relative flex flex-1 flex-col items-center justify-between p-6">
@@ -632,7 +765,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
             ) : (
               <>
                 {/* Tabs */}
-                <div className="grid grid-cols-2 border-b border-white/10 text-xs font-semibold">
+                <div className="grid grid-cols-3 border-b border-white/10 text-xs font-semibold">
                   <button
                     type="button"
                     onClick={() => setTab("dial")}
@@ -642,10 +775,22 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                   </button>
                   <button
                     type="button"
+                    onClick={() => setTab("directory")}
+                    className={`flex items-center justify-center gap-1.5 py-2.5 ${tab === "directory" ? "border-b-2 border-[#D8CBB8] text-white" : "text-white/60"}`}
+                  >
+                    <Store className="h-3.5 w-3.5" /> Directory
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => { setTab("recent"); loadInfo(); }}
                     className={`flex items-center justify-center gap-1.5 py-2.5 ${tab === "recent" ? "border-b-2 border-[#D8CBB8] text-white" : "text-white/60"}`}
                   >
                     <Clock className="h-3.5 w-3.5" /> Recent
+                    {missedCount > 0 && (
+                      <span className="rounded-full bg-rose-600 px-1.5 py-0 text-[10px] font-bold text-white">
+                        {missedCount}
+                      </span>
+                    )}
                   </button>
                 </div>
 
@@ -761,6 +906,67 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                       >
                         <Delete className="h-5 w-5" />
                       </button>
+                    </div>
+                  </div>
+                ) : tab === "directory" ? (
+                  <div className="max-h-96 overflow-y-auto p-3">
+                    <div className="relative mb-2.5">
+                      <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-white/40" />
+                      <input
+                        type="text"
+                        value={dirSearch}
+                        onChange={(e) => setDirSearch(e.target.value)}
+                        placeholder="Search store, street cart, or number…"
+                        className="h-9 w-full rounded-full bg-white/10 pl-8 pr-3 text-xs text-white placeholder:text-white/40 focus:outline-none focus:ring-1 focus:ring-[#D8CBB8]"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <button
+                        type="button"
+                        onClick={() => { onClose(); setAriaOpen(true); }}
+                        className="flex w-full items-center justify-between rounded-2xl border border-[#D8CBB8]/25 bg-white/5 px-3 py-2 text-left hover:bg-white/10"
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#D8CBB8] to-[#8C6D46] text-[#1C1915]">
+                            <Sparkles className="h-3.5 w-3.5" />
+                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-semibold text-white">Aria · BlipOut AI</p>
+                            <p className="font-mono text-[10px] text-[#D8CBB8]">{ARIA_CALL_FORMATTED} · 24/7</p>
+                          </div>
+                        </div>
+                        <span className="rounded-full bg-emerald-600/90 px-2.5 py-1 text-[10px] font-semibold text-white">Call</span>
+                      </button>
+
+                      {loadingDir ? (
+                        <div className="flex items-center justify-center gap-2 py-8 text-xs text-white/50">
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading stores &amp; carts…
+                        </div>
+                      ) : filteredDir.length === 0 ? (
+                        <p className="py-8 text-center text-xs text-white/50">No matching stores or street carts with a call number.</p>
+                      ) : filteredDir.map((item) => (
+                        <div key={item.callNumber} className="flex items-center justify-between gap-2 rounded-2xl bg-white/5 px-3 py-2.5">
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-semibold text-white">
+                              {item.name}
+                              <span className={`ml-1.5 rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase ${item.isThela ? "bg-amber-500/20 text-amber-200" : "bg-white/15 text-[#D8CBB8]"}`}>
+                                {item.isThela ? "Cart" : "Store"}
+                              </span>
+                            </p>
+                            <p className="truncate font-mono text-[10px] text-[#D8CBB8]">
+                              {item.formatted}{item.area ? ` · ${item.area}` : ""}
+                            </p>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1">
+                            <button type="button" onClick={() => placeCall(item.callNumber, "audio")} className="grid h-8 w-8 place-items-center rounded-full bg-emerald-600/85 text-white hover:bg-emerald-600" aria-label={`Voice call ${item.name}`}>
+                              <Phone className="h-3.5 w-3.5" />
+                            </button>
+                            <button type="button" onClick={() => placeCall(item.callNumber, "video")} className="grid h-8 w-8 place-items-center rounded-full bg-indigo-600/85 text-white hover:bg-indigo-600" aria-label={`Video call ${item.name}`}>
+                              <Video className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
                     </div>
                   </div>
                 ) : (

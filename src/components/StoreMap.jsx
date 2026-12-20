@@ -227,12 +227,16 @@ const LeafletStreetMap = ({ center, stores, colorByThela, directionTarget, fitNo
       const isThela = s.vendorType === "thela";
       const pinColor = isThela ? (colorByThela.get(String(s.id)) || THELA_PALETTE[0]) : SHOP_COLOR;
       const badgeText = isThela ? "T" : "S";
+      const safeName = String(s.name || "").replace(/[<>&"]/g, "");
+      const labelHtml = isThela && safeName
+        ? `<div style="position:absolute;top:100%;left:50%;transform:translate(-50%,4px);white-space:nowrap;border-radius:9999px;background:#1C1915;color:#FAF7F2;padding:1px 7px;font-size:10px;font-weight:700;box-shadow:0 2px 6px rgba(28,25,21,0.3);border:1px solid rgba(250,247,242,0.8);max-width:110px;overflow:hidden;text-overflow:ellipsis;">${safeName}</div>`
+        : "";
       const pulseRing = isThela
         ? `<span style="position:absolute;inset:-6px;border-radius:9999px;border:2px solid ${pinColor};opacity:0.55;animation:ping 1.8s cubic-bezier(0,0,0.2,1) infinite;"></span>`
         : "";
       const markerIcon = L.divIcon({
         className: "",
-        html: `<div style="position:relative;display:grid;place-items:center;width:${isThela ? 36 : 32}px;height:${isThela ? 36 : 32}px;border-radius:${isThela ? "9999px" : "10px"};background:${pinColor};color:#FAF7F2;font-weight:700;font-size:12px;border:3px solid #FAF7F2;box-shadow:0 4px 12px rgba(28,25,21,0.3);cursor:pointer;">${pulseRing}${badgeText}</div>`,
+        html: `<div style="position:relative;display:grid;place-items:center;width:${isThela ? 36 : 32}px;height:${isThela ? 36 : 32}px;border-radius:${isThela ? "9999px" : "10px"};background:${pinColor};color:#FAF7F2;font-weight:700;font-size:12px;border:3px solid #FAF7F2;box-shadow:0 4px 12px rgba(28,25,21,0.3);cursor:pointer;">${pulseRing}${badgeText}${labelHtml}</div>`,
         iconSize: [isThela ? 36 : 32, isThela ? 36 : 32],
         iconAnchor: [isThela ? 18 : 16, isThela ? 18 : 16],
       });
@@ -307,15 +311,20 @@ export default function StoreMap({ center, stores = [], onBrowse, mapProvider })
     [center],
   );
   const pinned = stores.filter((s) => s.lat != null).length;
+  const liveThelaCount = stores.filter((s) => s.vendorType === "thela" && s.lat != null).length;
+  const livePicked = useMemo(
+    () => (picked ? (stores.find((s) => String(s.id) === String(picked.id)) || picked) : null),
+    [picked, stores],
+  );
   const colorByThela = useMemo(() => thelaColorMap(stores), [stores]);
   const handlePick = useCallback((s) => {
     setPicked(s);
     setShowDirections(false);
   }, []);
-  const directionTarget = showDirections && picked ? picked : null;
+  const directionTarget = showDirections && livePicked ? livePicked : null;
   const pickedDistKm = useMemo(
-    () => (picked ? distanceKmBetween(safeCenter, picked) : null),
-    [safeCenter, picked],
+    () => (livePicked ? distanceKmBetween(safeCenter, livePicked) : null),
+    [safeCenter, livePicked],
   );
 
   useEffect(() => {
@@ -333,55 +342,63 @@ export default function StoreMap({ center, stores = [], onBrowse, mapProvider })
           : <LeafletStreetMap center={safeCenter} stores={stores} colorByThela={colorByThela} directionTarget={directionTarget} fitNonce={fitNonce} onPick={handlePick} />}
       </div>
       {pinned > 0 && (
-        <button
-          type="button"
-          onClick={() => { setShowDirections(false); setFitNonce((n) => n + 1); }}
-          className="absolute left-3 top-3 z-[400] inline-flex items-center gap-1.5 rounded-full border border-[#E5DDD0] bg-[#FAF7F2]/95 px-3 py-1.5 text-[11px] font-semibold text-[#1C1915] shadow-card transition hover:bg-white"
-        >
-          <LocateFixed className="h-3.5 w-3.5 text-[#7C5E3C]" /> Fit all ({pinned})
-        </button>
+        <div className="absolute left-3 top-3 z-[400] flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => { setShowDirections(false); setFitNonce((n) => n + 1); }}
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#E5DDD0] bg-[#FAF7F2]/95 px-3 py-1.5 text-[11px] font-semibold text-[#1C1915] shadow-card transition hover:bg-white"
+          >
+            <LocateFixed className="h-3.5 w-3.5 text-[#7C5E3C]" /> Fit all ({pinned})
+          </button>
+          {liveThelaCount > 0 && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50/95 px-2.5 py-1.5 text-[11px] font-semibold text-amber-900 shadow-card">
+              <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
+              LIVE · {liveThelaCount} {liveThelaCount === 1 ? "cart" : "carts"}
+            </span>
+          )}
+        </div>
       )}
       {!pinned && (
         <p className="pointer-events-none absolute inset-x-0 top-4 z-[400] mx-auto w-fit rounded-full border border-[#E5DDD0] bg-[#FAF7F2]/95 px-3 py-1.5 text-xs font-medium text-[#5C5347] shadow-card">
           No pinned locations yet
         </p>
       )}
-      {picked && (
+      {livePicked && (
         <div data-testid="map-card" className="absolute inset-x-3 bottom-3 z-[500] flex flex-wrap items-center gap-3 rounded-2xl border border-[#E5DDD0] bg-[#FAF7F2]/95 p-3.5 shadow-card-hover backdrop-blur animate-in fade-in slide-in-from-bottom-2 duration-300 sm:left-auto sm:w-96">
-          <Img src={picked.image} name={picked.name} className="h-14 w-14 shrink-0 rounded-xl" />
+          <Img src={livePicked.image} name={livePicked.name} className="h-14 w-14 shrink-0 rounded-xl" />
           <div className="min-w-0 flex-1">
-            <p className="truncate font-semibold text-[#1C1915]">{picked.name}</p>
+            <p className="truncate font-semibold text-[#1C1915]">{livePicked.name}</p>
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-              <VendorBadge type={picked.vendorType} />
-              <OpenBadge open={picked.isOpen} />
-              {picked.vendorType === "thela" && (
+              <VendorBadge type={livePicked.vendorType} />
+              <OpenBadge open={livePicked.isOpen} />
+              {livePicked.vendorType === "thela" && (
                 <span
                   className="inline-block h-2.5 w-2.5 rounded-full ring-2 ring-white"
-                  style={{ backgroundColor: colorByThela.get(String(picked.id)) || THELA_PALETTE[0] }}
+                  style={{ backgroundColor: colorByThela.get(String(livePicked.id)) || THELA_PALETTE[0] }}
                   title="Cart route color"
                 />
               )}
             </div>
           </div>
           <div className="flex items-center gap-1.5">
-            {picked.vendorType !== "thela" && <FavButton id={picked.id} className="ring-1 ring-[#E5DDD0]" />}
+            {livePicked.vendorType !== "thela" && <FavButton id={livePicked.id} className="ring-1 ring-[#E5DDD0]" />}
             <button type="button" onClick={() => { setPicked(null); setShowDirections(false); }} aria-label="Close store preview" className="grid h-11 w-11 place-items-center rounded-full border border-[#E5DDD0] bg-white text-[#5C5347] hover:bg-[#F3EEE6] hover:text-[#1C1915]">
               <X className="h-4 w-4" />
             </button>
           </div>
-          {picked.vendorType === "thela" && (
+          {livePicked.vendorType === "thela" && (
             <p data-testid="map-card-route" className="w-full text-xs font-medium text-[#9C4A0E]">
-              {picked.route?.length > 1 ? `On the move · ${picked.route.length} stops today` : "Live street cart"}
-              {picked.locationUpdatedAt ? ` · ${formatFreshness(picked.locationUpdatedAt)}` : ""}
+              {livePicked.route?.length > 1 ? `On the move · ${livePicked.route.length} stops today` : "Live street cart"}
+              {livePicked.locationUpdatedAt ? ` · ${formatFreshness(livePicked.locationUpdatedAt)}` : ""}
             </p>
           )}
-          {picked.callFormatted && (
+          {livePicked.callFormatted && (
             <button
               type="button"
-              onClick={() => openBlipOutDialer({ number: picked.callNumber })}
+              onClick={() => openBlipOutDialer({ number: livePicked.callNumber })}
               className="inline-flex w-fit items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100"
             >
-              <Phone className="h-3 w-3" /> Call {picked.callFormatted}
+              <Phone className="h-3 w-3" /> Call {livePicked.callFormatted}
             </button>
           )}
           {showDirections && pickedDistKm != null && (
@@ -389,7 +406,7 @@ export default function StoreMap({ center, stores = [], onBrowse, mapProvider })
               {pickedDistKm < 1 ? `${Math.round(pickedDistKm * 1000)} m away` : `${pickedDistKm.toFixed(1)} km away`} · ~{Math.max(1, Math.round(pickedDistKm * 12))} min walk
             </p>
           )}
-          <div className="w-full empty:hidden"><SpecialsStrip s={picked} max={4} testid="map-card-specials" /></div>
+          <div className="w-full empty:hidden"><SpecialsStrip s={livePicked} max={4} testid="map-card-specials" /></div>
           <div className="flex w-full gap-2">
             <button
               type="button"
@@ -404,10 +421,10 @@ export default function StoreMap({ center, stores = [], onBrowse, mapProvider })
               <Navigation className="h-3.5 w-3.5" />
               {showDirections ? "Hide route" : "Directions"}
             </button>
-            <a data-testid="map-directions" href={directionsUrl(picked.lat, picked.lng)} target="_blank" rel="noreferrer" className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-[#D8CBB8] bg-white text-[#1C1915] hover:bg-[#F3EEE6]" aria-label="Open in Google Maps" title="Open in Google Maps">
+            <a data-testid="map-directions" href={directionsUrl(livePicked.lat, livePicked.lng)} target="_blank" rel="noreferrer" className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-[#D8CBB8] bg-white text-[#1C1915] hover:bg-[#F3EEE6]" aria-label="Open in Google Maps" title="Open in Google Maps">
               <ExternalLink className="h-4 w-4" />
             </a>
-            <button type="button" data-testid="map-browse" onClick={() => onBrowse(picked.id)} className="h-11 flex-1 rounded-xl border border-[#D8CBB8] bg-white px-4 text-sm font-semibold text-[#1C1915] hover:bg-[#F3EEE6]">Browse</button>
+            <button type="button" data-testid="map-browse" onClick={() => onBrowse(livePicked.id)} className="h-11 flex-1 rounded-xl border border-[#D8CBB8] bg-white px-4 text-sm font-semibold text-[#1C1915] hover:bg-[#F3EEE6]">Browse</button>
           </div>
         </div>
       )}

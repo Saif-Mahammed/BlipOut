@@ -238,6 +238,7 @@ export default function ThelaDashboard() {
 
   const seenStopIdsRef = useRef(null);
   const seenInboxUnreadRef = useRef(null);
+  const seenResIdsRef = useRef(null);
   const ringingForCallRef = useRef(false);
 
   useEffect(() => {
@@ -245,7 +246,8 @@ export default function ThelaDashboard() {
       Promise.all([
         api.thelaStopRequests().catch(() => null),
         api.getThelaInbox().catch(() => null),
-      ]).then(([stopRes, inboxRes]) => {
+        api.thelaReservations().catch(() => null),
+      ]).then(([stopRes, inboxRes, resList]) => {
         if (stopRes) {
           const nextStops = Array.isArray(stopRes) ? stopRes : Array.isArray(stopRes?.data) ? stopRes.data : [];
           if (seenStopIdsRef.current) {
@@ -273,6 +275,18 @@ export default function ThelaDashboard() {
           }
           seenInboxUnreadRef.current = nextMap;
           setInbox(nextInbox);
+        }
+        if (resList) {
+          const nextRes = Array.isArray(resList) ? resList : Array.isArray(resList?.data) ? resList.data : [];
+          if (seenResIdsRef.current) {
+            const freshRes = nextRes.filter((r) => !seenResIdsRef.current.has(r.id));
+            if (freshRes.length > 0) {
+              playBeep(784, 240);
+              toast.success(`New cart reservation from ${freshRes[0].customer_name || "Customer"}!`);
+            }
+          }
+          seenResIdsRef.current = new Set(nextRes.map((r) => r.id));
+          setReservations(nextRes);
         }
       });
     }, 5000);

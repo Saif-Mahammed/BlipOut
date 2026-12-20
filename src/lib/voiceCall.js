@@ -143,7 +143,7 @@ export async function acquireCallMedia({ video = false, facingMode = "user" } = 
     try { await ringCtx.close(); } catch { /* ignore */ }
     ringCtx = null;
   }
-  [sharedAudio, ringAudio, beepAudio].forEach((el) => {
+  [sharedAudio, ringAudio, beepAudio, ringbackAudio].forEach((el) => {
     if (!el) return;
     try {
       el.pause();
@@ -232,11 +232,97 @@ export async function acquireCallMedia({ video = false, facingMode = "user" } = 
     throw attachDiag(err);
   }
 }
+const RINGTONE_STORAGE_KEY = "blipout_ringtone";
+
+export const RINGTONE_OPTIONS = [
+  { id: "marimba", label: "Warm Marimba" },
+  { id: "chime", label: "Crystal Chime" },
+  { id: "classic", label: "Soft Classic" },
+  { id: "breeze", label: "Evening Breeze" },
+];
+
+const RINGTONE_NOTES = {
+  marimba: {
+    duration: 1.85,
+    volume: 0.56,
+    intervalMs: 2600,
+    notes: [
+      { freq: 523.25, start: 0.00, len: 0.72, decay: 4.0, gain: 0.85 },
+      { freq: 659.25, start: 0.13, len: 0.72, decay: 4.0, gain: 0.85 },
+      { freq: 783.99, start: 0.26, len: 0.82, decay: 3.6, gain: 0.90 },
+      { freq: 987.77, start: 0.39, len: 0.95, decay: 3.2, gain: 0.82 },
+      { freq: 783.99, start: 0.78, len: 0.70, decay: 4.2, gain: 0.65 },
+      { freq: 1046.50, start: 0.91, len: 0.88, decay: 3.4, gain: 0.78 },
+    ],
+  },
+  chime: {
+    duration: 1.9,
+    volume: 0.52,
+    intervalMs: 2700,
+    notes: [
+      { freq: 1046.50, start: 0.00, len: 0.85, decay: 3.4, gain: 0.82 },
+      { freq: 783.99, start: 0.16, len: 0.82, decay: 3.6, gain: 0.78 },
+      { freq: 880.00, start: 0.34, len: 0.85, decay: 3.5, gain: 0.85 },
+      { freq: 1174.66, start: 0.52, len: 1.15, decay: 2.9, gain: 0.86 },
+      { freq: 1046.50, start: 0.98, len: 0.88, decay: 3.2, gain: 0.72 },
+    ],
+  },
+  classic: {
+    duration: 1.65,
+    volume: 0.44,
+    intervalMs: 2800,
+    notes: [
+      { freq: 440.00, start: 0.00, len: 0.38, decay: 1.6, gain: 0.72 },
+      { freq: 554.37, start: 0.00, len: 0.38, decay: 1.6, gain: 0.58 },
+      { freq: 440.00, start: 0.48, len: 0.42, decay: 1.5, gain: 0.74 },
+      { freq: 554.37, start: 0.48, len: 0.42, decay: 1.5, gain: 0.60 },
+      { freq: 659.25, start: 0.98, len: 0.58, decay: 2.8, gain: 0.56 },
+    ],
+  },
+  breeze: {
+    duration: 1.95,
+    volume: 0.54,
+    intervalMs: 2800,
+    notes: [
+      { freq: 392.00, start: 0.00, len: 0.82, decay: 3.5, gain: 0.84 },
+      { freq: 493.88, start: 0.18, len: 0.82, decay: 3.5, gain: 0.82 },
+      { freq: 587.33, start: 0.36, len: 0.86, decay: 3.3, gain: 0.86 },
+      { freq: 783.99, start: 0.54, len: 1.05, decay: 2.9, gain: 0.88 },
+      { freq: 659.25, start: 0.92, len: 0.85, decay: 3.3, gain: 0.72 },
+      { freq: 587.33, start: 1.14, len: 0.78, decay: 3.8, gain: 0.65 },
+    ],
+  },
+};
+
+export function getSelectedRingtone() {
+  try {
+    const saved = localStorage.getItem(RINGTONE_STORAGE_KEY);
+    if (saved && RINGTONE_NOTES[saved]) return saved;
+  } catch { /* ignore */ }
+  return "marimba";
+}
+
+export function setSelectedRingtone(id) {
+  const safe = RINGTONE_NOTES[id] ? id : "marimba";
+  try { localStorage.setItem(RINGTONE_STORAGE_KEY, safe); } catch { /* ignore */ }
+  if (ringUrl && ringUrlMap[safe] !== ringUrl) {
+    ringUrl = ringUrlMap[safe] || null;
+    if (ringAudio && ringUrl) {
+      ringAudio.src = ringUrl;
+    }
+  }
+  return safe;
+}
+
+const ringUrlMap = {};
 let ringAudio = null;
 let ringUrl = null;
 let beepAudio = null;
 let beepUrl = null;
+let ringbackAudio = null;
+let ringbackUrl = null;
 let ringTimer = null;
+let ringbackTimer = null;
 let ringCtx = null;
 
 function createMelodyWavUrl(notes, durationSec = 1.6, volume = 0.52) {
@@ -284,21 +370,52 @@ function createMelodyWavUrl(notes, durationSec = 1.6, volume = 0.52) {
   return URL.createObjectURL(new Blob([buffer], { type: "audio/wav" }));
 }
 
+function getRingtoneUrl(id) {
+  const safe = RINGTONE_NOTES[id] ? id : "marimba";
+  if (!ringUrlMap[safe]) {
+    const preset = RINGTONE_NOTES[safe];
+    ringUrlMap[safe] = createMelodyWavUrl(preset.notes, preset.duration, preset.volume);
+  }
+  return ringUrlMap[safe];
+}
+
+function createSoftRingbackUrl() {
+  const sampleRate = 22050;
+  const durationSec = 0.95;
+  const numSamples = Math.floor(sampleRate * durationSec);
+  const buffer = new ArrayBuffer(44 + numSamples * 2);
+  const view = new DataView(buffer);
+  const writeStr = (offset, str) => {
+    for (let i = 0; i < str.length; i += 1) view.setUint8(offset + i, str.charCodeAt(i));
+  };
+  writeStr(0, "RIFF");
+  view.setUint32(4, 36 + numSamples * 2, true);
+  writeStr(8, "WAVE");
+  writeStr(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, "data");
+  view.setUint32(40, numSamples * 2, true);
+  for (let i = 0; i < numSamples; i += 1) {
+    const t = i / sampleRate;
+    const env = Math.min(1, t / 0.05) * Math.min(1, (durationSec - t) / 0.1);
+    const tone = 0.72 * Math.sin(2 * Math.PI * 425 * t) + 0.28 * Math.sin(2 * Math.PI * 400 * t);
+    view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, tone * env * 0.22)) * 32767, true);
+  }
+  return URL.createObjectURL(new Blob([buffer], { type: "audio/wav" }));
+}
+
 function ensureAlertAudio() {
   if (typeof URL === "undefined" || !URL.createObjectURL) return;
-  if (!ringUrl) {
-    // Warm modern BlipOut marimba ringtone (Fmaj9 airy chime)
-    ringUrl = createMelodyWavUrl([
-      { freq: 523.25, start: 0.00, len: 0.72, decay: 4.0, gain: 0.85 }, // C5
-      { freq: 659.25, start: 0.13, len: 0.72, decay: 4.0, gain: 0.85 }, // E5
-      { freq: 783.99, start: 0.26, len: 0.82, decay: 3.6, gain: 0.90 }, // G5
-      { freq: 987.77, start: 0.39, len: 0.95, decay: 3.2, gain: 0.82 }, // B5
-      { freq: 783.99, start: 0.78, len: 0.70, decay: 4.2, gain: 0.65 }, // G5 echo
-      { freq: 1046.50, start: 0.91, len: 0.88, decay: 3.4, gain: 0.78 }, // C6 resolve
-    ], 1.85, 0.56);
-  }
+  const chosenId = getSelectedRingtone();
+  ringUrl = getRingtoneUrl(chosenId);
   if (!ringAudio && ringUrl) ringAudio = new Audio(ringUrl);
-  if (ringAudio && !ringAudio.getAttribute("src") && ringUrl) ringAudio.src = ringUrl;
+  if (ringAudio && ringUrl && ringAudio.getAttribute("src") !== ringUrl) ringAudio.src = ringUrl;
 
   if (!beepUrl) {
     // Soft two-note notification chime (G5 -> C6)
@@ -309,6 +426,25 @@ function ensureAlertAudio() {
   }
   if (!beepAudio && beepUrl) beepAudio = new Audio(beepUrl);
   if (beepAudio && !beepAudio.getAttribute("src") && beepUrl) beepAudio.src = beepUrl;
+
+  if (!ringbackUrl) ringbackUrl = createSoftRingbackUrl();
+  if (!ringbackAudio && ringbackUrl) ringbackAudio = new Audio(ringbackUrl);
+  if (ringbackAudio && !ringbackAudio.getAttribute("src") && ringbackUrl) ringbackAudio.src = ringbackUrl;
+}
+
+export function previewRingtone(id) {
+  try {
+    const safe = setSelectedRingtone(id);
+    ensureAlertAudio();
+    if (ringAudio) {
+      ringAudio.pause();
+      ringAudio.src = getRingtoneUrl(safe);
+      ringAudio.muted = false;
+      ringAudio.currentTime = 0;
+      ringAudio.volume = 0.9;
+      ringAudio.play().catch(() => null);
+    }
+  } catch { /* ignore */ }
 }
 
 function primeAudioEl(el) {
@@ -332,6 +468,7 @@ export function unlockVoiceAudio() {
   ensureAlertAudio();
   primeAudioEl(beepAudio);
   primeAudioEl(ringAudio);
+  primeAudioEl(ringbackAudio);
 }
 
 export function stopAiVoice() {
@@ -378,9 +515,41 @@ export function playBeep() {
   } catch { /* ignore */ }
 }
 
+export function stopRingback() {
+  if (ringbackTimer) {
+    clearInterval(ringbackTimer);
+    ringbackTimer = null;
+  }
+  if (ringbackAudio) {
+    try {
+      ringbackAudio.pause();
+      ringbackAudio.currentTime = 0;
+    } catch { /* ignore */ }
+  }
+}
+
+export function playRingback() {
+  stopRingback();
+  ensureAlertAudio();
+  const pulse = () => {
+    try {
+      if (ringbackAudio) {
+        ringbackAudio.muted = false;
+        ringbackAudio.currentTime = 0;
+        ringbackAudio.volume = 0.85;
+        ringbackAudio.play().catch(() => null);
+      }
+    } catch { /* ignore */ }
+  };
+  pulse();
+  ringbackTimer = setInterval(pulse, 3000);
+}
+
 export function startRingtone() {
   stopRingtone();
+  stopRingback();
   ensureAlertAudio();
+  const preset = RINGTONE_NOTES[getSelectedRingtone()] || RINGTONE_NOTES.marimba;
 
   const playPulse = () => {
     try {
@@ -395,7 +564,7 @@ export function startRingtone() {
   };
 
   playPulse();
-  ringTimer = setInterval(playPulse, 2600);
+  ringTimer = setInterval(playPulse, preset.intervalMs);
 }
 
 export async function playOpenAiVoice(text, { lang = "en", onStart, onEnd } = {}) {

@@ -308,7 +308,7 @@ export default function ThelaChatCallModal({
         <div className="flex items-center justify-between border-b border-[#d8c7b8]/70 bg-white px-5 py-4">
           <div className="min-w-0">
             <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#7b6558]">
-              {mode === "vendor" ? "Customer Chat & Call" : kind === "store" ? "Direct Store Chat & Call" : "Direct Street Cart Chat"}
+              {mode === "vendor" ? "Customer Chat" : kind === "store" ? "Direct Store Chat" : "Direct Street Cart Chat"}
             </p>
             <h3 className="truncate text-base font-bold text-[#1c1915]">{peerName}</h3>
           </div>
@@ -318,10 +318,10 @@ export default function ThelaChatCallModal({
                 type="button"
                 onClick={startVoiceCall}
                 className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-[#1c1915] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#332d26]"
-                aria-label="Start voice call"
+                aria-label="Open BlipOut Phone Dialer"
               >
                 <Phone className="size-3.5" />
-                Voice Call
+                Dial
               </button>
             ) : null}
             <button
@@ -411,7 +411,7 @@ export default function ThelaChatCallModal({
             <div className="flex h-full flex-col items-center justify-center text-center">
               <p className="text-sm font-semibold text-[#1c1915]">No messages yet</p>
               <p className="mt-1 max-w-xs text-xs text-[#7b6558]">
-                Ask about today&apos;s fresh stock, prices, or tap Voice Call above to speak directly.
+                Ask about today&apos;s fresh stock, prices, or tap Dial above to call via BlipOut Phone.
               </p>
             </div>
           ) : (

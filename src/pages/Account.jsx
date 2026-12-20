@@ -10,6 +10,7 @@ import {
   Globe,
   LogOut,
   MapPin,
+  Music2,
   Package,
   Phone,
   RadioTower,
@@ -25,6 +26,7 @@ import { useShop } from "@/context/ShopContext";
 import { inr, pickUser } from "@/lib/normalize";
 import { api, errorMessage } from "@/lib/api";
 import { ARIA_CALL_FORMATTED, SUPPORTED_LANGUAGES, getSavedLanguage, setSavedLanguage, subscribeLanguage } from "@/lib/languages";
+import { RINGTONE_OPTIONS, getSelectedRingtone, previewRingtone } from "@/lib/voiceCall";
 import { Monogram, Btn } from "@/components/Primitives";
 import BlipOutDialerModal from "@/components/BlipOutDialerModal";
 
@@ -47,6 +49,7 @@ export default function Account() {
   const [copiedNum, setCopiedNum] = useState(false);
   const [dialerOpen, setDialerOpen] = useState(false);
   const [appLang, setAppLang] = useState(() => getSavedLanguage("en"));
+  const [ringtoneId, setRingtoneId] = useState(() => getSelectedRingtone());
 
   useEffect(() => subscribeLanguage((next) => setAppLang(next)), []);
   useEffect(() => {
@@ -186,6 +189,27 @@ export default function Account() {
                 {l.label}
               </button>
             ))}
+          </div>
+          <div className="mt-4 border-t border-[#EDE6DA] pt-3.5">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#7C5E3C]">
+              <Music2 className="h-3.5 w-3.5" /> Call Ringtone
+            </div>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {RINGTONE_OPTIONS.map((rt) => (
+                <button
+                  key={rt.id}
+                  type="button"
+                  onClick={() => {
+                    setRingtoneId(rt.id);
+                    previewRingtone(rt.id);
+                    toast.success(`Ringtone set to ${rt.label}`);
+                  }}
+                  className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${ringtoneId === rt.id ? "bg-emerald-700 text-white" : "border border-[#E5DDD0] bg-[#FAF7F2] text-[#5C5347] hover:bg-[#F3EEE6]"}`}
+                >
+                  {rt.label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       </div>
