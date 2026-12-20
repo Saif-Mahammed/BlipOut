@@ -75,7 +75,7 @@ router.post("/checkout", requireRole(ROLES.CUSTOMER, ROLES.ADMIN), asyncHandler(
 }));
 router.post(
   "/:orderId/verify-delivery-otp",
-  requireRole(ROLES.STORE_OWNER),
+  requireRole(ROLES.STORE_OWNER, ROLES.LOCAL_MOBILITY_PROVIDER, ROLES.ADMIN),
   createRateLimiter({ prefix: "delivery-otp-verify", max: 10, windowMs: 15 * 60 * 1000, keyBy: "user", requireRedis: process.env.NODE_ENV === "production" }),
   validate({ body: deliveryOtpSchema }),
   asyncHandler(postVerifyDeliveryOtp),

@@ -1688,24 +1688,33 @@ export async function getBuyerDeliveryOtp(client, { orderId, buyerId }) {
 
 export async function verifyDeliveryOtp(client, { actor, orderId, otp }) {
   const result = await client.query(
-    `select o.*, s.owner_user_id
-     from orders o join stores s on s.id = o.store_id
+    `select o.*, s.owner_user_id, dp.user_id as delivery_partner_user_id
+     from orders o
+     join stores s on s.id = o.store_id
+     left join delivery_partners dp on dp.id = o.delivery_partner_id
      where o.id = $1 and o.deleted_at is null
      for update of o`,
     [orderId],
   );
   const order = result.rows[0];
   if (!order) throw new AppError("Order not found.", 404, "ORDER_NOT_FOUND");
-  if (actor?.profile?.default_role !== ROLES.STORE_OWNER
-      || String(order.owner_user_id) !== String(actor.profile.id)) {
-    throw new AppError("Only this verified store owner can confirm delivery.", 403, "DELIVERY_OTP_FORBIDDEN");
+  const actorRole = actor?.profile?.default_role;
+  const isVerifiedStoreOwner = actorRole === ROLES.STORE_OWNER
+    && String(order.owner_user_id) === String(actor.profile.id);
+  const isAssignedDeliveryPartner = actorRole === ROLES.LOCAL_MOBILITY_PROVIDER
+    && order.delivery_partner_user_id
+    && String(order.delivery_partner_user_id) === String(actor.profile.id);
+  if (!isVerifiedStoreOwner && !isAssignedDeliveryPartner) {
+    throw new AppError("Only this store owner or assigned delivery partner can confirm delivery.", 403, "DELIVERY_OTP_FORBIDDEN");
   }
-  await assertSellerStoreVerified(client, { actor, storeId: order.store_id });
+  if (isVerifiedStoreOwner) {
+    await assertSellerStoreVerified(client, { actor, storeId: order.store_id });
+  }
   if (order.status === ORDER_STATUS.DELIVERED && order.protection_state === "DELIVERED") {
     return { order, duplicate: true };
   }
   const awaitingConfirmation = order.fulfillment_type === "store_delivery"
-    ? order.status === ORDER_STATUS.STORE_HANDOFF
+    ? [ORDER_STATUS.STORE_HANDOFF, "out_for_delivery"].includes(order.status)
     : order.fulfillment_type === "pickup" && order.status === ORDER_STATUS.READY_FOR_PICKUP;
   if (!awaitingConfirmation || order.protection_state !== "OUT_FOR_DELIVERY") {
     throw new AppError("This order is not awaiting delivery confirmation.", 409, "DELIVERY_NOT_AWAITING_CONFIRMATION");

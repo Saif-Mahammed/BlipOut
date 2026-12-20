@@ -31,6 +31,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
+import { openRazorpay } from "@/lib/razorpay";
 import { ARIA_CALL_FORMATTED, ARIA_CALL_NUMBER } from "@/lib/languages";
 import {
   RINGTONE_OPTIONS,
@@ -96,6 +97,12 @@ function formatTimer(sec) {
 export default function BlipOutDialerModal({ open, onClose, initialIncomingCall = null, initialNumber = null }) {
   const [tab, setTab] = useState("dial"); // dial | directory | recent
   const [myNumber, setMyNumber] = useState("");
+  const [matrixCode, setMatrixCode] = useState("");
+  const [canRotate, setCanRotate] = useState(false);
+  const [hideRecent, setHideRecent] = useState(false);
+  const [hasCallPass, setHasCallPass] = useState(false);
+  const [rotatingNum, setRotatingNum] = useState(false);
+  const [buyingPass, setBuyingPass] = useState(false);
   const [history, setHistory] = useState([]);
   const [directory, setDirectory] = useState([]);
   const [dirSearch, setDirSearch] = useState("");
@@ -155,6 +162,11 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
     try {
       const info = await api.myCallInfo();
       setMyNumber(info?.formatted || formatNumber(info?.callNumber));
+      setMatrixCode(info?.matrixCode || "");
+      setCanRotate(Boolean(info?.canRotate));
+      setHideRecent(Boolean(info?.hideRecent));
+      setHasCallPass(Boolean(info?.hasActiveCallPass));
+      if (info?.hideRecent) setTab((t) => (t === "recent" ? "dial" : t));
       setHistory(Array.isArray(info?.history) ? info.history : []);
       const me = await api.session().catch(() => null);
       myUserIdRef.current = me?.profile?.id || me?.id || null;
@@ -162,6 +174,45 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
       setLoadingInfo(false);
     }
   }, []);
+
+  const rotateMyNumber = async () => {
+    if (!canRotate || rotatingNum) return;
+    setRotatingNum(true);
+    try {
+      const res = await api.rotateCallNumber();
+      if (res?.formatted) {
+        setMyNumber(res.formatted);
+        if (res.matrixCode) setMatrixCode(res.matrixCode);
+        toast.success(`New BlipOut number: ${res.formatted} (previous saved safely)`);
+      }
+    } catch (err) {
+      toast.error(callErrorMessage(err));
+    } finally {
+      setRotatingNum(false);
+    }
+  };
+
+  const buyCallPass = async () => {
+    if (buyingPass) return;
+    setBuyingPass(true);
+    try {
+      const order = await api.createCallPassOrder();
+      const payment = await openRazorpay(order, {
+        description: "BlipOut 7-Day Call Pass (up to 50 same-role calls/day)",
+      });
+      await api.verifyCallPass(payment);
+      setHasCallPass(true);
+      toast.success("₹29 / 7-day Call Pass activated!");
+      loadInfo();
+      if (digits.replace(/\D/g, "").length === 8) {
+        api.lookupCallNumber(digits.replace(/\D/g, "")).then(setLookup).catch(() => null);
+      }
+    } catch (err) {
+      if (err?.message !== "Payment cancelled") toast.error(callErrorMessage(err));
+    } finally {
+      setBuyingPass(false);
+    }
+  };
 
   const loadDirectory = useCallback(async () => {
     setLoadingDir(true);
@@ -918,9 +969,27 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                       <button type="button" onClick={shareMyNumber} aria-label="Share number" className="grid h-6 w-6 place-items-center rounded-full bg-white/10 text-[#D8CBB8] hover:bg-white/20">
                         <Share2 className="h-3 w-3" />
                       </button>
+                      {canRotate && (
+                        <button
+                          type="button"
+                          onClick={rotateMyNumber}
+                          disabled={rotatingNum}
+                          title="Rotate to a fresh BlipOut number (old numbers stay archived)"
+                          aria-label="Rotate BlipOut number"
+                          className="grid h-6 w-6 place-items-center rounded-full bg-white/10 text-[#D8CBB8] hover:bg-white/20 disabled:opacity-40"
+                        >
+                          <RefreshCw className={`h-3 w-3 ${rotatingNum ? "animate-spin" : ""}`} />
+                        </button>
+                      )}
                     </>
                   )}
                 </div>
+                {matrixCode && (
+                  <p className="mt-0.5 font-mono text-[9px] text-white/45">
+                    {canRotate ? `Matrix ${matrixCode}` : `Fixed store number · ${matrixCode}`}
+                    {hasCallPass ? " · Pass Active" : ""}
+                  </p>
+                )}
               </div>
               <div className="flex items-center gap-1.5">
                 {inCall && (
@@ -1133,7 +1202,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
             ) : (
               <>
                 {/* Tabs */}
-                <div className="grid grid-cols-3 border-b border-white/10 text-xs font-semibold">
+                <div className={`grid border-b border-white/10 text-xs font-semibold ${hideRecent ? "grid-cols-2" : "grid-cols-3"}`}>
                   <button
                     type="button"
                     onClick={() => setTab("dial")}
@@ -1148,18 +1217,20 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                   >
                     <Store className="h-3.5 w-3.5" /> Directory
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => { setTab("recent"); loadInfo(); }}
-                    className={`flex items-center justify-center gap-1.5 py-2.5 ${tab === "recent" ? "border-b-2 border-[#D8CBB8] text-white" : "text-white/60"}`}
-                  >
-                    <Clock className="h-3.5 w-3.5" /> Recent
-                    {missedCount > 0 && (
-                      <span className="rounded-full bg-rose-600 px-1.5 py-0 text-[10px] font-bold text-white">
-                        {missedCount}
-                      </span>
-                    )}
-                  </button>
+                  {!hideRecent && (
+                    <button
+                      type="button"
+                      onClick={() => { setTab("recent"); loadInfo(); }}
+                      className={`flex items-center justify-center gap-1.5 py-2.5 ${tab === "recent" ? "border-b-2 border-[#D8CBB8] text-white" : "text-white/60"}`}
+                    >
+                      <Clock className="h-3.5 w-3.5" /> Recent
+                      {missedCount > 0 && (
+                        <span className="rounded-full bg-rose-600 px-1.5 py-0 text-[10px] font-bold text-white">
+                          {missedCount}
+                        </span>
+                      )}
+                    </button>
+                  )}
                 </div>
 
                 {micIssue && (
@@ -1281,18 +1352,34 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                       </p>
                       {lookingUp && <p className="mt-0.5 flex items-center gap-1 text-[11px] text-[#D8CBB8]"><Loader2 className="h-3 w-3 animate-spin" /> Finding user…</p>}
                       {!lookingUp && lookup && (
-                        <div className="mt-0.5 flex items-center gap-2">
-                          <p className="text-xs font-semibold text-emerald-300">
-                            {lookup.name} · {lookup.roleLabel}
-                          </p>
-                          {!lookup.isAria && (
+                        <div className="mt-0.5 flex flex-col items-center gap-1">
+                          <div className="flex items-center gap-2">
+                            <p className={`text-xs font-semibold ${lookup.canCall === false ? "text-amber-300" : "text-emerald-300"}`}>
+                              {lookup.name} · {lookup.roleLabel}
+                              {typeof lookup.remainingCalls === "number" && lookup.canCall !== false ? ` · ${lookup.remainingCalls} left` : ""}
+                            </p>
+                            {!lookup.isAria && (
+                              <button
+                                type="button"
+                                onClick={() => toggleFavorite(lookup)}
+                                aria-label={isFavorite(lookup.callNumber) ? "Remove favorite" : "Save favorite"}
+                                className="text-amber-300 hover:text-amber-200"
+                              >
+                                <Star className={`h-3.5 w-3.5 ${isFavorite(lookup.callNumber) ? "fill-current" : ""}`} />
+                              </button>
+                            )}
+                          </div>
+                          {lookup.canCall === false && lookup.reason && (
+                            <p className="max-w-xs text-center text-[10px] leading-snug text-amber-200/90">{lookup.reason}</p>
+                          )}
+                          {lookup.requiresPass && (
                             <button
                               type="button"
-                              onClick={() => toggleFavorite(lookup)}
-                              aria-label={isFavorite(lookup.callNumber) ? "Remove favorite" : "Save favorite"}
-                              className="text-amber-300 hover:text-amber-200"
+                              onClick={buyCallPass}
+                              disabled={buyingPass}
+                              className="mt-0.5 rounded-full bg-amber-400 px-3 py-1 text-[10px] font-bold text-[#1C1915] hover:bg-amber-300 disabled:opacity-50"
                             >
-                              <Star className={`h-3.5 w-3.5 ${isFavorite(lookup.callNumber) ? "fill-current" : ""}`} />
+                              {buyingPass ? "Opening Razorpay…" : "Unlock ₹29 / 7-Day Call Pass"}
                             </button>
                           )}
                         </div>
@@ -1330,7 +1417,8 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                       <button
                         type="button"
                         onClick={() => placeCall(digits, "video")}
-                        disabled={digits.replace(/\D/g, "").length !== 8}
+                        disabled={digits.replace(/\D/g, "").length !== 8 || (lookup && !lookup.canVideo)}
+                        title={lookup && !lookup.canVideo ? "Video calls are only available with live Street Carts (Thelas)" : "Start video call"}
                         className="flex h-12 items-center justify-center gap-1.5 rounded-full bg-indigo-600 text-xs font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-40"
                       >
                         <Video className="h-4 w-4" /> Video
@@ -1338,7 +1426,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                       <button
                         type="button"
                         onClick={() => placeCall(digits, "audio")}
-                        disabled={digits.replace(/\D/g, "").length !== 8}
+                        disabled={digits.replace(/\D/g, "").length !== 8 || (lookup && lookup.canCall === false)}
                         className="flex h-12 items-center justify-center gap-1.5 rounded-full bg-emerald-600 text-xs font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-40"
                       >
                         <Phone className="h-4 w-4" /> Voice
@@ -1431,9 +1519,11 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                             <button type="button" onClick={() => placeCall(item.callNumber, "audio")} className="grid h-8 w-8 place-items-center rounded-full bg-emerald-600/85 text-white hover:bg-emerald-600" aria-label={`Voice call ${item.name}`}>
                               <Phone className="h-3.5 w-3.5" />
                             </button>
-                            <button type="button" onClick={() => placeCall(item.callNumber, "video")} className="grid h-8 w-8 place-items-center rounded-full bg-indigo-600/85 text-white hover:bg-indigo-600" aria-label={`Video call ${item.name}`}>
-                              <Video className="h-3.5 w-3.5" />
-                            </button>
+                            {item.isThela && (
+                              <button type="button" onClick={() => placeCall(item.callNumber, "video")} className="grid h-8 w-8 place-items-center rounded-full bg-indigo-600/85 text-white hover:bg-indigo-600" aria-label={`Video call ${item.name}`}>
+                                <Video className="h-3.5 w-3.5" />
+                              </button>
+                            )}
                           </div>
                         </div>
                       ))}
