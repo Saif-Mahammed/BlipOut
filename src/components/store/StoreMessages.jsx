@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { MessageCircleQuestion, MessageSquare, Send, CheckCircle2, Clock, Phone } from "lucide-react";
+import { MessageCircleQuestion, MessageSquare, Send, CheckCircle2, Clock } from "lucide-react";
 import { api, errorMessage } from "@/lib/api";
 import { Panel, when } from "@/components/Dash";
 import { Btn, EmptyState, ErrorState } from "@/components/Primitives";
@@ -28,14 +28,14 @@ export default function StoreMessages({ storeId, inquiries, chatThreads = [], on
   return (
     <div className="space-y-4">
       <Panel
-        title={<span className="flex items-center gap-2"><Phone className="h-4 w-4 text-[#7C5E3C]" />Direct Calls &amp; Live Chat</span>}
-        meta="Answer customer calls or reply directly"
+        title={<span className="flex items-center gap-2"><MessageSquare className="h-4 w-4 text-[#7C5E3C]" />Active Order Chats</span>}
+        meta="Only customers with an active or recent (7-day) order · outbound calling disabled"
       >
         {!chatThreads.length ? (
           <div className="p-4">
             <EmptyState
-              title="No live calls or chats yet"
-              text="When a customer taps Chat / Call Store on your store page, their thread appears here."
+              title="No active order chats"
+              text="Threads appear here only for customers with an active or recent (7-day) order."
             />
           </div>
         ) : (
@@ -43,9 +43,9 @@ export default function StoreMessages({ storeId, inquiries, chatThreads = [], on
             {chatThreads.map((thread) => (
               <div key={thread.customer_user_id} className="flex items-center justify-between gap-3 px-5 py-3.5">
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-[#1C1915]">{thread.customer_name || "Customer"}</p>
+                  <p className="truncate text-sm font-semibold text-[#1C1915]">{thread.customer_name || "Order Customer"}</p>
                   <p className="truncate text-xs text-[#6B6156]">
-                    {thread.message_text || (thread.message_type?.startsWith("call_") ? "Voice call activity" : "New message")}
+                    {thread.message_text || (thread.message_type?.startsWith("call_") ? "Order call activity" : "New message")}
                     {thread.created_at ? ` · ${when(thread.created_at)}` : ""}
                   </p>
                 </div>
@@ -55,8 +55,7 @@ export default function StoreMessages({ storeId, inquiries, chatThreads = [], on
                   className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-[#1C1915] px-4 text-xs font-semibold text-[#FAF7F2] hover:bg-[#332D26]"
                 >
                   <MessageSquare className="h-3.5 w-3.5" />
-                  <Phone className="h-3.5 w-3.5" />
-                  Open
+                  Chat
                 </button>
               </div>
             ))}

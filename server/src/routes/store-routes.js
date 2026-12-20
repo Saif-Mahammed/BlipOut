@@ -426,7 +426,7 @@ router.get("/:storeId/owner-messages", requireRole(ROLES.STORE_OWNER, ROLES.ADMI
   const { rows } = await query(
     `select distinct on (m.customer_user_id)
             m.customer_user_id,
-            coalesce(nullif(c.full_name, ''), 'Customer') as customer_name,
+            'Order Customer' as customer_name,
             m.message_type,
             m.message_text,
             m.sender_role,
@@ -457,8 +457,23 @@ router.get("/:storeId/owner-messages", requireRole(ROLES.STORE_OWNER, ROLES.ADMI
                  )
             ) as has_active_call
        from store_messages m
-       join profiles c on c.id = m.customer_user_id
       where m.store_id = $1
+        and exists (
+          select 1
+            from orders o
+           where o.store_id = $1
+             and o.user_id = m.customer_user_id
+             and o.deleted_at is null
+             and o.status not in ('cancelled', 'delivery_failed', 'returned')
+             and (
+               o.payment_status = 'paid'
+               or o.status in ('confirmed', 'accepted', 'preparing', 'ready_for_pickup', 'store_handoff', 'out_for_delivery', 'delivered', 'disputed')
+             )
+             and (
+               o.status in ('pending', 'confirmed', 'accepted', 'preparing', 'ready_for_pickup', 'store_handoff', 'out_for_delivery', 'disputed')
+               or (o.status = 'delivered' and coalesce(o.delivered_at, o.updated_at) > now() - interval '7 days')
+             )
+        )
       order by m.customer_user_id, m.created_at desc`,
     [store.id],
   );
@@ -468,6 +483,15 @@ router.get("/:storeId/owner-messages", requireRole(ROLES.STORE_OWNER, ROLES.ADMI
 
 router.get("/:storeId/owner-messages/:customerUserId", requireRole(ROLES.STORE_OWNER, ROLES.ADMIN), asyncHandler(async (req, res) => {
   const store = await assertStoreOwner(req, req.params.storeId);
+  if (req.auth.profile.default_role !== ROLES.ADMIN) {
+    const linkedOrder = await findEligibleStoreOrder(query, {
+      customerId: req.params.customerUserId,
+      storeId: store.id,
+    });
+    if (!linkedOrder) {
+      throw new AppError("Direct chat is only available for customers with an active or recent (7-day) order.", 403, "STORE_ORDER_REQUIRED");
+    }
+  }
   const { rows } = await query(
     `select *
        from (
