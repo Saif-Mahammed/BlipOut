@@ -14,6 +14,7 @@ import { withTransaction } from "../db/transaction.js";
 import { debitWallet } from "../services/wallet-service.js";
 import { ROLES, WALLET_TRANSACTION_TYPE } from "../config/constants.js";
 import { AppError } from "../utils/app-error.js";
+import { sendTelegramMessage } from "../services/telegram-service.js";
 
 const router = Router();
 
@@ -48,14 +49,15 @@ router.post(
     }
 
     const amount = Number(req.body?.amount);
-    const method = String(req.body?.method || "upi").trim().toLowerCase();
-    const accountDetail = String(req.body?.accountDetail || "").trim();
+    const rawMethod = String(req.body?.method || "upi").trim().toLowerCase();
+    const method = rawMethod === "bank" ? "bank" : "upi";
+    const accountDetail = String(req.body?.accountDetail || "").trim().slice(0, 160);
 
     if (!Number.isFinite(amount) || amount < 10) {
       throw new AppError("Minimum withdrawal is ₹10.", 400, "WITHDRAWAL_MIN_NOT_MET");
     }
-    if (!accountDetail) {
-      throw new AppError("Bank account / UPI ID is required for withdrawal.", 400, "WITHDRAWAL_ACCOUNT_REQUIRED");
+    if (accountDetail.length < 5) {
+      throw new AppError("Enter a valid UPI ID or bank account + IFSC.", 400, "WITHDRAWAL_ACCOUNT_REQUIRED");
     }
 
     const txn = await withTransaction(async (client) => {
@@ -82,6 +84,10 @@ router.post(
       );
       return debitResult;
     });
+
+    void sendTelegramMessage(
+      `💸 *Withdrawal Request*\n• User: ${req.auth.profile.full_name || "Seller"} (\`${req.auth.profile.default_role}\`)\n• Amount: ₹${amount.toFixed(2)}\n• Method: \`${method.toUpperCase()}\`\n• To: \`${accountDetail.replace(/[`*_]/g, "")}\`\n• Txn: \`${txn.transaction.id}\``,
+    ).catch(() => null);
 
     res.status(201).json({
       success: true,

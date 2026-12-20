@@ -270,7 +270,7 @@ export async function listPublicStores(client, filters = {}) {
       registeredAddress: [store.address_line_1, store.locality_name, store.city, store.state].filter(Boolean).join(", "),
       customerCarePhone: store.support_phone || null,
       customerCareEmail: store.support_email || null,
-      returnPolicy: store.return_policy || "Contact the store before ordering to confirm its return and cancellation terms.",
+      returnPolicy: store.return_policy || "Return and cancellation terms can be confirmed with the store once your order is placed.",
       fulfillmentTerms: "The independent store is responsible for order preparation and any pickup or delivery it chooses to offer.",
     },
   }));

@@ -605,7 +605,7 @@ export async function previewOrder(client, { actor, input }) {
       registeredAddress: [store.address_line_1, store.address_line_2, store.locality_name, store.city, store.state, store.pincode].filter(Boolean).join(", "),
       customerCarePhone: store.support_phone || store.phone || null,
       customerCareEmail: store.support_email || store.email || null,
-      returnPolicy: store.return_policy || "Contact the store before ordering to confirm its return and cancellation terms.",
+      returnPolicy: store.return_policy || "Return and cancellation terms can be confirmed with the store once your order is placed.",
       fulfillmentTerms: "The independent store handles preparation and any pickup or delivery it chooses to offer.",
     },
     subtotal,

@@ -15,7 +15,16 @@ import {
   setSavedLanguage,
   subscribeLanguage,
 } from "@/lib/languages";
-import { playOpenAiVoice, registerSpeechRec, stopAiVoice, unlockVoiceAudio } from "@/lib/voiceCall";
+import {
+  ARIA_VOICE_OPTIONS,
+  getSelectedAriaVoice,
+  playOpenAiVoice,
+  registerSpeechRec,
+  setSelectedAriaVoice,
+  stopAiVoice,
+  subscribeAriaVoice,
+  unlockVoiceAudio,
+} from "@/lib/voiceCall";
 
 const SESSION_KEY = "blipout_chat_session";
 const HIST_KEY = "blipout_chat_history";
@@ -41,6 +50,7 @@ export default function BlipChat() {
   const [busy, setBusy] = useState(false);
   const [voiceOn, setVoiceOn] = useState(true);
   const [chatLang, setChatLang] = useState(() => getSavedLanguage(region.lang));
+  const [ariaVoice, setAriaVoice] = useState(() => getSelectedAriaVoice());
   const [callOpen, setCallOpen] = useState(false);
   const [listening, setListening] = useState(false);
   const recRef = useRef(null);
@@ -48,6 +58,7 @@ export default function BlipChat() {
 
   useEffect(() => { localStorage.setItem(SESSION_KEY, session); }, [session]);
   useEffect(() => subscribeLanguage((next) => setChatLang(next)), []);
+  useEffect(() => subscribeAriaVoice((next) => setAriaVoice(next)), []);
   useEffect(() => { localStorage.setItem(HIST_KEY, JSON.stringify(msgs.slice(-40))); end.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs, busy]);
   useEffect(() => {
     if (!open) return undefined;
@@ -137,7 +148,36 @@ export default function BlipChat() {
                   {l.label}
                 </button>
               ))}
-              <span className="ml-auto text-[10px] text-[#6B6156]">{copy.locked}</span>
+              <select
+                aria-label="Aria voice"
+                value={ariaVoice}
+                onChange={(e) => {
+                  const next = setSelectedAriaVoice(e.target.value);
+                  setAriaVoice(next);
+                  unlockVoiceAudio();
+                  if (voiceOn && isAuthed) {
+                    const sample = chatLang === "te"
+                      ? "నమస్కారం! నేను ఆరియా."
+                      : chatLang === "hi"
+                        ? "नमस्ते! मैं आर्या हूँ।"
+                        : chatLang === "ur"
+                          ? "السلام علیکم! میں آریا ہوں۔"
+                          : chatLang === "ta"
+                            ? "வணக்கம்! நான் ஆரியா."
+                            : chatLang === "kn"
+                              ? "ನಮಸ್ಕಾರ! ನಾನು ಆರಿಯಾ."
+                              : chatLang === "ml"
+                                ? "നമസ്കാരം! ഞാൻ ആരിയയാണ്."
+                                : "Hi! I am Aria.";
+                    playOpenAiVoice(sample, { lang: chatLang, voice: next });
+                  }
+                }}
+                className="ml-auto h-7 rounded-full border border-[#D8CBB8] bg-white px-2 text-[11px] font-semibold text-[#1C1915] outline-none"
+              >
+                {ARIA_VOICE_OPTIONS.map((v) => (
+                  <option key={v.id} value={v.id}>{v.label} · {v.hint}</option>
+                ))}
+              </select>
             </div>
             <div data-testid="blipchat-messages" className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
               {!msgs.length && (

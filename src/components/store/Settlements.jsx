@@ -1,13 +1,13 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { AlertTriangle, CheckCircle2, RefreshCw, Sparkles, Wallet } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Landmark, RefreshCw, Sparkles } from "lucide-react";
 import { api, asList, errorMessage, API_BASE } from "@/lib/api";
-import { toSettlement, toDispute, inr } from "@/lib/normalize";
+import { toDispute, inr } from "@/lib/normalize";
 import useLoad from "@/lib/useLoad";
 import { Badge, Btn, EmptyState, ErrorState } from "@/components/Primitives";
-import { Panel, ListSkeleton, when } from "@/components/Dash";
+import { Panel, ListSkeleton } from "@/components/Dash";
+import WalletWithdrawPanel from "@/components/WalletWithdrawPanel";
 
-const PAY_TONE = { paid: "emerald", settled: "emerald", pending: "amber", processing: "amber", failed: "rose" };
 const RET_TONE = { open: "amber", opened: "amber", under_review: "amber", pending: "amber", resolved: "emerald", resolved_for_user: "emerald", resolved_for_store: "emerald", refunded: "emerald", rejected: "rose" };
 const TERMINAL_DISPUTE_STATUSES = new Set(["resolved", "resolved_for_user", "resolved_for_store", "rejected", "refunded"]);
 
@@ -16,10 +16,44 @@ const Body = ({ q, empty, children }) =>
     : !q.data?.length ? <div className="p-4"><EmptyState title={empty} /></div> : children;
 
 export default function Settlements({ storeId }) {
-  const payouts = useLoad(() => api.settlements(storeId).then((d) => asList(d, "settlements", "payouts").map(toSettlement)), [storeId], !!storeId);
+  const payoutSetup = useLoad(() => api.settlements(storeId), [storeId], !!storeId);
   const returns = useLoad(() => api.storeDisputes(storeId).then((d) => asList(d, "disputes").map((r) => ({ ...toDispute(r), raw: r }))), [storeId], !!storeId, 15000);
   const [busyId, setBusyId] = useState(null);
   const [refundDrafts, setRefundDrafts] = useState({});
+  const [savingPayout, setSavingPayout] = useState(false);
+  const [payoutForm, setPayoutForm] = useState({
+    payoutAccountName: "",
+    payoutUpiId: "",
+    bankAccountNumber: "",
+    ifsc: "",
+    razorpayRouteAccountId: "",
+  });
+
+  useEffect(() => {
+    const d = payoutSetup.data;
+    if (!d) return;
+    setPayoutForm((prev) => ({
+      payoutAccountName: d.payoutAccountName || prev.payoutAccountName || "",
+      payoutUpiId: d.payoutUpiId || prev.payoutUpiId || "",
+      bankAccountNumber: prev.bankAccountNumber || "",
+      ifsc: prev.ifsc || "",
+      razorpayRouteAccountId: d.razorpayRouteAccountId || prev.razorpayRouteAccountId || "",
+    }));
+  }, [payoutSetup.data]);
+
+  const savePayout = async (e) => {
+    e.preventDefault();
+    setSavingPayout(true);
+    try {
+      await api.saveStorePayoutSetup(storeId, payoutForm);
+      toast.success("Bank & UPI payout details saved!");
+      await payoutSetup.reload();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setSavingPayout(false);
+    }
+  };
 
   const handleSellerAction = async (d, action) => {
     const raw = d.raw || {};
@@ -147,7 +181,7 @@ export default function Settlements({ storeId }) {
                   )}
 
                   <p className="text-xs text-slate-400">
-                    {when(d.createdAt)}{(raw.customer_name || d.customer) && ` · ${raw.customer_name || d.customer}`}
+                    {d.createdAt ? new Date(d.createdAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : ""}{(raw.customer_name || d.customer) && ` · ${raw.customer_name || d.customer}`}
                   </p>
 
                   {isOpen && (
@@ -188,20 +222,65 @@ export default function Settlements({ storeId }) {
         </Body>
       </Panel>
 
-      <Panel testid="payouts-panel" title={<span className="flex items-center gap-2"><Wallet className="h-4 w-4 text-[#7C5E3C]" />Payouts &amp; Settlements</span>}>
-        <Body q={payouts} empty="No payouts yet">
-          <ul className="divide-y divide-[#EDE6DA]">
-            {payouts.data?.map((s) => (
-              <li key={s.id} data-testid={`payout-${s.id}`} className="flex items-center justify-between gap-3 px-5 py-3.5">
-                <div>
-                  <p className="text-sm font-medium text-[#1C1915]">{s.period ? when(s.period) : "Payout"}</p>
-                  {s.orders != null && <p className="text-xs text-[#5C544B]">{s.orders} orders</p>}
-                </div>
-                <div className="flex items-center gap-3"><Badge tone={PAY_TONE[s.status] || "slate"}>{s.status}</Badge><span className="text-sm font-semibold tabular-nums text-[#1C1915]">{inr(s.amount)}</span></div>
-              </li>
-            ))}
-          </ul>
-        </Body>
+      <WalletWithdrawPanel title="Store Wallet & Bank Withdrawals" />
+
+      <Panel
+        testid="payouts-panel"
+        title={<span className="flex items-center gap-2"><Landmark className="h-4 w-4 text-[#7C5E3C]" />Bank &amp; UPI Payout Setup</span>}
+        meta={payoutSetup.data?.payoutSetupStatus === "active" ? "Route Active" : "Save details for payouts"}
+      >
+        <form onSubmit={savePayout} className="grid gap-3 p-4 sm:grid-cols-2 sm:p-5">
+          {payoutSetup.data && (payoutSetup.data.payoutBankAccountLast4 || payoutSetup.data.payoutUpiId) && (
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3 py-2 text-xs text-emerald-900 sm:col-span-2">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+              <span>
+                Saved:
+                {payoutSetup.data.payoutAccountName ? ` ${payoutSetup.data.payoutAccountName}` : ""}
+                {payoutSetup.data.payoutUpiId ? ` · UPI ${payoutSetup.data.payoutUpiId}` : ""}
+                {payoutSetup.data.payoutBankAccountLast4 ? ` · Bank ••••${payoutSetup.data.payoutBankAccountLast4}` : ""}
+                {payoutSetup.data.payoutIfscLast4 ? ` (IFSC ••••${payoutSetup.data.payoutIfscLast4})` : ""}
+              </span>
+            </div>
+          )}
+          <input
+            type="text"
+            value={payoutForm.payoutAccountName}
+            onChange={(e) => setPayoutForm((f) => ({ ...f, payoutAccountName: e.target.value }))}
+            placeholder="Account Holder Name"
+            className="h-11 rounded-xl border border-[#D8CBB8] bg-white px-3.5 text-sm text-[#1C1915] outline-none focus:border-[#1C1915]"
+          />
+          <input
+            type="text"
+            value={payoutForm.payoutUpiId}
+            onChange={(e) => setPayoutForm((f) => ({ ...f, payoutUpiId: e.target.value }))}
+            placeholder="UPI ID (e.g. yourstore@ybl)"
+            className="h-11 rounded-xl border border-[#D8CBB8] bg-white px-3.5 text-sm text-[#1C1915] outline-none focus:border-[#1C1915]"
+          />
+          <input
+            type="text"
+            value={payoutForm.bankAccountNumber}
+            onChange={(e) => setPayoutForm((f) => ({ ...f, bankAccountNumber: e.target.value }))}
+            placeholder="Bank Account Number"
+            className="h-11 rounded-xl border border-[#D8CBB8] bg-white px-3.5 text-sm text-[#1C1915] outline-none focus:border-[#1C1915]"
+          />
+          <input
+            type="text"
+            value={payoutForm.ifsc}
+            onChange={(e) => setPayoutForm((f) => ({ ...f, ifsc: e.target.value.toUpperCase() }))}
+            placeholder="IFSC Code (e.g. HDFC0001234)"
+            className="h-11 rounded-xl border border-[#D8CBB8] bg-white px-3.5 text-sm text-[#1C1915] outline-none focus:border-[#1C1915]"
+          />
+          <input
+            type="text"
+            value={payoutForm.razorpayRouteAccountId}
+            onChange={(e) => setPayoutForm((f) => ({ ...f, razorpayRouteAccountId: e.target.value }))}
+            placeholder="Razorpay Linked Account ID (optional, acc_...)"
+            className="h-11 rounded-xl border border-[#D8CBB8] bg-white px-3.5 text-sm text-[#1C1915] outline-none focus:border-[#1C1915] sm:col-span-2"
+          />
+          <Btn type="submit" disabled={savingPayout} className="h-11 bg-[#1C1915] text-white hover:bg-[#332D26] sm:col-span-2">
+            {savingPayout ? "Saving…" : "Save Bank & UPI Payout Details"}
+          </Btn>
+        </form>
       </Panel>
     </div>
   );

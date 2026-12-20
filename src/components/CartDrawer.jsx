@@ -36,9 +36,14 @@ const Group = ({ g, setQty, mode, setMode, onNavigate }) => (
     {g.legalDisclosure && <div className="mx-4 mt-3 rounded-xl bg-slate-50 p-3 text-[11px] leading-5 text-slate-600">
       <p><span className="font-semibold text-slate-800">Seller:</span> {g.legalDisclosure.legalBusinessName}</p>
       <p><span className="font-semibold text-slate-800">Address:</span> {g.legalDisclosure.registeredAddress}</p>
-      <p><span className="font-semibold text-slate-800">Care:</span> {g.legalDisclosure.customerCarePhone || g.legalDisclosure.customerCareEmail || "Contact the store through its listing"}</p>
-      <p>{g.legalDisclosure.returnPolicy}</p>
-      <p>{g.legalDisclosure.fulfillmentTerms}</p>
+      {(g.legalDisclosure.customerCarePhone || g.legalDisclosure.customerCareEmail) && (
+        <p><span className="font-semibold text-slate-800">Care:</span> {g.legalDisclosure.customerCarePhone || g.legalDisclosure.customerCareEmail}</p>
+      )}
+      {g.legalDisclosure.returnPolicy && !/before ordering/i.test(g.legalDisclosure.returnPolicy) && (
+        <p>{g.legalDisclosure.returnPolicy}</p>
+      )}
+      <p className="text-slate-500">Direct chat &amp; calling unlock after placing your order (open 7 days after delivery).</p>
+      {g.legalDisclosure.fulfillmentTerms && <p>{g.legalDisclosure.fulfillmentTerms}</p>}
     </div>}
     <ul className="divide-y divide-slate-100">
       {g.lines.map(({ product: p, qty }) => (

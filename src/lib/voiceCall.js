@@ -663,6 +663,7 @@ export const ARIA_VOICE_OPTIONS = [
 ];
 
 const ARIA_VOICE_KEY = "blipout_aria_voice";
+const ARIA_VOICE_EVENT = "blipout:voice-change";
 
 export function getSelectedAriaVoice() {
   try {
@@ -674,8 +675,23 @@ export function getSelectedAriaVoice() {
 
 export function setSelectedAriaVoice(id) {
   const safe = ARIA_VOICE_OPTIONS.some((v) => v.id === id) ? id : "jessica";
-  try { localStorage.setItem(ARIA_VOICE_KEY, safe); } catch { /* ignore */ }
+  try {
+    localStorage.setItem(ARIA_VOICE_KEY, safe);
+    window.dispatchEvent(new CustomEvent(ARIA_VOICE_EVENT, { detail: safe }));
+  } catch { /* ignore */ }
   return safe;
+}
+
+export function subscribeAriaVoice(cb) {
+  if (typeof window === "undefined") return () => {};
+  const onEvt = (e) => cb(e?.detail || getSelectedAriaVoice());
+  const onStorage = (e) => { if (e.key === ARIA_VOICE_KEY) cb(getSelectedAriaVoice()); };
+  window.addEventListener(ARIA_VOICE_EVENT, onEvt);
+  window.addEventListener("storage", onStorage);
+  return () => {
+    window.removeEventListener(ARIA_VOICE_EVENT, onEvt);
+    window.removeEventListener("storage", onStorage);
+  };
 }
 
 export async function playOpenAiVoice(text, { lang = "en", voice = null, onStart, onEnd } = {}) {

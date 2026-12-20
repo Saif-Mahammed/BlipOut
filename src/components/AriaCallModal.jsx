@@ -16,7 +16,16 @@ import {
   setSavedLanguage,
   subscribeLanguage,
 } from "@/lib/languages";
-import { playOpenAiVoice, registerSpeechRec, stopAiVoice, unlockVoiceAudio } from "@/lib/voiceCall";
+import {
+  ARIA_VOICE_OPTIONS,
+  getSelectedAriaVoice,
+  playOpenAiVoice,
+  registerSpeechRec,
+  setSelectedAriaVoice,
+  stopAiVoice,
+  subscribeAriaVoice,
+  unlockVoiceAudio,
+} from "@/lib/voiceCall";
 
 export default function AriaCallModal({ open, onOpenChange }) {
   const { user, role, isAuthed } = useAuth();
@@ -30,6 +39,7 @@ export default function AriaCallModal({ open, onOpenChange }) {
   const [speakerOn, setSpeakerOn] = useState(true);
   const [showCaptions, setShowCaptions] = useState(true);
   const [callLang, setCallLang] = useState(() => getSavedLanguage(region.lang));
+  const [ariaVoice, setAriaVoice] = useState(() => getSelectedAriaVoice());
   const [sessionId, setSessionId] = useState("");
   const [transcript, setTranscript] = useState([]);
   const [draft, setDraft] = useState("");
@@ -46,6 +56,7 @@ export default function AriaCallModal({ open, onOpenChange }) {
   useEffect(() => { mutedRef.current = muted; }, [muted]);
   useEffect(() => { speakingRef.current = speaking; }, [speaking]);
   useEffect(() => subscribeLanguage((next) => setCallLang(next)), []);
+  useEffect(() => subscribeAriaVoice((next) => setAriaVoice(next)), []);
   useEffect(() => {
     callLangRef.current = callLang;
     if (open && phase === "live" && !mutedRef.current && !speakingRef.current) {
@@ -241,6 +252,31 @@ export default function AriaCallModal({ open, onOpenChange }) {
                 {l.label}
               </button>
             ))}
+          </div>
+          <div className="mt-2 flex items-center justify-center">
+            <select
+              aria-label="Aria voice"
+              value={ariaVoice}
+              onChange={(e) => {
+                const next = setSelectedAriaVoice(e.target.value);
+                setAriaVoice(next);
+                unlockVoiceAudio();
+                const greet = ARIA_GREETINGS[callLang]?.(user?.name?.split(" ")[0] || "") || ARIA_GREETINGS.en("");
+                playOpenAiVoice(greet, {
+                  lang: callLang,
+                  voice: next,
+                  onStart: () => setSpeaking(true),
+                  onEnd: () => setSpeaking(false),
+                });
+              }}
+              className="h-7 rounded-full border border-white/20 bg-white/10 px-3 text-[11px] font-semibold text-white outline-none backdrop-blur"
+            >
+              {ARIA_VOICE_OPTIONS.map((v) => (
+                <option key={v.id} value={v.id} className="bg-[#1C1915] text-white">
+                  Voice: {v.label} · {v.hint}
+                </option>
+              ))}
+            </select>
           </div>
           <p className="mt-1 text-xs text-[#D8CBB8]">
             {phase === "connecting"

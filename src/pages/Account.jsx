@@ -35,7 +35,9 @@ import {
   playOpenAiVoice,
   previewRingtone,
   setSelectedAriaVoice,
+  subscribeAriaVoice,
 } from "@/lib/voiceCall";
+import WalletWithdrawPanel from "@/components/WalletWithdrawPanel";
 import { Monogram, Btn } from "@/components/Primitives";
 
 const ROLE_LABELS = {
@@ -59,6 +61,7 @@ export default function Account() {
   const [ringtoneId, setRingtoneId] = useState(() => getSelectedRingtone());
   const [ariaVoiceId, setAriaVoiceId] = useState(() => getSelectedAriaVoice());
 
+  useEffect(() => subscribeAriaVoice((next) => setAriaVoiceId(next)), []);
   useEffect(() => subscribeLanguage((next) => setAppLang(next)), []);
   useEffect(() => {
     if (!isAuthed) return;
@@ -258,6 +261,10 @@ export default function Account() {
           </div>
         </div>
       </div>
+
+      {["store_owner", "thela_vendor", "local_mobility_provider"].includes(role) && (
+        <WalletWithdrawPanel title="Earnings Wallet & Bank Withdrawals" />
+      )}
 
       {isPlaceholderName && (
         <div className="rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-sm text-amber-900">
