@@ -14,8 +14,8 @@ export async function getPricingConfig() {
   const configuredRadius = await getConfigNumber("coverage_radius_km", HARD_MAX_COVERAGE_KM);
   return {
     convenienceFeeEnabled: await getConfigBoolean("convenience_fee_enabled", true),
-    convenienceFeeAmount: await getConfigNumber("convenience_fee_amount", 8),
-    convenienceFeeLowAmount: await getConfigNumber("convenience_fee_low_amount", 2),
+    convenienceFeeAmount: await getConfigNumber("convenience_fee_amount", 3),
+    convenienceFeeLowAmount: await getConfigNumber("convenience_fee_low_amount", 3),
     convenienceFeeLowThreshold: await getConfigNumber("convenience_fee_low_threshold", 50),
     deliveryFeeEnabled: await getConfigBoolean("delivery_fee_enabled", true),
     deliveryUnitMeters: await getConfigNumber("delivery_unit_meters", 150),
