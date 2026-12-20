@@ -42,6 +42,7 @@ export function ShopProvider({ children }) {
     }
     if (role === "customer" && Object.keys(read(CART_KEY, {})).length === 0) {
       api.getCart().then((res) => {
+        if (res?.enabled === false) return;
         const items = Array.isArray(res?.items) ? res.items : [];
         if (!items.length) return;
         const next = {};

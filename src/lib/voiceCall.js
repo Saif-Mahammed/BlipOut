@@ -206,7 +206,7 @@ export async function playOpenAiVoice(text, { lang = "en", onStart, onEnd } = {}
   stopAiVoice();
   onStart?.();
   try {
-    const blob = await api.aiTts(clean, "nova");
+    const blob = await api.aiTts(clean, "coral", lang);
     const url = URL.createObjectURL(blob);
     const audio = sharedAudio || new Audio();
     sharedAudio = audio;

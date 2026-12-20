@@ -19,7 +19,13 @@ export default function AriaCallModal({ open, onOpenChange }) {
   const [muted, setMuted] = useState(false);
   const [speakerOn, setSpeakerOn] = useState(true);
   const [showCaptions, setShowCaptions] = useState(true);
-  const [callLang, setCallLang] = useState(() => (["te", "hi"].includes(region.lang) ? region.lang : "en"));
+  const [callLang, setCallLang] = useState(() => {
+    try {
+      const saved = localStorage.getItem("blipout_aria_lang");
+      if (saved === "en" || saved === "te" || saved === "hi") return saved;
+    } catch { /* ignore */ }
+    return ["te", "hi"].includes(region.lang) ? region.lang : "en";
+  });
   const [sessionId, setSessionId] = useState("");
   const [transcript, setTranscript] = useState([]);
   const [draft, setDraft] = useState("");
@@ -37,6 +43,7 @@ export default function AriaCallModal({ open, onOpenChange }) {
   useEffect(() => { speakingRef.current = speaking; }, [speaking]);
   useEffect(() => {
     callLangRef.current = callLang;
+    try { localStorage.setItem("blipout_aria_lang", callLang); } catch { /* ignore */ }
     if (open && phase === "live" && !mutedRef.current && !speakingRef.current) {
       startMic(callLang);
     }
@@ -163,7 +170,13 @@ export default function AriaCallModal({ open, onOpenChange }) {
         },
       });
       if (res?.session_id) setSessionId(res.session_id);
-      const reply = res?.text || res?.reply || "I'm here—could you say that one more time?";
+      const reply = res?.text || res?.reply || (
+        callLangRef.current === "te"
+          ? "నేను వింటున్నాను — దయచేసి ఇంకోసారి చెప్పగలరా?"
+          : callLangRef.current === "hi"
+            ? "मैं सुन रही हूँ — क्या आप एक बार फिर कह सकते हैं?"
+            : "I'm here—could you say that one more time?"
+      );
       setTranscript((prev) => [...prev, { role: "assistant", text: reply }]);
       await speakAria(reply);
     } catch (e) {
@@ -222,7 +235,11 @@ export default function AriaCallModal({ open, onOpenChange }) {
               <button
                 key={code}
                 type="button"
-                onClick={() => setCallLang(code)}
+                onClick={() => {
+                  stopAiVoice();
+                  setSpeaking(false);
+                  setCallLang(code);
+                }}
                 className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${callLang === code ? "bg-[#D8CBB8] text-[#1C1915]" : "bg-white/10 text-white/80 hover:bg-white/20"}`}
               >
                 {label}

@@ -23,6 +23,7 @@ import { requireRole } from "../middleware/require-role.js";
 import { storeAssetUpload } from "../middleware/upload.js";
 import { validate } from "../middleware/validate.js";
 import { createStoreSchema, payoutSetupSchema, sellerKycSchema, updateStoreSchema } from "../validators/store.js";
+import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import { ROLES } from "../config/constants.js";
 import { query } from "../db/pool.js";
@@ -190,13 +191,21 @@ router.post(
       }
 
       const passwordHash = await bcrypt.hash(password, 12);
+      const authSubject = `local:${crypto.randomUUID()}`;
       const profileRes = await client.query(
-        `insert into profiles (email, phone, full_name, default_role, password_hash, email_verified, is_active)
-         values ($1, $2, $3, $4, $5, true, true)
+        `insert into profiles (auth_subject, auth_provider, email, phone, full_name, default_role, password_hash, email_verified, is_active)
+         values ($1, 'local', $2, $3, $4, $5, $6, true, true)
          returning id, email, phone, full_name, default_role, is_active, created_at`,
-        [email, phone, fullName, ROLES.LOCAL_MOBILITY_PROVIDER, passwordHash],
+        [authSubject, email, phone, fullName, ROLES.LOCAL_MOBILITY_PROVIDER, passwordHash],
       );
       const profile = profileRes.rows[0];
+
+      await client.query(
+        `insert into user_roles (user_id, role_id)
+         select $1, id from roles where key = $2
+         on conflict (user_id, role_id) do nothing`,
+        [profile.id, ROLES.LOCAL_MOBILITY_PROVIDER],
+      );
 
       const partnerRes = await client.query(
         `insert into delivery_partners (user_id, store_id, phone, vehicle_type, status, is_available)

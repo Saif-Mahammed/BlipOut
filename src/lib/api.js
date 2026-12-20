@@ -145,15 +145,8 @@ export const api = {
     const store = stores.find((item) => String(item.id) === String(id)) || null;
     return { store: store && { ...store, name: store.name || store.business_name } };
   },
-  products: async (params) => {
-    if (!params?.storeId) return data(http.get("/api/v1/public/products", { params }));
-    try {
-      return await data(http.get("/api/v1/products", { params }));
-    } catch (error) {
-      if (![401, 403].includes(error?.response?.status)) throw error;
-      return data(http.get("/api/v1/public/products", { params }));
-    }
-  },
+  products: (params) => data(http.get("/api/v1/public/products", { params })),
+  storeProducts: (storeId) => data(http.get("/api/v1/products", { params: { storeId } })),
   getCart: () => data(http.get("/api/v1/cart")),
   saveCart: (body) => data(http.put("/api/v1/cart", { items: (body.items || []).map((item) => ({
     productId: item.productId || item.product_id,
@@ -215,13 +208,13 @@ export const api = {
   replyDispute: (id, message) => data(http.post(`/api/v1/disputes/${encodeURIComponent(id)}/messages`, { message })),
   disputeAiQuestions: (body) => data(http.post("/api/v1/disputes/ai-questions", body)),
   disputeAiCallTurn: (id, userReply) => data(http.post(`/api/v1/disputes/${encodeURIComponent(id)}/ai-call`, { userReply })),
-  disputeAiTts: (text, voice = "shimmer") => http.post("/api/v1/disputes/ai-tts", { text, voice }, { responseType: "blob", timeout: 25000 }).then((r) => r.data),
+  disputeAiTts: (text, voice = "coral", lang = "") => http.post("/api/v1/disputes/ai-tts", { text, voice, lang }, { responseType: "blob", timeout: 25000 }).then((r) => r.data),
   uploadDisputeEvidence: (files) => {
     const fd = new FormData();
     files.forEach((f) => fd.append("files", f));
     return data(http.post("/api/v1/disputes/evidence", fd, { timeout: 30000 }));
   },
-  aiTts: (text, voice = "shimmer") => http.post("/api/v1/ai/tts", { text, voice }, { responseType: "blob", timeout: 25000 }).then((r) => r.data),
+  aiTts: (text, voice = "coral", lang = "") => http.post("/api/v1/ai/tts", { text, voice, lang }, { responseType: "blob", timeout: 25000 }).then((r) => r.data),
   sellerResolveDispute: (id, body) => data(http.post(`/api/v1/disputes/${encodeURIComponent(id)}/seller-resolve`, body)),
   order: (id) => data(http.get(`/api/v1/orders/${id}`)),
   returnRequest: (id) => data(http.get(`/api/v1/orders/${id}/return-request`)),
@@ -283,8 +276,8 @@ export const api = {
   deleteProduct: (id) => data(http.delete(`/api/v1/products/${id}`)),
   settlements: (storeId) => data(http.get(`/api/v1/stores/${storeId}/payout-setup`)),
   storeProductTier: (storeId) => data(http.get(`/api/v1/stores/${storeId}/product-tier`)),
-  createProductTierOrder: (body) => data(http.post("/api/v1/razorpay/product-tier-order", body)),
-  verifyProductTierOrder: (body) => data(http.post("/api/v1/razorpay/product-tier-verify", body)),
+  createProductTierOrder: (body) => data(http.post("/api/v1/payments/razorpay/product-tier-order", body)),
+  verifyProductTierOrder: (body) => data(http.post("/api/v1/payments/razorpay/product-tier-verify", body)),
   storeDeliveryPartners: (storeId) => data(http.get(`/api/v1/stores/${storeId}/delivery-partners`)),
   createStoreDeliveryPartner: (storeId, body) => data(http.post(`/api/v1/stores/${storeId}/delivery-partners`, body)),
   updateStoreDeliveryPartner: (storeId, partnerId, body) => data(http.patch(`/api/v1/stores/${storeId}/delivery-partners/${partnerId}`, body)),

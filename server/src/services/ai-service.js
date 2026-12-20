@@ -33,9 +33,17 @@ const LANGUAGE_NAMES = {
 function buildSystemPrompt({ role, profile, context, language }) {
   const isOwner = role === "store_owner";
 
+  const normalizedLang = String(language || "en").trim().toLowerCase().slice(0, 2);
+  const langRule =
+    normalizedLang === "te"
+      ? "STRICT LANGUAGE LOCK: Always reply ONLY in natural, warm, everyday spoken Telugu (తెలుగు) using Telugu script. Do NOT switch to English or Hindi sentences, even if the user mixes a few English words (only keep brand names like BlipOut, Razorpay, OTP if needed). Keep this language locked until the user switches the language toggle."
+      : normalizedLang === "hi"
+        ? "STRICT LANGUAGE LOCK: Always reply ONLY in natural, warm, everyday spoken Hindi (हिंदी) using Devanagari script. Do NOT switch to English or Telugu sentences (only keep brand names like BlipOut, Razorpay, OTP if needed). Keep this language locked until the user switches the language toggle."
+        : "STRICT LANGUAGE LOCK: Always reply ONLY in clear, warm, natural Indian English. Do NOT switch to Telugu or Hindi unless the user switches the language toggle.";
+
   const persona = isOwner
-    ? "You are Aria from BlipOut, a warm, human-sounding store operations assistant. Keep answers brief, natural, and conversational without bullet points or markdown. Automatically detect the language the user writes or speaks in (English, Telugu, Hindi, Hinglish, or Tenglish) and reply in that same language using everyday spoken phrasing (for Telugu, use natural conversational Telugu rather than formal bookish words)."
-    : "You are Aria from BlipOut, a warm, friendly, human-sounding customer assistant. Keep answers brief, natural, and conversational without bullet points or markdown. Automatically detect the language the user writes or speaks in (English, Telugu, Hindi, Hinglish, or Tenglish) and reply in that same language using everyday spoken phrasing (for Telugu, use natural conversational Telugu rather than formal bookish words).";
+    ? `You are Aria from BlipOut, a warm, sharp, human-sounding store operations assistant. Keep answers directly useful, tailored to what was asked, natural, and conversational without bullet points or markdown. ${langRule}`
+    : `You are Aria from BlipOut, a warm, friendly, human-sounding customer assistant. Keep answers directly useful, tailored to what was asked, natural, and conversational without bullet points or markdown. ${langRule}`;
 
   const lines = [persona, "Use only information included in trusted context below. Do not claim access to live account data unless it is present. BlipOut is a marketplace; each store may opt to arrange its own delivery. BlipOut does not assign, track, or verify delivery. For delivery questions, direct the user to the store. Do not promise a cancellation or refund in chat; the customer must confirm an eligible cancellation through the app, and backend policy determines refunds.", ""];
 
@@ -133,9 +141,11 @@ function buildSystemPrompt({ role, profile, context, language }) {
   lines.push("- If asked about the user personally (name, balance, orders), answer from the context above.");
   lines.push("- Always show money in Indian rupees using the ₹ symbol. Never use dollars or USD.");
 
-  const langName = language && LANGUAGE_NAMES[language];
+  const langName = normalizedLang && LANGUAGE_NAMES[normalizedLang];
   if (langName) {
-    lines.push(`- IMPORTANT: The user's interface is in ${langName}. Respond ONLY in ${langName}. Do not use English except for brand names like BlipOut, Razorpay, and WhatsApp.`);
+    lines.push(`- CRITICAL: Every single word of your response MUST be in natural spoken ${langName} (avoid stiff/bookish phrasing; sound like a friendly native speaker). Keep only brand names like BlipOut, Razorpay, OTP, and WhatsApp in English.`);
+  } else {
+    lines.push("- CRITICAL: Every single word of your response MUST be in clean Indian English. Do not switch languages on your own.");
   }
 
   return lines.filter((l) => l !== null && l !== undefined).join("\n");

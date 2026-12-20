@@ -59,7 +59,8 @@ export async function postDisputeAiQuestions(req, res) {
 export async function postDisputeAiTts(req, res) {
   const audioBuffer = await synthesizeOpenAiSpeech({
     text: req.body?.text,
-    voice: req.body?.voice || "shimmer",
+    voice: req.body?.voice || "coral",
+    lang: req.body?.lang || req.body?.language || "",
   });
   res.setHeader("Content-Type", "audio/mpeg");
   res.setHeader("Cache-Control", "no-store");
@@ -92,6 +93,7 @@ export async function postDisputeAiCallTurn(req, res) {
     userReply,
     orderNumber: dispute.order_number,
     userName: req.auth.profile.full_name || "",
+    language: req.body?.language || "en",
   });
 
   const finalHistory = [...updatedHistory, { role: "assistant", text: turn.assistantText }];
@@ -263,8 +265,25 @@ export async function getDisputes(req, res) {
 }
 
 export async function getDisputeDetails(req, res) {
-  const [disputeResult, messagesResult, proofsResult] = await Promise.all([
-    query("select * from disputes where id = $1", [req.params.disputeId]),
+  const disputeResult = await query(
+    `select d.*, s.owner_user_id as store_owner_user_id
+       from disputes d
+       join orders o on o.id = d.order_id
+       left join stores s on s.id = o.store_id
+      where d.id = $1 and d.deleted_at is null`,
+    [req.params.disputeId],
+  );
+  const dispute = disputeResult.rows[0] ?? null;
+  if (!dispute) throw new AppError("Dispute not found.", 404, "DISPUTE_NOT_FOUND");
+
+  const isAdmin = req.auth.profile.default_role === ROLES.ADMIN;
+  const isOwner = String(dispute.raised_by_user_id) === String(req.auth.profile.id);
+  const isStoreOwner = Boolean(dispute.store_owner_user_id) && String(dispute.store_owner_user_id) === String(req.auth.profile.id);
+  if (!isAdmin && !isOwner && !isStoreOwner) {
+    throw new AppError("Forbidden.", 403, "FORBIDDEN");
+  }
+
+  const [messagesResult, proofsResult] = await Promise.all([
     query(
       "select * from dispute_messages where dispute_id = $1 order by created_at asc",
       [req.params.disputeId]
@@ -284,7 +303,7 @@ export async function getDisputeDetails(req, res) {
   res.json({
     success: true,
     data: {
-      dispute: disputeResult.rows[0] ?? null,
+      dispute,
       messages: messagesResult.rows,
       proofs: proofsResult.rows,
     },

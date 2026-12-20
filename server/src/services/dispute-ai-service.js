@@ -92,10 +92,10 @@ export async function generateDisputeCallTurn({ whatHappened, answers, history =
   const turnCount = history.filter((m) => m.role === "user").length;
   const langInstruction =
     language === "te"
-      ? "Respond in natural, conversational Telugu (తెలుగు), or match the user's language if they switch."
+      ? "CRITICAL LANGUAGE LOCK: Reply STRICTLY in natural, everyday conversational Telugu (తెలుగు) using Telugu script ONLY. Do NOT switch to English or Hindi sentences (keep only brand names like BlipOut, Razorpay, OTP if needed). Stay in Telugu on every turn until the user switches the language selector."
       : language === "hi"
-        ? "Respond in natural, conversational Hindi (हिंदी), or match the user's language if they switch."
-        : "Automatically detect the user's language (English, Telugu, Hindi, Hinglish, or Tenglish) from what they say and reply in that exact same language.";
+        ? "CRITICAL LANGUAGE LOCK: Reply STRICTLY in natural, everyday conversational Hindi (हिंदी) using Devanagari script ONLY. Do NOT switch to English or Telugu sentences (keep only brand names like BlipOut, Razorpay, OTP if needed). Stay in Hindi on every turn until the user switches the language selector."
+        : "CRITICAL LANGUAGE LOCK: Reply STRICTLY in clear, warm, natural Indian English ONLY. Do NOT switch to Telugu or Hindi until the user switches the language selector.";
 
   const systemPrompt = [
     "You are Aria from BlipOut Care on a quick voice call.",
@@ -129,35 +129,109 @@ export async function generateDisputeCallTurn({ whatHappened, answers, history =
   }
 
   if (!userReply) {
+    const greeting =
+      language === "te"
+        ? `హాయ్${firstName ? ` ${firstName}` : ""}, నేను BlipOut నుండి ఆరియాని. మీ ఆర్డర్ ${orderNumber || ""} రిపోర్ట్ అందింది. స్టోర్‌కు చెప్పడానికి ఇంకేమైనా ఉందా?`
+        : language === "hi"
+          ? `नमस्ते${firstName ? ` ${firstName}` : ""}, मैं BlipOut से आर्या हूँ। आपके ऑर्डर ${orderNumber || ""} की रिपोर्ट मिल गई है। क्या आप स्टोर के लिए कुछ और बताना चाहते हैं?`
+          : `Hi${firstName ? ` ${firstName}` : ""}, this is Aria from BlipOut. I got your report for order ${orderNumber || ""}. Anything else you'd like to add for the store?`;
     return {
-      assistantText: `Hi${firstName ? ` ${firstName}` : ""}, this is Aria from BlipOut. I got your report for order ${orderNumber || ""}. Anything else you'd like to add for the store?`,
+      assistantText: greeting,
       done: false,
       summary: "",
     };
   }
+  const wrapUp =
+    language === "te"
+      ? `సరే${firstName ? ` ${firstName}` : ""}, మీ వివరాలు స్టోర్‌కు పంపాను. వాళ్ళకి 15 నిమిషాల టైం ఉంటుంది, లేకపోతే మా టీమ్ చూసుకుంటుంది.`
+      : language === "hi"
+        ? `ठीक है${firstName ? ` ${firstName}` : ""}, मैंने यह जानकारी स्टोर को भेज दी है। उनके पास 15 मिनट का समय है, नहीं तो हमारी टीम इसे संभालेगी।`
+        : `Got it${firstName ? `, ${firstName}` : ""}. I've sent this to the store—they have 15 minutes to resolve it, otherwise our team will handle it.`;
   return {
-    assistantText: `Got it${firstName ? `, ${firstName}` : ""}. I've sent this to the store—they have 15 minutes to resolve it, otherwise our team will handle it.`,
+    assistantText: wrapUp,
     done: true,
     summary: `${whatHappened}. Follow-up: ${userReply}`.slice(0, 400),
   };
 }
 
-function formatTextForIndianSpeech(text) {
+function escapeXml(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+function formatTextForIndianSpeech(text, lang = "") {
+  const isTelugu = lang === "te" || /[\u0C00-\u0C7F]/.test(String(text || ""));
+  const isHindi = lang === "hi" || /[\u0900-\u097F]/.test(String(text || ""));
+  const currencyWord = isTelugu ? " రూపాయలు" : isHindi ? " रुपये" : " rupees";
   return String(text || "")
-    .replace(/₹\s*(\d[\d,]*(\.\d+)?)/g, "$1 rupees")
-    .replace(/\bRs\.?\s*(\d[\d,]*(\.\d+)?)/gi, "$1 rupees")
+    .replace(/₹\s*(\d[\d,]*(\.\d+)?)/g, `$1${currencyWord}`)
+    .replace(/\bRs\.?\s*(\d[\d,]*(\.\d+)?)/gi, `$1${currencyWord}`)
     .replace(/[*_`#]/g, "")
+    .replace(/\s+/g, " ")
     .trim()
     .slice(0, 900);
 }
 
-export async function synthesizeOpenAiSpeech({ text, voice = "coral" }) {
-  if (!env.openaiApiKey) {
-    throw new AppError("OpenAI voice is not configured.", 503, "OPENAI_NOT_CONFIGURED");
+function pickNeuralVoice(text, lang = "") {
+  if (/[\u0C00-\u0C7F]/.test(text) || lang === "te") return "te-IN-ShrutiNeural";
+  if (/[\u0900-\u097F]/.test(text) || lang === "hi") return "hi-IN-SwaraNeural";
+  if (/[\u0B80-\u0BFF]/.test(text) || lang === "ta") return "ta-IN-PallaviNeural";
+  if (/[\u0C80-\u0CFF]/.test(text) || lang === "kn") return "kn-IN-SapnaNeural";
+  if (/[\u0D00-\u0D7F]/.test(text) || lang === "ml") return "ml-IN-SobhanaNeural";
+  return "en-IN-NeerjaExpressiveNeural";
+}
+
+async function synthesizeEdgeNeuralSpeech(cleanText, neuralVoice) {
+  const { MsEdgeTTS, OUTPUT_FORMAT } = await import("msedge-tts");
+  const tts = new MsEdgeTTS();
+  let timer;
+  try {
+    await tts.setMetadata(neuralVoice, OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3);
+    const { audioStream } = tts.toStream(escapeXml(cleanText));
+    const chunks = [];
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error("Neural TTS timeout")), 12000);
+    });
+    const collect = (async () => {
+      for await (const chunk of audioStream) {
+        chunks.push(chunk);
+      }
+      return Buffer.concat(chunks);
+    })();
+    const buffer = await Promise.race([collect, timeout]);
+    if (!buffer.length) throw new Error("Empty neural TTS audio");
+    return buffer;
+  } finally {
+    clearTimeout(timer);
+    try { tts.close?.(); } catch { /* ignore */ }
   }
-  const cleanText = formatTextForIndianSpeech(text);
+}
+
+export async function synthesizeOpenAiSpeech({ text, voice = "coral", lang = "" }) {
+  const normalizedLang = String(lang || "").trim().toLowerCase().slice(0, 2);
+  const cleanText = formatTextForIndianSpeech(text, normalizedLang);
   if (!cleanText) {
     throw new AppError("Text is required for speech.", 400, "VALIDATION_ERROR");
+  }
+
+  const primaryVoice = pickNeuralVoice(cleanText, normalizedLang);
+  try {
+    return await synthesizeEdgeNeuralSpeech(cleanText, primaryVoice);
+  } catch (err) {
+    if (primaryVoice === "en-IN-NeerjaExpressiveNeural") {
+      try {
+        return await synthesizeEdgeNeuralSpeech(cleanText, "en-IN-NeerjaNeural");
+      } catch { /* fall through to OpenAI */ }
+    }
+    console.warn("[tts:neural-fallback]", primaryVoice, err?.message || err);
+  }
+
+  if (!env.openaiApiKey) {
+    throw new AppError("Voice synthesis is temporarily unavailable.", 503, "TTS_UNAVAILABLE");
   }
 
   const headers = {
@@ -172,7 +246,7 @@ export async function synthesizeOpenAiSpeech({ text, voice = "coral" }) {
       model: "gpt-4o-mini-tts",
       voice: voice === "nova" ? "coral" : voice,
       input: cleanText,
-      instructions: "Speak warmly, naturally, and conversationally like a kind, helpful human Indian assistant. When speaking Telugu or Hindi, pronounce every syllable smoothly and naturally with native Indian cadence.",
+      instructions: "Speak warmly, naturally, and conversationally like a kind, helpful human Indian assistant.",
       response_format: "mp3",
       speed: 1.0,
     }),

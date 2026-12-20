@@ -128,7 +128,7 @@ const AddProduct = ({ storeId, open, onOpenChange, onCreated }) => {
 
 export default function CatalogManager({ storeId }) {
   const { user } = useAuth();
-  const products = useLoad(() => api.products({ storeId }).then((d) => asList(d, "products").map(toProduct)), [storeId], !!storeId);
+  const products = useLoad(() => api.storeProducts(storeId).then((d) => asList(d, "products").map(toProduct)), [storeId], !!storeId);
   const tierStatus = useLoad(() => api.storeProductTier(storeId), [storeId], !!storeId);
   const [open, setOpen] = useState(false);
   const [scan, setScan] = useState(false);

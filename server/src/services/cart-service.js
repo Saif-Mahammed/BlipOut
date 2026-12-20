@@ -24,7 +24,10 @@ async function getOrCreateCart(client, userId) {
 }
 
 export async function getActiveCart(client, { actor }) {
-  await assertCartEnabled(client);
+  const config = await loadBusinessConfig(client);
+  if (!config.featureFlags[FEATURE_FLAGS.DATABASE_CART_ENABLED]) {
+    return { enabled: false, cart: null, items: [] };
+  }
   const cart = await getOrCreateCart(client, actor.profile.id);
   const items = await client.query(
     `
@@ -38,7 +41,7 @@ export async function getActiveCart(client, { actor }) {
     [cart.id],
   );
 
-  return { cart, items: items.rows };
+  return { enabled: true, cart, items: items.rows };
 }
 
 export async function replaceActiveCart(client, { actor, items = [] }) {

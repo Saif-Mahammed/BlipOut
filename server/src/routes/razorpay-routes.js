@@ -601,7 +601,8 @@ router.post(
     }
 
     const rzpOrder = await createRazorpayOrder({
-      amountPaise: tier.pricePaise,
+      amount: tier.pricePaise,
+      currency: "INR",
       receipt: `tier_${store.id.slice(0, 8)}_${Date.now()}`,
       notes: {
         purpose: "product_tier_upgrade",
@@ -652,8 +653,36 @@ router.post(
       userId: req.auth.profile.id,
       purpose: "product_tier_upgrade",
     });
+    if (String(razorpayOrder.notes?.storeId || "") !== String(storeId)) {
+      throw new AppError("Payment order does not match this store.", 403, "PAYMENT_STORE_MISMATCH");
+    }
+    if (String(razorpayOrder.notes?.tierKey || "") !== String(tier.key)) {
+      throw new AppError("Payment order does not match the selected tier.", 400, "PAYMENT_TIER_MISMATCH");
+    }
+    if (Number(razorpayOrder.amount || 0) < tier.pricePaise) {
+      throw new AppError("Payment amount is less than the selected tier price.", 402, "PAYMENT_AMOUNT_MISMATCH");
+    }
 
     const updatedStore = await withTransaction(async (client) => {
+      const paymentRes = await client.query(
+        `select * from store_product_tier_payments where razorpay_order_id = $1 for update`,
+        [razorpay_order_id],
+      );
+      const paymentRow = paymentRes.rows[0];
+      if (!paymentRow) {
+        throw new AppError("Product tier payment record not found.", 404, "PAYMENT_ORDER_NOT_FOUND");
+      }
+      if (String(paymentRow.store_id) !== String(storeId) || String(paymentRow.tier_key) !== String(tier.key)) {
+        throw new AppError("Payment record does not match this store or tier.", 400, "PAYMENT_ORDER_MISMATCH");
+      }
+      if (paymentRow.status === "paid") {
+        const existingStore = await client.query(
+          "select id, business_name, product_tier, product_limit, product_tier_expires_at from stores where id = $1 and deleted_at is null",
+          [storeId],
+        );
+        return existingStore.rows[0];
+      }
+
       const storeRes = await client.query(
         "select id, owner_user_id from stores where id = $1 and deleted_at is null for update",
         [storeId],

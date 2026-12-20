@@ -97,7 +97,13 @@ export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
   };
 
   const speakTurn = async (text, shouldListenAfter = false) => {
+    let savedLang = "en";
+    try {
+      const s = localStorage.getItem("blipout_aria_lang");
+      if (s === "te" || s === "hi" || s === "en") savedLang = s;
+    } catch { /* ignore */ }
     await playOpenAiVoice(text, {
+      lang: savedLang,
       onStart: () => { if (mountedRef.current) setSpeaking(true); },
       onEnd: () => {
         if (!mountedRef.current) return;

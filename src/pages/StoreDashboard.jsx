@@ -34,7 +34,7 @@ export default function StoreDashboard() {
   const inquiries = useLoad(() => api.storeInquiries(storeId).then((d) => asList(d, "inquiries")), [storeId], !!storeId, 20000);
   const storeInboxLoad = useLoad(() => api.getStoreChatInbox(storeId).then((d) => (Array.isArray(d) ? d : Array.isArray(d?.data) ? d.data : [])), [storeId], !!storeId, 5000);
   const disputes = useLoad(() => api.storeDisputes(storeId).then((d) => asList(d, "disputes")), [storeId], !!storeId, 15000);
-  const catalogProducts = useLoad(() => api.products({ storeId }).then((d) => asList(d, "products").map(toProduct)), [storeId], !!storeId);
+  const catalogProducts = useLoad(() => api.storeProducts(storeId).then((d) => asList(d, "products").map(toProduct)), [storeId], !!storeId);
   const [params, setParams] = useSearchParams();
   const TABS = ["orders", "messages", "delivery", "storefront", "catalog", "settlements"];
   const tab = TABS.includes(params.get("tab")) ? params.get("tab") : "orders";

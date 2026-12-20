@@ -37,12 +37,20 @@ export default function BlipChat() {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [voiceOn, setVoiceOn] = useState(true);
+  const [chatLang, setChatLang] = useState(() => {
+    try {
+      const saved = localStorage.getItem("blipout_aria_lang");
+      if (saved === "en" || saved === "te" || saved === "hi") return saved;
+    } catch { /* ignore */ }
+    return ["te", "hi"].includes(region.lang) ? region.lang : "en";
+  });
   const [callOpen, setCallOpen] = useState(false);
   const [listening, setListening] = useState(false);
   const recRef = useRef(null);
   const end = useRef(null);
 
   useEffect(() => { localStorage.setItem(SESSION_KEY, session); }, [session]);
+  useEffect(() => { try { localStorage.setItem("blipout_aria_lang", chatLang); } catch { /* ignore */ } }, [chatLang]);
   useEffect(() => { localStorage.setItem(HIST_KEY, JSON.stringify(msgs.slice(-40))); end.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs, busy]);
   useEffect(() => {
     if (!open) return undefined;
@@ -59,11 +67,11 @@ export default function BlipChat() {
     if (voiceOn) unlockVoiceAudio();
     setText(""); setMsgs((m) => [...m, { role: "user", text: msg }]); setBusy(true);
     try {
-      const d = await api.aiChat({ session_id: session, message: msg, context: { page: pathname, role: role || "guest", lat: location?.lat ?? null, lng: location?.lng ?? null, region: region.lang } });
+      const d = await api.aiChat({ session_id: session, message: msg, language: chatLang, context: { page: pathname, role: role || "guest", lat: location?.lat ?? null, lng: location?.lng ?? null, region: chatLang } });
       if (d?.session_id) setSession(d.session_id);
       const replyText = d?.text ?? d?.reply ?? d?.message ?? "I couldn't prepare a reply just now. Please try again.";
       setMsgs((m) => [...m, { role: "ai", text: replyText, actions: d?.actions || [] }]);
-      if (voiceOn && isAuthed) playOpenAiVoice(replyText);
+      if (voiceOn && isAuthed) playOpenAiVoice(replyText, { lang: chatLang });
     } catch (e) { setMsgs((m) => [...m, { role: "ai", error: true, text: errorMessage(e) }]); }
     setBusy(false);
   };
@@ -77,7 +85,7 @@ export default function BlipChat() {
     }
     unlockVoiceAudio();
     const rec = new SpeechRec();
-    rec.lang = "en-IN";
+    rec.lang = chatLang === "te" ? "te-IN" : chatLang === "hi" ? "hi-IN" : "en-IN";
     rec.interimResults = false;
     rec.onresult = (ev) => {
       const said = ev.results?.[0]?.[0]?.transcript || "";
@@ -118,6 +126,19 @@ export default function BlipChat() {
               <button type="button" onClick={() => { if (voiceOn) stopAiVoice(); else unlockVoiceAudio(); setVoiceOn((v) => !v); }} aria-label="Toggle AI voice" title={voiceOn ? "Voice on" : "Voice muted"} className="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10">{voiceOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}</button>
               <button type="button" data-testid="blipchat-reset" onClick={reset} aria-label="New chat" className="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10"><RotateCcw className="h-4 w-4" /></button>
               <button type="button" data-testid="blipchat-close" onClick={() => { stopAiVoice(); setOpen(false); }} aria-label="Close" className="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10"><X className="h-5 w-5" /></button>
+            </div>
+            <div className="flex items-center gap-1.5 border-b border-slate-200 bg-[#F3EEE6] px-4 py-2">
+              {[["en", "English"], ["te", "తెలుగు"], ["hi", "हिंदी"]].map(([code, label]) => (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => { stopAiVoice(); setChatLang(code); }}
+                  className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${chatLang === code ? "bg-[#1C1915] text-white" : "bg-white text-[#6B6156] hover:bg-slate-100"}`}
+                >
+                  {label}
+                </button>
+              ))}
+              <span className="ml-auto text-[11px] text-[#6B6156]">Locked until changed</span>
             </div>
             <div data-testid="blipchat-messages" className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
               {!msgs.length && (

@@ -130,11 +130,33 @@ router.post("/live-pass", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (r
     if (!paidOrder || Number(paidOrder.amount) < THELA_DAILY_PASS_PAISE) {
       throw new AppError("Razorpay payment is not settled for the ₹5 daily pass.", 402, "PAYMENT_NOT_CAPTURED");
     }
+    if (String(paidOrder.notes?.purpose || "") !== "thela_daily_pass") {
+      throw new AppError("Razorpay order is not valid for a Thela daily pass.", 400, "PAYMENT_PURPOSE_MISMATCH");
+    }
+    if (String(paidOrder.notes?.thelaUserId || "") !== String(req.auth.profile.id)) {
+      throw new AppError("Razorpay order belongs to a different account.", 403, "PAYMENT_OWNER_MISMATCH");
+    }
     gatewayOrderId = razorpayOrderId;
     gatewayPaymentId = razorpayPaymentId;
   }
 
   const result = await withTransaction(async (client) => {
+    if (gatewayOrderId || gatewayPaymentId) {
+      const existingPass = await client.query(
+        `select id, expires_at from thela_daily_passes
+          where gateway_order_id = $1 or gateway_payment_id = $2
+          limit 1`,
+        [gatewayOrderId, gatewayPaymentId],
+      );
+      if (existingPass.rowCount) {
+        return {
+          passId: existingPass.rows[0].id,
+          amountRupees: THELA_DAILY_PASS_RUPEES,
+          livePassExpiresAt: existingPass.rows[0].expires_at,
+          hasActiveLivePass: new Date(existingPass.rows[0].expires_at).getTime() > Date.now(),
+        };
+      }
+    }
     const passId = crypto.randomUUID();
     if (paymentMethod === "wallet") {
       await debitWallet(client, {
@@ -712,11 +734,41 @@ router.post("/items/:itemId/reserve", requireRole(ROLES.CUSTOMER), asyncHandler(
     if (!paidOrder || Number(paidOrder.amount) < feePaise) {
       throw new AppError(`Razorpay payment is not settled for the ₹${feeRupees} reservation fee.`, 402, "PAYMENT_NOT_CAPTURED");
     }
+    if (String(paidOrder.notes?.purpose || "") !== "thela_reservation_fee") {
+      throw new AppError("Razorpay order is not valid for a Thela reservation.", 400, "PAYMENT_PURPOSE_MISMATCH");
+    }
+    if (String(paidOrder.notes?.customerId || "") !== String(req.auth.profile.id)) {
+      throw new AppError("Razorpay order belongs to a different account.", 403, "PAYMENT_OWNER_MISMATCH");
+    }
+    if (String(paidOrder.notes?.thelaItemId || "") !== String(req.params.itemId)) {
+      throw new AppError("Razorpay order does not match this item.", 400, "PAYMENT_ITEM_MISMATCH");
+    }
+    if (Number(paidOrder.notes?.quantity || 0) !== quantity) {
+      throw new AppError("Razorpay order does not match this quantity.", 400, "PAYMENT_QUANTITY_MISMATCH");
+    }
     gatewayOrderId = razorpayOrderId;
     gatewayPaymentId = razorpayPaymentId;
   }
 
   const result = await withTransaction(async (client) => {
+    if (gatewayOrderId || gatewayPaymentId) {
+      const existingRes = await client.query(
+        `select * from thela_reservations
+          where gateway_order_id = $1 or gateway_payment_id = $2
+          limit 1`,
+        [gatewayOrderId, gatewayPaymentId],
+      );
+      if (existingRes.rowCount) {
+        return {
+          reservation: existingRes.rows[0],
+          otpCode: existingRes.rows[0].otp_code,
+          reservationFeeRupees: Number(existingRes.rows[0].reservation_fee_paise || feePaise) / 100,
+          itemName: "",
+          thelaName: "",
+          alreadyCreated: true,
+        };
+      }
+    }
     const itemRes = await client.query(
       `select ti.*, v.full_name as thela_name
          from thela_items ti
