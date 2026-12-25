@@ -357,7 +357,7 @@ export async function handleAdminTelegramMessage(message) {
 
   if (cmd === "/start" || cmd === "/menu" || cmd === "/help") {
     await sendTelegramMessage(
-      "⚡ *BlipOut Admin Control*\nTap any button below or use `/stats`, `/pending`, `/stores`, `/store <name>`, `/orders`, `/tickets`, `/vps`, `/logs`, `/digest`.",
+      "⚡ *BlipOut Admin Control*\nTap any button below or use `/stats`, `/pending`, `/stores`, `/store <name>`, `/orders`, `/disputes`, `/tickets`, `/case <id>`, `/reply <id> <msg>`, `/refund <id> [amt] [note]`, `/release <id> [note]`, `/reject <id> [note]`, `/vps`, `/logs`, `/digest`.",
       { replyMarkup: mainMenuKeyboard() },
     );
     return true;

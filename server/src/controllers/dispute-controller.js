@@ -42,6 +42,8 @@ export async function openDispute(req, res) {
     createDispute(client, { actor: req.auth, input })
   );
 
+  notifyDisputeCreatedToTelegram(data.id).catch(() => null);
+
   res.status(201).json({ success: true, data });
 }
 

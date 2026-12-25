@@ -420,7 +420,17 @@ export async function resolveCaseFromTelegram({ kindHint, ref, action, amount = 
         }
       } else if (action === "r50") {
         nextStatus = DISPUTE_STATUS.RESOLVED_FOR_USER;
-        refundAmt = Math.round(Number(row.grand_total || 0) * 50) / 100;
+        const orderRes = await client.query("select * from orders where id = $1", [row.order_id]);
+        const priorRes = await client.query(
+          `select coalesce(sum(total_amount), 0) as refunded
+             from payments
+            where order_id = $1 and payment_purpose in ('order_refund', 'wallet_refund') and status in ('paid', 'refunded')`,
+          [row.order_id],
+        );
+        const remaining = orderRes.rows[0]
+          ? Math.max(0, calculateRefundableOrderAmount(orderRes.rows[0]) - Number(priorRes.rows[0]?.refunded || 0))
+          : Number(row.grand_total || 0);
+        refundAmt = Math.round(remaining * 50) / 100;
       } else if (action === "rel") {
         nextStatus = DISPUTE_STATUS.RESOLVED_FOR_STORE;
       }
@@ -435,14 +445,6 @@ export async function resolveCaseFromTelegram({ kindHint, ref, action, amount = 
           adminNotes: summary,
         },
       });
-      if (row.linked_ticket_id) {
-        await client.query(
-          `update support_tickets
-              set status = 'resolved', resolution_note = $2, resolved_by = $3, resolved_at = now(), updated_at = now(), last_activity_at = now()
-            where id = $1`,
-          [row.linked_ticket_id, summary, actor.profile?.id || null],
-        );
-      }
       return { status: resolved.status, refundAmount: refundAmt };
     }
 
@@ -461,7 +463,17 @@ export async function resolveCaseFromTelegram({ kindHint, ref, action, amount = 
       if (action === "r100") ticketAction = "REFUND_BUYER";
       else if (action === "r50") {
         ticketAction = "PARTIAL_REFUND";
-        refundAmt = Math.round(Number(row.grand_total || 0) * 50) / 100;
+        const orderRes = await client.query("select * from orders where id = $1", [row.order_id]);
+        const priorRes = await client.query(
+          `select coalesce(sum(total_amount), 0) as refunded
+             from payments
+            where order_id = $1 and payment_purpose in ('order_refund', 'wallet_refund') and status in ('paid', 'refunded')`,
+          [row.order_id],
+        );
+        const remaining = orderRes.rows[0]
+          ? Math.max(0, calculateRefundableOrderAmount(orderRes.rows[0]) - Number(priorRes.rows[0]?.refunded || 0))
+          : Number(row.grand_total || 0);
+        refundAmt = Math.round(remaining * 50) / 100;
       } else if (action === "refund") {
         ticketAction = refundAmt != null && refundAmt > 0 ? "PARTIAL_REFUND" : "REFUND_BUYER";
       }
