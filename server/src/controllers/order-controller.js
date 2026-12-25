@@ -282,63 +282,63 @@ function buildInvoiceHtml({ invoiceNumber, order, customer, address, items, paym
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
     *{box-sizing:border-box;margin:0;padding:0}
-    body{background:#f0eff4;font-family:'Inter',Arial,sans-serif;font-size:13px;color:#1a1a2e;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-    .print-btn-bar{display:flex;justify-content:center;gap:12px;padding:16px;background:#fff;border-bottom:1px solid #e5e5f0}
-    .print-btn-bar button{min-height:40px;padding:0 20px;border:0;border-radius:999px;font-weight:700;font-size:13px;cursor:pointer;transition:.15s}
-    .btn-print{background:#4f46e5;color:#fff}
-    .btn-print:hover{background:#4338ca}
-    .btn-close{background:#f0eff4;color:#6b7280;border:1px solid #d1d5db}
+    body{background:#E8ECEB;font-family:'Inter',Arial,sans-serif;font-size:13px;color:#22252A;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .print-btn-bar{display:flex;justify-content:center;gap:12px;padding:16px;background:#F7F8F7;border-bottom:1px solid #CFD6D4}
+    .print-btn-bar button{min-height:40px;padding:0 20px;border:0;border-radius:10px;font-weight:700;font-size:13px;cursor:pointer;transition:.15s}
+    .btn-print{background:#E59500;color:#22252A}
+    .btn-print:hover{background:#C98200}
+    .btn-close{background:#E8ECEB;color:#353B3E;border:1px solid #BCC5C2}
     .page{max-width:900px;margin:20px auto;padding:0 16px 40px}
-    .sheet{background:#fff;border-radius:16px;box-shadow:0 4px 40px rgba(0,0,0,.10);overflow:hidden}
-    .inv-header{background:linear-gradient(135deg,#4f46e5,#6366f1);padding:28px 32px;display:flex;justify-content:space-between;align-items:flex-start;gap:20px}
-    .inv-brand{color:#fff}
-    .inv-brand .logo-mark{width:44px;height:44px;background:rgba(255,255,255,.18);border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:18px;color:#fff;margin-bottom:8px;letter-spacing:-1px}
+    .sheet{background:#F7F8F7;border:1px solid #CFD6D4;border-radius:16px;box-shadow:0 4px 28px rgba(34,37,42,.08);overflow:hidden}
+    .inv-header{background:#22252A;padding:28px 32px;display:flex;justify-content:space-between;align-items:flex-start;gap:20px}
+    .inv-brand{color:#F7F8F7}
+    .inv-brand .logo-mark{width:44px;height:44px;background:#E59500;border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:18px;color:#22252A;margin-bottom:8px;letter-spacing:-1px}
     .inv-brand .company{font-size:17px;font-weight:800;line-height:1.2}
-    .inv-brand .subtitle{font-size:11px;color:rgba(255,255,255,.7);margin-top:3px}
-    .inv-meta{text-align:right;color:#fff}
-    .inv-title{font-size:22px;font-weight:800;letter-spacing:.05em;color:#fff}
-    .inv-num{font-size:13px;color:rgba(255,255,255,.85);margin-top:4px}
-    .inv-date{font-size:12px;color:rgba(255,255,255,.7);margin-top:2px}
-    .inv-status{display:inline-flex;align-items:center;margin-top:8px;padding:4px 12px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(255,255,255,.2);color:#fff;letter-spacing:.04em}
-    .parties{display:grid;grid-template-columns:1fr 1fr 1fr;gap:0;border-bottom:1px solid #ededf5}
-    .party{padding:20px 24px;border-right:1px solid #ededf5}
+    .inv-brand .subtitle{font-size:11px;color:rgba(247,248,247,.72);margin-top:3px}
+    .inv-meta{text-align:right;color:#F7F8F7}
+    .inv-title{font-size:22px;font-weight:800;letter-spacing:.05em;color:#F7F8F7}
+    .inv-num{font-size:13px;color:rgba(247,248,247,.88);margin-top:4px}
+    .inv-date{font-size:12px;color:rgba(247,248,247,.7);margin-top:2px}
+    .inv-status{display:inline-flex;align-items:center;margin-top:8px;padding:4px 12px;border-radius:999px;font-size:11px;font-weight:700;background:#E59500;color:#22252A;letter-spacing:.04em}
+    .parties{display:grid;grid-template-columns:1fr 1fr 1fr;gap:0;border-bottom:1px solid #CFD6D4}
+    .party{padding:20px 24px;border-right:1px solid #CFD6D4}
     .party:last-child{border-right:0}
-    .party-label{font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#9ca3af;margin-bottom:8px}
-    .party-name{font-size:14px;font-weight:700;color:#1a1a2e;margin-bottom:4px}
-    .party-detail{font-size:12px;color:#6b7280;line-height:1.55}
-    .gstin-tag{display:inline-block;background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;border-radius:4px;font-size:10px;font-weight:700;padding:2px 7px;margin-top:5px;letter-spacing:.05em}
+    .party-label{font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#6D7578;margin-bottom:8px}
+    .party-name{font-size:14px;font-weight:700;color:#22252A;margin-bottom:4px}
+    .party-detail{font-size:12px;color:#4E5659;line-height:1.55}
+    .gstin-tag{display:inline-block;background:#FDF3DC;color:#7A4E00;border:1px solid #F0CE86;border-radius:4px;font-size:10px;font-weight:700;padding:2px 7px;margin-top:5px;letter-spacing:.05em}
     .section-block{padding:24px 24px 0}
-    .section-head{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#4f46e5;margin-bottom:12px;padding-bottom:8px;border-bottom:2px solid #ededf5;display:flex;justify-content:space-between;align-items:center}
-    .section-badge{background:#eef2ff;color:#4f46e5;border-radius:999px;padding:2px 10px;font-size:10px;font-weight:700}
+    .section-head{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#22252A;margin-bottom:12px;padding-bottom:8px;border-bottom:2px solid #CFD6D4;display:flex;justify-content:space-between;align-items:center}
+    .section-badge{background:#FDF3DC;color:#7A4E00;border:1px solid #F0CE86;border-radius:999px;padding:2px 10px;font-size:10px;font-weight:700}
     table{width:100%;border-collapse:collapse;font-size:12px;margin-bottom:16px}
-    th{background:#f8f7ff;color:#6b7280;font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;padding:9px 10px;border-bottom:1px solid #ededf5;border-top:1px solid #ededf5}
-    td{padding:10px;border-bottom:1px solid #f3f3f8;vertical-align:top;color:#1a1a2e}
+    th{background:#E8ECEB;color:#4E5659;font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;padding:9px 10px;border-bottom:1px solid #CFD6D4;border-top:1px solid #CFD6D4}
+    td{padding:10px;border-bottom:1px solid #E8ECEB;vertical-align:top;color:#22252A}
     tr:last-child td{border-bottom:0}
-    tr:hover td{background:#fafafe}
+    tr:hover td{background:#E8ECEB}
     .center{text-align:center}
     .right{text-align:right}
     .bold{font-weight:700}
-    .nogst-note{font-size:11px;color:#9ca3af;font-style:italic;margin:8px 0 0}
+    .nogst-note{font-size:11px;color:#6D7578;font-style:italic;margin:8px 0 0}
     .totals-wrap{display:flex;justify-content:flex-end;padding:0 24px 8px}
     .totals-table{width:min(380px,100%)}
     .totals-table td{padding:8px 10px;font-size:13px}
-    .totals-table .lbl{color:#6b7280}
+    .totals-table .lbl{color:#4E5659}
     .totals-table .val{text-align:right;font-weight:600}
-    .totals-table .grand td{background:#4f46e5;color:#fff;font-size:15px;font-weight:800;border-radius:8px}
-    .totals-table .tax-note{color:#9ca3af;font-size:11px}
+    .totals-table .grand td{background:#22252A;color:#F7F8F7;font-size:15px;font-weight:800;border-radius:8px}
+    .totals-table .tax-note{color:#6D7578;font-size:11px}
     .tax-summary{padding:0 24px 16px}
-    .tax-summary-box{background:#f8f7ff;border:1px solid #ededf5;border-radius:8px;padding:12px 16px;font-size:12px;color:#6b7280}
-    .tax-summary-box strong{color:#4f46e5}
+    .tax-summary-box{background:#E8ECEB;border:1px solid #CFD6D4;border-radius:8px;padding:12px 16px;font-size:12px;color:#4E5659}
+    .tax-summary-box strong{color:#22252A}
     .payments-section{padding:0 24px 24px}
     .status-chip{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:700;letter-spacing:.04em}
-    .status-chip.paid,.status-chip.captured{background:#d1fae5;color:#065f46}
-    .status-chip.pending{background:#fef3c7;color:#92400e}
-    .status-chip.failed{background:#fee2e2;color:#991b1b}
-    .status-chip.refunded{background:#dbeafe;color:#1e40af}
-    .inv-footer{background:#f8f7ff;border-top:1px solid #ededf5;padding:16px 24px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
-    .footer-note{font-size:11px;color:#9ca3af;line-height:1.5;max-width:500px}
-    .footer-brand{font-size:10px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#6b7280;text-align:right}
-    .footer-brand span{color:#4f46e5}
+    .status-chip.paid,.status-chip.captured{background:#E8ECEB;color:#2E7D4F;border:1px solid #B7D4C3}
+    .status-chip.pending{background:#FDF3DC;color:#7A4E00;border:1px solid #F0CE86}
+    .status-chip.failed{background:#FBECEF;color:#B4233C;border:1px solid #E8B8C0}
+    .status-chip.refunded{background:#FDF3DC;color:#7A4E00;border:1px solid #F0CE86}
+    .inv-footer{background:#E8ECEB;border-top:1px solid #CFD6D4;padding:16px 24px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+    .footer-note{font-size:11px;color:#6D7578;line-height:1.5;max-width:500px}
+    .footer-brand{font-size:10px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#4E5659;text-align:right}
+    .footer-brand span{color:#C98200}
     @media print{
       body{background:#fff}
       .print-btn-bar{display:none!important}
@@ -392,10 +392,10 @@ function buildInvoiceHtml({ invoiceNumber, order, customer, address, items, paym
           <div class="party-label">Fulfilled by (Store)</div>
           <div class="party-name">${esc(order.store_name || "Store")}</div>
           <div class="party-detail">
-            Rider: ${esc(order.delivery_partner_name || "Assigned when ready")}<br>
+            ${order.fulfillment_type === "pickup" ? "Fulfillment: Get it myself" : `Rider: ${esc(order.delivery_partner_name || "Assigned when ready")}`}<br>
             ${storeGstRegistered && storeGstin !== "Not registered"
               ? `<span class="gstin-tag">GSTIN ${esc(storeGstin)}</span>`
-              : `<span class="gstin-tag" style="background:#f9fafb;color:#6b7280;border-color:#e5e7eb">Unregistered seller</span>`}
+              : `<span class="gstin-tag" style="background:#E8ECEB;color:#4E5659;border-color:#CFD6D4">Unregistered seller</span>`}
           </div>
         </div>
         <div class="party">
@@ -403,9 +403,11 @@ function buildInvoiceHtml({ invoiceNumber, order, customer, address, items, paym
           <div class="party-name">${esc(customer.full_name || "Customer")}</div>
           <div class="party-detail">
             ${esc(customer.phone || "")}${customer.email ? `<br>${esc(customer.email)}` : ""}<br>
-            ${esc(address.address_line1 || address.label || order.delivery_address || "")}
+            ${esc(address.address_line_1 || address.address_line1 || address.label || order.delivery_address || "")}
+            ${address.address_line_2 ? `, ${esc(address.address_line_2)}` : ""}
             ${address.locality ? `<br>${esc(address.locality)}` : ""}
             ${address.city ? ` · ${esc(address.city)}` : ""}
+            ${address.pincode ? ` ${esc(address.pincode)}` : ""}
           </div>
         </div>
       </div>

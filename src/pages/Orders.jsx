@@ -184,7 +184,7 @@ const OrderDetail = ({ id }) => {
         <DialogContent data-testid="invoice-dialog" className="flex h-[85dvh] w-[calc(100vw-1.5rem)] max-w-3xl flex-col gap-3 rounded-2xl p-4">
           <DialogHeader><DialogTitle>Receipt · #{order.code}</DialogTitle><DialogDescription className="sr-only">Order receipt</DialogDescription></DialogHeader>
           {invoiceUrl && <iframe title="Receipt" src={invoiceUrl} className="min-h-0 flex-1 rounded-xl border border-[#CFD6D4] bg-[#F7F8F7]" />}
-          <a href={invoiceUrl || undefined} download={`blipout-receipt-${order.code}`} data-testid="invoice-download" className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#E59500] text-sm font-semibold text-[#22252A] hover:bg-[#C98200]">
+          <a href={invoiceUrl || undefined} download={`blipout-receipt-${order.code}.html`} data-testid="invoice-download" className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#E59500] text-sm font-semibold text-[#22252A] hover:bg-[#C98200]">
             <Download className="h-4 w-4" /> Download receipt
           </a>
         </DialogContent>
