@@ -238,6 +238,11 @@ export default function CartDrawer() {
               {groups.map((g) => <Group key={g.storeId} g={g} setQty={setQty} mode={modeOf(g)} setMode={(m) => setModes((s) => ({ ...s, [g.storeId]: m }))} onNavigate={() => setCartOpen(false)} />)}
             </div>
             <div className="shrink-0 space-y-2.5 border-t border-[#CFD6D4] bg-[#F7F8F7] p-4 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
+              {groups.length > 1 && (
+                <p data-testid="multi-store-note" className="rounded-lg border border-[#F0CE86] bg-[#FDF3DC] px-3 py-2 text-[11px] leading-4 text-[#573700]">
+                  Each store accepts separately. If only one store accepts, only that store&apos;s items are delivered and the other is refunded.
+                </p>
+              )}
               <p className="text-center text-[11px] text-[#6D7578]">By placing an order, you agree to the <Link to="/terms" className="underline">Terms</Link> and <Link to="/refunds" className="underline">Refund Policy</Link>.</p>
               {isAuthed && quotesReady && <div data-testid="checkout-fee-breakdown" className="space-y-1 rounded-xl bg-[#E8ECEB] px-3 py-2 text-xs text-[#4E5659]">
                 {quoteState.quotes.map((quote, index) => <div key={groups[index].storeId} className="space-y-1 border-b border-[#CFD6D4] pb-2 last:border-0 last:pb-0">

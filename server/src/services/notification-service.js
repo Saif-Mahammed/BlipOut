@@ -165,30 +165,40 @@ export async function notifyOrderPlaced({ order, storeOwnerId }) {
 }
 
 export async function notifyOrderStatus({ order, customerId, status }) {
+  const isRefunded = order?.payment_status === "refunded";
+  const isPickup = order?.fulfillment_type === "pickup";
   const map = {
     confirmed: {
-      title: "Order Confirmed",
-      body: `Your order #${order.order_number} was confirmed by the store.`,
+      title: "Order accepted by store",
+      body: `Order #${order.order_number} was accepted and will be prepared shortly.`,
     },
     preparing: {
       title: "Your store is preparing the order",
-      body: `Order #${order.order_number} is being prepared by the store.`,
+      body: `Order #${order.order_number} is being packed by the store.`,
     },
     ready_for_pickup: {
-      title: "Your order is ready",
-      body: `Order #${order.order_number} is ready. Contact the store directly if you selected its own delivery.`,
+      title: isPickup ? "Ready to get it yourself" : "Order packed & ready",
+      body: isPickup
+        ? `Order #${order.order_number} is ready at the store. Share your 4-digit handover code when collecting.`
+        : `Order #${order.order_number} is ready for delivery handoff.`,
     },
     store_handoff: {
-      title: "The store has taken over fulfillment",
-      body: `The store has arranged its own delivery for order #${order.order_number}. BlipOut does not track delivery progress; contact the store for updates.`,
+      title: "Out for delivery soon",
+      body: `The store handed off order #${order.order_number} for delivery. Share your 4-digit code only after receiving it.`,
+    },
+    out_for_delivery: {
+      title: "Order is on the way",
+      body: `Your delivery partner has picked up order #${order.order_number} and is heading to you.`,
     },
     cancelled: {
-      title: "Order Cancelled",
-      body: `Order #${order.order_number} was cancelled.`,
+      title: isRefunded ? "Order cancelled · Refund initiated" : "Order Cancelled",
+      body: isRefunded
+        ? `Order #${order.order_number} was cancelled. Your refund has been initiated and any other accepted store orders continue as normal.`
+        : `Order #${order.order_number} was cancelled.`,
     },
     delivered: {
-      title: "Order handoff confirmed",
-      body: `The store confirmed handoff for order #${order.order_number}.`,
+      title: "Order delivered",
+      body: `Order #${order.order_number} handoff is confirmed. Thanks for ordering with BlipOut!`,
     },
   };
   const msg = map[status];

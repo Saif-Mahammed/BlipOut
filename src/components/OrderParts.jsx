@@ -10,10 +10,11 @@ import DisputeAiModal from "@/components/DisputeAiModal";
 
 const STEP_OF = { pending: 0, placed: 0, new: 0, confirmed: 1, preparing: 2, ready_for_pickup: 2, store_handoff: 3, out_for_delivery: 3, delivered: 3 };
 const SUBTEXT = {
-  confirmed: "The store has your order",
+  confirmed: "The store accepted your order",
   preparing: "The store is packing your items",
-  ready_for_pickup: "Ready at the store for pickup",
-  store_handoff: "The store has started its own delivery",
+  ready_for_pickup: "Ready at the store to get it yourself",
+  store_handoff: "Handed off for delivery",
+  out_for_delivery: "Your delivery partner is on the way with your order",
 };
 
 export const Tracker = ({ order }) => {
@@ -29,7 +30,7 @@ export const Tracker = ({ order }) => {
     ["placed", "Order Placed"],
     ["accepted", "Accepted by Store"],
     ["progress", "Preparing"],
-    ["completed", order.status === "delivered" ? (pickup ? "Picked up" : "Delivered by Store") : (pickup ? "Ready for Pickup" : "Store Delivery")],
+    ["completed", order.status === "delivered" ? (pickup ? "Collected" : "Delivered") : (pickup ? "Get it myself" : "Delivery")],
   ];
   return (
     <ol data-testid="order-tracker" className="relative">

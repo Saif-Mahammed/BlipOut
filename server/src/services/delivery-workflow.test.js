@@ -31,6 +31,7 @@ beforeAll(async () => {
       delivered_at timestamptz,deleted_at timestamptz,dispatched_at timestamptz,updated_at timestamptz,
       delivery_confirmed_at timestamptz,settlement_release_at timestamptz,gateway_signature text default 'private',seller_accepted_at timestamptz,cancellation_source text,cancellation_reason text);
     create table order_status_history(order_id uuid,status text,note text,changed_by uuid);
+    create table order_items(id uuid primary key,order_id uuid);
     create table order_delivery_secrets(order_id uuid primary key,otp_hash text,otp_ciphertext text,attempts integer default 0,locked_until timestamptz,consumed_at timestamptz);
   `);
 }, 30000);

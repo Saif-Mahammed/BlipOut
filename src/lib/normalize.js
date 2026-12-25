@@ -92,6 +92,7 @@ export const toOrder = (o = {}) => {
       qty: Number(i.quantity ?? i.qty ?? 1),
       price: num(i.price ?? i.unit_price ?? i.product?.price) ?? 0,
     })),
+    itemCount: num(o.item_count ?? o.itemCount) ?? (Array.isArray(o.items) ? o.items.length : 0),
     lat: num(loc.lat ?? loc.latitude),
     lng: num(loc.lng ?? loc.longitude),
     addressLabel: loc.label ?? loc.formatted ?? (typeof o.address === "string" ? o.address : null),

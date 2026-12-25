@@ -278,8 +278,11 @@ export default function Orders() {
                     </div>
                     <div className="mt-1.5 flex flex-wrap items-center gap-2">
                       <StatusBadge status={o.status} />
+                      {o.status === "cancelled" && o.paymentStatus === "refunded" && (
+                        <span className="rounded bg-[#E8ECEB] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#2E7D4F]">Refunded</span>
+                      )}
                       <span className="text-xs text-[#6D7578]">
-                        {[when(o.createdAt), o.items.length ? `${o.items.length} ${o.items.length === 1 ? "item" : "items"}` : null].filter(Boolean).join(" · ")}
+                        {[when(o.createdAt), o.itemCount ? `${o.itemCount} ${o.itemCount === 1 ? "item" : "items"}` : null].filter(Boolean).join(" · ")}
                       </span>
                     </div>
                   </div>

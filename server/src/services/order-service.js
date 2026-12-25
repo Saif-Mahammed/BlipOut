@@ -1295,11 +1295,14 @@ export async function listOrders(client, { actor, filters = {} }) {
       `
         select
           o.*,
+          s.business_name as store_name,
+          (select count(*)::int from order_items oi where oi.order_id = o.id) as item_count,
           p.full_name as delivery_partner_name,
           p.phone as delivery_partner_phone,
           customer_profile.full_name as customer_name,
           customer_profile.phone as customer_phone
         from orders o
+        left join stores s on s.id = o.store_id
         left join delivery_partners dp on dp.id = o.delivery_partner_id
         left join profiles p on p.id = dp.user_id
         left join profiles customer_profile on customer_profile.id = o.user_id
@@ -1341,12 +1344,15 @@ export async function listOrders(client, { actor, filters = {} }) {
     `
       select
         o.*,
+        s.business_name as store_name,
+        (select count(*)::int from order_items oi where oi.order_id = o.id) as item_count,
         p.full_name as delivery_partner_name,
         p.phone as delivery_partner_phone,
         customer_profile.full_name as customer_name,
         customer_profile.phone as customer_phone
       from orders
       o
+      left join stores s on s.id = o.store_id
       left join delivery_partners dp on dp.id = o.delivery_partner_id
       left join profiles p on p.id = dp.user_id
       left join profiles customer_profile on customer_profile.id = o.user_id

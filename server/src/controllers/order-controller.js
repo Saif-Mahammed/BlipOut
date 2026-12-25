@@ -128,8 +128,8 @@ export async function getOrderDetails(req, res) {
     query("select * from order_proofs where order_id = $1 order by created_at asc", [req.params.orderId]),
     query("select * from order_comments where order_id = $1 order by created_at asc", [req.params.orderId]),
     query(
-      `select coalesce(sum(amount) filter (where status = 'completed'), 0) as refunded_amount,
-              bool_or(status = 'processing') as has_processing,
+      `select coalesce(sum(amount) filter (where status in ('completed', 'processing', 'pending')), 0) as refunded_amount,
+              bool_or(status in ('processing', 'pending')) as has_processing,
               bool_or(gateway_refund_id is not null) as has_gateway_refund
        from refund_operations where order_id = $1`,
       [req.params.orderId],
@@ -142,6 +142,10 @@ export async function getOrderDetails(req, res) {
     note: refundResult.rows[0]?.has_gateway_refund
       ? "Refund submitted to the payment provider. Bank posting time may vary."
       : "Refund credited to your BlipOut wallet.",
+  } : order.payment_status === "refunded" ? {
+    status: "processing",
+    amount: Number(order.grand_total || 0),
+    note: "This order was cancelled and your refund is being processed.",
   } : null;
   const buyerProtection = order.user_id === req.auth.profile.id
     ? await withTransaction((client) => getBuyerDeliveryOtp(client, {
