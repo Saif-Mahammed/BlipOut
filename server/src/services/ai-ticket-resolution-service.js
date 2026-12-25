@@ -62,7 +62,11 @@ async function processTicket(ticket) {
   });
   if (!resolution || resolution.duplicate) return "duplicate";
   if (decision.action === "REFUND_BUYER") {
-    await notifyOrderStatus({ order: { id: ticket.order_id, order_number: ticket.order_number, store_id: ticket.store_id }, customerId: ticket.buyer_id, status: "cancelled" }).catch(() => null);
+    await notifyOrderStatus({
+      order: { id: ticket.order_id, order_number: ticket.order_number, store_id: ticket.store_id, payment_status: "refunded" },
+      customerId: ticket.buyer_id,
+      status: "cancelled",
+    }).catch(() => null);
     await sendNotification("VENDOR", ticket.owner_user_id, {
       title: "Order refunded after delivery SLA review",
       body: `Order ${ticket.order_number} had no verified buyer handoff after the delivery window and was refunded.`,

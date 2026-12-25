@@ -334,10 +334,17 @@ export const api = {
   adminStoreKyc: (id) => data(http.get(`/api/admin/stores/${id}/kyc`)),
   adminUpdateStore: (id, body) => data(http.patch(`/api/admin/stores/${id}/kyc`, body)),
   adminDisputes: () => data(http.get("/api/v1/disputes")),
-  resolveDispute: (id, body) => data(http.post(`/api/v1/disputes/${id}/resolve`, {
-    status: body.resolution === "rejected" ? "rejected" : "resolved_for_user",
-    refundAmount: body.resolution === "rejected" ? 0 : Number(body.amount || 0),
-    resolutionSummary: body.resolution === "rejected" ? "Refund request reviewed and declined." : "Customer refund approved to BlipOut wallet.",
+  resolveDispute: (id, body = {}) => data(http.post(`/api/v1/disputes/${id}/resolve`, {
+    status: body.status || (body.resolution === "rejected" ? "rejected" : "resolved_for_user"),
+    refundAmount: body.refundAmount !== undefined
+      ? Number(body.refundAmount || 0)
+      : (body.resolution === "rejected" ? 0 : Number(body.amount || 0)),
+    resolutionSummary: body.resolutionSummary || (
+      body.resolution === "rejected"
+        ? "Refund request reviewed and declined."
+        : "Customer refund approved to BlipOut wallet."
+    ),
+    ...(body.adminNotes ? { adminNotes: body.adminNotes } : {}),
   })),
   uploadStoreLogo: (id, file) => data(http.post(`/api/v1/stores/${id}/logo`, fileBody(file))),
   uploadStoreCover: (id, file) => data(http.post(`/api/v1/stores/${id}/banner`, fileBody(file))),

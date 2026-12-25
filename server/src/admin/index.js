@@ -12,6 +12,7 @@ import {
   updatePlatformConfig,
 } from "../services/platform-config-service.js";
 import { previewPricing } from "../services/pricing-service.js";
+import { resolveDispute } from "../services/dispute-service.js";
 import {
   blocklistEntity,
   unblocklistEntity,
@@ -1152,27 +1153,27 @@ router.patch("/disputes/:id/resolve", auditLog("update_disputes_id_resolve"), as
   if (!req.body?.reason) {
     return res.status(400).json({ success: false, error: "Resolution reason required" });
   }
-  const { rows } = await query(
-    `
-      update disputes
-      set status=$2,
-          admin_notes=$3,
-          resolution_type=$4,
-          refund_amount=coalesce($5, refund_amount),
-          resolved_at=now(),
-          updated_at=now()
-      where id=$1
-      returning *
-    `,
-    [
-      req.params.id,
-      req.body.status || "resolved_customer",
-      req.body.reason,
-      req.body.resolutionType || null,
-      req.body.refundAmount || null,
-    ],
+  const statusMap = {
+    resolved_customer: "resolved_for_user",
+    resolved_for_user: "resolved_for_user",
+    resolved_store: "resolved_for_store",
+    resolved_for_store: "resolved_for_store",
+    rejected: "rejected",
+    under_review: "under_review",
+  };
+  const resolved = await withTransaction((client) =>
+    resolveDispute(client, {
+      actor: req.auth || { profile: { id: null, default_role: "admin" } },
+      disputeId: req.params.id,
+      input: {
+        status: statusMap[req.body.status] || "resolved_for_user",
+        refundAmount: Number(req.body.refundAmount || 0),
+        resolutionSummary: String(req.body.reason),
+        adminNotes: req.body.adminNotes || req.body.reason,
+      },
+    }),
   );
-  res.json({ success: true, data: rows[0] || null });
+  res.json({ success: true, data: resolved });
 });
 
 router.get("/delivery-partners", async (req, res) => {

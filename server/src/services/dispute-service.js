@@ -42,6 +42,19 @@ export async function createDispute(client, { actor, input }) {
     "DISPUTE_NOT_ALLOWED"
   );
 
+  // Return existing active dispute instead of creating duplicates
+  const existingOpen = await client.query(
+    `select * from disputes
+     where order_id = $1 and raised_by_user_id = $2
+       and deleted_at is null
+       and status in ('open', 'opened', 'under_review')
+     order by created_at desc limit 1`,
+    [input.orderId, actor.profile.id],
+  );
+  if (existingOpen.rowCount) {
+    return existingOpen.rows[0];
+  }
+
   const disputeResult = await client.query(
     `
       insert into disputes (
@@ -287,6 +300,70 @@ export async function resolveDispute(client, { actor, disputeId, input }) {
         "update orders set status = $2, protection_state = 'REFUNDED', updated_at = now() where id = $1",
         [order.id, ORDER_STATUS.CANCELLED],
       );
+    }
+  } else if (dispute.order_id && [DISPUTE_STATUS.RESOLVED_FOR_STORE, DISPUTE_STATUS.REJECTED].includes(input.status)) {
+    const orderRes = await client.query("select * from orders where id = $1 for update", [dispute.order_id]);
+    const o = orderRes.rows[0];
+    if (o && o.protection_state === "DELIVERED") {
+      if (o.gateway_transfer_id) {
+        await setRazorpayTransferHold(o.gateway_transfer_id, false);
+      } else if (Number(o.store_payout_amount || 0) > 0) {
+        const owner = await client.query("select owner_user_id from stores where id = $1", [o.store_id]);
+        if (owner.rows[0]?.owner_user_id) {
+          await creditWallet(client, {
+            userId: owner.rows[0].owner_user_id,
+            amount: Number(o.store_payout_amount),
+            transactionType: WALLET_TRANSACTION_TYPE.PAYMENT,
+            referenceType: "order",
+            referenceId: o.id,
+            note: `Seller payout released after dispute ${disputeId} resolved in store's favor`,
+          });
+        }
+      }
+      await client.query(
+        "update orders set status = 'delivered', protection_state = 'SETTLED', settlement_release_at = now(), updated_at = now() where id = $1",
+        [o.id],
+      );
+    }
+  }
+
+  // Keep linked support ticket in sync
+  const ticketStatus = refundAmount > 0
+    ? "resolved_refunded"
+    : [DISPUTE_STATUS.RESOLVED_FOR_STORE, DISPUTE_STATUS.REJECTED].includes(input.status)
+      ? "resolved_released"
+      : "resolved";
+  await client.query(
+    `update support_tickets
+     set status = $2, resolution_note = $3, resolved_by = $4, resolved_at = coalesce(resolved_at, now()), updated_at = now(), last_activity_at = now()
+     where dispute_id = $1`,
+    [disputeId, ticketStatus, input.resolutionSummary, actor.profile.id],
+  );
+
+  // Notify buyer and store owner
+  if (dispute.raised_by_user_id) {
+    void sendNotification("USER", dispute.raised_by_user_id, {
+      title: refundAmount > 0 ? "Dispute resolved · Refund issued" : "Dispute resolved",
+      body: refundAmount > 0
+        ? `₹${refundAmount.toFixed(2)} refunded to your wallet. ${String(input.resolutionSummary || "").slice(0, 140)}`
+        : String(input.resolutionSummary || "Your dispute has been reviewed and closed.").slice(0, 160),
+      type: "dispute_resolved",
+      data: { event: "dispute_resolved", disputeId, orderId: dispute.order_id, refundAmount },
+    }).catch(() => null);
+  }
+  if (dispute.order_id) {
+    const storeRow = await client.query(
+      "select s.owner_user_id, o.order_number from orders o join stores s on s.id = o.store_id where o.id = $1",
+      [dispute.order_id],
+    );
+    const ownerId = storeRow.rows[0]?.owner_user_id;
+    if (ownerId) {
+      void sendNotification("VENDOR", ownerId, {
+        title: "Dispute resolved",
+        body: `Order #${storeRow.rows[0]?.order_number || ""}: ${String(input.resolutionSummary || input.status).slice(0, 140)}`,
+        type: "dispute_resolved",
+        data: { event: "dispute_resolved", disputeId, orderId: dispute.order_id, refundAmount },
+      }).catch(() => null);
     }
   }
 

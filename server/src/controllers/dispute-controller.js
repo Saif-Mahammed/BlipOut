@@ -16,9 +16,12 @@ import {
   generateDisputeQuestions,
   synthesizeOpenAiSpeech,
 } from "../services/dispute-ai-service.js";
-import { refundCustomerAndReversePayout } from "../services/order-service.js";
+import { refundCustomerAndReversePayout, calculateRefundableOrderAmount, restoreOrderStock } from "../services/order-service.js";
 import { sendNotification } from "../services/notification-service.js";
-import { ROLES } from "../config/constants.js";
+import { creditWallet } from "../services/wallet-service.js";
+import { setRazorpayTransferHold } from "../services/razorpay-service.js";
+import { ROLES, WALLET_TRANSACTION_TYPE } from "../config/constants.js";
+import { alertTelegramModeration, moderateMessageText } from "../services/moderation-service.js";
 import { AppError } from "../utils/app-error.js";
 
 export async function postDisputeEvidence(req, res) {
@@ -175,7 +178,7 @@ export async function postSellerResolveDispute(req, res) {
       return upd.rows[0];
     });
     if (dispute.customer_user_id) {
-      await sendNotification("CUSTOMER", dispute.customer_user_id, {
+      await sendNotification("USER", dispute.customer_user_id, {
         title: "Replacement arranged by store",
         body: `Order #${dispute.order_number || String(dispute.order_id).slice(0, 8)}: ${cleanSummary}`,
         type: "dispute_resolved_replacement",
@@ -185,28 +188,59 @@ export async function postSellerResolveDispute(req, res) {
     return res.json({ success: true, data: resolved });
   }
 
-  // action === "resolve_refund" -> automatic refund (Razorpay / wallet)
+  // action === "resolve_refund" -> safe partial/half/full refund (BlipOut fee stays protected) + remainder to store
   const requestedAmt = Number(refundAmount || 0);
-  const maxOrderTotal = Number(dispute.grand_total || 0);
-  const finalRefundAmt = requestedAmt > 0 ? Math.min(requestedAmt, maxOrderTotal) : maxOrderTotal;
 
   const resolved = await withTransaction(async (client) => {
     const orderRes = await client.query("select * from orders where id = $1 for update", [dispute.order_id]);
     const order = orderRes.rows[0];
     let refundOutcome = null;
+    let appliedRefund = 0;
+    let remainingStorePayout = 0;
 
-    if (order && order.payment_status === "paid" && finalRefundAmt > 0) {
-      refundOutcome = await refundCustomerAndReversePayout(
-        client,
-        order,
-        cleanSummary || "Store approved automatic dispute refund",
-        `dispute_auto_refund_${dispute.id}`,
-        { fullRefund: finalRefundAmt >= maxOrderTotal, refundAmountRupees: finalRefundAmt },
-      );
-      await client.query(
-        `update orders set status = 'cancelled', payment_status = 'refunded', updated_at = now() where id = $1`,
-        [order.id],
-      );
+    if (order && order.payment_status === "paid") {
+      const refundableCap = calculateRefundableOrderAmount(order);
+      appliedRefund = requestedAmt > 0 ? Math.min(requestedAmt, refundableCap) : refundableCap;
+      if (appliedRefund > 0) {
+        const isFullRefund = appliedRefund >= refundableCap;
+        refundOutcome = await refundCustomerAndReversePayout(
+          client,
+          order,
+          cleanSummary || "Store approved dispute refund",
+          `dispute_auto_refund_${dispute.id}`,
+          { reverseAllTransfers: isFullRefund, fullRefund: isFullRefund, refundAmount: appliedRefund },
+        );
+        const refunded = Math.round(Number(refundOutcome?.refundedAmount || appliedRefund) * 100) / 100;
+        appliedRefund = refunded;
+        remainingStorePayout = Math.round(Math.max(0, Number(order.store_payout_amount || 0) - refunded) * 100) / 100;
+
+        if (!isFullRefund && remainingStorePayout > 0 && order.protection_state !== "SETTLED") {
+          if (order.gateway_transfer_id) {
+            await setRazorpayTransferHold(order.gateway_transfer_id, false);
+          } else {
+            await creditWallet(client, {
+              userId: dispute.owner_user_id,
+              amount: remainingStorePayout,
+              transactionType: WALLET_TRANSACTION_TYPE.PAYMENT,
+              referenceType: "order",
+              referenceId: order.id,
+              note: `Remaining seller payout after partial dispute refund (#${order.order_number})`,
+            });
+          }
+          await client.query(
+            `update orders set status = 'delivered', protection_state = 'SETTLED', settlement_release_at = now(), updated_at = now() where id = $1`,
+            [order.id],
+          );
+        } else {
+          if (!order.delivered_at && order.status !== "cancelled") {
+            await restoreOrderStock(client, order.id);
+          }
+          await client.query(
+            `update orders set status = 'cancelled', payment_status = 'refunded', protection_state = 'REFUNDED', updated_at = now() where id = $1`,
+            [order.id],
+          );
+        }
+      }
     }
 
     const upd = await client.query(
@@ -219,21 +253,21 @@ export async function postSellerResolveDispute(req, res) {
            updated_at = now()
        where id = $1
        returning *`,
-      [dispute.id, order?.payment_status === "paid" ? finalRefundAmt : 0, cleanSummary || "Automatic refund issued by store.", req.auth.profile.id],
+      [dispute.id, appliedRefund, cleanSummary || "Automatic refund issued by store.", req.auth.profile.id],
     );
     await client.query(
       `update support_tickets set status = 'resolved_refunded', resolved_at = now(), updated_at = now() where dispute_id = $1`,
       [dispute.id],
     );
-    return { dispute: upd.rows[0], refund: refundOutcome };
+    return { dispute: upd.rows[0], refund: refundOutcome, appliedRefund, remainingStorePayout };
   });
 
   if (dispute.customer_user_id) {
-    await sendNotification("CUSTOMER", dispute.customer_user_id, {
-      title: "Refund approved by store",
+    await sendNotification("USER", dispute.customer_user_id, {
+      title: resolved.appliedRefund > 0 ? "Refund approved by store" : "Dispute resolved by store",
       body: `Order #${dispute.order_number || String(dispute.order_id).slice(0, 8)}: ${cleanSummary}`,
       type: "dispute_resolved_refund",
-      data: { event: "dispute_resolved_refund", orderId: dispute.order_id, disputeId: dispute.id },
+      data: { event: "dispute_resolved_refund", orderId: dispute.order_id, disputeId: dispute.id, refundAmount: resolved.appliedRefund },
     }).catch(() => null);
   }
 
@@ -245,7 +279,9 @@ export async function getDisputes(req, res) {
   const isStoreOwner = req.auth.profile.default_role === "store_owner";
   const result = await query(
     `
-      select d.*, o.order_number, o.grand_total, o.payment_status, p.full_name as customer_name
+      select d.*, o.order_number, o.grand_total, o.subtotal, o.convenience_fee, o.platform_fee,
+             o.store_payout_amount, o.protection_state, o.payment_status, o.status as order_status,
+             o.fulfillment_type, o.delivered_at, s.business_name as store_name, p.full_name as customer_name
       from disputes d
       join orders o on o.id = d.order_id
       left join stores s on s.id = o.store_id
@@ -312,6 +348,17 @@ export async function getDisputeDetails(req, res) {
 
 export async function postDisputeMessage(req, res) {
   const cleanMessage = sanitizeText(req.body.message);
+  const mod = moderateMessageText(cleanMessage);
+  if (mod.status === "blocked") {
+    alertTelegramModeration({
+      surface: "dispute_chat",
+      actorName: req.auth?.profile?.full_name,
+      role: req.auth?.profile?.default_role,
+      category: mod.category,
+      snippet: cleanMessage,
+    });
+    throw new AppError(mod.note, 400, "MESSAGE_BLOCKED_BY_MODERATION");
+  }
   const data = await withTransaction((client) =>
     addDisputeMessage(client, {
       actor: req.auth,

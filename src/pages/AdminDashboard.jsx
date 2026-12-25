@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { RefreshCw, IndianRupee, Store, Users, Radio, ShoppingBag, Ticket, AlertCircle, Phone, ShieldAlert } from "lucide-react";
 import { api, errorMessage } from "@/lib/api";
 import { Skeleton } from "@/components/ui/skeleton";
+import AdminDisputesPanel from "@/components/admin/AdminDisputesPanel";
 
 function money(val) {
   if (val == null) return "—";
@@ -251,6 +252,9 @@ export default function AdminDashboard() {
           </div>
         )}
       </div>
+
+      {/* Live Disputes & AI Moderation Console */}
+      <AdminDisputesPanel />
 
       {/* Recent Money Coming In */}
       <div className="mt-5 rounded-2xl border border-[#CFD6D4] bg-[#F7F8F7] shadow-card">
