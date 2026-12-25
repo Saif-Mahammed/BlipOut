@@ -1,6 +1,6 @@
 import { AppError } from "../utils/app-error.js";
 import { env } from "../config/env.js";
-import { refundCustomerAndReversePayout } from "./order-service.js";
+import { refundCustomerAndReversePayout, restoreOrderStock } from "./order-service.js";
 import { setRazorpayTransferHold } from "./razorpay-service.js";
 import { creditWallet } from "./wallet-service.js";
 import { WALLET_TRANSACTION_TYPE } from "../config/constants.js";
@@ -55,7 +55,7 @@ export async function createOrderTicket(client, { actor, orderId, input }) {
   if (!order || String(order.user_id) !== String(actor.profile.id)) throw new AppError("Order not found.", 404, "ORDER_NOT_FOUND");
   const active = ["pending", "confirmed", "preparing", "ready_for_pickup", "store_handoff", "out_for_delivery"].includes(order.status);
   const withinWindow = order.status === "delivered" && order.delivered_at
-    && Date.now() <= new Date(order.delivered_at).getTime() + Math.max(0, Number(process.env.ORDER_DISPUTE_BUFFER_MINUTES || 120)) * 60000;
+    && Date.now() <= new Date(order.delivered_at).getTime() + Math.max(0, Number(process.env.ORDER_DISPUTE_BUFFER_MINUTES || 1440)) * 60000;
   if (!active && !withinWindow) throw new AppError("This order is outside the support issue window.", 409, "ORDER_TICKET_WINDOW_CLOSED");
   const duplicate = await client.query(
     `select st.id,st.ticket_number,st.order_id,st.store_id,st.buyer_id,st.created_at,st.sla_deadline,
@@ -123,11 +123,39 @@ export async function resolveOrderTicket(client, { actor, ticketId, action, amou
     resolutionStatus = "resolved_released";
   } else {
     const refundResult = await refundCustomerAndReversePayout(client, ticket, `Support ticket ${ticket.ticket_number}`, `ticket_${ticket.ticket_id}`, {
-      reverseAllTransfers: true,
+      reverseAllTransfers: action === "REFUND_BUYER",
       fullRefund: action === "REFUND_BUYER",
       refundAmount: action === "PARTIAL_REFUND" ? Number(amount) : null,
     });
-    await client.query("update orders set status='cancelled', protection_state='REFUNDED', updated_at=now() where id=$1", [ticket.order_id]);
+    const refunded = Math.round(Number(refundResult.refundedAmount || 0) * 100) / 100;
+    const remainingStorePayout = Math.round(Math.max(0, Number(ticket.store_payout_amount || 0) - refunded) * 100) / 100;
+    if (action === "PARTIAL_REFUND" && remainingStorePayout > 0) {
+      if (ticket.gateway_transfer_id) {
+        await setRazorpayTransferHold(ticket.gateway_transfer_id, false);
+      } else {
+        const owner = await client.query("select owner_user_id from stores where id=$1", [ticket.ticket_store_id]);
+        if (owner.rows[0]?.owner_user_id) {
+          await creditWallet(client, {
+            userId: owner.rows[0].owner_user_id,
+            amount: remainingStorePayout,
+            transactionType: WALLET_TRANSACTION_TYPE.PAYMENT,
+            referenceType: "order",
+            referenceId: ticket.order_id,
+            note: `Remaining seller payout after partial refund on ticket ${ticket.ticket_number}.`,
+          });
+        }
+      }
+      await client.query(
+        "update orders set status='delivered', protection_state='SETTLED', settlement_release_at=now(), updated_at=now() where id=$1",
+        [ticket.order_id],
+      );
+      ticket.remaining_store_payout = remainingStorePayout;
+    } else {
+      if (!ticket.delivered_at && ticket.status !== "cancelled") {
+        await restoreOrderStock(client, ticket.order_id);
+      }
+      await client.query("update orders set status='cancelled', protection_state='REFUNDED', updated_at=now() where id=$1", [ticket.order_id]);
+    }
     resolutionStatus = "resolved_refunded";
     ticket.refund_amount = refundResult.refundedAmount;
   }

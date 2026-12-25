@@ -2,10 +2,12 @@ import {
   DISPUTE_STATUS,
   FEATURE_FLAGS,
   ORDER_STATUS,
+  WALLET_TRANSACTION_TYPE,
 } from "../config/constants.js";
 import { loadBusinessConfig } from "./config-service.js";
-import { refundToWallet } from "./wallet-service.js";
-import { calculateRefundableOrderAmount } from "./order-service.js";
+import { creditWallet, refundToWallet } from "./wallet-service.js";
+import { calculateRefundableOrderAmount, restoreOrderStock } from "./order-service.js";
+import { setRazorpayTransferHold } from "./razorpay-service.js";
 import { writeAuditLog } from "../utils/audit-log.js";
 import { AppError, assertCondition } from "../utils/app-error.js";
 import { sendNotification } from "./notification-service.js";
@@ -252,6 +254,40 @@ export async function resolveDispute(client, { actor, disputeId, input }) {
       referenceId: disputeId,
       note: `Refund issued for dispute ${disputeId}`,
     });
+
+    const refundableCap = calculateRefundableOrderAmount(order);
+    const remainingStorePayout = Math.round(Math.max(0, Number(order.store_payout_amount || 0) - refundAmount) * 100) / 100;
+    const isFullRefund = refundAmount >= refundableCap || remainingStorePayout <= 0;
+
+    if (!isFullRefund && order.protection_state !== "SETTLED") {
+      if (order.gateway_transfer_id) {
+        await setRazorpayTransferHold(order.gateway_transfer_id, false);
+      } else {
+        const owner = await client.query("select owner_user_id from stores where id = $1", [order.store_id]);
+        if (owner.rows[0]?.owner_user_id) {
+          await creditWallet(client, {
+            userId: owner.rows[0].owner_user_id,
+            amount: remainingStorePayout,
+            transactionType: WALLET_TRANSACTION_TYPE.PAYMENT,
+            referenceType: "order",
+            referenceId: order.id,
+            note: `Remaining seller payout after partial refund for dispute ${disputeId}`,
+          });
+        }
+      }
+      await client.query(
+        "update orders set status = 'delivered', protection_state = 'SETTLED', settlement_release_at = now(), updated_at = now() where id = $1",
+        [order.id],
+      );
+    } else if (isFullRefund) {
+      if (!order.delivered_at && order.status !== ORDER_STATUS.CANCELLED) {
+        await restoreOrderStock(client, order.id);
+      }
+      await client.query(
+        "update orders set status = $2, protection_state = 'REFUNDED', updated_at = now() where id = $1",
+        [order.id, ORDER_STATUS.CANCELLED],
+      );
+    }
   }
 
   await writeAuditLog(client, {

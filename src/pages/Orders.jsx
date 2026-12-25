@@ -38,6 +38,7 @@ const OrderDetail = ({ id }) => {
   const [invoiceLoading, setInvoiceLoading] = useState(false);
   const [invoiceError, setInvoiceError] = useState(null);
   const [invoiceUrl, setInvoiceUrl] = useState(null);
+  const [otpRevealed, setOtpRevealed] = useState(false);
   useEffect(() => () => { if (invoiceUrl) URL.revokeObjectURL(invoiceUrl); }, [invoiceUrl]);
   useEffect(() => {
     if (!invoiceUrl) return undefined;
@@ -104,13 +105,30 @@ const OrderDetail = ({ id }) => {
         )}
 
         {order.buyerProtection?.deliveryOtp && (
-          <div data-testid="buyer-delivery-otp" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#F0CE86] bg-[#FDF3DC] px-4 py-3.5">
-            <div>
-              <p className="text-xs font-semibold text-[#573700]">Delivery handover code</p>
-              <p className="text-[11px] text-[#7A4E00]">Share this code only after receiving your order.</p>
+          <div data-testid="buyer-delivery-otp" className="space-y-2.5 rounded-xl border border-[#E59500]/60 bg-[#FDF3DC] px-4 py-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-bold text-[#573700]">Private delivery handover code</p>
+                <p className="mt-0.5 text-[11px] font-medium text-[#7A4E00]">
+                  Do NOT share over phone, chat, or before inspecting your items. Share only in person once received.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <p className="rounded-lg bg-[#F7F8F7] px-3.5 py-1.5 font-mono text-2xl font-bold tracking-[0.28em] text-[#22252A] ring-1 ring-[#F0CE86]">
+                  {otpRevealed ? order.buyerProtection.deliveryOtp : "••••"}
+                </p>
+                <button
+                  type="button"
+                  data-testid="toggle-delivery-otp"
+                  onClick={() => setOtpRevealed((v) => !v)}
+                  className="h-10 rounded-lg border border-[#F0CE86] bg-[#F7F8F7] px-3 text-xs font-semibold text-[#573700] hover:bg-[#F9E5B5]"
+                >
+                  {otpRevealed ? "Hide" : "Reveal"}
+                </button>
+              </div>
             </div>
-            <p className="rounded-lg bg-[#F7F8F7] px-3.5 py-1.5 font-mono text-2xl font-bold tracking-[0.28em] text-[#22252A] ring-1 ring-[#F0CE86]">
-              {order.buyerProtection.deliveryOtp}
+            <p className="text-[11px] text-[#7A4E00]">
+              Confirming this OTP marks the order delivered and starts the 24-hour protection hold before seller payout.
             </p>
           </div>
         )}

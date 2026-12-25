@@ -143,7 +143,12 @@ export default function CartDrawer() {
     };
   }, [cartOpen, isAuthed, groups.length, quoteKey, quoteAttempt]);
   const quotesReady = quoteState.key === quoteKey && !quoteState.loading && !quoteState.error && quoteState.quotes.length === groups.length;
-  const quotedTotal = quotesReady ? quoteState.quotes.reduce((sum, quote) => sum + Number(quote.grandTotal || 0), 0) : null;
+  const onceFeeTotal = quotesReady ? Number(quoteState.quotes[0]?.convenienceFee || 0) : 0;
+  const quotedTotal = quotesReady
+    ? quoteState.quotes.reduce((sum, quote, index) => (
+        sum + Number(quote.grandTotal || 0) - (index > 0 ? Number(quote.convenienceFee || 0) : 0)
+      ), 0)
+    : null;
 
   const guard = () => {
     if (!isAuthed) { setCartOpen(false); nav("/login"); return false; }
@@ -161,6 +166,26 @@ export default function CartDrawer() {
     if (e.message !== "Payment cancelled") toast.error(e.response ? errorMessage(e) : e.message);
   };
 
+  const checkoutAddressPayload = () => {
+    const needsDelivery = groups.some((g) => modeOf(g) === "delivery");
+    if (!needsDelivery || !location) return undefined;
+    return {
+      label: location.label || location.address || "Customer-selected location",
+      ...(Number.isFinite(Number(location.lat)) && { lat: Number(location.lat) }),
+      ...(Number.isFinite(Number(location.lng)) && { lng: Number(location.lng) }),
+      locality: location.locality,
+      city: location.city,
+      state: location.state,
+      pincode: location.pincode,
+    };
+  };
+
+  const checkoutGroupsPayload = () => groups.map((g) => ({
+    storeId: g.storeId,
+    fulfillmentType: modeOf(g),
+    items: g.lines.map(({ product, qty }) => ({ productId: product.id, quantity: qty })),
+  }));
+
   const payRazorpay = async () => {
     if (!guard()) return;
     setBusy("loading");
@@ -168,7 +193,28 @@ export default function CartDrawer() {
     let paymentCapturedForCurrentGroup = false;
     try {
       await loadScript("https://checkout.razorpay.com/v1/checkout.js");
-      for (const group of groups) {
+      if (groups.length > 1) {
+        setBusy("preparing");
+        const multiGroups = checkoutGroupsPayload();
+        const address = checkoutAddressPayload();
+        const order = await api.createRazorpayOrder({ groups: multiGroups, ...(address ? { address } : {}) });
+        setBusy("checkout");
+        setCartOpen(false);
+        await new Promise((resolve) => window.setTimeout(resolve, 350));
+        const payment = await openRazorpay(order, { user, description: `${groups.length} store orders` });
+        paymentCapturedForCurrentGroup = true;
+        setBusy("saving");
+        await api.verifyRazorpay({
+          groups: multiGroups,
+          razorpay_order_id: payment.razorpay_order_id,
+          razorpay_payment_id: payment.razorpay_payment_id,
+          razorpay_signature: payment.razorpay_signature,
+        });
+        paymentCapturedForCurrentGroup = false;
+        placed = groups.length;
+        done(placed);
+      } else {
+        const group = groups[0];
         setBusy("preparing");
         const input = orderInput(group, "gateway");
         const quote = await api.previewOrder(input);
@@ -188,8 +234,8 @@ export default function CartDrawer() {
         paymentCapturedForCurrentGroup = false;
         placed += 1;
         removePurchasedGroup(group);
+        done(placed);
       }
-      done(placed);
     } catch (e) {
       fail(e, placed);
       if (paymentCapturedForCurrentGroup) {
@@ -204,21 +250,37 @@ export default function CartDrawer() {
     setBusy("wallet");
     let placed = 0;
     try {
-      const quotes = [];
-      for (const group of groups) quotes.push({ group, quote: await api.previewOrder(orderInput(group, "wallet")) });
-      const amountDue = quotes.reduce((sum, entry) => sum + Number(entry.quote.grandTotal), 0);
-      if (wallet !== null && wallet < amountDue) {
-        toast("Not enough wallet balance — top up to continue");
-        setTopupOpen(true);
-        setBusy(null);
-        return;
-      }
-      for (const { group, quote } of quotes) {
-        await api.createOrder({ ...orderInput(group, "wallet"), walletAmount: Number(quote.grandTotal) });
+      if (groups.length > 1) {
+        const quotes = [];
+        for (const group of groups) quotes.push({ group, quote: await api.previewOrder(orderInput(group, "wallet")) });
+        const amountDue = quotes.reduce((sum, entry, index) => (
+          sum + Number(entry.quote.grandTotal) - (index > 0 ? Number(entry.quote.convenienceFee || 0) : 0)
+        ), 0);
+        if (wallet !== null && wallet < amountDue) {
+          toast("Not enough wallet balance — top up to continue");
+          setTopupOpen(true);
+          setBusy(null);
+          return;
+        }
+        const address = checkoutAddressPayload();
+        await api.createOrder({ groups: checkoutGroupsPayload(), ...(address ? { address } : {}) });
+        placed = groups.length;
+        done(placed);
+      } else {
+        const group = groups[0];
+        const quote = await api.previewOrder(orderInput(group, "wallet"));
+        const amountDue = Number(quote.grandTotal);
+        if (wallet !== null && wallet < amountDue) {
+          toast("Not enough wallet balance — top up to continue");
+          setTopupOpen(true);
+          setBusy(null);
+          return;
+        }
+        await api.createOrder({ ...orderInput(group, "wallet"), walletAmount: amountDue });
         placed += 1;
         removePurchasedGroup(group);
+        done(placed);
       }
-      done(placed);
     } catch (e) { fail(e, placed); }
     setBusy(null);
   };
@@ -250,11 +312,11 @@ export default function CartDrawer() {
                   <p className="flex justify-between"><span>Items</span><span>{inr(quote.subtotal)}</span></p>
                   {Number(quote.productTaxTotal) > 0 && <p className="flex justify-between"><span>Tax</span><span>{inr(quote.productTaxTotal)}</span></p>}
                   {Number(quote.deliveryFee) > 0 && <p className="flex justify-between"><span>Delivery fee</span><span>{inr(quote.deliveryFee)}</span></p>}
-                  {Number(quote.convenienceFee) > 0 && <p className="flex justify-between"><span>Convenience fee</span><span>{inr(quote.convenienceFee)}</span></p>}
                   {Number(quote.platformFee) > 0 && <p className="flex justify-between"><span>Platform fee</span><span>{inr(quote.platformFee)}</span></p>}
                   {Number(quote.platformFeeTax) > 0 && <p className="flex justify-between"><span>Platform fee tax</span><span>{inr(quote.platformFeeTax)}</span></p>}
-                  <p className="flex justify-between font-semibold text-[#22252A]"><span>Store total</span><span>{inr(quote.grandTotal)}</span></p>
+                  <p className="flex justify-between font-semibold text-[#22252A]"><span>Store items total</span><span>{inr(Number(quote.grandTotal || 0) - Number(quote.convenienceFee || 0))}</span></p>
                 </div>)}
+                {onceFeeTotal > 0 && <p className="flex justify-between pt-1 font-medium text-[#22252A]"><span>Platform / convenience fee {groups.length > 1 ? "(charged once)" : ""}</span><span>{inr(onceFeeTotal)}</span></p>}
               </div>}
               {isAuthed && quoteState.key === quoteKey && quoteState.loading && <p role="status" className="text-center text-xs text-[#6D7578]">Calculating your secure checkout total…</p>}
               {isAuthed && quoteState.key === quoteKey && quoteState.error && <div role="alert" className="flex items-center justify-between gap-2 text-xs text-red-600"><span>{quoteState.error}</span><button type="button" className="font-semibold underline" onClick={() => setQuoteAttempt((n) => n + 1)}>Retry</button></div>}

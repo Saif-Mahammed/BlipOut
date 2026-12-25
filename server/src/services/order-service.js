@@ -454,7 +454,7 @@ async function loadProductsForPreview(client, items) {
   return result.rows;
 }
 
-export async function previewOrder(client, { actor, input }) {
+export async function previewOrder(client, { actor, input, waiveConvenienceFee = false }) {
   const businessConfig = await loadBusinessConfig(client);
   assertOptionalCheckoutFeatures({ businessConfig, input });
   const store = await loadStore(client, input.storeId);
@@ -538,7 +538,7 @@ export async function previewOrder(client, { actor, input }) {
   );
   const deliveryFee = 0;
   const tipAmount = fulfillmentType === "pickup" ? roundMoney(Number(input.tipAmountPaise || 0) / 100) : 0;
-  const convenienceFee = await calculateConvenienceFee(subtotal);
+  const convenienceFee = waiveConvenienceFee ? 0 : await calculateConvenienceFee(subtotal);
   const deliveryPartnerPayout = 0;
   const platformFee = 0;
   const platformFeeTax = calculateServiceTax({
@@ -636,7 +636,7 @@ export async function previewOrder(client, { actor, input }) {
   };
 }
 
-export async function placeOrder(client, { actor, input, verifiedGatewayPayment = null }) {
+export async function placeOrder(client, { actor, input, verifiedGatewayPayment = null, waiveConvenienceFee = false }) {
   const businessConfig = await loadBusinessConfig(client);
   assertOptionalCheckoutFeatures({ businessConfig, input });
   const store = await loadStore(client, input.storeId);
@@ -733,7 +733,7 @@ export async function placeOrder(client, { actor, input, verifiedGatewayPayment 
   const deliveryFee = 0;
   const tipAmountPaise = fulfillmentType === "pickup" ? Number(input.tipAmountPaise || 0) : 0;
   const tipAmount = roundMoney(tipAmountPaise / 100);
-  const convenienceFee = await calculateConvenienceFee(subtotal);
+  const convenienceFee = waiveConvenienceFee ? 0 : await calculateConvenienceFee(subtotal);
   const deliveryPartnerPayout = 0;
   const platformFee = 0;
   const platformFeeTax = calculateServiceTax({
@@ -1675,7 +1675,7 @@ export async function verifyDeliveryOtp(client, { actor, orderId, otp }) {
     );
     return { invalidOtp: true, locked: attempts >= 5 };
   }
-  const bufferMinutes = Math.max(0, Number.parseInt(process.env.ORDER_DISPUTE_BUFFER_MINUTES || "120", 10) || 0);
+  const bufferMinutes = Math.max(0, Number.parseInt(process.env.ORDER_DISPUTE_BUFFER_MINUTES || "1440", 10) || 0);
   await client.query(
     "update order_delivery_secrets set consumed_at=now() where order_id=$1 and consumed_at is null",
     [orderId],

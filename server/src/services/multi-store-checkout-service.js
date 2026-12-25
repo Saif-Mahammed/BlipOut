@@ -165,7 +165,7 @@ async function prepareCheckout(client, { actor, groups, address, paymentMethod }
     stores,
   });
   const previews = [];
-  for (const group of groups) {
+  for (const [index, group] of groups.entries()) {
     const store = stores.get(group.storeId);
     const distanceMeters = group.fulfillmentType === "pickup"
       ? 0
@@ -178,7 +178,7 @@ async function prepareCheckout(client, { actor, groups, address, paymentMethod }
       distanceMeters,
       items: group.items,
     };
-    const preview = await previewOrder(client, { actor, input });
+    const preview = await previewOrder(client, { actor, input, waiveConvenienceFee: index > 0 });
     previews.push({ group, input, preview, store });
   }
   const totalPaise = Math.round(previews.reduce((sum, entry) => sum + Number(entry.preview.grandTotal || 0), 0) * 100);
@@ -249,10 +249,11 @@ export async function createMultiStoreWalletOrders({ actor, body, idempotencyKey
 
     const prepared = sessionResult.prepared;
     const orders = [];
-    for (const { input, preview } of prepared.previews) {
+    for (const [index, { input, preview }] of prepared.previews.entries()) {
       orders.push(await placeOrder(client, {
         actor,
         input: { ...input, walletAmount: Number(preview.grandTotal) },
+        waiveConvenienceFee: index > 0,
       }));
     }
     const orderIds = orders.map((order) => order.id);
@@ -477,6 +478,7 @@ export async function verifyMultiStoreRazorpayPayment({ actor, body }) {
             transfersByStoreId,
             recordGatewayTxn: index === 0,
           },
+          waiveConvenienceFee: index > 0,
         }));
       }
       const orderIds = orders.map((order) => order.id);
