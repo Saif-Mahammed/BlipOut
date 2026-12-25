@@ -70,7 +70,7 @@ export default function DeliveryPartners({ storeId }) {
       )}
 
       <Panel
-        title={<span className="flex items-center gap-2"><Bike className="h-4 w-4 text-[#4E5659]" />Store Delivery Team</span>}
+        title={<span className="flex items-center gap-2"><Bike className="h-4 w-4 text-[#4E5659]" />Delivery Team</span>}
         meta={`${list.length} driver${list.length === 1 ? "" : "s"}`}
         right={
           <Btn onClick={() => setOpen(true)} className="h-10 bg-[#22252A] text-[#F7F8F7] hover:bg-[#2E333A]">
@@ -122,7 +122,7 @@ export default function DeliveryPartners({ storeId }) {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-md bg-[#F7F8F7]">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-[#22252A]"><UserPlus className="h-4 w-4 text-[#4E5659]" />Add Store Delivery Partner</DialogTitle>
+            <DialogTitle className="flex items-center gap-2 text-[#22252A]"><UserPlus className="h-4 w-4 text-[#4E5659]" />Add Delivery Partner</DialogTitle>
             <DialogDescription className="text-[#4E5659]">Issue login credentials for your delivery rider. They can sign in on the app to view and complete assigned deliveries.</DialogDescription>
           </DialogHeader>
           <form onSubmit={submit} className="space-y-3">

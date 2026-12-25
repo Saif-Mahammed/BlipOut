@@ -168,7 +168,7 @@ export default function StoreDashboard() {
             className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#CFD6D4] bg-[#F7F8F7] px-3.5 text-xs font-semibold text-[#3D4449]"
           >
             <Bike className="h-3.5 w-3.5 text-[#E59500]" />
-            {s.deliveryEnabled ? "Delivery On" : "Pickup Only"}
+            {s.deliveryEnabled ? "Delivery On" : "Get it myself Only"}
           </span>
           {tab !== "storefront" && (
             <button

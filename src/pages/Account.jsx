@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useShop } from "@/context/ShopContext";
+import PasswordSettingsCard from "@/components/PasswordSettingsCard";
 import { inr, pickUser } from "@/lib/normalize";
 import { api, errorMessage } from "@/lib/api";
 import { ARIA_CALL_FORMATTED, SUPPORTED_LANGUAGES, getSavedLanguage, setSavedLanguage, subscribeLanguage } from "@/lib/languages";
@@ -354,6 +355,9 @@ export default function Account() {
           </Btn>
         </div>
       </form>
+
+      {/* Password Settings (Set / Change / Reset) — visible for all roles */}
+      <PasswordSettingsCard user={user} />
 
       {/* Quick Actions */}
       <div className="divide-y divide-slate-100 rounded-2xl border border-[#CFD6D4] bg-[#F7F8F7] shadow-card">

@@ -6,7 +6,7 @@ import { sendNotification } from "./notification-service.js";
 import { sendSupportReply } from "./whatsapp-service.js";
 import { runOperationsWatchdogOnce } from "./operations-watchdog-service.js";
 import { withTransaction } from "../db/transaction.js";
-import { refundCustomerAndReversePayout } from "./order-service.js";
+import { refundCustomerAndReversePayout, restoreOrderStock } from "./order-service.js";
 import { getConfigBoolean, getConfigNumber } from "./platform-config-service.js";
 import { ORDER_STATUS, PAYMENT_STATUS } from "../config/constants.js";
 import { notifyOrderStatus } from "./notification-service.js";
@@ -279,6 +279,7 @@ export async function runAutoCancelUnacceptedOrdersOnce() {
         );
       }
 
+      await restoreOrderStock(client, order.id);
       const result = await client.query(
         `update orders
          set status=$2,
@@ -351,6 +352,9 @@ async function defaultOrderOnce(candidateId, { reason, source, timeoutMinutes, e
        returning owner_user_id, seller_default_strikes, kyc_status`,
       [order.store_id],
     );
+    if (!order.delivered_at) {
+      await restoreOrderStock(client, order.id);
+    }
     const updated = await client.query(
       `update orders
        set status = $2, payment_status = $3,
@@ -534,6 +538,7 @@ export async function runAutoRefundUndeliveredOrdersOnce() {
         );
       }
 
+      await restoreOrderStock(client, order.id);
       const updated = await client.query(
         `update orders
          set status = $2,

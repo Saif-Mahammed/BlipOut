@@ -117,7 +117,7 @@ export const Panel = ({ title, meta, right, children, testid }) => (
   </section>
 );
 
-export const KindBadge = ({ kind }) => <Badge tone="slate">{kind === "pickup" ? "Pickup" : "Delivery"}</Badge>;
+export const KindBadge = ({ kind }) => <Badge tone="slate">{kind === "pickup" ? "Get it myself" : "Delivery"}</Badge>;
 
 export const SubTabs = ({ tabs, value, onChange, prefix }) => (
   <div role="tablist" className="no-scrollbar -mx-1 flex snap-x gap-1.5 overflow-x-auto px-1 sm:mx-0 sm:flex-wrap sm:px-0">

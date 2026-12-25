@@ -102,6 +102,10 @@ export const api = {
     const result = await data(http.post("/api/v1/auth/login", { email, password }));
     return { ...result, user: normalizeProfile(result.user || result.profile) };
   },
+  passwordStatus: () => data(http.get("/api/v1/profile/password-status")),
+  savePassword: (body) => data(http.post("/api/v1/profile/password", body)),
+  forgotPassword: (body) => data(http.post("/api/v1/auth/forgot-password", body)),
+  resetPassword: (body) => data(http.post("/api/v1/auth/reset-password", body)),
   acceptTnc: (body, token) => data(http.post("/api/v1/auth/tnc/accept", body, token
     ? { headers: { Authorization: `Bearer ${token}` } }
     : undefined)),

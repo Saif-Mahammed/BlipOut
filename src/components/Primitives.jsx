@@ -52,8 +52,8 @@ export const STATUS = {
   refunded: ["Refunded", "teal"],
   out_for_delivery: ["Out for delivery", "amber"],
   preparing: ["Preparing", "teal"],
-  ready_for_pickup: ["Ready for pickup", "teal"],
-  store_handoff: ["With store delivery", "amber"],
+  ready_for_pickup: ["Ready to get it myself", "teal"],
+  store_handoff: ["Out for delivery", "amber"],
   cancelled: ["Cancelled", "rose"],
 };
 

@@ -14,11 +14,72 @@ import { updateProfileSchema } from "../validators/profile.js";
 import { query } from "../db/pool.js";
 import { withTransaction } from "../db/transaction.js";
 import { AppError } from "../utils/app-error.js";
+import bcrypt from "bcryptjs";
+import { passwordSchema } from "../validators/auth.js";
 import { ROLES } from "../config/constants.js";
 
 const router = Router();
 
 router.get("/me", asyncHandler(getCurrentSessionProfile));
+router.get("/password-status", asyncHandler(async (req, res) => {
+  const { rows } = await query(
+    "select password_hash is not null as has_password, email, phone from profiles where id = $1 and deleted_at is null limit 1",
+    [req.auth.profile.id],
+  );
+  if (!rows[0]) throw new AppError("Profile not found.", 404, "PROFILE_NOT_FOUND");
+  res.json({
+    success: true,
+    data: {
+      hasPassword: Boolean(rows[0].has_password),
+      email: rows[0].email || null,
+      phone: rows[0].phone || null,
+    },
+  });
+}));
+router.post("/password", asyncHandler(async (req, res) => {
+  const parsedNew = passwordSchema.safeParse(String(req.body?.newPassword || ""));
+  if (!parsedNew.success) {
+    throw new AppError(
+      parsedNew.error.issues[0]?.message || "Password must be at least 8 characters with 1 uppercase letter and 1 number.",
+      400,
+      "PASSWORD_POLICY_FAILED",
+    );
+  }
+  const { rows } = await query(
+    "select id, password_hash from profiles where id = $1 and deleted_at is null and coalesce(is_active, true) = true limit 1",
+    [req.auth.profile.id],
+  );
+  const profile = rows[0];
+  if (!profile) throw new AppError("Profile not found.", 404, "PROFILE_NOT_FOUND");
+
+  const hadPassword = Boolean(profile.password_hash);
+  if (hadPassword) {
+    const currentPassword = String(req.body?.currentPassword || "");
+    if (!currentPassword) {
+      throw new AppError("Enter your current password to change it.", 400, "CURRENT_PASSWORD_REQUIRED");
+    }
+    const ok = await bcrypt.compare(currentPassword, profile.password_hash);
+    if (!ok) {
+      throw new AppError("Current password is incorrect.", 401, "CURRENT_PASSWORD_INVALID");
+    }
+  }
+
+  const nextHash = await bcrypt.hash(parsedNew.data, 12);
+  await query(
+    "update profiles set password_hash = $1, auth_provider = 'local', updated_at = now() where id = $2",
+    [nextHash, profile.id],
+  );
+
+  res.json({
+    success: true,
+    data: {
+      hasPassword: true,
+      message: hadPassword
+        ? "Password changed successfully."
+        : "Password set! You can now sign in with your email and password.",
+    },
+  });
+}));
 router.get("/bootstrap", asyncHandler(getCurrentSessionBootstrap));
 router.get("/terms-status", asyncHandler(getCurrentTermsStatus));
 router.get("/incoming-calls", asyncHandler(async (req, res) => {

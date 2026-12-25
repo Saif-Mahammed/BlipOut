@@ -1399,6 +1399,25 @@ export async function addOrderComment(client, { actor, orderId, message }) {
   return result.rows[0];
 }
 
+export async function restoreOrderStock(client, orderId) {
+  const { rows: items } = await client.query(
+    `select product_id, quantity
+     from order_items
+     where order_id = $1 and product_id is not null and quantity > 0`,
+    [orderId],
+  );
+  for (const item of items) {
+    await client.query(
+      `update products
+       set stock_qty = stock_qty + $2,
+           updated_at = now()
+       where id = $1 and deleted_at is null`,
+      [item.product_id, Number(item.quantity)],
+    );
+  }
+  return items.length;
+}
+
 export async function updateOrderStatus(
   client,
   { actor, orderId, status, note },
@@ -1492,6 +1511,12 @@ export async function updateOrderStatus(
       role === ROLES.CUSTOMER ? "Refund for customer cancellation" : "Refund for store cancellation",
       `cancel_${orderId}`,
     );
+  }
+  const shouldRestoreStock = status === ORDER_STATUS.CANCELLED
+    && currentOrder.status !== ORDER_STATUS.CANCELLED
+    && !currentOrder.delivered_at;
+  if (shouldRestoreStock) {
+    await restoreOrderStock(client, orderId);
   }
 
   const cancellationSource = status === ORDER_STATUS.CANCELLED
