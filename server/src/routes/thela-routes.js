@@ -16,6 +16,7 @@ import { env } from "../config/env.js";
 import { ROLES, WALLET_TRANSACTION_TYPE } from "../config/constants.js";
 import { AppError } from "../utils/app-error.js";
 import { asyncHandler } from "../utils/async-handler.js";
+import { expireThelaReservations } from "../services/thela-inventory-service.js";
 
 const router = Router();
 router.use(express.json({ limit: "3mb" }));
@@ -406,12 +407,16 @@ router.patch("/broadcast", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (
 
 // ── Thela Inventory (separate from stores/products) ──────────────────────────
 router.get("/items", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (req, res) => {
-  const { rows } = await query(
-    `select * from thela_items
-      where thela_user_id=$1 and deleted_at is null
-      order by created_at desc`,
-    [req.auth.profile.id],
-  );
+  const rows = await withTransaction(async (client) => {
+    await expireThelaReservations(client, { thelaUserId: req.auth.profile.id });
+    const result = await client.query(
+      `select * from thela_items
+        where thela_user_id=$1 and deleted_at is null
+        order by created_at desc`,
+      [req.auth.profile.id],
+    );
+    return result.rows;
+  });
   res.json({ success: true, data: rows.map(serializeThelaItem) });
 }));
 
@@ -504,8 +509,10 @@ router.delete("/items/:itemId", requireRole(ROLES.THELA_VENDOR), asyncHandler(as
 
 // ── Thela Reservations & OTP Verification (NO orders for Thelas) ─────────────
 router.get("/reservations", requireRole(ROLES.THELA_VENDOR), asyncHandler(async (req, res) => {
-  const { rows } = await query(
-    `select
+  const rows = await withTransaction(async (client) => {
+    await expireThelaReservations(client, { thelaUserId: req.auth.profile.id });
+    const result = await client.query(
+      `select
        tr.id,
        tr.thela_item_id,
        tr.quantity,
@@ -528,9 +535,11 @@ router.get("/reservations", requireRole(ROLES.THELA_VENDOR), asyncHandler(async 
      order by
        case when tr.status = 'reserved' then 0 else 1 end,
        tr.created_at desc
-     limit 100`,
-    [req.auth.profile.id],
-  );
+       limit 100`,
+      [req.auth.profile.id],
+    );
+    return result.rows;
+  });
   res.json({ success: true, data: rows });
 }));
 
@@ -574,8 +583,10 @@ router.post("/reservations/lookup-otp", requireRole(ROLES.THELA_VENDOR), asyncHa
   if (!/^\d{4,6}$/.test(otp)) {
     throw new AppError("Enter the 4-digit customer OTP.", 400, "THELA_OTP_INVALID");
   }
-  const { rows } = await query(
-    `select
+  const rows = await withTransaction(async (client) => {
+    await expireThelaReservations(client, { thelaUserId: req.auth.profile.id });
+    const result = await client.query(
+      `select
        tr.id,
        tr.thela_item_id,
        tr.quantity,
@@ -596,9 +607,11 @@ router.post("/reservations/lookup-otp", requireRole(ROLES.THELA_VENDOR), asyncHa
        and tr.otp_code = $2
        and tr.status = 'reserved'
        and tr.expires_at > now()
-     order by tr.created_at desc`,
-    [req.auth.profile.id, otp],
-  );
+       order by tr.created_at desc`,
+      [req.auth.profile.id, otp],
+    );
+    return result.rows;
+  });
   if (!rows.length) {
     throw new AppError("No active reservation matches that OTP.", 404, "THELA_OTP_NOT_FOUND");
   }
@@ -611,8 +624,10 @@ router.post("/reservations/verify-otp", requireRole(ROLES.THELA_VENDOR), asyncHa
   if (!/^\d{4,6}$/.test(otp)) {
     throw new AppError("Enter the 4-digit customer OTP.", 400, "THELA_OTP_INVALID");
   }
-  const { rows } = await query(
-    `update thela_reservations
+  const claimed = await withTransaction(async (client) => {
+    await expireThelaReservations(client, { thelaUserId: req.auth.profile.id });
+    const { rows } = await client.query(
+      `update thela_reservations
         set status = 'fulfilled',
             fulfilled_at = now(),
             updated_at = now()
@@ -621,13 +636,14 @@ router.post("/reservations/verify-otp", requireRole(ROLES.THELA_VENDOR), asyncHa
         and status = 'reserved'
         and expires_at > now()
         and ($3::uuid is null or id = $3)
-      returning *`,
-    [req.auth.profile.id, otp, reservationId],
-  );
-  if (!rows[0]) {
+        returning *`,
+      [req.auth.profile.id, otp, reservationId],
+    );
+    return rows[0] || null;
+  });
+  if (!claimed) {
     throw new AppError("No active reservation matches that OTP.", 404, "THELA_OTP_NOT_FOUND");
   }
-  const claimed = rows[0];
   void Promise.allSettled([
     sendNotification("USER", claimed.customer_user_id, {
       title: "Reservation OTP Claimed!",
@@ -647,8 +663,10 @@ router.post("/reservations/verify-otp", requireRole(ROLES.THELA_VENDOR), asyncHa
 
 // ── Customer Reservation Flows (₹1 per item BlipOut platform fee) ─────────────
 router.get("/my-reservations", requireRole(ROLES.CUSTOMER), asyncHandler(async (req, res) => {
-  const { rows } = await query(
-    `select
+  const rows = await withTransaction(async (client) => {
+    await expireThelaReservations(client, { customerUserId: req.auth.profile.id });
+    const result = await client.query(
+      `select
        tr.*,
        ti.name as item_name,
        ti.unit as item_unit,
@@ -659,9 +677,11 @@ router.get("/my-reservations", requireRole(ROLES.CUSTOMER), asyncHandler(async (
      join profiles v on v.id = tr.thela_user_id
      where tr.customer_user_id = $1
      order by tr.created_at desc
-     limit 50`,
-    [req.auth.profile.id],
-  );
+       limit 50`,
+      [req.auth.profile.id],
+    );
+    return result.rows;
+  });
   res.json({ success: true, data: rows });
 }));
 
@@ -754,6 +774,7 @@ router.post("/items/:itemId/reserve", requireRole(ROLES.CUSTOMER), asyncHandler(
   }
 
   const result = await withTransaction(async (client) => {
+    await expireThelaReservations(client, { itemId: req.params.itemId });
     if (gatewayOrderId || gatewayPaymentId) {
       const existingRes = await client.query(
         `select * from thela_reservations
@@ -785,6 +806,26 @@ router.post("/items/:itemId/reserve", requireRole(ROLES.CUSTOMER), asyncHandler(
       throw new AppError("This street cart item is no longer available.", 404, "THELA_ITEM_NOT_FOUND");
     }
     const item = itemRes.rows[0];
+
+    if (gatewayOrderId || gatewayPaymentId) {
+      const retryRes = await client.query(
+        `select * from thela_reservations
+          where gateway_order_id = $1 or gateway_payment_id = $2
+          limit 1`,
+        [gatewayOrderId, gatewayPaymentId],
+      );
+      if (retryRes.rowCount) {
+        return {
+          reservation: retryRes.rows[0],
+          otpCode: retryRes.rows[0].otp_code,
+          reservationFeeRupees: Number(retryRes.rows[0].reservation_fee_paise || feePaise) / 100,
+          itemName: "",
+          thelaName: "",
+          alreadyCreated: true,
+        };
+      }
+    }
+
     if (Number(item.stock_qty) < quantity) {
       throw new AppError(
         `Only ${item.stock_qty} ${item.unit} of ${item.name} left to reserve.`,
@@ -1053,7 +1094,16 @@ router.post("/messages/:customerUserId", requireRole(ROLES.THELA_VENDOR), asyncH
   res.status(201).json({ success: true, data: rows[0] });
 }));
 
+async function assertThelaChatTarget(userId) {
+  const { rows } = await query(
+    "select id from profiles where id=$1 and default_role=$2 and deleted_at is null and coalesce(is_active,true)=true",
+    [userId, ROLES.THELA_VENDOR],
+  );
+  if (!rows[0]) throw new AppError("This account is not an available street cart. Use the order-restricted store chat.", 403, "THELA_CHAT_TARGET_INVALID");
+}
+
 router.get("/:thelaUserId/messages", requireRole(ROLES.CUSTOMER), asyncHandler(async (req, res) => {
+  await assertThelaChatTarget(req.params.thelaUserId);
   const { rows } = await query(
     `select *
        from (
@@ -1080,6 +1130,7 @@ router.get("/:thelaUserId/messages", requireRole(ROLES.CUSTOMER), asyncHandler(a
 }));
 
 router.post("/:thelaUserId/messages", requireRole(ROLES.CUSTOMER), asyncHandler(async (req, res) => {
+  await assertThelaChatTarget(req.params.thelaUserId);
   const messageType = ALLOWED_MESSAGE_TYPES.has(req.body?.messageType) ? req.body.messageType : "text";
   const messageText = String(req.body?.messageText || "").trim().slice(0, 1000);
   const payloadJson = req.body?.payload && typeof req.body.payload === "object" ? req.body.payload : {};

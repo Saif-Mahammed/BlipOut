@@ -28,16 +28,16 @@ export default function StoreMessages({ storeId, inquiries }) {
   return (
     <div className="space-y-4">
       <Panel
-        title={<span className="flex items-center gap-2"><MessageSquare className="h-4 w-4 text-[#7C5E3C]" />Customer Communication Policy</span>}
+        title={<span className="flex items-center gap-2"><MessageSquare className="h-4 w-4 text-[#4E5659]" />Customer Communication Policy</span>}
         meta="Direct chat & calling disabled"
       >
-        <div className="px-5 py-4 text-xs leading-5 text-[#6B6156]">
-          For buyer safety, direct store-to-customer chat and outbound customer calling are disabled. Reply to stock questions through <strong className="text-[#1C1915]">Aria Relay</strong> below, and use the <strong className="text-[#1C1915]">Dialer</strong> only to call your assigned delivery partners.
+        <div className="px-5 py-4 text-xs leading-5 text-[#6D7578]">
+          For buyer safety, direct store-to-customer chat and outbound customer calling are disabled. Reply to stock questions through <strong className="text-[#22252A]">Aria Relay</strong> below, and use the <strong className="text-[#22252A]">Dialer</strong> only to call your assigned delivery partners.
         </div>
       </Panel>
 
       <Panel
-      title={<span className="flex items-center gap-2"><MessageCircleQuestion className="h-4 w-4 text-[#7C5E3C]" />Customer Messages</span>}
+      title={<span className="flex items-center gap-2"><MessageCircleQuestion className="h-4 w-4 text-[#4E5659]" />Customer Messages</span>}
       meta={`${rows.filter((r) => !r.seller_reply).length} awaiting reply`}
       testid="store-messages-panel"
     >
@@ -60,34 +60,34 @@ export default function StoreMessages({ storeId, inquiries }) {
               <div
                 key={inq.id}
                 data-testid={`store-inquiry-${inq.id}`}
-                className="rounded-2xl border border-slate-200/90 bg-[#FAF7F2]/60 p-4 transition-colors"
+                className="rounded-2xl border border-[#CFD6D4]/90 bg-[#E8ECEB]/60 p-4 transition-colors"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
-                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-slate-900 text-xs font-bold text-white">
+                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#22252A] text-xs font-bold text-[#F7F8F7]">
                       {initial}
                     </span>
                     <div>
-                      <p className="text-sm font-semibold text-slate-900">{sender}</p>
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                      <p className="text-sm font-semibold text-[#22252A]">{sender}</p>
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-[#6D7578]">
                         {inq.created_at && <span>{when(inq.created_at)}</span>}
                       </div>
                     </div>
                   </div>
-                  <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${replied ? "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200" : "bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200"}`}>
+                  <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${replied ? "bg-[#E8ECEB] text-[#2E7D4F] ring-1 ring-inset ring-emerald-200" : "bg-[#FDF3DC] text-[#7A4E00] ring-1 ring-inset ring-[#F0CE86]"}`}>
                     {replied ? <CheckCircle2 className="h-3 w-3" /> : <Clock className="h-3 w-3" />}
                     {replied ? "Replied" : "Awaiting reply"}
                   </span>
                 </div>
 
-                <div className="mt-3 rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
-                  <p className="text-sm text-slate-900">{inq.question}</p>
+                <div className="mt-3 rounded-xl border border-[#CFD6D4]/80 bg-[#F7F8F7] px-3.5 py-2.5">
+                  <p className="text-sm text-[#22252A]">{inq.question}</p>
                 </div>
 
                 {replied ? (
-                  <div className="mt-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5">
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700">Your reply</p>
-                    <p className="mt-0.5 text-sm text-slate-900">{inq.seller_reply}</p>
+                  <div className="mt-2.5 rounded-xl border border-[#CFD6D4] bg-[#E8ECEB]/70 px-3.5 py-2.5">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[#2E7D4F]">Your reply</p>
+                    <p className="mt-0.5 text-sm text-[#22252A]">{inq.seller_reply}</p>
                   </div>
                 ) : (
                   <form
@@ -99,7 +99,7 @@ export default function StoreMessages({ storeId, inquiries }) {
                       value={drafts[inq.id] || ""}
                       onChange={(e) => setDrafts((d) => ({ ...d, [inq.id]: e.target.value }))}
                       placeholder="Write a clear reply to the customer…"
-                      className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none focus:border-slate-900 sm:flex-1"
+                      className="h-11 w-full rounded-xl border border-[#CFD6D4] bg-[#F7F8F7] px-3.5 text-sm text-[#22252A] outline-none focus:border-slate-900 sm:flex-1"
                     />
                     <Btn
                       type="submit"

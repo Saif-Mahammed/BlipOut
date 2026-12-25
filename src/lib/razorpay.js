@@ -28,7 +28,7 @@ export async function openRazorpay(order, { user, description }) {
         contact: user?.phone || user?.mobile || "",
         email: user?.email || "",
       },
-      theme: { color: "#1C1915" },
+      theme: { color: "#22252A" },
       handler: (payment) => settle(resolve, payment),
       modal: { ondismiss: () => settle(reject, new Error("Payment cancelled")) },
     });

@@ -250,26 +250,26 @@ export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
 
   return (
     <Sheet open={open} onOpenChange={(v) => { if (!v) { stopRingtone(); stopAiVoice(); } onOpenChange(v); }}>
-      <SheetContent data-testid="issue-drawer" side="bottom" className="mx-auto max-h-[90vh] max-w-lg overflow-y-auto rounded-t-2xl border-[#E5DDD0] bg-white">
+      <SheetContent data-testid="issue-drawer" side="bottom" className="mx-auto max-h-[90vh] max-w-lg overflow-y-auto rounded-t-2xl border-[#CFD6D4] bg-[#F7F8F7]">
         <SheetHeader className="text-left">
-          <SheetTitle className="flex items-center gap-2 text-lg font-semibold text-[#1C1915]">
-            <Sparkles className="h-4 w-4 text-[#7C5E3C]" />
+          <SheetTitle className="flex items-center gap-2 text-lg font-semibold text-[#22252A]">
+            <Sparkles className="h-4 w-4 text-[#4E5659]" />
             {step === "ringing" ? "Incoming BlipOut Care Call" : step === "call" ? "Aria · BlipOut Care" : "Report an Order Issue"}
           </SheetTitle>
-          <SheetDescription className="text-[#5C544B]">Order #{order.code}</SheetDescription>
+          <SheetDescription className="text-[#4E5659]">Order #{order.code}</SheetDescription>
         </SheetHeader>
 
         {step === "what" && (
           <div className="mt-4 space-y-4">
             <div>
-              <p className="mb-2 text-sm font-semibold text-[#1C1915]">First, what happened?</p>
+              <p className="mb-2 text-sm font-semibold text-[#22252A]">First, what happened?</p>
               <div className="flex flex-wrap gap-2">
                 {QUICK_TOPICS.map((t) => (
                   <button
                     key={t}
                     type="button"
                     onClick={() => setTopic(t)}
-                    className={`h-8 rounded-full px-3 text-xs font-medium transition-colors ${topic === t ? "bg-[#1C1915] text-white" : "border border-[#E5DDD0] bg-[#FAF7F2] text-[#5C544B]"}`}
+                    className={`h-8 rounded-full px-3 text-xs font-medium transition-colors ${topic === t ? "bg-[#22252A] text-[#F7F8F7]" : "border border-[#CFD6D4] bg-[#E8ECEB] text-[#4E5659]"}`}
                   >
                     {t}
                   </button>
@@ -278,7 +278,7 @@ export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
             </div>
             {Array.isArray(order.items) && order.items.length > 0 && (
               <div>
-                <p className="mb-2 text-xs font-semibold text-[#1C1915]">Select affected items (optional)</p>
+                <p className="mb-2 text-xs font-semibold text-[#22252A]">Select affected items (optional)</p>
                 <div className="flex flex-wrap gap-1.5">
                   {order.items.map((item, idx) => {
                     const label = `${item.qty || 1}× ${item.name}`;
@@ -288,7 +288,7 @@ export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
                         key={`${label}-${idx}`}
                         type="button"
                         onClick={() => toggleItem(label)}
-                        className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${picked ? "bg-[#7C5E3C] text-white" : "border border-[#E5DDD0] bg-white text-[#5C544B]"}`}
+                        className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${picked ? "bg-[#4E5659] text-[#F7F8F7]" : "border border-[#CFD6D4] bg-[#F7F8F7] text-[#4E5659]"}`}
                       >
                         {label}
                       </button>
@@ -303,9 +303,9 @@ export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
               onChange={(e) => setWhatHappened(e.target.value)}
               rows={3}
               placeholder="Briefly tell us what happened (e.g., 2 items were missing from my bag)…"
-              className="w-full rounded-xl border border-[#E5DDD0] bg-[#FAF7F2] p-3 text-sm text-[#1C1915] outline-none focus:border-[#7C5E3C] focus:bg-white"
+              className="w-full rounded-xl border border-[#CFD6D4] bg-[#E8ECEB] p-3 text-sm text-[#22252A] outline-none focus:border-[#4E5659] focus:bg-[#F7F8F7]"
             />
-            <Btn disabled={busy} onClick={loadQuestions} className="h-11 w-full bg-[#1C1915] text-white hover:bg-[#332D26]">
+            <Btn disabled={busy} onClick={loadQuestions} className="h-11 w-full bg-[#22252A] text-[#F7F8F7] hover:bg-[#2E333A]">
               {busy ? "Preparing AI questions…" : "Continue"}
             </Btn>
           </div>
@@ -314,8 +314,8 @@ export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
         {step === "questions" && (
           <div className="mt-4 space-y-4">
             {questions.map((q, idx) => (
-              <div key={q.id} className="rounded-xl border border-[#E5DDD0] bg-[#FAF7F2] p-3.5">
-                <p className="text-xs font-semibold text-[#1C1915]">{idx + 1}. {q.question}</p>
+              <div key={q.id} className="rounded-xl border border-[#CFD6D4] bg-[#E8ECEB] p-3.5">
+                <p className="text-xs font-semibold text-[#22252A]">{idx + 1}. {q.question}</p>
                 <div className="mt-2.5 flex flex-wrap gap-2">
                   {q.options.map((opt) => {
                     const selected = answers[q.id] === opt;
@@ -324,7 +324,7 @@ export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
                         key={opt}
                         type="button"
                         onClick={() => setAnswers((prev) => ({ ...prev, [q.id]: opt }))}
-                        className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${selected ? "bg-[#1C1915] text-white" : "border border-[#E5DDD0] bg-white text-[#5C544B] hover:border-[#7C5E3C]"}`}
+                        className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${selected ? "bg-[#22252A] text-[#F7F8F7]" : "border border-[#CFD6D4] bg-[#F7F8F7] text-[#4E5659] hover:border-[#4E5659]"}`}
                       >
                         {opt}
                       </button>
@@ -335,26 +335,26 @@ export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
             ))}
 
             <div>
-              <label className="mb-1 block text-xs font-semibold text-[#1C1915]">Any other details? (Optional)</label>
+              <label className="mb-1 block text-xs font-semibold text-[#22252A]">Any other details? (Optional)</label>
               <textarea
                 value={extraNote}
                 onChange={(e) => setExtraNote(e.target.value)}
                 rows={2}
                 placeholder="Type any extra issue or note for the store & support…"
-                className="w-full rounded-xl border border-[#E5DDD0] bg-[#FAF7F2] p-3 text-sm text-[#1C1915] outline-none focus:border-[#7C5E3C] focus:bg-white"
+                className="w-full rounded-xl border border-[#CFD6D4] bg-[#E8ECEB] p-3 text-sm text-[#22252A] outline-none focus:border-[#4E5659] focus:bg-[#F7F8F7]"
               />
             </div>
 
             <div>
               <div className="flex items-center justify-between">
-                <label className="text-xs font-semibold text-[#1C1915]">Photos or Videos (up to 4)</label>
+                <label className="text-xs font-semibold text-[#22252A]">Photos or Videos (up to 4)</label>
                 <button
                   type="button"
                   disabled={evidenceFiles.length >= 4}
                   onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-[#D8CBB8] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#1C1915] disabled:opacity-40"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-[#BCC5C2] bg-[#E8ECEB] px-3 text-xs font-semibold text-[#22252A] disabled:opacity-40"
                 >
-                  <Camera className="h-3.5 w-3.5 text-[#7C5E3C]" />Add Photo / Video
+                  <Camera className="h-3.5 w-3.5 text-[#4E5659]" />Add Photo / Video
                 </button>
               </div>
               <input
@@ -368,10 +368,10 @@ export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
               {evidenceFiles.length > 0 && (
                 <div className="mt-2 grid grid-cols-4 gap-2">
                   {evidenceFiles.map((ev, idx) => (
-                    <div key={idx} className="relative h-16 overflow-hidden rounded-xl border border-[#E5DDD0] bg-[#FAF7F2]">
+                    <div key={idx} className="relative h-16 overflow-hidden rounded-xl border border-[#CFD6D4] bg-[#E8ECEB]">
                       {ev.kind === "video" ? (
-                        <div className="flex h-full w-full flex-col items-center justify-center text-[10px] font-medium text-[#5C544B]">
-                          <Film className="h-4 w-4 text-[#7C5E3C]" />Video
+                        <div className="flex h-full w-full flex-col items-center justify-center text-[10px] font-medium text-[#4E5659]">
+                          <Film className="h-4 w-4 text-[#4E5659]" />Video
                         </div>
                       ) : (
                         <img src={ev.previewUrl} alt="" className="h-full w-full object-cover" />
@@ -379,7 +379,7 @@ export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
                       <button
                         type="button"
                         onClick={() => removeEvidence(idx)}
-                        className="absolute right-1 top-1 grid h-5 w-5 place-items-center rounded-full bg-black/70 text-white"
+                        className="absolute right-1 top-1 grid h-5 w-5 place-items-center rounded-full bg-black/70 text-[#F7F8F7]"
                       >
                         <X className="h-3 w-3" />
                       </button>
@@ -390,8 +390,8 @@ export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
             </div>
 
             <div className="flex gap-2">
-              <button type="button" onClick={() => setStep("what")} className="h-11 rounded-xl border border-[#E5DDD0] px-4 text-sm font-medium text-[#5C544B]">Back</button>
-              <Btn disabled={busy} onClick={submitDisputeAndRing} className="h-11 flex-1 bg-[#1C1915] text-white hover:bg-[#332D26]">
+              <button type="button" onClick={() => setStep("what")} className="h-11 rounded-xl border border-[#CFD6D4] px-4 text-sm font-medium text-[#4E5659]">Back</button>
+              <Btn disabled={busy} onClick={submitDisputeAndRing} className="h-11 flex-1 bg-[#22252A] text-[#F7F8F7] hover:bg-[#2E333A]">
                 {busy ? "Submitting…" : "Submit & Connect Call"}
               </Btn>
             </div>
@@ -400,26 +400,26 @@ export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
 
         {step === "ringing" && (
           <div className="mt-6 flex flex-col items-center space-y-5 py-4 text-center">
-            <div className="relative grid h-20 w-20 place-items-center rounded-full bg-[#FAF7F2] ring-4 ring-[#7C5E3C]/25">
-              <span className="absolute inset-0 animate-ping rounded-full bg-[#7C5E3C]/20" />
-              <PhoneCall className="h-8 w-8 text-[#7C5E3C]" />
+            <div className="relative grid h-20 w-20 place-items-center rounded-full bg-[#E8ECEB] ring-4 ring-[#4E5659]/25">
+              <span className="absolute inset-0 animate-ping rounded-full bg-[#4E5659]/20" />
+              <PhoneCall className="h-8 w-8 text-[#4E5659]" />
             </div>
             <div>
-              <p className="text-base font-semibold text-[#1C1915]">Aria · BlipOut Care</p>
-              <p className="mt-1 text-xs text-[#5C544B]">Incoming voice call about Order #{order.code}…</p>
+              <p className="text-base font-semibold text-[#22252A]">Aria · BlipOut Care</p>
+              <p className="mt-1 text-xs text-[#4E5659]">Incoming voice call about Order #{order.code}…</p>
             </div>
             <div className="flex w-full gap-3 pt-2">
               <button
                 type="button"
                 onClick={declineCall}
-                className="flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-rose-600 text-sm font-semibold text-white hover:bg-rose-700"
+                className="flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-rose-600 text-sm font-semibold text-[#F7F8F7] hover:bg-rose-700"
               >
                 <PhoneOff className="h-4 w-4" />Decline
               </button>
               <button
                 type="button"
                 onClick={answerCall}
-                className="flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-emerald-600 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700"
+                className="flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-[#2E7D4F] text-sm font-semibold text-[#F7F8F7] shadow-sm hover:bg-emerald-700"
               >
                 <Phone className="h-4 w-4" />Answer Call
               </button>
@@ -429,16 +429,16 @@ export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
 
         {step === "call" && (
           <div className="mt-4 space-y-4">
-            <div className="flex items-center justify-between rounded-2xl border border-[#D8CBB8] bg-[#FAF7F2] p-4">
+            <div className="flex items-center justify-between rounded-2xl border border-[#BCC5C2] bg-[#E8ECEB] p-4">
               <div className="flex items-center gap-3">
-                <span className={`grid h-11 w-11 place-items-center rounded-full ${speaking ? "animate-pulse bg-[#7C5E3C] text-white" : listening ? "animate-pulse bg-emerald-600 text-white" : "bg-[#1C1915] text-white"}`}>
+                <span className={`grid h-11 w-11 place-items-center rounded-full ${speaking ? "animate-pulse bg-[#4E5659] text-[#F7F8F7]" : listening ? "animate-pulse bg-[#2E7D4F] text-[#F7F8F7]" : "bg-[#22252A] text-[#F7F8F7]"}`}>
                   {speaking ? <Volume2 className="h-5 w-5" /> : listening ? <Mic className="h-5 w-5" /> : <Phone className="h-5 w-5" />}
                 </span>
                 <div>
-                  <p className="text-sm font-semibold text-[#1C1915]">
+                  <p className="text-sm font-semibold text-[#22252A]">
                     {callEnded ? "Call Completed" : speaking ? "Aria is speaking…" : listening ? "Listening to you… speak now" : "Connected · Aria"}
                   </p>
-                  <p className="text-xs text-[#5C544B]">Store has 15 mins to resolve before Telegram escalation</p>
+                  <p className="text-xs text-[#4E5659]">Store has 15 mins to resolve before Telegram escalation</p>
                 </div>
               </div>
               <div className="flex items-center gap-2">
@@ -450,7 +450,7 @@ export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
                       if (lastAi?.text) speakTurn(lastAi.text, false);
                     }}
                     title="Replay Aria's voice"
-                    className="grid h-10 w-10 place-items-center rounded-full border border-[#E5DDD0] bg-white text-[#1C1915]"
+                    className="grid h-10 w-10 place-items-center rounded-full border border-[#CFD6D4] bg-[#F7F8F7] text-[#22252A]"
                   >
                     <Volume2 className="h-4 w-4" />
                   </button>
@@ -460,7 +460,7 @@ export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
                     type="button"
                     onClick={() => { stopAiVoice(); try { recRef.current?.stop(); } catch { /* ignore */ } setCallEnded(true); }}
                     aria-label="End call"
-                    className="grid h-10 w-10 place-items-center rounded-full bg-rose-600 text-white"
+                    className="grid h-10 w-10 place-items-center rounded-full bg-rose-600 text-[#F7F8F7]"
                   >
                     <PhoneOff className="h-4 w-4" />
                   </button>
@@ -468,9 +468,9 @@ export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
               </div>
             </div>
 
-            <div className="max-h-56 space-y-2 overflow-y-auto rounded-xl border border-[#EDE6DA] bg-white p-3">
+            <div className="max-h-56 space-y-2 overflow-y-auto rounded-xl border border-[#CFD6D4] bg-[#F7F8F7] p-3">
               {callTranscript.map((m, i) => (
-                <div key={i} className={`rounded-xl px-3 py-2 text-xs ${m.role === "assistant" ? "bg-[#FAF7F2] text-[#1C1915]" : "ml-6 bg-[#1C1915] text-white"}`}>
+                <div key={i} className={`rounded-xl px-3 py-2 text-xs ${m.role === "assistant" ? "bg-[#E8ECEB] text-[#22252A]" : "ml-6 bg-[#22252A] text-[#F7F8F7]"}`}>
                   <span className="font-semibold">{m.role === "assistant" ? "Aria: " : "You: "}</span>
                   {m.text}
                 </div>
@@ -482,7 +482,7 @@ export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
                 <button
                   type="button"
                   onClick={toggleMic}
-                  className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl border ${listening ? "border-emerald-600 bg-emerald-50 text-emerald-700" : "border-[#E5DDD0] bg-[#FAF7F2] text-[#1C1915]"}`}
+                  className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl border ${listening ? "border-emerald-600 bg-[#E8ECEB] text-[#2E7D4F]" : "border-[#CFD6D4] bg-[#E8ECEB] text-[#22252A]"}`}
                 >
                   {listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
                 </button>
@@ -490,19 +490,19 @@ export default function DisputeAiModal({ order, open, onOpenChange, onDone }) {
                   value={callInput}
                   onChange={(e) => setCallInput(e.target.value)}
                   placeholder={listening ? "Listening… or type here" : "Tap mic to speak or type…"}
-                  className="h-11 flex-1 rounded-xl border border-[#E5DDD0] bg-[#FAF7F2] px-3 text-sm text-[#1C1915] outline-none focus:border-[#7C5E3C] focus:bg-white"
+                  className="h-11 flex-1 rounded-xl border border-[#CFD6D4] bg-[#E8ECEB] px-3 text-sm text-[#22252A] outline-none focus:border-[#4E5659] focus:bg-[#F7F8F7]"
                 />
-                <Btn type="submit" disabled={busy || !callInput.trim()} className="h-11 bg-[#1C1915] px-4 text-white">
+                <Btn type="submit" disabled={busy || !callInput.trim()} className="h-11 bg-[#22252A] px-4 text-[#F7F8F7]">
                   <Send className="h-4 w-4" />
                 </Btn>
               </form>
             ) : (
               <div className="space-y-3">
-                <div className="flex items-center gap-2 rounded-xl bg-emerald-50 p-3 text-xs font-medium text-emerald-800">
+                <div className="flex items-center gap-2 rounded-xl bg-[#E8ECEB] p-3 text-xs font-medium text-emerald-800">
                   <CheckCircle2 className="h-4 w-4 shrink-0" />
                   Sent to the store. They have 15 minutes to resolve it, or BlipOut support takes over via Telegram.
                 </div>
-                <Btn onClick={() => { resetAll(); onOpenChange(false); }} className="h-11 w-full bg-[#1C1915] text-white">Done</Btn>
+                <Btn onClick={() => { resetAll(); onOpenChange(false); }} className="h-11 w-full bg-[#22252A] text-[#F7F8F7]">Done</Btn>
               </div>
             )}
           </div>

@@ -7,8 +7,21 @@ import { asyncHandler } from "../utils/async-handler.js";
 import { assertNotBlocklisted } from "../services/blocklist-service.js";
 import { AppError } from "../utils/app-error.js";
 import { postSafetyCheckinConfirmation } from "../controllers/local-feature-controller.js";
+import { assertActiveDeliveryPartner, setDeliveryPartnerAvailability } from "../services/delivery-partner-service.js";
+import { withTransaction } from "../db/transaction.js";
+import { sendNotification } from "../services/notification-service.js";
 
 const router = Router();
+
+router.use(requireRole(ROLES.LOCAL_MOBILITY_PROVIDER), asyncHandler(async (req, res, next) => {
+  req.deliveryPartner = await assertActiveDeliveryPartner({ query }, req.auth.profile.id);
+  next();
+}));
+
+router.get("/me", (req, res) => {
+  const { id, store_id, status, is_available } = req.deliveryPartner;
+  res.json({ success: true, data: { id, store_id, status, is_available } });
+});
 
 router.post(
   "/location-ping",
@@ -57,20 +70,16 @@ router.post(
   "/availability",
   requireRole(ROLES.LOCAL_MOBILITY_PROVIDER),
   asyncHandler(async (req, res) => {
-    const isAvailable = req.body?.isAvailable !== false;
-    const { rows } = await query(
-      `
-        update delivery_partners
-        set is_available=$2,
-            updated_at=now()
-        where user_id=$1
-        returning id, is_available
-      `,
-      [req.auth.profile.id, isAvailable],
-    );
-    if (!rows.length) return res.status(404).json({ success: false, error: "Delivery partner not found" });
-    await assertNotBlocklisted("DELIVERY_PARTNER", rows[0].id);
-    res.json({ success: true, data: rows[0] });
+    if (typeof req.body?.isAvailable !== "boolean") throw new AppError("Choose online or offline.", 400, "AVAILABILITY_REQUIRED");
+    const { partner, assignments } = await withTransaction((client) => setDeliveryPartnerAvailability(client, {
+      userId: req.auth.profile.id, isAvailable: req.body.isAvailable,
+    }));
+    const notifications = await Promise.allSettled(assignments.map((assignment) => sendNotification("DELIVERY_PARTNER", assignment.userId, {
+      title: "New delivery assigned", body: `Order #${assignment.orderNumber} is ready for pickup.`, type: "delivery_assigned",
+      data: { event: "delivery_assigned", orderId: assignment.orderId, storeId: assignment.storeId },
+    })));
+    notifications.forEach((result) => { if (result.status === "rejected") console.warn("Delivery assignment notification failed", result.reason?.code || "NOTIFICATION_FAILED"); });
+    res.json({ success: true, data: { ...partner, assigned_orders: assignments.length } });
   }),
 );
 

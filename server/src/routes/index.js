@@ -25,11 +25,11 @@ import walletRoutes from "./wallet-routes.js";
 import waitlistRoutes from "./waitlist-routes.js";
 import thelaRoutes from "./thela-routes.js";
 import callsRoutes from "./calls-routes.js";
+import partnerRoutes from "./partner-routes.js";
 import { query } from "../db/pool.js";
 import { logoutLocalSession, refreshLocalSession } from "../controllers/auth-controller.js";
 import { asyncHandler } from "../utils/async-handler.js";
 import { requireAuth } from "../middleware/auth.js";
-import { requireRole } from "../middleware/require-role.js";
 import { ROLES } from "../config/constants.js";
 
 const router = Router();
@@ -60,18 +60,7 @@ router.use("/support", supportRoutes);
 router.use("/vendor", vendorRoutes);
 router.use("/thela", thelaRoutes);
 router.use("/calls", callsRoutes);
-router.post("/partner/availability", requireRole(ROLES.LOCAL_MOBILITY_PROVIDER), asyncHandler(async (req, res) => {
-  const isAvailable = Boolean(req.body?.isAvailable);
-  await query(
-    "update delivery_partners set is_available = $2, updated_at = now() where user_id = $1",
-    [req.auth.profile.id, isAvailable],
-  );
-  res.json({ success: true, data: { isAvailable } });
-}));
-router.use("/partner", (_req, res) => res.status(410).json({
-  success: false,
-  error: { code: "DELIVERY_OPERATIONS_RETIRED", message: "BlipOut no longer manages delivery-partner workflows." },
-}));
+router.use("/partner", partnerRoutes);
 router.use("/waitlist", waitlistRoutes);
 
 router.get("/ice-servers", (_req, res) => {

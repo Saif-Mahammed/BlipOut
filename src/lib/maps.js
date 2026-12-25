@@ -1,10 +1,23 @@
 import { API_BASE, loadScript } from "@/lib/api";
 
 export const MAPS_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "";
+export const MAPS_AUTH_FAILED_EVENT = "blipout:maps-auth-failed";
+
 let mapsPromise;
 let runtimeKeyPromise;
+let mapsAuthFailed = false;
+
+export const hasMapsAuthFailed = () => mapsAuthFailed;
+
+const markMapsAuthFailed = () => {
+  mapsAuthFailed = true;
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(MAPS_AUTH_FAILED_EVENT));
+  }
+};
 
 export const getMapsKey = () => {
+  if (mapsAuthFailed) return Promise.resolve("");
   if (MAPS_KEY) return Promise.resolve(MAPS_KEY);
   if (!runtimeKeyPromise) {
     runtimeKeyPromise = fetch(`${API_BASE}/api/v1/public/maps/config`, { credentials: "omit" })
@@ -16,6 +29,9 @@ export const getMapsKey = () => {
 };
 
 export const loadMaps = async () => {
+  if (mapsAuthFailed) {
+    throw new Error("Google Maps unavailable; using interactive street map.");
+  }
   const key = await getMapsKey();
   if (!key) throw new Error("Google Maps key missing");
   if (window.google?.maps?.Map) return window.google;
@@ -24,13 +40,22 @@ export const loadMaps = async () => {
   mapsPromise = new Promise((resolve, reject) => {
     const previousAuthFailure = window.gm_authFailure;
     window.gm_authFailure = () => {
-      try { previousAuthFailure?.(); }
-      finally { reject(new Error("Google Maps rejected this key. Check API access, billing, and website restrictions.")); }
+      markMapsAuthFailed();
+      try {
+        previousAuthFailure?.();
+      } finally {
+        reject(new Error("Google Maps rejected this key. Switching to street map."));
+      }
     };
 
     loadScript(`https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&libraries=places&v=weekly`)
       .then(() => {
-        if (!window.google?.maps?.Map) throw new Error("Google Maps did not finish loading.");
+        if (mapsAuthFailed) {
+          throw new Error("Google Maps authentication failed.");
+        }
+        if (!window.google?.maps?.Map) {
+          throw new Error("Google Maps did not finish loading.");
+        }
         resolve(window.google);
       })
       .catch(reject);
@@ -43,6 +68,6 @@ export const loadMaps = async () => {
 };
 
 export const staticMap = (lat, lng, { zoom = 15, w = 640, h = 320, key = MAPS_KEY } = {}) =>
-  key && lat != null && lng != null
-    ? `https://maps.googleapis.com/maps/api/staticmap?center=${lat},${lng}&zoom=${zoom}&size=${w}x${h}&scale=2&markers=color:0x0F172A%7C${lat},${lng}&style=saturation:-100&key=${key}`
+  !mapsAuthFailed && key && lat != null && lng != null
+    ? `https://maps.googleapis.com/maps/api/staticmap?center=${lat},${lng}&zoom=${zoom}&size=${w}x${h}&scale=2&markers=color:0x2A2520%7C${lat},${lng}&style=saturation:-100&key=${key}`
     : null;

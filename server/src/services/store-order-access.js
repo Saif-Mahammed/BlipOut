@@ -1,3 +1,5 @@
+import { AppError } from "../utils/app-error.js";
+
 export const ACTIVE_ORDER_STATUSES = [
   "pending",
   "confirmed",
@@ -10,12 +12,23 @@ export const ACTIVE_ORDER_STATUSES = [
 ];
 
 export const ORDER_REQUIRED_MSG =
-  "Place an order with this store to unlock calling and chat (stays open for 7 days after delivery).";
+  "Calling and messaging are available only while you have an active, paid order with this store.";
+
+export const STORE_CONTACT_ORDER_SQL = `o.deleted_at is null
+  and o.delivered_at is null
+  and o.payment_status = 'paid'
+  and o.status in ('pending', 'confirmed', 'accepted', 'preparing', 'ready_for_pickup', 'store_handoff', 'out_for_delivery', 'disputed')`;
+
+export async function assertStoreContactOrder(queryFn, { customerId, storeId }) {
+  const order = await findEligibleStoreOrder(queryFn, { customerId, storeId });
+  if (!order) throw new AppError(ORDER_REQUIRED_MSG, 403, "STORE_ORDER_REQUIRED");
+  return order;
+}
 
 /**
- * Finds the most recent genuinely placed (paid or accepted/fulfilled) order
+ * Finds the most recent active, paid, undelivered order
  * between a customer and a store (matched by storeId or storeOwnerId).
- * Unpaid abandoned checkouts (status='pending' & payment_status!='paid') do NOT qualify.
+ * Completed orders and unpaid/abandoned checkouts never qualify.
  */
 export async function findEligibleStoreOrder(
   queryFn,
@@ -29,16 +42,8 @@ export async function findEligibleStoreOrder(
       where o.user_id = $1
         and ($2::uuid is null or o.store_id = $2)
         and ($3::uuid is null or s.owner_user_id = $3)
-        and o.deleted_at is null
-        and o.status not in ('cancelled', 'delivery_failed', 'returned')
-        and (
-          o.payment_status = 'paid'
-          or o.status in ('confirmed', 'accepted', 'preparing', 'ready_for_pickup', 'store_handoff', 'out_for_delivery', 'delivered', 'disputed')
-        )
-        and (
-          o.status in ('pending', 'confirmed', 'accepted', 'preparing', 'ready_for_pickup', 'store_handoff', 'out_for_delivery', 'disputed')
-          or (o.status = 'delivered' and coalesce(o.delivered_at, o.updated_at) > now() - interval '7 days')
-        )
+        and s.deleted_at is null
+        and ${STORE_CONTACT_ORDER_SQL}
       order by o.created_at desc
       limit 1`,
     [customerId, storeId || null, storeOwnerId || null],
@@ -47,7 +52,7 @@ export async function findEligibleStoreOrder(
 }
 
 /**
- * Returns true if the customer has at least one eligible placed store order,
+ * Returns true if the customer has at least one active, paid store order,
  * active stop request (24h), or reservation (7d) with a street cart.
  */
 export async function hasAnyEligibleOrderForCustomer(queryFn, customerId) {
@@ -56,16 +61,7 @@ export async function hasAnyEligibleOrderForCustomer(queryFn, customerId) {
     `select exists (
         select 1 from orders o
          where o.user_id = $1
-           and o.deleted_at is null
-           and o.status not in ('cancelled', 'delivery_failed', 'returned')
-           and (
-             o.payment_status = 'paid'
-             or o.status in ('confirmed', 'accepted', 'preparing', 'ready_for_pickup', 'store_handoff', 'out_for_delivery', 'delivered', 'disputed')
-           )
-           and (
-             o.status in ('pending', 'confirmed', 'accepted', 'preparing', 'ready_for_pickup', 'store_handoff', 'out_for_delivery', 'disputed')
-             or (o.status = 'delivered' and coalesce(o.delivered_at, o.updated_at) > now() - interval '7 days')
-           )
+           and ${STORE_CONTACT_ORDER_SQL}
       ) or exists (
         select 1 from thela_stop_requests
          where customer_user_id = $1

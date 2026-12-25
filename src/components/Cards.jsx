@@ -1,154 +1,264 @@
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { openBlipOutDialer } from "@/lib/voiceCall";
-import { Clock, Navigation, Phone, Store as StoreIcon, Bike, Heart } from "lucide-react";
-import { Img, Badge, Stepper, LiveDot } from "@/components/Primitives";
+import { Clock, Navigation, Phone, Bike, Heart, ChevronRight, Star } from "lucide-react";
+import { Img, Badge, Stepper } from "@/components/Primitives";
 import { inr } from "@/lib/normalize";
 import { useShop } from "@/context/ShopContext";
 import { SpecialsStrip } from "@/components/Specials";
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import StoreReviews, { RatingChip } from "@/components/StoreReviews";
+import StoreReviews from "@/components/StoreReviews";
 
 export const FavButton = ({ id, className = "" }) => {
   const { favs, toggleFav } = useShop();
   const on = favs.includes(id);
   return (
-    <button type="button" data-testid={`fav-btn-${id}`} aria-label={on ? "Remove favourite" : "Save favourite"} aria-pressed={on} onClick={(e) => { e.stopPropagation(); toggleFav(id); }}
-      className={`grid h-11 w-11 place-items-center rounded-full bg-white/95 shadow-card backdrop-blur transition-transform hover:scale-105 active:scale-95 ${className}`}>
-      <Heart className={`h-4 w-4 transition-colors ${on ? "fill-rose-500 text-rose-500" : "text-slate-700"}`} />
+    <button
+      type="button"
+      data-testid={`fav-btn-${id}`}
+      aria-label={on ? "Remove favourite" : "Save favourite"}
+      aria-pressed={on}
+      onClick={(e) => { e.stopPropagation(); e.preventDefault(); toggleFav(id); }}
+      className={`grid h-8 w-8 place-items-center rounded-md bg-[#F7F8F7]/95 shadow-sm ring-1 ring-[#CFD6D4] transition-transform hover:scale-105 active:scale-95 ${className}`}
+    >
+      <Heart className={`h-4 w-4 transition-colors ${on ? "fill-[#B4233C] text-[#B4233C]" : "text-[#4E5659]"}`} />
     </button>
   );
 };
 
 export const FulfillmentBadge = ({ deliveryEnabled, testid }) => (
-  <Badge tone={deliveryEnabled ? "slate" : "amber"} testid={testid}>
-    {deliveryEnabled ? <Bike className="h-3 w-3" /> : <StoreIcon className="h-3 w-3" />}
-    {deliveryEnabled ? "Store delivery · Pickup" : "Store pickup only"}
+  <Badge tone={deliveryEnabled ? "amber" : "slate"} testid={testid}>
+    {deliveryEnabled && <Bike className="h-3 w-3" />}
+    {deliveryEnabled ? "Delivery" : "Pickup"}
   </Badge>
 );
 
 export const VendorBadge = ({ type, testid }) =>
   type === "thela" ? (
-    <span data-testid={testid} className="inline-flex items-center gap-1.5 rounded-full bg-slate-900 px-2 py-0.5 text-[11px] font-semibold text-indigo-300"><LiveDot color="bg-indigo-400" />Street Cart · Live Location</span>
+    <span data-testid={testid} className="inline-flex items-center rounded bg-[#FDF3DC] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#7A4E00] ring-1 ring-inset ring-[#F0CE86]">
+      Street Cart
+    </span>
   ) : (
-    <span data-testid={testid} className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700 ring-1 ring-inset ring-slate-200"><StoreIcon className="h-3 w-3" />Shop</span>
+    <span data-testid={testid} className="inline-flex items-center rounded bg-[#DDE3E1] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#353B3E]">
+      Local Shop
+    </span>
   );
 
 export const OpenBadge = ({ open, testid }) => (
-  <span data-testid={testid} className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${open ? "bg-emerald-50 text-emerald-700 ring-emerald-600/20" : "bg-rose-50 text-rose-700 ring-rose-600/20"}`}>
-    {open ? <LiveDot /> : <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />}
-    {open ? "Open Now" : "Closed"}
+  <span data-testid={testid} className={`inline-flex items-center gap-1 rounded bg-[#F7F8F7]/95 px-2 py-0.5 text-[10.5px] font-semibold ring-1 ring-inset ${open ? "text-[#22252A] ring-[#CFD6D4]" : "text-[#B4233C] ring-[#E8B8C0]"}`}>
+    <span className={`h-1.5 w-1.5 rounded-full ${open ? "bg-[#2E7D4F]" : "bg-[#B4233C]"}`} />
+    {open ? "Open" : "Closed"}
   </span>
 );
 
-const COVERS = [
-  "from-slate-900 via-slate-700 to-indigo-700",
-  "from-slate-800 via-slate-700 to-emerald-600",
-  "from-indigo-950 via-slate-800 to-slate-600",
-  "from-emerald-900 via-slate-800 to-slate-700",
-  "from-slate-700 via-indigo-800 to-slate-900",
-  "from-slate-900 via-emerald-800 to-indigo-900",
-];
-const hash = (s = "") => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
 const initials = (n = "") => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "B";
 
-export const StoreCover = ({ s }) => {
-  const h = hash(s.id || s.name);
-  return (
-    <div className={`relative aspect-[16/9] w-full overflow-hidden bg-gradient-to-br ${COVERS[h % COVERS.length]}`}>
-      <div className="absolute -right-8 -top-12 h-40 w-40 rounded-full border border-white/10" style={{ transform: `translateX(${-(h % 40)}px)` }} />
-      <div className="absolute -bottom-20 left-6 h-44 w-44 rounded-full border border-white/10" style={{ transform: `translateX(${h % 60}px)` }} />
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_10%,rgba(255,255,255,.14),transparent_55%)]" />
-      <svg className="absolute inset-0 h-full w-full opacity-[0.07]" aria-hidden><defs><pattern id={`g-${h}`} width="22" height="22" patternUnits="userSpaceOnUse"><path d="M22 0H0V22" fill="none" stroke="white" /></pattern></defs><rect width="100%" height="100%" fill={`url(#g-${h})`} /></svg>
-    </div>
-  );
-};
+export const StoreCover = ({ s }) => (
+  <img
+    src={s?.vendorType === "thela" ? "/images/categories/street-carts.jpg?v=2" : "/images/store-fallback.jpg"}
+    alt={s?.name || "Storefront"}
+    loading="lazy"
+    className={`aspect-[16/9] h-full w-full object-cover ${s?.vendorType === "thela" ? "object-[center_20%]" : ""}`}
+  />
+);
 
 export const directionsUrl = (lat, lng) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
+
+export const StoreRow = ({ s, onSelect }) => (
+  <button
+    type="button"
+    data-testid={`store-row-${s.id}`}
+    onClick={() => onSelect?.(s)}
+    className="group flex min-h-[76px] w-full items-center gap-3.5 px-4 py-3.5 text-left transition-colors hover:bg-[#E8ECEB]/70 sm:px-5"
+  >
+    <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-[#DDE3E1] ring-1 ring-[#CFD6D4]">
+      {s.logo || s.image ? (
+        <Img src={s.logo || s.image} name={s.name} className="h-full w-full object-cover" />
+      ) : (
+        <span className="notranslate grid h-full w-full place-items-center font-display text-sm font-semibold text-[#22252A]">{initials(s.name)}</span>
+      )}
+    </div>
+    <div className="min-w-0 flex-1">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="truncate font-display text-sm font-semibold text-[#22252A] group-hover:text-[#7A4E00]">{s.name}</span>
+        <VendorBadge type={s.vendorType} testid={`store-vendor-${s.id}`} />
+        <OpenBadge open={s.isOpen} testid={`store-open-${s.id}`} />
+      </div>
+      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[#4E5659]">
+        {s.distance != null && <span data-testid={`store-distance-${s.id}`} className="font-semibold text-[#22252A]">{s.distance.toFixed(1)} km</span>}
+        {s.eta != null && <span className="inline-flex items-center gap-1"><Clock className="h-3.5 w-3.5" />{s.eta} min</span>}
+        {s.rating != null && Number(s.rating) > 0 && <span className="font-semibold text-[#7A4E00]">★ {Number(s.rating).toFixed(1)}</span>}
+      </div>
+    </div>
+    <span className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg border border-[#CFD6D4] bg-[#F7F8F7] px-3 text-xs font-semibold text-[#22252A] group-hover:border-[#E59500] group-hover:bg-[#E59500]">
+      Visit <ChevronRight className="h-3.5 w-3.5" />
+    </span>
+  </button>
+);
+
+export const RatingChip = ({ s, onClick }) =>
+  s.rating != null && Number(s.rating) > 0 ? (
+    <button
+      type="button"
+      onClick={(e) => { e.stopPropagation(); e.preventDefault(); onClick?.(); }}
+      className="inline-flex items-center gap-0.5 rounded bg-[#FDF3DC] px-1.5 py-0.5 text-[11px] font-semibold text-[#7A4E00] hover:bg-[#F9E5B5]"
+    >
+      <Star className="h-3 w-3 fill-[#E59500] text-[#E59500]" />
+      {Number(s.rating).toFixed(1)}
+      {s.reviewCount ? <span className="font-normal">({s.reviewCount})</span> : null}
+    </button>
+  ) : null;
 
 export const StoreCard = ({ s, fullWidth = false }) => {
   const hasCoords = s.lat != null && s.lng != null;
   const [reviews, setReviews] = useState(false);
   return (
-    <div data-testid={`store-card-${s.id}`}
-      className={`group flex shrink-0 snap-start flex-col overflow-hidden rounded-2xl border border-[#E5DDD0] bg-white shadow-card transition-[border-color,box-shadow,transform] duration-300 hover:-translate-y-0.5 hover:border-[#D8CBB8] hover:shadow-card-hover sm:w-80 md:w-full ${fullWidth ? "w-full md:max-w-md" : "w-[min(18.5rem,82vw)]"}`}>
-      <div className="relative">
-        <Link to={`/s/${s.id}`} aria-label={`Open ${s.name}`}><Img src={s.image} name={s.name} className="aspect-[16/9] w-full" fallback={<StoreCover s={s} />} /></Link>
-        <span className="notranslate absolute -bottom-6 left-4 grid h-12 w-12 place-items-center rounded-xl border-[3px] border-white bg-slate-900 text-sm font-bold tracking-tight text-white shadow-card">{initials(s.name)}</span>
-        <span className="absolute right-3 top-3"><OpenBadge open={s.isOpen} testid={`store-open-${s.id}`} /></span>
-        <FavButton id={s.id} className="absolute left-3 top-3" />
-      </div>
-      <div className="flex flex-1 flex-col p-4 pt-8">
-        <Link to={`/s/${s.id}`} className="truncate text-[15px] font-semibold tracking-tight text-slate-900 hover:underline">{s.name}</Link>
-        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
-          {s.distance != null && <span data-testid={`store-distance-${s.id}`} className="font-medium text-slate-700">{s.distance.toFixed(1)} km away</span>}
-          {s.eta != null && <span className="flex items-center gap-1"><Clock className="h-3.5 w-3.5" />{s.eta} min</span>}
-          <RatingChip s={s} onClick={() => setReviews(true)} />
-          {s.vendorType === "thela" && s.route.length > 1 && <span data-testid={`store-route-${s.id}`} className="font-medium text-indigo-700">{s.route.length} stops today</span>}
+    <article
+      data-testid={`store-card-${s.id}`}
+      className={`group flex flex-col overflow-hidden rounded-lg border border-[#CFD6D4] bg-[#E8ECEB]/40 transition-all duration-200 hover:border-[#E59500] hover:bg-[#F7F8F7] hover:shadow-card-hover ${fullWidth ? "max-w-md" : "w-full"}`}
+    >
+      {/* Clean Amazon-style Storefront Thumbnail */}
+      <Link to={`/s/${s.id}`} aria-label={`Open ${s.name}`} className="relative block aspect-[16/8] w-full overflow-hidden bg-[#DDE3E1]">
+        <Img
+          src={s.image}
+          name={s.name}
+          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+          fallback={<StoreCover s={s} />}
+        />
+        <span className="absolute left-2 top-2"><OpenBadge open={s.isOpen} testid={`store-open-${s.id}`} /></span>
+        <FavButton id={s.id} className="absolute right-2 top-2" />
+        {s.isSponsored && (
+          <span data-testid={`store-sponsored-${s.id}`} className="absolute bottom-2 left-2 rounded bg-[#22252A]/85 px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wide text-[#E59500]">
+            Featured
+          </span>
+        )}
+      </Link>
+
+      {/* Sleek Compact Metadata + Single Primary Action */}
+      <div className="flex flex-1 flex-col bg-[#F7F8F7] p-3.5">
+        <div className="flex items-center gap-2.5">
+          {s.logo ? (
+            <img src={s.logo} alt="" className="h-10 w-10 shrink-0 rounded-md border border-[#CFD6D4] bg-[#E8ECEB] object-cover" />
+          ) : (
+            <span className="notranslate grid h-10 w-10 shrink-0 place-items-center rounded-md border border-[#CFD6D4] bg-[#DDE3E1] font-display text-xs font-bold text-[#22252A]">
+              {initials(s.name)}
+            </span>
+          )}
+          <div className="min-w-0 flex-1">
+            <Link to={`/s/${s.id}`} className="block truncate font-display text-sm font-semibold text-[#22252A] hover:text-[#7A4E00]">
+              {s.name}
+            </Link>
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#4E5659]">
+              <RatingChip s={s} onClick={() => setReviews(true)} />
+              {s.distance != null && <span data-testid={`store-distance-${s.id}`} className="font-medium text-[#22252A]">{s.distance.toFixed(1)} km</span>}
+              {s.eta != null && <span>· {s.eta} min</span>}
+            </div>
+          </div>
         </div>
-        <div className="mt-3 flex flex-wrap gap-1.5">
+
+        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
           <VendorBadge type={s.vendorType} testid={`store-vendor-${s.id}`} />
           <FulfillmentBadge deliveryEnabled={s.deliveryEnabled} testid={`store-fulfillment-${s.id}`} />
-          {s.isSponsored && <span data-testid={`store-sponsored-${s.id}`} className="inline-flex items-center rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-600/15">Sponsored</span>}
         </div>
+
         <SpecialsStrip s={s} testid={`store-specials-${s.id}`} />
+
         {s.vendorType === "thela" && s.callFormatted && (
           <button
             type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              openBlipOutDialer({ number: s.callNumber });
-            }}
+            onClick={(e) => { e.stopPropagation(); openBlipOutDialer({ number: s.callNumber }); }}
             data-testid={`store-call-number-${s.id}`}
-            className="mt-2.5 inline-flex w-fit items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-emerald-800 transition hover:bg-emerald-100"
+            className="mt-2 inline-flex w-fit items-center gap-1.5 rounded border border-[#CFD6D4] bg-[#E8ECEB] px-2 py-1 font-mono text-[10.5px] font-semibold text-[#22252A] hover:border-[#E59500] hover:bg-[#FDF3DC]"
           >
             <Phone className="h-3 w-3" /> {s.callFormatted}
           </button>
         )}
-        <div className="mt-auto grid grid-cols-2 gap-2 pt-3">
-          {hasCoords ? (
-            <a data-testid={`store-directions-${s.id}`} href={directionsUrl(s.lat, s.lng)} target="_blank" rel="noreferrer"
-              className="inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#1C1915] px-2 text-xs font-semibold text-[#FAF7F2] hover:bg-[#332D26] active:scale-[0.98] transition-[background-color,transform] sm:text-sm">
-              <Navigation className="h-4 w-4 shrink-0" />Get Directions
-            </a>
-          ) : (
-            <span data-testid={`store-directions-${s.id}`} aria-disabled className="inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#1C1915]/40 px-2 text-xs font-semibold text-[#FAF7F2] sm:text-sm">
-              <Navigation className="h-4 w-4 shrink-0" />Get Directions
-            </span>
-          )}
-          <Link to={`/s/${s.id}`} data-testid={`store-browse-${s.id}`}
-            className="inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E5DDD0] bg-[#F3EEE6] px-2 text-xs font-semibold text-[#1C1915] transition-[background-color,transform] hover:bg-[#EFE8DC] active:scale-[0.98] sm:text-sm">
-            <StoreIcon className="h-4 w-4 shrink-0" />{s.vendorType === "thela" ? "View cart" : "Visit store"}
+
+        <div className="mt-auto flex items-center gap-2 pt-3">
+          <Link
+            to={`/s/${s.id}`}
+            data-testid={`store-browse-${s.id}`}
+            className="inline-flex h-9 flex-1 items-center justify-center gap-1 rounded-md bg-[#E59500] px-3 text-xs font-bold text-[#22252A] transition-colors hover:bg-[#C98200]"
+          >
+            {s.vendorType === "thela" ? "View live cart" : "Shop store"}
+            <ChevronRight className="h-3.5 w-3.5" />
           </Link>
+          {hasCoords && (
+            <a
+              data-testid={`store-directions-${s.id}`}
+              href={directionsUrl(s.lat, s.lng)}
+              target="_blank"
+              rel="noreferrer"
+              aria-label={`Directions to ${s.name}`}
+              title="Get directions"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-md border border-[#BCC5C2] bg-[#E8ECEB] text-[#22252A] transition-colors hover:bg-[#DDE3E1]"
+            >
+              <Navigation className="h-4 w-4" />
+            </a>
+          )}
         </div>
       </div>
       {reviews && <StoreReviews store={s} open={reviews} onOpenChange={setReviews} />}
-    </div>
+    </article>
   );
 };
 
-export const ProductCard = ({ p, store }) => {
+export const CompactStoreCard = StoreCard;
+
+export const ProductCard = ({ p, store, className = "" }) => {
   const { cart, setQty } = useShop();
   const qty = cart[p.id]?.qty || 0;
   const stockQty = Math.max(0, Math.floor(Number(p.stockQty) || 0));
   const href = `/s/${p.storeId || store?.id}/p/${p.id}`;
+  const discountPct = p.mrp > p.price ? Math.round(((p.mrp - p.price) / p.mrp) * 100) : 0;
   useEffect(() => {
     if (qty > stockQty) setQty(p, stockQty, store);
   }, [p, qty, setQty, stockQty, store]);
   return (
-    <div data-testid={`product-card-${p.id}`} className="group flex flex-col rounded-2xl border border-[#E5DDD0] bg-white p-2.5 shadow-card transition-[border-color,box-shadow,transform] duration-300 hover:-translate-y-0.5 hover:border-[#D8CBB8] hover:shadow-card-hover">
-      <Link to={href} data-testid={`product-link-${p.id}`} aria-label={p.name}><Img src={p.image} name={p.name} className="aspect-square w-full rounded-xl" /></Link>
-      <div className="flex flex-1 flex-col px-1 pt-3">
-        <Link to={href} className="line-clamp-2 min-h-[2.5rem] break-words text-sm font-medium leading-5 text-[#1C1915] hover:underline">{p.name}</Link>
-        {p.unit && <p className="mt-0.5 text-xs text-[#6B6155]">{p.unit}</p>}
-        <p data-testid={`product-stock-${p.id}`} className={`mt-1 text-xs ${stockQty > 0 ? "text-[#6B6155]" : "font-medium text-rose-700"}`}>
-          {stockQty > 0 ? `${stockQty} available` : "Out of stock"}
-        </p>
-        <div className="mt-auto flex flex-wrap items-end justify-between gap-2 pt-3">
-          <div>
-            <p data-testid={`product-price-${p.id}`} className="text-sm font-semibold tabular-nums text-[#1C1915]">{inr(p.price)}</p>
-            {p.mrp > p.price && <p className="text-[11px] tabular-nums text-[#8F8476] line-through">{inr(p.mrp)}</p>}
+    <div
+      data-testid={`product-card-${p.id}`}
+      className={`group flex flex-col overflow-hidden rounded-xl border border-[#CFD6D4] bg-[#F7F8F7] shadow-card transition-all duration-150 hover:border-[#E59500] hover:shadow-card-hover ${className}`}
+    >
+      <Link to={href} data-testid={`product-link-${p.id}`} aria-label={p.name} className="relative block bg-[#DDE3E1] p-2.5">
+        <Img src={p.image} name={p.name} className="aspect-square w-full rounded-lg object-cover transition-transform duration-200 group-hover:scale-[1.03]" />
+        {discountPct > 0 && (
+          <span className="absolute left-2 top-2 rounded bg-[#E59500] px-1.5 py-0.5 text-[10px] font-bold text-[#22252A] shadow-sm">
+            {discountPct}% OFF
+          </span>
+        )}
+      </Link>
+      <div className="flex flex-1 flex-col p-3 pt-2.5">
+        {store?.name && <p className="truncate text-[11px] font-medium text-[#6D7578]">{store.name}</p>}
+        <Link to={href} className="mt-0.5 line-clamp-2 min-h-[2.3rem] break-words text-[13px] font-semibold leading-snug text-[#22252A] hover:text-[#7A4E00]">
+          {p.name}
+        </Link>
+        <div className="mt-1 flex items-center justify-between gap-2 text-[11px]">
+          <span className="truncate text-[#6D7578]">{p.unit || "1 unit"}</span>
+          <span data-testid={`product-stock-${p.id}`} className={`shrink-0 font-semibold ${stockQty > 0 ? "text-[#2E7D4F]" : "text-[#B4233C]"}`}>
+            {stockQty > 0 ? `${stockQty} left` : "Out"}
+          </span>
+        </div>
+        <div className="mt-auto flex items-end justify-between gap-2 pt-3">
+          <div className="min-w-0">
+            <p data-testid={`product-price-${p.id}`} className="font-display text-base font-bold tabular-nums leading-none text-[#22252A]">
+              {inr(p.price)}
+            </p>
+            {p.mrp > p.price && (
+              <p className="mt-0.5 truncate text-[11px] tabular-nums text-[#6D7578] line-through">{inr(p.mrp)}</p>
+            )}
           </div>
-          <Stepper qty={Math.min(qty, stockQty)} maxQty={stockQty} disabled={!p.inStock || stockQty < 1} onChange={(q) => setQty(p, q, store)} testid={`product-${p.id}`} />
+          {qty === 0 && stockQty > 0 ? (
+            <button
+              type="button"
+              data-testid={`product-${p.id}-add`}
+              disabled={!p.inStock}
+              onClick={() => setQty(p, 1, store)}
+              className="inline-flex h-9 shrink-0 items-center justify-center rounded-lg bg-[#E59500] px-3.5 text-xs font-bold text-[#22252A] transition-colors hover:bg-[#C98200] active:scale-95 disabled:opacity-40"
+            >
+              Add
+            </button>
+          ) : (
+            <Stepper qty={Math.min(qty, stockQty)} maxQty={stockQty} disabled={!p.inStock || stockQty < 1} onChange={(q) => setQty(p, q, store)} testid={`product-${p.id}`} />
+          )}
         </div>
       </div>
     </div>

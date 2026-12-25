@@ -42,25 +42,25 @@ export default function TopupModal() {
 
   return (
     <Dialog open={topupOpen} onOpenChange={setTopupOpen}>
-      <DialogContent data-testid="topup-modal" className="rounded-2xl border-slate-200 sm:max-w-sm">
+      <DialogContent data-testid="topup-modal" className="rounded-2xl border-[#CFD6D4] sm:max-w-sm">
         <DialogHeader>
           <DialogTitle className="text-xl font-semibold tracking-tight">Wallet</DialogTitle>
-          <DialogDescription>Current balance <b data-testid="topup-balance" className="font-semibold text-slate-900">{wallet === null ? "—" : inr(wallet)}</b></DialogDescription>
+          <DialogDescription>Current balance <b data-testid="topup-balance" className="font-semibold text-[#22252A]">{wallet === null ? "—" : inr(wallet)}</b></DialogDescription>
         </DialogHeader>
         <div className="grid grid-cols-3 gap-2">
           {AMOUNTS.map((a) => (
             <button key={a} data-testid={`topup-amount-${a}`} onClick={() => setAmount(String(a))}
-              className={`h-12 rounded-xl border text-sm font-semibold tabular-nums transition-colors ${amount === a ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white text-slate-900 hover:border-slate-400"}`}>
+              className={`h-12 rounded-xl border text-sm font-semibold tabular-nums transition-colors ${amount === a ? "border-slate-900 bg-[#22252A] text-[#F7F8F7]" : "border-[#CFD6D4] bg-[#F7F8F7] text-[#22252A] hover:border-slate-400"}`}>
               {inr(a)}
             </button>
           ))}
         </div>
-        <label className="block text-sm font-medium text-slate-700" htmlFor="wallet-custom-amount">Or enter an amount</label>
+        <label className="block text-sm font-medium text-[#353B3E]" htmlFor="wallet-custom-amount">Or enter an amount</label>
         <div className="relative">
-          <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-slate-500">₹</span>
-          <input id="wallet-custom-amount" data-testid="topup-custom-amount" type="number" inputMode="decimal" min="1" max="10000" step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} aria-describedby="wallet-topup-hint" className="h-12 w-full rounded-xl border border-slate-200 bg-white pl-8 pr-3 text-base font-medium text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100" />
+          <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-[#6D7578]">₹</span>
+          <input id="wallet-custom-amount" data-testid="topup-custom-amount" type="number" inputMode="decimal" min="1" max="10000" step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} aria-describedby="wallet-topup-hint" className="h-12 w-full rounded-xl border border-[#CFD6D4] bg-[#F7F8F7] pl-8 pr-3 text-base font-medium text-[#22252A] outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100" />
         </div>
-        <p id="wallet-topup-hint" className="text-xs text-slate-500">₹1 minimum · up to ₹10,000 · paise supported</p>
+        <p id="wallet-topup-hint" className="text-xs text-[#6D7578]">₹1 minimum · up to ₹10,000 · paise supported</p>
         <Btn data-testid="topup-submit-btn" disabled={busy || !validAmount} onClick={topup} className="w-full">{busy ? "Processing…" : `Add ${inr(validAmount ? amountPaise / 100 : 0)}`}</Btn>
         <p className="text-center text-[11px] text-slate-400">Secured by Razorpay</p>
       </DialogContent>

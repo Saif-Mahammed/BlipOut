@@ -1,11 +1,25 @@
 import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { MessageSquare, Mic, MicOff, PhoneOff, Send, Sparkles, Volume2, VolumeX } from "lucide-react";
+import { motion } from "framer-motion";
+import {
+  MessageSquare,
+  Mic,
+  MicOff,
+  PhoneOff,
+  Send,
+  Volume2,
+  VolumeX,
+  ArrowRight,
+  RefreshCw,
+} from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useAuth } from "@/context/AuthContext";
 import { useShop } from "@/context/ShopContext";
 import { api, errorMessage } from "@/lib/api";
 import { useRegion } from "@/lib/region";
+import { triggerAriaGuide } from "@/lib/ariaGuide";
+import { AriaStarMark } from "@/components/AriaGuidePet";
 import {
   ARIA_CALL_FORMATTED,
   ARIA_GREETINGS,
@@ -17,21 +31,38 @@ import {
   subscribeLanguage,
 } from "@/lib/languages";
 import {
-  ARIA_VOICE_OPTIONS,
-  getSelectedAriaVoice,
   playOpenAiVoice,
   registerSpeechRec,
-  setSelectedAriaVoice,
   stopAiVoice,
-  subscribeAriaVoice,
   unlockVoiceAudio,
 } from "@/lib/voiceCall";
 
+const VoiceBars = ({ active, tone = "clay" }) => {
+  const barColor = tone === "sage" ? "bg-[#E59500]" : "bg-[#E59500]";
+  return (
+    <div className="flex h-6 items-center justify-center gap-1" aria-hidden="true">
+      {[0.45, 0.9, 0.65, 1, 0.55].map((h, i) => (
+        <motion.span
+          key={i}
+          className={`w-1 rounded-full ${active ? barColor : "bg-[#BCC5C2]"}`}
+          animate={active ? { height: [6, Math.round(h * 22), 6] } : { height: 6 }}
+          transition={
+            active
+              ? { duration: 0.72, repeat: Infinity, delay: i * 0.09, ease: "easeInOut" }
+              : { duration: 0.2 }
+          }
+        />
+      ))}
+    </div>
+  );
+};
+
 export default function AriaCallModal({ open, onOpenChange }) {
+  const nav = useNavigate();
   const { user, role, isAuthed } = useAuth();
-  const { location } = useShop();
+  const { location, setCartOpen, setTopupOpen, setLocationOpen, setSearch } = useShop();
   const region = useRegion();
-  const [phase, setPhase] = useState("connecting"); // connecting | live | ended
+  const [phase, setPhase] = useState("connecting");
   const [seconds, setSeconds] = useState(0);
   const [speaking, setSpeaking] = useState(false);
   const [listening, setListening] = useState(false);
@@ -39,11 +70,13 @@ export default function AriaCallModal({ open, onOpenChange }) {
   const [speakerOn, setSpeakerOn] = useState(true);
   const [showCaptions, setShowCaptions] = useState(true);
   const [callLang, setCallLang] = useState(() => getSavedLanguage(region.lang));
-  const [ariaVoice, setAriaVoice] = useState(() => getSelectedAriaVoice());
   const [sessionId, setSessionId] = useState("");
   const [transcript, setTranscript] = useState([]);
+  const [callActions, setCallActions] = useState([]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
+  const [callError, setCallError] = useState("");
+  const [lastFailedText, setLastFailedText] = useState("");
 
   const recRef = useRef(null);
   const mountedRef = useRef(true);
@@ -51,12 +84,13 @@ export default function AriaCallModal({ open, onOpenChange }) {
   const mutedRef = useRef(false);
   const speakingRef = useRef(false);
   const callLangRef = useRef(callLang);
+  const captionEndRef = useRef(null);
 
   useEffect(() => { speakerRef.current = speakerOn; }, [speakerOn]);
   useEffect(() => { mutedRef.current = muted; }, [muted]);
   useEffect(() => { speakingRef.current = speaking; }, [speaking]);
+  useEffect(() => { captionEndRef.current?.scrollIntoView({ behavior: "smooth" }); }, [transcript]);
   useEffect(() => subscribeLanguage((next) => setCallLang(next)), []);
-  useEffect(() => subscribeAriaVoice((next) => setAriaVoice(next)), []);
   useEffect(() => {
     callLangRef.current = callLang;
     if (open && phase === "live" && !mutedRef.current && !speakingRef.current) {
@@ -80,11 +114,7 @@ export default function AriaCallModal({ open, onOpenChange }) {
     return () => clearInterval(t);
   }, [phase]);
 
-  const formatTimer = (s) => {
-    const mm = String(Math.floor(s / 60)).padStart(2, "0");
-    const ss = String(s % 60).padStart(2, "0");
-    return `${mm}:${ss}`;
-  };
+  const formatTimer = (s) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 
   const startMic = (langOverride) => {
     if (mutedRef.current || !mountedRef.current) return;
@@ -142,6 +172,7 @@ export default function AriaCallModal({ open, onOpenChange }) {
     if (!isAuthed) {
       toast.error("Please sign in first to call Aria.");
       onOpenChange(false);
+      nav("/login?next=" + encodeURIComponent(window.location.pathname));
       return;
     }
 
@@ -149,10 +180,13 @@ export default function AriaCallModal({ open, onOpenChange }) {
     setPhase("connecting");
     setSeconds(0);
     setTranscript([]);
+    setCallActions([]);
+    setCallError("");
+    setLastFailedText("");
     setMuted(false);
     setSpeakerOn(true);
 
-    const firstName = String(user?.full_name || "").trim().split(/\s+/)[0] || "";
+    const firstName = String(user?.full_name || user?.name || "").trim().split(/\s+/)[0] || "";
     const greeting = (ARIA_GREETINGS[callLang] || ARIA_GREETINGS.en)(firstName);
 
     setPhase("live");
@@ -165,6 +199,8 @@ export default function AriaCallModal({ open, onOpenChange }) {
     const clean = String(text || "").trim();
     if (!clean || busy) return;
     setDraft("");
+    setCallError("");
+    setLastFailedText("");
     setTranscript((prev) => [...prev, { role: "user", text: clean }]);
     setBusy(true);
     try {
@@ -182,10 +218,13 @@ export default function AriaCallModal({ open, onOpenChange }) {
       });
       if (res?.session_id) setSessionId(res.session_id);
       const reply = res?.text || res?.reply || ARIA_RETRY[callLangRef.current] || ARIA_RETRY.en;
+      setCallActions(Array.isArray(res?.actions) ? res.actions : []);
       setTranscript((prev) => [...prev, { role: "assistant", text: reply }]);
       await speakAria(reply);
     } catch (e) {
-      toast.error(errorMessage(e));
+      const msg = errorMessage(e);
+      setCallError(msg);
+      setLastFailedText(clean);
     } finally {
       setBusy(false);
     }
@@ -211,94 +250,145 @@ export default function AriaCallModal({ open, onOpenChange }) {
     }
   };
 
+  const runCallAction = (action) => {
+    if (!action) return;
+    if (action.type === "guide" && action.targetId) {
+      endCall();
+      triggerAriaGuide(action);
+    } else if (action.type === "open_cart") {
+      endCall();
+      setCartOpen(true);
+    } else if (action.type === "open_wallet") {
+      endCall();
+      setTopupOpen(true);
+    } else if (action.type === "open_location") {
+      endCall();
+      setLocationOpen(true);
+    } else if (action.type === "search" && action.query) {
+      setSearch(action.query);
+      endCall();
+      nav("/shop");
+    } else if (action.type === "set_language" && action.lang) {
+      stopAiVoice();
+      setSavedLanguage(action.lang);
+      setCallLang(action.lang);
+    } else if (action.link) {
+      endCall();
+      nav(action.link);
+    }
+  };
+
+  const statusText = phase === "connecting"
+    ? "Connecting to Aria…"
+    : busy
+      ? "Thinking…"
+      : speaking
+        ? "Aria is speaking"
+        : listening
+          ? "Listening… speak naturally"
+          : muted
+            ? "Mic muted"
+            : "Connected";
+
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v) endCall(); else onOpenChange(true); }}>
-      <DialogContent className="max-w-sm overflow-hidden border-[#3E352B] bg-gradient-to-b from-[#1C1915] via-[#26201A] to-[#14110E] p-0 text-white shadow-2xl">
-        <DialogTitle className="sr-only">Call Aria · BlipOut Care</DialogTitle>
-        <DialogDescription className="sr-only">Live voice call with Aria from BlipOut Care</DialogDescription>
+      <DialogContent className="max-w-sm overflow-hidden rounded-3xl border border-[#CFD6D4] bg-[#E8ECEB] p-0 text-[#22252A] shadow-2xl">
+        <DialogTitle className="sr-only">Call Aria · BlipOut Assistant</DialogTitle>
+        <DialogDescription className="sr-only">Live voice conversation with Aria on BlipOut</DialogDescription>
 
-        <div className="flex flex-col items-center px-6 pb-6 pt-8 text-center">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#D8CBB8]">
-            {phase === "connecting" ? "Calling…" : formatTimer(seconds)}
-          </p>
-
-          <div className="relative mt-6 grid h-28 w-28 place-items-center">
-            {(speaking || listening || phase === "connecting") && (
-              <>
-                <span className={`absolute inset-0 animate-ping rounded-full ${listening ? "bg-emerald-400/20" : "bg-[#D8CBB8]/20"}`} />
-                <span className={`absolute -inset-3 animate-pulse rounded-full border ${listening ? "border-emerald-400/30" : "border-[#D8CBB8]/25"}`} />
-              </>
-            )}
-            <div className="relative grid h-24 w-24 place-items-center rounded-full bg-gradient-to-br from-[#D8CBB8] to-[#8C6D46] text-[#1C1915] shadow-lg">
-              <Sparkles className="h-9 w-9" />
-            </div>
+        {/* Top bar */}
+        <div className="flex items-center justify-between border-b border-[#CFD6D4] bg-[#F7F8F7] px-5 py-3.5">
+          <div className="flex items-center gap-2">
+            <span className="h-2 w-2 rounded-full bg-[#E59500]" aria-hidden />
+            <span className="text-xs font-semibold tabular-nums text-[#4E5659]">
+              {phase === "connecting" ? "Calling…" : formatTimer(seconds)}
+            </span>
           </div>
-
-          <h3 className="mt-5 font-display text-xl font-semibold tracking-tight text-white">Aria</h3>
-          <p className="font-mono text-[11px] text-[#D8CBB8]/80">{ARIA_CALL_FORMATTED}</p>
-          <div className="mt-2 flex flex-wrap items-center justify-center gap-1">
+          <select
+            aria-label="Call language"
+            value={callLang}
+            onChange={(e) => {
+              stopAiVoice();
+              setSpeaking(false);
+              setSavedLanguage(e.target.value);
+              setCallLang(e.target.value);
+            }}
+            className="h-8 rounded-lg border border-[#CFD6D4] bg-[#E8ECEB] px-2.5 text-xs font-medium text-[#22252A] outline-none focus:border-[#E59500]"
+          >
             {SUPPORTED_LANGUAGES.map((l) => (
-              <button
-                key={l.code}
-                type="button"
-                onClick={() => {
-                  stopAiVoice();
-                  setSpeaking(false);
-                  setSavedLanguage(l.code);
-                  setCallLang(l.code);
-                }}
-                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${callLang === l.code ? "bg-[#D8CBB8] text-[#1C1915]" : "bg-white/10 text-white/80 hover:bg-white/20"}`}
-              >
-                {l.label}
-              </button>
+              <option key={l.code} value={l.code}>{l.label}</option>
             ))}
+          </select>
+        </div>
+
+        {/* Main call stage */}
+        <div className="flex flex-col items-center px-5 pb-5 pt-6 text-center">
+          <div className="relative flex h-24 w-24 items-center justify-center">
+            {(speaking || listening) && (
+              <span
+                className={`absolute inset-0 animate-ping rounded-3xl ${
+                  listening ? "bg-[#E59500]/15" : "bg-[#E59500]/15"
+                }`}
+              />
+            )}
+            <AriaStarMark size={72} className="rounded-3xl shadow-card-hover" />
           </div>
-          <div className="mt-2 flex items-center justify-center">
-            <select
-              aria-label="Aria voice"
-              value={ariaVoice}
-              onChange={(e) => {
-                const next = setSelectedAriaVoice(e.target.value);
-                setAriaVoice(next);
-                unlockVoiceAudio();
-                const greet = ARIA_GREETINGS[callLang]?.(user?.name?.split(" ")[0] || "") || ARIA_GREETINGS.en("");
-                playOpenAiVoice(greet, {
-                  lang: callLang,
-                  voice: next,
-                  onStart: () => setSpeaking(true),
-                  onEnd: () => setSpeaking(false),
-                });
-              }}
-              className="h-7 rounded-full border border-white/20 bg-white/10 px-3 text-[11px] font-semibold text-white outline-none backdrop-blur"
-            >
-              {ARIA_VOICE_OPTIONS.map((v) => (
-                <option key={v.id} value={v.id} className="bg-[#1C1915] text-white">
-                  Voice: {v.label} · {v.hint}
-                </option>
-              ))}
-            </select>
+
+          <h3 className="mt-4 font-display text-xl font-bold tracking-tight text-[#22252A]">Aria</h3>
+          <p className="font-mono text-[11px] text-[#4E5659]">{ARIA_CALL_FORMATTED}</p>
+
+          <div className="mt-3 flex flex-col items-center gap-1">
+            <VoiceBars active={speaking || listening || busy} tone={listening ? "sage" : "clay"} />
+            <p className="text-xs font-medium text-[#4E5659]">{statusText}</p>
           </div>
-          <p className="mt-1 text-xs text-[#D8CBB8]">
-            {phase === "connecting"
-              ? "Connecting to BlipOut Care…"
-              : busy
-                ? "Thinking…"
-                : speaking
-                  ? "Aria is speaking…"
-                  : listening
-                    ? "Listening… speak naturally"
-                    : muted
-                      ? "Mic muted · tap mic to speak"
-                      : "Connected · tap mic or type"}
-          </p>
+
+          {callError && (
+            <div role="alert" className="mt-3 flex w-full items-center justify-between gap-2 rounded-xl border border-rose-200 bg-[#F9ECEE] px-3 py-2 text-left text-xs text-[#A63D4A]">
+              <span className="min-w-0 flex-1">{callError}</span>
+              {lastFailedText && (
+                <button
+                  type="button"
+                  onClick={() => sendVoiceTurn(lastFailedText)}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#F7F8F7] px-2.5 py-1 text-[11px] font-semibold text-[#E59500]"
+                >
+                  <RefreshCw className="h-3 w-3" /> Retry
+                </button>
+              )}
+            </div>
+          )}
 
           {showCaptions && transcript.length > 0 && (
-            <div className="mt-5 max-h-40 w-full space-y-2 overflow-y-auto rounded-2xl border border-white/10 bg-black/25 p-3 text-left">
-              {transcript.slice(-4).map((m, i) => (
-                <p key={i} dir="auto" className={`text-xs leading-relaxed ${m.role === "assistant" ? "text-[#FAF7F2]" : "text-[#D8CBB8]"}`}>
-                  <span className="font-semibold">{m.role === "assistant" ? "Aria: " : "You: "}</span>
+            <div className="mt-4 max-h-40 w-full space-y-2 overflow-y-auto rounded-2xl border border-[#CFD6D4] bg-[#F7F8F7] p-3 text-left shadow-card">
+              {transcript.slice(-6).map((m, i) => (
+                <p
+                  key={i}
+                  dir="auto"
+                  className={`text-xs leading-relaxed ${
+                    m.role === "assistant" ? "text-[#22252A]" : "text-[#4E5659]"
+                  }`}
+                >
+                  <span className={`font-semibold ${m.role === "assistant" ? "text-[#E59500]" : "text-[#E59500]"}`}>
+                    {m.role === "assistant" ? "Aria: " : "You: "}
+                  </span>
                   {m.text}
                 </p>
+              ))}
+              <div ref={captionEndRef} />
+            </div>
+          )}
+
+          {callActions.length > 0 && (
+            <div className="mt-3 flex w-full flex-wrap items-center justify-center gap-1.5">
+              {callActions.map((a, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => runCallAction(a)}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#F0CE86] bg-[#FDF3DC] px-3 text-xs font-semibold text-[#C98200] hover:bg-[#E59500] hover:text-[#22252A]"
+                >
+                  <span>{a.label || "Open"}</span>
+                  <ArrowRight className="h-3 w-3" />
+                </button>
               ))}
             </div>
           )}
@@ -308,50 +398,64 @@ export default function AriaCallModal({ open, onOpenChange }) {
               <input
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
-                placeholder="Or type a message…"
-                className="h-10 flex-1 rounded-full border border-white/15 bg-white/10 px-4 text-xs text-white placeholder:text-white/50 outline-none focus:border-[#D8CBB8]"
+                placeholder="Type instead of speaking…"
+                className="h-11 flex-1 rounded-xl border border-[#CFD6D4] bg-[#F7F8F7] px-3.5 text-base text-[#22252A] outline-none placeholder:text-[#4E5659] focus:border-[#E59500] sm:text-sm"
               />
               <button
                 type="submit"
                 disabled={busy || !draft.trim()}
-                className="grid h-10 w-10 place-items-center rounded-full bg-[#D8CBB8] text-[#1C1915] disabled:opacity-40"
+                aria-label="Send message"
+                className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#E59500] text-[#22252A] hover:bg-[#C98200] disabled:opacity-40"
               >
                 <Send className="h-4 w-4" />
               </button>
             </form>
           )}
 
-          <div className="mt-6 grid w-full grid-cols-4 gap-3">
+          {/* Call controls */}
+          <div className="mt-5 grid w-full grid-cols-4 gap-2.5">
             <button
               type="button"
               onClick={toggleMute}
-              className={`flex flex-col items-center gap-1.5 rounded-2xl py-2.5 text-[11px] font-medium transition-colors ${muted ? "bg-white text-[#1C1915]" : "bg-white/10 text-white hover:bg-white/15"}`}
+              className={`flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-2xl border text-[11px] font-semibold transition-colors ${
+                muted
+                  ? "border-[#22252A] bg-[#22252A] text-[#E8ECEB]"
+                  : "border-[#CFD6D4] bg-[#F7F8F7] text-[#22252A] hover:bg-[#DDE3E1]"
+              }`}
             >
-              {muted ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
+              {muted ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
               {muted ? "Unmute" : "Mute"}
             </button>
             <button
               type="button"
               onClick={() => { if (speakerOn) stopAiVoice(); setSpeakerOn((s) => !s); }}
-              className={`flex flex-col items-center gap-1.5 rounded-2xl py-2.5 text-[11px] font-medium transition-colors ${!speakerOn ? "bg-white text-[#1C1915]" : "bg-white/10 text-white hover:bg-white/15"}`}
+              className={`flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-2xl border text-[11px] font-semibold transition-colors ${
+                !speakerOn
+                  ? "border-[#22252A] bg-[#22252A] text-[#E8ECEB]"
+                  : "border-[#CFD6D4] bg-[#F7F8F7] text-[#22252A] hover:bg-[#DDE3E1]"
+              }`}
             >
-              {speakerOn ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}
+              {speakerOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
               Speaker
             </button>
             <button
               type="button"
               onClick={() => setShowCaptions((c) => !c)}
-              className={`flex flex-col items-center gap-1.5 rounded-2xl py-2.5 text-[11px] font-medium transition-colors ${showCaptions ? "bg-white/20 text-white" : "bg-white/10 text-white/70"}`}
+              className={`flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-2xl border text-[11px] font-semibold transition-colors ${
+                showCaptions
+                  ? "border-[#F0CE86] bg-[#FDF3DC] text-[#C98200]"
+                  : "border-[#CFD6D4] bg-[#F7F8F7] text-[#4E5659] hover:bg-[#DDE3E1]"
+              }`}
             >
-              <MessageSquare className="h-5 w-5" />
-              Captions
+              <MessageSquare className="h-4 w-4" />
+              Text
             </button>
             <button
               type="button"
               onClick={endCall}
-              className="flex flex-col items-center gap-1.5 rounded-2xl bg-rose-600 py-2.5 text-[11px] font-semibold text-white hover:bg-rose-700"
+              className="flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-2xl bg-[#A63D4A] text-[11px] font-semibold text-[#F7F8F7] hover:bg-[#8E323E]"
             >
-              <PhoneOff className="h-5 w-5" />
+              <PhoneOff className="h-4 w-4" />
               End
             </button>
           </div>

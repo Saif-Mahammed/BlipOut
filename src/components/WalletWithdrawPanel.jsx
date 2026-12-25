@@ -78,28 +78,28 @@ export default function WalletWithdrawPanel({ title = "Wallet & Bank Withdrawals
 
   return (
     <Panel
-      title={<span className="flex items-center gap-2"><Wallet className="h-4 w-4 text-[#7C5E3C]" />{title}</span>}
+      title={<span className="flex items-center gap-2"><Wallet className="h-4 w-4 text-[#4E5659]" />{title}</span>}
       meta={balance == null ? "Loading…" : `Available: ${inr(balance)}`}
       right={
         <button
           type="button"
           onClick={load}
-          className="inline-flex h-8 items-center gap-1 rounded-xl border border-[#E5DDD0] bg-[#FAF7F2] px-2.5 text-xs font-medium text-[#1C1915]"
+          className="inline-flex h-8 items-center gap-1 rounded-xl border border-[#CFD6D4] bg-[#E8ECEB] px-2.5 text-xs font-medium text-[#22252A]"
         >
           <RefreshCw className="h-3.5 w-3.5" /> Refresh
         </button>
       }
     >
       <div className="space-y-4 p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5DDD0] bg-[#FAF7F2] px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#CFD6D4] bg-[#E8ECEB] px-4 py-3">
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#7C5E3C]">Withdrawable Wallet Balance</p>
-            <p className="mt-0.5 text-2xl font-bold tabular-nums text-[#1C1915]">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#4E5659]">Withdrawable Wallet Balance</p>
+            <p className="mt-0.5 text-2xl font-bold tabular-nums text-[#22252A]">
               {loading && balance == null ? "…" : inr(balance || 0)}
             </p>
           </div>
-          <span className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-[11px] font-medium text-[#5C544B] ring-1 ring-[#E5DDD0]">
-            <Landmark className="h-3.5 w-3.5 text-[#7C5E3C]" /> Min ₹10 · UPI or Bank
+          <span className="inline-flex items-center gap-1 rounded-full bg-[#F7F8F7] px-3 py-1 text-[11px] font-medium text-[#4E5659] ring-1 ring-[#CFD6D4]">
+            <Landmark className="h-3.5 w-3.5 text-[#4E5659]" /> Min ₹10 · UPI or Bank
           </span>
         </div>
 
@@ -113,7 +113,7 @@ export default function WalletWithdrawPanel({ title = "Wallet & Bank Withdrawals
                 key={m.id}
                 type="button"
                 onClick={() => setMethod(m.id)}
-                className={`h-9 rounded-full px-3.5 text-xs font-semibold transition-colors ${method === m.id ? "bg-[#1C1915] text-white" : "border border-[#E5DDD0] bg-white text-[#5C544B] hover:bg-[#FAF7F2]"}`}
+                className={`h-9 rounded-full px-3.5 text-xs font-semibold transition-colors ${method === m.id ? "bg-[#22252A] text-[#F7F8F7]" : "border border-[#CFD6D4] bg-[#F7F8F7] text-[#4E5659] hover:bg-[#E8ECEB]"}`}
               >
                 {m.label}
               </button>
@@ -127,19 +127,19 @@ export default function WalletWithdrawPanel({ title = "Wallet & Bank Withdrawals
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
             placeholder="Amount (₹ min 10)"
-            className="h-11 rounded-xl border border-[#D8CBB8] bg-white px-3.5 text-sm text-[#1C1915] outline-none focus:border-[#1C1915]"
+            className="h-11 rounded-xl border border-[#BCC5C2] bg-[#F7F8F7] px-3.5 text-sm text-[#22252A] outline-none focus:border-[#22252A]"
           />
           <input
             type="text"
             value={accountDetail}
             onChange={(e) => setAccountDetail(e.target.value)}
             placeholder={method === "upi" ? "UPI ID (e.g. shop@ybl)" : "Account No. + IFSC (e.g. 1234567890 / HDFC0001234)"}
-            className="h-11 rounded-xl border border-[#D8CBB8] bg-white px-3.5 text-sm text-[#1C1915] outline-none focus:border-[#1C1915]"
+            className="h-11 rounded-xl border border-[#BCC5C2] bg-[#F7F8F7] px-3.5 text-sm text-[#22252A] outline-none focus:border-[#22252A]"
           />
           <Btn
             type="submit"
             disabled={busy || (balance != null && balance < 10)}
-            className="h-11 bg-emerald-700 text-white hover:bg-emerald-800 sm:col-span-2"
+            className="h-11 bg-emerald-700 text-[#F7F8F7] hover:bg-emerald-800 sm:col-span-2"
           >
             <ArrowUpRight className="h-4 w-4" />
             {busy ? "Submitting…" : "Request Withdrawal"}
@@ -147,23 +147,23 @@ export default function WalletWithdrawPanel({ title = "Wallet & Bank Withdrawals
         </form>
 
         {rows.length > 0 && (
-          <div className="divide-y divide-[#EDE6DA] rounded-2xl border border-[#EDE6DA] bg-white">
+          <div className="divide-y divide-[#CFD6D4] rounded-2xl border border-[#CFD6D4] bg-[#F7F8F7]">
             {rows.slice(0, 8).map((r) => {
               const status = r.request_status || r.status || "pending";
               return (
                 <div key={r.id} className="flex items-center justify-between gap-3 px-4 py-3 text-xs">
                   <div className="min-w-0">
-                    <p className="truncate font-semibold text-[#1C1915]">
+                    <p className="truncate font-semibold text-[#22252A]">
                       {String(r.method || "upi").toUpperCase()} · {r.account_detail || r.note || "Withdrawal"}
                     </p>
-                    <p className="text-[#6B6156]">
+                    <p className="text-[#6D7578]">
                       {r.created_at ? when(r.created_at) : ""}
                       {r.admin_note ? ` · ${r.admin_note}` : ""}
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
                     <Badge tone={STATUS_TONE[status] || "amber"}>{status}</Badge>
-                    <span className="font-semibold tabular-nums text-[#1C1915]">{inr(r.amount)}</span>
+                    <span className="font-semibold tabular-nums text-[#22252A]">{inr(r.amount)}</span>
                   </div>
                 </div>
               );

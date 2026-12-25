@@ -41,10 +41,10 @@ class AppErrorBoundary extends React.Component {
   }
 
   render() {
-    if (this.state.failed) return <main role="alert" className="mx-auto max-w-xl px-6 py-20 text-center text-slate-700">
+    if (this.state.failed) return <main role="alert" className="mx-auto max-w-xl px-6 py-20 text-center text-[#353B3E]">
       <h1 className="text-xl font-semibold">We hit a snag</h1>
       <p className="mt-2 text-sm">The issue has been reported. Reload the page to try again.</p>
-      <button type="button" onClick={() => window.location.reload()} className="mt-5 rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white">Reload</button>
+      <button type="button" onClick={() => window.location.reload()} className="mt-5 rounded-full bg-[#22252A] px-4 py-2 text-sm font-semibold text-[#F7F8F7]">Reload</button>
     </main>;
     return this.props.children;
   }

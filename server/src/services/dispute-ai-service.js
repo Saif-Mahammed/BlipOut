@@ -318,10 +318,11 @@ function pickElevenLabsModel(detectedLang) {
   return detectedLang === "en" ? "eleven_flash_v2_5" : "eleven_multilingual_v2";
 }
 
-function resolveElevenLabsVoice(requestedVoice) {
-  const key = String(requestedVoice || "").trim().toLowerCase();
-  if (ELEVENLABS_VOICES[key]) return { key, ...ELEVENLABS_VOICES[key] };
-  return { key: "default", id: String(env.elevenlabsVoiceId || "cgSgspJ2msm6clMCkdW9").trim(), library: false, neuralFallback: null };
+function resolveElevenLabsVoice() {
+  const configured = String(env.elevenlabsVoiceId || "").trim();
+  // Default to Laura (premade, youthful, warm female voice) across all languages unless explicitly overridden
+  const id = (configured && configured !== "cgSgspJ2msm6clMCkdW9") ? configured : ELEVENLABS_VOICES.laura.id;
+  return { key: "laura", id, library: false, neuralFallback: null };
 }
 
 async function synthesizeElevenLabsSpeech(cleanText, detectedLang, requestedVoice = "") {
@@ -450,74 +451,78 @@ export async function synthesizeOpenAiSpeech({ text, voice = "coral", lang = "" 
   }
 
   const detectedLang = detectSpeechLang(cleanText, normalizedLang);
-  const chosenVoice = resolveElevenLabsVoice(voice);
 
-  // Try ElevenLabs first (young female voice), automatically falling back to Edge Neural -> OpenAI on quota/rate limits
+  // 1. Try ElevenLabs first (single youthful female voice across all languages)
   const elevenAudio = await synthesizeElevenLabsSpeech(cleanText, detectedLang, voice);
   if (elevenAudio?.length) {
     return elevenAudio;
   }
 
-  const primaryVoice = (chosenVoice.library && chosenVoice.neuralFallback)
-    ? chosenVoice.neuralFallback
-    : pickNeuralVoice(cleanText, normalizedLang);
+  // 2. If ElevenLabs is out of tokens / unavailable, fall back to OpenAI (ChatGPT) TTS first
+  if (env.openaiApiKey) {
+    const headers = {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${env.openaiApiKey}`,
+    };
+    const safeOpenAiVoice = OPENAI_VOICES.has(String(voice || "").toLowerCase())
+      ? (String(voice).toLowerCase() === "nova" ? "coral" : String(voice).toLowerCase())
+      : "coral";
+    try {
+      let res = await fetch("https://api.openai.com/v1/audio/speech", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          model: "gpt-4o-mini-tts",
+          voice: safeOpenAiVoice,
+          input: cleanText,
+          instructions: "Speak warmly, naturally, and conversationally like a kind, youthful human Indian assistant.",
+          response_format: "mp3",
+          speed: 1.0,
+        }),
+        signal: AbortSignal.timeout(15000),
+      });
+
+      if (!res.ok) {
+        res = await fetch("https://api.openai.com/v1/audio/speech", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            model: "tts-1",
+            voice: safeOpenAiVoice,
+            input: cleanText,
+            response_format: "mp3",
+            speed: 1.02,
+          }),
+          signal: AbortSignal.timeout(15000),
+        });
+      }
+
+      if (res.ok) {
+        const arrayBuffer = await res.arrayBuffer();
+        if (arrayBuffer.byteLength) {
+          return Buffer.from(arrayBuffer);
+        }
+      } else {
+        const errText = await res.text().catch(() => "");
+        console.warn("[tts:openai-fallback]", res.status, errText.slice(0, 120));
+      }
+    } catch (err) {
+      console.warn("[tts:openai-error]", err?.message || err);
+    }
+  }
+
+  // 3. Final safety-net fallback to Edge Neural TTS
+  const primaryVoice = pickNeuralVoice(cleanText, normalizedLang);
   try {
     return await synthesizeEdgeNeuralSpeech(cleanText, primaryVoice);
   } catch (err) {
     if (primaryVoice === "en-IN-NeerjaExpressiveNeural") {
       try {
         return await synthesizeEdgeNeuralSpeech(cleanText, "en-IN-NeerjaNeural");
-      } catch { /* fall through to OpenAI */ }
+      } catch { /* fall through */ }
     }
     console.warn("[tts:neural-fallback]", primaryVoice, err?.message || err);
   }
 
-  if (!env.openaiApiKey) {
-    throw new AppError("Voice synthesis is temporarily unavailable.", 503, "TTS_UNAVAILABLE");
-  }
-
-  const headers = {
-    "Content-Type": "application/json",
-    Authorization: `Bearer ${env.openaiApiKey}`,
-  };
-
-  const safeOpenAiVoice = OPENAI_VOICES.has(String(voice || "").toLowerCase())
-    ? (String(voice).toLowerCase() === "nova" ? "coral" : String(voice).toLowerCase())
-    : "coral";
-  let res = await fetch("https://api.openai.com/v1/audio/speech", {
-    method: "POST",
-    headers,
-    body: JSON.stringify({
-      model: "gpt-4o-mini-tts",
-      voice: safeOpenAiVoice,
-      input: cleanText,
-      instructions: "Speak warmly, naturally, and conversationally like a kind, helpful human Indian assistant.",
-      response_format: "mp3",
-      speed: 1.0,
-    }),
-    signal: AbortSignal.timeout(15000),
-  });
-
-  if (!res.ok) {
-    res = await fetch("https://api.openai.com/v1/audio/speech", {
-      method: "POST",
-      headers,
-      body: JSON.stringify({
-        model: "tts-1",
-        voice: safeOpenAiVoice,
-        input: cleanText,
-        response_format: "mp3",
-        speed: 1.02,
-      }),
-      signal: AbortSignal.timeout(15000),
-    });
-  }
-
-  if (!res.ok) {
-    const errText = await res.text().catch(() => "");
-    throw new AppError(`OpenAI TTS failed (${res.status}): ${errText.slice(0, 120)}`, 502, "OPENAI_TTS_FAILED");
-  }
-
-  const arrayBuffer = await res.arrayBuffer();
-  return Buffer.from(arrayBuffer);
+  throw new AppError("Voice synthesis is temporarily unavailable.", 503, "TTS_UNAVAILABLE");
 }

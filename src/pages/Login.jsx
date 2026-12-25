@@ -19,57 +19,57 @@ const PROFILE_KEY = "blipout_profile";
 const Header = ({ title, text, onBack }) => (
   <div>
     {onBack && (
-      <button type="button" data-testid="auth-back-btn" onClick={onBack} className="-ml-2 mb-3 inline-flex h-11 w-11 items-center justify-center rounded-full text-[#5C5347] hover:bg-[#F3EEE6] hover:text-[#1C1915]" aria-label="Back">
+      <button type="button" data-testid="auth-back-btn" onClick={onBack} className="-ml-2 mb-3 inline-flex h-11 w-11 items-center justify-center rounded-xl text-[#4E5659] hover:bg-[#FDF3DC] hover:text-[#E59500]" aria-label="Back">
         <ArrowLeft className="h-4 w-4" />
       </button>
     )}
-    <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{title}</h1>
-    <p className="mt-1.5 text-sm text-slate-500">{text}</p>
+    <h1 className="text-2xl font-semibold tracking-tight text-[#22252A]">{title}</h1>
+    <p className="mt-1.5 text-sm text-[#6D7578]">{text}</p>
   </div>
 );
 
 const PhoneStep = ({ phone, setPhone, busy, initializing, widgetError, onRetryWidget, onSend, signup, setMode, onSwitchToEmail }) => (
   <>
-    <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#EFE8DC] p-1">
+    <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#D6DDDB] p-1">
       {[["signin", "Sign in"], ["signup", "Sign up"]].map(([k, l]) => (
         <button type="button" key={k} data-testid={`auth-tab-${k}`} onClick={() => setMode(k)}
-          className={`h-10 rounded-lg text-sm font-semibold transition-colors ${(k === "signup") === signup ? "bg-white text-[#1C1915] shadow-card" : "text-[#5C5347] hover:text-[#1C1915]"}`}>{l}</button>
+          className={`h-10 rounded-lg text-sm font-semibold transition-colors ${(k === "signup") === signup ? "bg-[#F7F8F7] text-[#22252A] shadow-card" : "text-[#4E5659] hover:text-[#22252A]"}`}>{l}</button>
       ))}
     </div>
     <div className="mt-5"><Header title={signup ? "Create your BlipOut account" : "Welcome back"} text={signup ? "Customers, shops, and street carts all start with a mobile number." : "Enter your mobile number. We'll text you a one-time code."} /></div>
     {widgetError && (
-      <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+      <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-amber-300 bg-[#FDF3DC] px-3.5 py-2.5 text-xs text-[#573700]">
         <span>{widgetError}</span>
         <button type="button" onClick={onRetryWidget} className="shrink-0 font-semibold underline underline-offset-2 hover:text-amber-950">Retry</button>
       </div>
     )}
     <form onSubmit={(e) => { e.preventDefault(); onSend(); }} className="mt-5 space-y-3.5">
-      <label className="flex h-13 items-center gap-3 rounded-2xl border border-[#D8CBB8] bg-white px-4 shadow-card focus-within:border-[#1C1915] transition-colors">
-        <span className="flex items-center gap-2 border-r border-[#E5DDD0] pr-3 text-sm font-semibold text-[#1C1915]">
-          <span aria-hidden className="flex h-4 w-6 flex-col overflow-hidden rounded-[3px] ring-1 ring-[#E5DDD0]">
-            <span className="flex-1 bg-[#FF9933]" /><span className="flex flex-1 items-center justify-center bg-white"><span className="h-1.5 w-1.5 rounded-full border border-[#000080]" /></span><span className="flex-1 bg-[#138808]" />
+      <label className="flex h-13 items-center gap-3 rounded-2xl border border-[#BCC5C2] bg-[#F7F8F7] px-4 shadow-card focus-within:border-[#22252A] transition-colors">
+        <span className="flex items-center gap-2 border-r border-[#CFD6D4] pr-3 text-sm font-semibold text-[#22252A]">
+          <span aria-hidden className="flex h-4 w-6 flex-col overflow-hidden rounded-[3px] ring-1 ring-[#CFD6D4]">
+            <span className="flex-1 bg-[#FF9933]" /><span className="flex flex-1 items-center justify-center bg-[#F7F8F7]"><span className="h-1.5 w-1.5 rounded-full border border-[#000080]" /></span><span className="flex-1 bg-[#138808]" />
           </span>+91
         </span>
         <input data-testid="auth-phone-input" autoFocus inputMode="numeric" autoComplete="tel-national" value={phone}
           onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))} placeholder="98765 43210"
-          className="w-full bg-transparent text-base font-medium tracking-wide text-[#1C1915] outline-none placeholder:text-[#B7AA98]" />
+          className="w-full bg-transparent text-base font-medium tracking-wide text-[#22252A] outline-none placeholder:text-[#B7AA98]" />
       </label>
       <Btn data-testid="auth-send-otp-btn" type="submit" disabled={phone.length !== 10 || busy || initializing || Boolean(widgetError)} className="h-12 w-full">
         {busy ? "Sending code…" : initializing ? "Connecting…" : "Send OTP"}
       </Btn>
-      <p className="text-center text-xs leading-5 text-[#5C5347]">
+      <p className="text-center text-xs leading-5 text-[#4E5659]">
         By continuing, you agree to BlipOut&apos;s{" "}
-        <Link to="/terms" className="font-medium text-[#1C1915] underline underline-offset-2">Terms</Link>
+        <Link to="/terms" className="font-medium text-[#22252A] underline underline-offset-2">Terms</Link>
         {" "}and{" "}
-        <Link to="/privacy" className="font-medium text-[#1C1915] underline underline-offset-2">Privacy Policy</Link>.
+        <Link to="/privacy" className="font-medium text-[#22252A] underline underline-offset-2">Privacy Policy</Link>.
       </p>
       {!signup && (
-        <div className="border-t border-[#EDE6DA] pt-3 text-center">
+        <div className="border-t border-[#CFD6D4] pt-3 text-center">
           <button
             type="button"
             data-testid="auth-switch-email"
             onClick={onSwitchToEmail}
-            className="text-xs font-semibold text-[#7C5E3C] underline underline-offset-4 hover:text-[#1C1915]"
+            className="text-xs font-semibold text-[#E59500] underline underline-offset-4 hover:text-[#C98200]"
           >
             Delivery driver or Admin? Sign in with Email &amp; Password
           </button>
@@ -84,29 +84,39 @@ const EmailLoginStep = ({ email, setEmail, password, setPassword, busy, onSubmit
     <Header
       onBack={onBack}
       title="Email & Password Sign In"
-      text="For delivery partners (using store credentials) and BlipOut Admin."
+      text="Delivery partners: use the email and password your store gave you. Admins can sign in here too."
     />
     <form onSubmit={(e) => { e.preventDefault(); onSubmit(); }} className="mt-5 space-y-3.5">
+      <label htmlFor="auth-email" className="block text-sm font-medium text-[#353B3E]">Email address</label>
       <input
+        id="auth-email"
         type="email"
+        autoComplete="username"
         required
         autoFocus
         data-testid="auth-email-input"
         value={email}
         onChange={(e) => setEmail(e.target.value)}
         placeholder="Email address"
-        className="h-12 w-full rounded-2xl border border-[#D8CBB8] bg-white px-4 text-sm font-medium text-[#1C1915] shadow-card outline-none focus:border-[#1C1915]"
+        className="h-12 w-full rounded-2xl border border-[#BCC5C2] bg-[#F7F8F7] px-4 text-base font-medium text-[#22252A] shadow-card outline-none focus:border-indigo-500"
       />
+      <label htmlFor="auth-password" className="block text-sm font-medium text-[#353B3E]">Password</label>
       <input
+        id="auth-password"
         type="password"
+        autoComplete="current-password"
         required
+        minLength={6}
+        maxLength={128}
+        aria-describedby="auth-password-help"
         data-testid="auth-password-input"
         value={password}
         onChange={(e) => setPassword(e.target.value)}
         placeholder="Password"
-        className="h-12 w-full rounded-2xl border border-[#D8CBB8] bg-white px-4 text-sm font-medium text-[#1C1915] shadow-card outline-none focus:border-[#1C1915]"
+        className="h-12 w-full rounded-2xl border border-[#BCC5C2] bg-[#F7F8F7] px-4 text-base font-medium text-[#22252A] shadow-card outline-none focus:border-indigo-500"
       />
-      <Btn data-testid="auth-email-submit" type="submit" disabled={!email.includes("@") || password.length < 6 || busy} className="h-12 w-full">
+      <p id="auth-password-help" className="text-sm text-[#6D7578]">Enter your store-issued password exactly as provided, including capital letters.</p>
+      <Btn data-testid="auth-email-submit" type="submit" disabled={busy} className="h-12 w-full">
         {busy ? "Signing in…" : "Sign in"}
       </Btn>
     </form>
@@ -115,12 +125,12 @@ const EmailLoginStep = ({ email, setEmail, password, setPassword, busy, onSubmit
 
 const OtpStep = ({ phone, otp, setOtp, busy, left, onVerify, onResend, onBack }) => (
   <>
-    <Header onBack={onBack} title="Enter verification code" text={<>Sent to <b className="font-semibold text-slate-900">+91 {phone.slice(0, 5)} {phone.slice(5)}</b></>} />
+    <Header onBack={onBack} title="Enter verification code" text={<>Sent to <b className="font-semibold text-[#22252A]">+91 {phone.slice(0, 5)} {phone.slice(5)}</b></>} />
     <div className="mt-6">
       <InputOTP data-testid="auth-otp-input" autoFocus maxLength={OTP_LEN} value={otp} onChange={setOtp} onComplete={onVerify} containerClassName="justify-between gap-2">
         <InputOTPGroup className="w-full justify-between gap-2">
           {Array.from({ length: OTP_LEN }).map((_, i) => (
-            <InputOTPSlot key={i} index={i} className="h-14 w-full max-w-[64px] rounded-xl border border-slate-200 bg-white text-lg font-semibold text-slate-900 shadow-card first:rounded-xl first:border-l last:rounded-xl" />
+            <InputOTPSlot key={i} index={i} className="h-14 w-full max-w-[64px] rounded-xl border border-[#CFD6D4] bg-[#F7F8F7] text-lg font-semibold text-[#22252A] shadow-card first:rounded-xl first:border-l last:rounded-xl" />
           ))}
         </InputOTPGroup>
       </InputOTP>
@@ -128,15 +138,15 @@ const OtpStep = ({ phone, otp, setOtp, busy, left, onVerify, onResend, onBack })
     <Btn data-testid="auth-verify-btn" disabled={otp.length !== OTP_LEN || busy} onClick={onVerify} className="mt-5 h-12 w-full">{busy ? "Verifying…" : "Verify & continue"}</Btn>
     <div className="mt-4 text-center text-sm">
       {left > 0
-        ? <span data-testid="auth-resend-timer" className="text-slate-500">Resend code in <b className="tabular-nums text-slate-900">0:{String(left).padStart(2, "0")}</b></span>
-        : <button data-testid="auth-resend-btn" onClick={onResend} disabled={busy} className="font-semibold text-slate-900 underline-offset-4 hover:underline">Resend OTP</button>}
+        ? <span data-testid="auth-resend-timer" className="text-[#6D7578]">Resend code in <b className="tabular-nums text-[#22252A]">0:{String(left).padStart(2, "0")}</b></span>
+        : <button data-testid="auth-resend-btn" onClick={onResend} disabled={busy} className="font-semibold text-[#22252A] underline-offset-4 hover:underline">Resend OTP</button>}
     </div>
   </>
 );
 
 const ROLE_OPTS = [
-  ["customer", "Customer", "Discover nearby stores and street carts, get directions, and order for pickup or store-arranged delivery.", ShoppingBag],
-  ["shop", "Shop / Store", "Fixed neighborhood shop with a catalog, store pickup and optional store-arranged delivery.", Store],
+  ["customer", "Customer", "Discover nearby stores and street carts, get directions, and order for Delivery or Get it myself.", ShoppingBag],
+  ["shop", "Shop / Store", "Fixed neighborhood shop with a catalog, Get it myself, and optional Delivery.", Store],
   ["thela", "Street Cart", "Mobile cart or stall — share your live location so nearby buyers can find you.", Radio],
 ];
 
@@ -146,11 +156,11 @@ const RoleStep = ({ value, onChange, onNext }) => (
     <div className="mt-6 space-y-2.5">
       {ROLE_OPTS.map(([k, l, d, Icon]) => (
         <button key={k} data-testid={`signup-role-${k}`} onClick={() => onChange(k)}
-          className={`flex w-full items-start gap-3.5 rounded-2xl border p-4 text-left active:scale-[0.99] transition-[border-color,background-color,transform] ${value === k ? "border-slate-900 bg-slate-900 text-white shadow-card-hover" : "border-slate-200 bg-white text-slate-900 shadow-card hover:border-slate-300"}`}>
-          <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl ${value === k ? "bg-indigo-400 text-slate-900" : "bg-slate-100"}`}><Icon className="h-5 w-5" /></span>
+          className={`flex w-full items-start gap-3.5 rounded-2xl border p-4 text-left active:scale-[0.99] transition-[border-color,background-color,transform] ${value === k ? "border-slate-900 bg-[#22252A] text-[#F7F8F7] shadow-card-hover" : "border-[#CFD6D4] bg-[#F7F8F7] text-[#22252A] shadow-card hover:border-[#BCC5C2]"}`}>
+          <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl ${value === k ? "bg-indigo-400 text-[#22252A]" : "bg-[#DDE3E1]"}`}><Icon className="h-5 w-5" /></span>
           <span>
             <span className="block font-semibold">{l}</span>
-            <span className={`mt-0.5 block text-xs leading-5 ${value === k ? "text-slate-300" : "text-slate-500"}`}>{d}</span>
+            <span className={`mt-0.5 block text-xs leading-5 ${value === k ? "text-slate-300" : "text-[#6D7578]"}`}>{d}</span>
           </span>
         </button>
       ))}
@@ -159,7 +169,7 @@ const RoleStep = ({ value, onChange, onNext }) => (
   </>
 );
 
-const inputCls = "h-12 w-full rounded-xl border border-slate-200 bg-white px-4 text-sm text-slate-900 shadow-card outline-none focus:border-slate-900";
+const inputCls = "h-12 w-full rounded-xl border border-[#CFD6D4] bg-[#F7F8F7] px-4 text-sm text-[#22252A] shadow-card outline-none focus:border-slate-900";
 
 const DetailsStep = ({ role, busy, user, onBack, onDone }) => {
   const [name, setName] = useState("");
@@ -232,8 +242,8 @@ const DetailsStep = ({ role, busy, user, onBack, onDone }) => {
         )}
         {shop && (
           <div className="space-y-4">
-            <div className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4 space-y-3">
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Store &amp; Address</p>
+            <div className="rounded-2xl border border-[#CFD6D4]/80 bg-[#E8ECEB]/60 p-4 space-y-3">
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#6D7578]">Store &amp; Address</p>
               <div className="grid gap-3 sm:grid-cols-2">
                 <input data-testid="store-email-input" type="email" value={storeEmail} onChange={(e) => setStoreEmail(e.target.value)} placeholder="Store email" className={inputCls} />
                 <input value={legalName} onChange={(e) => setLegalName(e.target.value)} placeholder="Legal business name" className={inputCls} />
@@ -247,15 +257,15 @@ const DetailsStep = ({ role, busy, user, onBack, onDone }) => {
               </div>
             </div>
 
-            <div className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4 space-y-3">
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Tax &amp; Bank Settlement</p>
+            <div className="rounded-2xl border border-[#CFD6D4]/80 bg-[#E8ECEB]/60 p-4 space-y-3">
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#6D7578]">Tax &amp; Bank Settlement</p>
               <div className="grid gap-3 sm:grid-cols-2">
                 <input value={panNumber} onChange={(e) => setPanNumber(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10))} placeholder="PAN" autoComplete="off" className={inputCls} />
                 <select value={businessType} onChange={(e) => setBusinessType(e.target.value)} className={inputCls} aria-label="Business type">
                   <option value="individual">Individual</option><option value="proprietorship">Proprietorship</option><option value="partnership">Partnership</option><option value="llp">LLP</option><option value="private_limited">Private limited</option><option value="public_limited">Public limited</option>
                 </select>
               </div>
-              <label className="flex items-center gap-2 px-1 text-sm text-slate-700"><input type="checkbox" checked={gstRegistered} onChange={(e) => setGstRegistered(e.target.checked)} className="h-4 w-4 rounded border-slate-300" />GST registered</label>
+              <label className="flex items-center gap-2 px-1 text-sm text-[#353B3E]"><input type="checkbox" checked={gstRegistered} onChange={(e) => setGstRegistered(e.target.checked)} className="h-4 w-4 rounded border-[#BCC5C2]" />GST registered</label>
               {gstRegistered && <input value={gstin} onChange={(e) => setGstin(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 15))} placeholder="GSTIN" autoComplete="off" className={inputCls} />}
               <div className="grid gap-3 sm:grid-cols-2">
                 <input value={bankAccountName} onChange={(e) => setBankAccountName(e.target.value)} placeholder="Bank account holder name" autoComplete="name" className={inputCls} />
@@ -263,20 +273,20 @@ const DetailsStep = ({ role, busy, user, onBack, onDone }) => {
               </div>
               <div>
                 <input value={bankIfsc} onChange={(e) => setBankIfsc(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 11))} placeholder="IFSC code (auto-fills bank details)" autoComplete="off" className={inputCls} />
-                {ifscLoading && <p className="mt-1 px-1 text-xs text-slate-500">Looking up IFSC…</p>}
-                {ifscInfo && <p className="mt-1 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-emerald-800">{ifscInfo.BANK} · {ifscInfo.BRANCH}{ifscInfo.CITY ? `, ${ifscInfo.CITY}` : ""}</p>}
+                {ifscLoading && <p className="mt-1 px-1 text-xs text-[#6D7578]">Looking up IFSC…</p>}
+                {ifscInfo && <p className="mt-1 rounded-lg bg-[#E8ECEB] px-2.5 py-1.5 text-xs font-medium text-emerald-800">{ifscInfo.BANK} · {ifscInfo.BRANCH}{ifscInfo.CITY ? `, ${ifscInfo.CITY}` : ""}</p>}
               </div>
-              <label className="flex items-start gap-2 px-1 text-xs leading-5 text-slate-500"><input type="checkbox" checked={routeTermsAccepted} onChange={(e) => setRouteTermsAccepted(e.target.checked)} className="mt-1 h-4 w-4 rounded border-slate-300" />I authorize BlipOut to submit these details to Razorpay for seller settlement onboarding and accept Razorpay’s linked-account terms.</label>
+              <label className="flex items-start gap-2 px-1 text-xs leading-5 text-[#6D7578]"><input type="checkbox" checked={routeTermsAccepted} onChange={(e) => setRouteTermsAccepted(e.target.checked)} className="mt-1 h-4 w-4 rounded border-[#BCC5C2]" />I authorize BlipOut to submit these details to Razorpay for seller settlement onboarding and accept Razorpay’s linked-account terms.</label>
             </div>
           </div>
         )}
         {seller && (
           <button data-testid="signup-pin-location" onClick={pin} disabled={locating}
-            className={`flex w-full items-center gap-3 rounded-2xl border p-3.5 text-left transition-colors ${spot ? "border-emerald-600/30 bg-emerald-50" : "border-dashed border-slate-300 bg-white hover:border-slate-900"}`}>
-            <span className={`grid h-10 w-10 place-items-center rounded-xl ${spot ? "bg-emerald-600 text-white" : "bg-slate-900 text-white"}`}>{spot ? <Check className="h-5 w-5" /> : <LocateFixed className={`h-5 w-5 ${locating ? "animate-spin" : ""}`} />}</span>
+            className={`flex w-full items-center gap-3 rounded-2xl border p-3.5 text-left transition-colors ${spot ? "border-emerald-600/30 bg-[#E8ECEB]" : "border-dashed border-[#BCC5C2] bg-[#F7F8F7] hover:border-slate-900"}`}>
+            <span className={`grid h-10 w-10 place-items-center rounded-xl ${spot ? "bg-[#2E7D4F] text-[#F7F8F7]" : "bg-[#22252A] text-[#F7F8F7]"}`}>{spot ? <Check className="h-5 w-5" /> : <LocateFixed className={`h-5 w-5 ${locating ? "animate-spin" : ""}`} />}</span>
             <span>
-              <span className="block text-sm font-semibold text-slate-900">{spot ? "Location pinned" : locating ? "Finding you…" : thela ? "Pin your live cart location" : "Pin my shop location"}</span>
-            <span className="block text-xs text-slate-500">{spot ? `${spot.lat.toFixed(5)}, ${spot.lng.toFixed(5)}` : thela ? "Optional if you entered your area above" : "Required for seller verification within the 10 km service area"}</span>
+              <span className="block text-sm font-semibold text-[#22252A]">{spot ? "Location pinned" : locating ? "Finding you…" : thela ? "Pin your live cart location" : "Pin my shop location"}</span>
+            <span className="block text-xs text-[#6D7578]">{spot ? `${spot.lat.toFixed(5)}, ${spot.lng.toFixed(5)}` : thela ? "Optional if you entered your area above" : "Required for seller verification within the 10 km service area"}</span>
             </span>
           </button>
         )}
@@ -288,10 +298,28 @@ const DetailsStep = ({ role, busy, user, onBack, onDone }) => {
   );
 };
 
+const ROLE_PREFIX_DENY = {
+  customer: ["/store", "/thela", "/delivery", "/admin", "/blipout-admin"],
+  store_owner: ["/thela", "/delivery", "/admin", "/blipout-admin"],
+  thela_vendor: ["/store", "/delivery", "/admin", "/blipout-admin"],
+  local_mobility_provider: ["/store", "/thela", "/admin", "/blipout-admin"],
+  admin: [],
+};
+
+const safeNextForRole = (rawNext, role) => {
+  if (!rawNext || typeof rawNext !== "string") return null;
+  if (!rawNext.startsWith("/") || rawNext.startsWith("//") || rawNext.startsWith("/login")) return null;
+  const pathname = rawNext.split("?")[0].split("#")[0];
+  const denied = ROLE_PREFIX_DENY[role] || ROLE_PREFIX_DENY.customer;
+  if (denied.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))) return null;
+  return rawNext;
+};
+
 export default function Login() {
   const { isAuthed, role: authRole, signIn } = useAuth();
   const nav = useNavigate();
-  const [step, setStep] = useState("phone"); // phone | email | otp | role | details
+  const [params, setParams] = useSearchParams();
+  const [step, setStep] = useState(() => params.get("method") === "password" || params.get("as") === "delivery" ? "email" : "phone"); // phone | email | otp | role | details
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -303,12 +331,12 @@ export default function Login() {
   const [widgetAttempt, setWidgetAttempt] = useState(0);
   const reqId = useRef(null);
   const pending = useRef(null);
-  const [params, setParams] = useSearchParams();
   const signup = params.get("mode") === "signup";
   const [role, setRole] = useState(["shop", "thela", "customer"].includes(params.get("as")) ? params.get("as") : null);
   const setMode = (m) => setParams((p) => { const n = new URLSearchParams(p); if (m === "signup") n.set("mode", "signup"); else n.delete("mode"); return n; }, { replace: true });
 
   useEffect(() => {
+    if (step !== "phone") return undefined;
     let active = true;
     setWidgetError(null);
     const initializeWidget = async () => {
@@ -335,7 +363,7 @@ export default function Login() {
     };
     initializeWidget();
     return () => { active = false; };
-  }, [widgetAttempt]);
+  }, [widgetAttempt, step]);
 
   useEffect(() => {
     if (left <= 0) return;
@@ -343,7 +371,12 @@ export default function Login() {
     return () => clearTimeout(t);
   }, [left]);
 
-  if (isAuthed && step === "phone" && !busy) return <Navigate to={ROLE_HOME[authRole] || "/shop"} replace />;
+  const nextTarget = params.get("next");
+
+  if (isAuthed && (step === "phone" || step === "email") && !busy) {
+    const allowedNext = safeNextForRole(nextTarget, authRole);
+    return <Navigate to={allowedNext || ROLE_HOME[authRole] || "/shop"} replace />;
+  }
 
   const fail = (e) => {
     setBusy(false);
@@ -356,16 +389,19 @@ export default function Login() {
     toast.error(e?.message || "Something went wrong. Please try again.");
   };
   const go = (user) => {
-    const destination = ROLE_HOME[String(user?.role || "").toLowerCase()];
-    if (!destination) {
+    const normalizedRole = String(user?.role || "").toLowerCase();
+    const fallback = ROLE_HOME[normalizedRole];
+    if (!fallback) {
       toast.error("We could not determine your account type. Please sign in again.");
       return nav("/login", { replace: true });
     }
-    nav(destination, { replace: true });
+    const allowedNext = safeNextForRole(nextTarget, normalizedRole);
+    nav(allowedNext || fallback, { replace: true });
   };
 
   const sendEmailLogin = async () => {
-    if (busy || !email.includes("@") || password.length < 6) return;
+    if (busy) return;
+    if (!email.trim() || password.length < 6) return toast.error("Enter your email address and the password provided by your store.");
     setBusy(true);
     try {
       const res = await api.loginWithEmail(email.trim().toLowerCase(), password);
@@ -559,7 +595,7 @@ export default function Login() {
           {step === "otp" && <OtpStep phone={phone} otp={otp} setOtp={setOtp} busy={busy} left={left} onVerify={verify} onResend={resend} onBack={() => setStep("phone")} />}
           {step === "role" && <RoleStep value={role} onChange={setRole} onNext={() => setStep("details")} />}
           {step === "details" && <DetailsStep role={role} busy={busy} user={pending.current} onBack={() => setStep("role")} onDone={finishProfile} />}
-          <p className="mt-4 flex items-center justify-center gap-1.5 text-xs text-[#6B6155]"><ShieldCheck className="h-3.5 w-3.5" />Secured by MSG91 · We never share your number</p>
+          <p className="mt-4 flex items-center justify-center gap-1.5 text-xs text-[#6D7578]"><ShieldCheck className="h-3.5 w-3.5" />{step === "email" ? "Secure account sign-in · No OTP required" : "Secured by MSG91 · We never share your number"}</p>
         </div>
       </ResponsiveSheet>
     </div>

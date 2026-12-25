@@ -856,6 +856,8 @@ export async function listPublicProducts(client, filters = {}) {
     `
       select
         p.*,
+        c.name as category_name,
+        c.slug as category_slug,
         s.business_name as store_name,
         s.is_active as store_is_active,
         s.kyc_status,
@@ -868,6 +870,7 @@ export async function listPublicProducts(client, filters = {}) {
         s.deleted_at as store_deleted_at
       from products p
       join stores s on s.id = p.store_id
+      left join categories c on c.id = p.category_id
       ${whereClause}
       order by p.created_at desc
       limit $4 offset $5

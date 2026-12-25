@@ -15,8 +15,12 @@ import { addOrderProof } from "../services/proof-service.js";
 import { AppError } from "../utils/app-error.js";
 import { sanitizeText } from "../lib/sanitize.js";
 import { FEATURE_FLAGS } from "../config/constants.js";
+import { assertAssignedDeliveryOrder, deliveryOrderView } from "../services/delivery-partner-service.js";
 
 async function getAccessibleOrder(orderId, profileId, role) {
+  if (role === "local_mobility_provider") {
+    return deliveryOrderView(await assertAssignedDeliveryOrder({ query }, { userId: profileId, orderId }));
+  }
   const { rows } = await query(
     `
       select
@@ -168,7 +172,7 @@ export async function postVerifyDeliveryOtp(req, res) {
   }));
   if (result.locked) throw new AppError("Too many incorrect delivery codes. Try again in 15 minutes.", 429, "DELIVERY_OTP_LOCKED");
   if (result.invalidOtp) throw new AppError("The buyer delivery code is incorrect.", 401, "DELIVERY_OTP_INVALID");
-  res.json({ success: true, data: { order: result.order, duplicate: result.duplicate } });
+  res.json({ success: true, data: { order: req.auth.profile.default_role === "local_mobility_provider" ? deliveryOrderView(result.order) : result.order, duplicate: result.duplicate } });
 }
 
 function _escapeHtml(value) {

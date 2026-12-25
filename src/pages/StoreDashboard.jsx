@@ -9,7 +9,7 @@ import { useAuth } from "@/context/AuthContext";
 import { api, asList, errorMessage } from "@/lib/api";
 import { toStore, toOrder, toProduct, inr, isToday } from "@/lib/normalize";
 import useLoad from "@/lib/useLoad";
-import { Shell, Kpi, SubTabs, ListSkeleton } from "@/components/Dash";
+import { Shell, Kpi, ListSkeleton } from "@/components/Dash";
 import { EmptyState, ErrorState } from "@/components/Primitives";
 import { VendorBadge } from "@/components/Cards";
 import AccountDeletionZone from "@/components/AccountDeletionZone";
@@ -149,7 +149,39 @@ export default function StoreDashboard() {
   const openDisputesCount = (disputes.data || []).filter((d) => !["resolved", "resolved_for_user", "resolved_for_store", "rejected", "refunded"].includes(d.status)).length;
 
   return (
-    <Shell testid="page-store" title={s?.name || "Store dashboard"} subtitle={s ? <span className="flex flex-wrap gap-1.5"><VendorBadge type={s.vendorType} testid="store-vendor-badge" /></span> : "Manage orders, catalog and payouts."}>
+    <Shell
+      glow
+      testid="page-store"
+      title={s?.name || "Store dashboard"}
+      subtitle={s ? <span className="flex flex-wrap items-center gap-2"><VendorBadge type={s.vendorType} testid="store-vendor-badge" /><span>{s.isOpen ? "Visible to nearby buyers" : "Hidden from buyers"}</span></span> : "Manage orders, catalog and payouts."}
+      actions={s && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            data-aria-target="store-open-switch"
+            className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold ${s.isOpen ? "border-teal-200 bg-teal-50 text-teal-800" : "border-rose-200 bg-rose-50 text-rose-700"}`}
+          >
+            <span className={`h-2 w-2 rounded-full ${s.isOpen ? "bg-[#E59500]" : "bg-rose-600"}`} />
+            {s.isOpen ? "Open now" : "Closed"}
+          </span>
+          <span
+            data-aria-target="store-delivery-switch"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#CFD6D4] bg-[#F7F8F7] px-3.5 text-xs font-semibold text-[#3D4449]"
+          >
+            <Bike className="h-3.5 w-3.5 text-[#E59500]" />
+            {s.deliveryEnabled ? "Delivery On" : "Pickup Only"}
+          </span>
+          {tab !== "storefront" && (
+            <button
+              type="button"
+              onClick={() => setTab("storefront")}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#F0CE86] bg-[#FDF3DC] px-3.5 text-xs font-semibold text-[#E59500] transition-colors hover:bg-[#E59500] hover:text-[#22252A]"
+            >
+              <Store className="h-3.5 w-3.5" /> Manage status
+            </button>
+          )}
+        </div>
+      )}
+    >
       {!storeId ? (
         <div className="mt-8">
           {authLoading ? <ListSkeleton rows={2} />
@@ -158,14 +190,11 @@ export default function StoreDashboard() {
         </div>
       ) : (
         <>
-          {store.error && <div className="mt-6"><ErrorState testid="store-error" message={store.error} onRetry={store.reload} /></div>}
-          <div className="sticky top-[61px] z-30 -mx-4 mt-5 border-b border-[#E5DDD0] bg-[#FAF7F2]/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-2xl sm:border sm:px-3">
-            <SubTabs prefix="store-tab" value={tab} onChange={setTab} tabs={[["orders", "Orders", needsAction], ["messages", "Messages", unreadInquiries], ["delivery", "Delivery Team"], ["storefront", "Store info"], ["catalog", "Products"], ["settlements", "Disputes & payouts", openDisputesCount]]} />
-          </div>
-          {incomingCustomerCall && !activeChatCustomer && (
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-300 bg-emerald-50 px-4 py-3 shadow-sm">
+          {store.error && <div className="mt-5"><ErrorState testid="store-error" message={store.error} onRetry={store.reload} /></div>}
+          {incomingCustomerCall && !activeChatCustomer ? (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-300 bg-[#E8ECEB] px-4 py-3 shadow-sm">
               <div className="flex items-center gap-3">
-                <span className="grid h-10 w-10 place-items-center rounded-full bg-emerald-600 text-white">
+                <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#2E7D4F] text-[#F7F8F7]">
                   <PhoneIncoming className="h-5 w-5 animate-pulse" />
                 </span>
                 <div>
@@ -176,41 +205,48 @@ export default function StoreDashboard() {
               <button
                 type="button"
                 onClick={() => setActiveChatCustomer({ id: incomingCustomerCall.customer_user_id, name: incomingCustomerCall.customer_name || "Customer" })}
-                className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white hover:bg-emerald-700"
+                className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#2E7D4F] px-4 text-xs font-semibold text-[#F7F8F7] hover:bg-emerald-700"
               >
                 <Phone className="h-3.5 w-3.5" />
                 Answer Call
               </button>
             </div>
-          )}
-          {openDisputesCount > 0 && tab !== "settlements" && !urgentDispute && (
-            <button
-              type="button"
-              onClick={() => setTab("settlements")}
-              className="mt-4 flex w-full items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-left text-sm font-medium text-amber-900 transition-colors hover:bg-amber-100/70"
-            >
-              <span>⚖️ {openDisputesCount} open {openDisputesCount === 1 ? "dispute" : "disputes"} waiting for your resolution (15m SLA)</span>
-              <span className="shrink-0 font-semibold underline underline-offset-4">Resolve Now</span>
-            </button>
-          )}
-          {urgentDispute && tab !== "settlements" && (
+          ) : urgentDispute && tab !== "settlements" ? (
             <button
               type="button"
               onClick={() => { setIncomingCallOpen(true); }}
               className="mt-4 flex w-full animate-pulse items-center justify-between gap-3 rounded-2xl border border-rose-300 bg-rose-50 px-4 py-3 text-left text-sm font-semibold text-rose-900"
             >
-              <span className="flex items-center gap-2"><PhoneCall className="h-4 w-4 shrink-0" />Urgent: 10m AI Call Alert — less than 5 mins left to resolve dispute before Telegram escalation</span>
+              <span className="flex items-center gap-2"><PhoneCall className="h-4 w-4 shrink-0" />Urgent dispute call — under 5 min left before escalation</span>
               <span className="shrink-0 underline underline-offset-4">Answer Call</span>
             </button>
-          )}
+          ) : openDisputesCount > 0 && tab !== "settlements" ? (
+            <button
+              type="button"
+              onClick={() => setTab("settlements")}
+              className="mt-4 flex w-full items-center justify-between gap-3 rounded-2xl border border-orange-200 bg-orange-50/80 px-4 py-3 text-left text-sm font-medium text-orange-950 transition-colors hover:bg-orange-100/70"
+            >
+              <span>{openDisputesCount} open {openDisputesCount === 1 ? "dispute" : "disputes"} waiting for your resolution (15m SLA)</span>
+              <span className="shrink-0 font-semibold underline underline-offset-4">Resolve Now</span>
+            </button>
+          ) : unreadInquiries > 0 && tab !== "messages" ? (
+            <button
+              type="button"
+              onClick={() => setTab("messages")}
+              className="mt-4 flex w-full items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/70 px-4 py-3 text-left text-sm font-medium text-indigo-950 transition-colors hover:bg-indigo-100/70"
+            >
+              <span>{unreadInquiries} customer {unreadInquiries === 1 ? "message" : "messages"} waiting for your reply</span>
+              <span className="shrink-0 font-semibold underline underline-offset-4">Open Messages</span>
+            </button>
+          ) : null}
           <Dialog open={incomingCallOpen && !!urgentDispute} onOpenChange={(v) => { if (!v) { stopRingtone(); stopAiVoice(); } setIncomingCallOpen(v); }}>
-            <DialogContent className="max-w-md bg-white">
+            <DialogContent className="max-w-md bg-[#F7F8F7]">
               <DialogHeader>
-                <DialogTitle className="flex items-center gap-2 text-[#1C1915]">
-                  <PhoneCall className="h-5 w-5 text-[#7C5E3C]" />
+                <DialogTitle className="flex items-center gap-2 text-[#22252A]">
+                  <PhoneCall className="h-5 w-5 text-[#4E5659]" />
                   {callAnswered ? "Connected · Aria (BlipOut Care)" : "Incoming Urgent Call · BlipOut Care"}
                 </DialogTitle>
-                <DialogDescription className="text-[#5C544B]">
+                <DialogDescription className="text-[#4E5659]">
                   Less than 5 minutes left to resolve this dispute before Telegram escalation.
                 </DialogDescription>
               </DialogHeader>
@@ -219,21 +255,21 @@ export default function StoreDashboard() {
                   <button
                     type="button"
                     onClick={() => { stopRingtone(); setIncomingCallOpen(false); }}
-                    className="flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-rose-600 text-sm font-semibold text-white"
+                    className="flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-rose-600 text-sm font-semibold text-[#F7F8F7]"
                   >
                     <PhoneOff className="h-4 w-4" />Dismiss
                   </button>
                   <button
                     type="button"
                     onClick={answerSellerCall}
-                    className="flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-emerald-600 text-sm font-semibold text-white"
+                    className="flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-[#2E7D4F] text-sm font-semibold text-[#F7F8F7]"
                   >
                     <Phone className="h-4 w-4" />Answer Call
                   </button>
                 </div>
               ) : (
                 <div className="space-y-3 pt-1">
-                  <div className="rounded-xl border border-[#E5DDD0] bg-[#FAF7F2] p-3 text-xs text-[#1C1915]">
+                  <div className="rounded-xl border border-[#CFD6D4] bg-[#E8ECEB] p-3 text-xs text-[#22252A]">
                     {urgentDispute?.description}
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -241,7 +277,7 @@ export default function StoreDashboard() {
                       type="button"
                       disabled={callBusy}
                       onClick={() => quickResolveFromCall("resolve_refund")}
-                      className="h-10 flex-1 rounded-xl bg-emerald-700 px-3 text-xs font-semibold text-white"
+                      className="h-10 flex-1 rounded-xl bg-emerald-700 px-3 text-xs font-semibold text-[#F7F8F7]"
                     >
                       Approve Refund
                     </button>
@@ -249,7 +285,7 @@ export default function StoreDashboard() {
                       type="button"
                       disabled={callBusy}
                       onClick={() => quickResolveFromCall("resolve_replacement")}
-                      className="h-10 flex-1 rounded-xl bg-[#1C1915] px-3 text-xs font-semibold text-white"
+                      className="h-10 flex-1 rounded-xl bg-[#22252A] px-3 text-xs font-semibold text-[#F7F8F7]"
                     >
                       Resolve Directly
                     </button>
@@ -258,17 +294,7 @@ export default function StoreDashboard() {
               )}
             </DialogContent>
           </Dialog>
-          {unreadInquiries > 0 && tab !== "messages" && (
-            <button
-              type="button"
-              onClick={() => setTab("messages")}
-              className="mt-4 flex w-full items-center justify-between gap-3 rounded-2xl border border-[#D8CBB8] bg-[#FAF7F2] px-4 py-3 text-left text-sm font-medium text-[#1C1915] transition-colors hover:bg-[#F3ECE0]"
-            >
-              <span>💬 {unreadInquiries} customer {unreadInquiries === 1 ? "message" : "messages"} waiting for your reply</span>
-              <span className="shrink-0 font-semibold underline underline-offset-4">Open Messages</span>
-            </button>
-          )}
-          <div className="mt-5 space-y-4">
+          <div className="mt-5 space-y-5">
             {tab === "orders" && (
               <>
                 <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -277,7 +303,7 @@ export default function StoreDashboard() {
             <Kpi testid="kpi-active-orders" label="Active Orders" value={orders.data ? active : null} loading={orders.loading} />
             <Kpi testid="kpi-gross-sales" label="Today's sales" value={orders.data ? inr(gross) : null} loading={orders.loading} hint="Excludes cancelled orders" />
           </div>
-                <div className="flex items-center justify-between gap-3 pt-2"><p className="text-xs text-[#5C544B]">Orders refresh automatically every 20 seconds.</p><button type="button" data-testid="orders-refresh" onClick={orders.reload} aria-label="Refresh orders" className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-[#E5DDD0] bg-white text-[#5C544B] hover:border-[#7C5E3C] hover:text-[#1C1915]"><RefreshCw className="h-4 w-4" /></button></div>
+                <div className="flex items-center justify-between gap-3 pt-2"><p className="text-xs text-[#4E5659]">Orders refresh automatically every 20 seconds.</p><button type="button" data-testid="orders-refresh" onClick={orders.reload} aria-label="Refresh orders" className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-[#CFD6D4] bg-[#F7F8F7] text-[#4E5659] hover:border-[#4E5659] hover:text-[#22252A]"><RefreshCw className="h-4 w-4" /></button></div>
                 <OrderQueue orders={orders} storeId={storeId} />
               </>
             )}
@@ -297,27 +323,32 @@ export default function StoreDashboard() {
               <>
               {s && <SellerKyc storeId={storeId} store={s} onSubmitted={store.reload} />}
               <div className="grid gap-3 md:grid-cols-2">
-            <label className="flex min-h-[92px] items-center gap-3 rounded-2xl border border-[#D8CBB8] bg-[#FAF7F2] p-4">
-              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white text-[#7C5E3C]"><Store className="h-5 w-5" /></span>
-              <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-slate-900">Store listing</span><span className="mt-0.5 block text-xs leading-5 text-slate-600">{s?.isOpen ? "Visible to nearby customers" : "Hidden from customers"}</span></span>
-              <Switch data-testid="store-open-switch" checked={!!s?.isOpen} onCheckedChange={(v) => patchStore({ is_open: v })} disabled={storeSettingsBusy} className="data-[state=checked]:bg-slate-900" />
+            <label className="flex min-h-[92px] items-center gap-3 rounded-2xl border border-[#BCC5C2] bg-[#E8ECEB] p-4">
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#F7F8F7] text-[#E59500] ring-1 ring-[#CFD6D4]"><Store className="h-5 w-5" /></span>
+              <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-[#22252A]">Store listing</span><span className="mt-0.5 block text-xs leading-5 text-[#4E5659]">{s?.isOpen ? "Visible to nearby customers" : "Hidden from customers"}</span></span>
+              <Switch data-testid="store-open-switch" checked={!!s?.isOpen} onCheckedChange={(v) => patchStore({ is_open: v })} disabled={storeSettingsBusy} className="data-[state=checked]:bg-[#E59500]" />
             </label>
-            <label className="flex min-h-[92px] items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4">
-              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-slate-50 text-slate-600"><Bike className="h-5 w-5" /></span>
-              <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-slate-900">Store-arranged delivery</span><span className="mt-0.5 block text-xs leading-5 text-slate-600">Optional; delivery is handled directly by your store.</span></span>
-              <Switch data-testid="store-delivery-switch" checked={!!s?.deliveryEnabled} onCheckedChange={(v) => patchStore({ delivery_enabled: v })} disabled={storeSettingsBusy} className="data-[state=checked]:bg-slate-900" />
+            <label className="flex min-h-[92px] items-center gap-3 rounded-2xl border border-[#CFD6D4] bg-[#F7F8F7] p-4">
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#FDF3DC] text-[#7A4E00]"><Bike className="h-5 w-5" /></span>
+              <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-[#22252A]">Delivery</span><span className="mt-0.5 block text-xs leading-5 text-[#4E5659]">Optional; delivery is handled directly by your store.</span></span>
+              <Switch data-testid="store-delivery-switch" checked={!!s?.deliveryEnabled} onCheckedChange={(v) => patchStore({ delivery_enabled: v })} disabled={storeSettingsBusy} className="data-[state=checked]:bg-[#E59500]" />
             </label>
           </div>
-          {s?.listing_tier !== "PRO_DISCOVERY" && <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#D8CBB8] bg-[#FFF6E8]/80 p-4">
-            <div><p className="text-sm font-semibold text-[#1C1915]">Get discovered nearby</p><p className="mt-0.5 text-xs text-[#5C544B]">Pro Discovery boosts your listing within nearby distance bands.</p></div>
-            <button type="button" disabled={subscriptionBusy} onClick={subscribeDiscovery} className="h-11 w-full rounded-xl bg-[#1C1915] px-4 text-sm font-semibold text-[#FAF7F2] hover:bg-[#332D26] disabled:opacity-60 sm:w-auto">{subscriptionBusy ? "Opening checkout…" : "Activate Pro Discovery"}</button>
+          {s?.listing_tier !== "PRO_DISCOVERY" && <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#BCC5C2] bg-[#FDF3DC]/80 p-4">
+            <div><p className="text-sm font-semibold text-[#22252A]">Get discovered nearby</p><p className="mt-0.5 text-xs text-[#4E5659]">Pro Discovery boosts your listing within nearby distance bands.</p></div>
+            <button type="button" disabled={subscriptionBusy} onClick={subscribeDiscovery} className="h-11 w-full rounded-xl bg-[#22252A] px-4 text-sm font-semibold text-[#E8ECEB] hover:bg-[#2E333A] disabled:opacity-60 sm:w-auto">{subscriptionBusy ? "Opening checkout…" : "Activate Pro Discovery"}</button>
           </div>}
               </>
             )}
             {tab === "storefront" && s && (
               <div className="grid gap-4 lg:grid-cols-2">
                 <SpecialsEditor key={s.specialsUpdatedAt || "new"} storeId={storeId} store={s} products={catalogProducts.data || []} onSaved={(specials, at) => store.setData((x) => ({ ...x, specials, specialsUpdatedAt: at }))} />
-                <CoverUpload storeId={storeId} store={s} onSaved={(image) => store.setData((x) => ({ ...x, image }))} />
+                <CoverUpload
+                  storeId={storeId}
+                  store={s}
+                  onSaved={(image) => store.setData((x) => ({ ...x, image }))}
+                  onSavedLogo={(logo) => store.setData((x) => ({ ...x, logo }))}
+                />
               </div>
             )}
             {tab === "catalog" && <CatalogManager storeId={storeId} />}

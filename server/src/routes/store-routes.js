@@ -32,7 +32,10 @@ import { AppError } from "../utils/app-error.js";
 import { getStoreProductTierStatus } from "../services/product-tier-service.js";
 import { sendNotification } from "../services/notification-service.js";
 import { alertTelegramModeration, moderateMessageText } from "../services/moderation-service.js";
-import { ORDER_REQUIRED_MSG, findEligibleStoreOrder } from "../services/store-order-access.js";
+import { ORDER_REQUIRED_MSG, STORE_CONTACT_ORDER_SQL, findEligibleStoreOrder } from "../services/store-order-access.js";
+import { createRateLimiter } from "../middleware/rate-limit.js";
+import { generateStoreBrandImage } from "../services/store-ai-image-service.js";
+import { updateStoreBrandAsset } from "../services/store-service.js";
 
 const router = Router();
 
@@ -97,6 +100,41 @@ router.post(
   requireRole(ROLES.STORE_OWNER, ROLES.ADMIN),
   storeAssetUpload.single("image"),
   asyncHandler(uploadStoreBanner)
+);
+router.post(
+  "/:storeId/generate-asset",
+  requireRole(ROLES.STORE_OWNER, ROLES.ADMIN),
+  createRateLimiter({ prefix: "store-ai-image", max: 10, windowMs: 60000, keyBy: "user", requireRedis: process.env.NODE_ENV === "production" }),
+  asyncHandler(async (req, res) => {
+    const assetType = req.body?.type === "banner" ? "banner" : "logo";
+    const style = typeof req.body?.style === "string" ? req.body.style.slice(0, 120) : "";
+    const customPrompt = typeof req.body?.prompt === "string" ? req.body.prompt.slice(0, 260) : "";
+
+    const existingRes = await query("select * from stores where id = $1 and deleted_at is null", [req.params.storeId]);
+    const existingStore = existingRes.rows[0];
+    if (!existingStore) throw new AppError("Store not found.", 404, "STORE_NOT_FOUND");
+    if (req.auth.profile.default_role !== ROLES.ADMIN && String(existingStore.owner_user_id) !== String(req.auth.profile.id)) {
+      throw new AppError("You do not own this store.", 403, "STORE_FORBIDDEN");
+    }
+
+    const { assetUrl, provider } = await generateStoreBrandImage({
+      store: existingStore,
+      assetType,
+      style,
+      customPrompt,
+    });
+
+    const data = await withTransaction((client) =>
+      updateStoreBrandAsset(client, {
+        actor: req.auth,
+        storeId: existingStore.id,
+        assetType,
+        assetUrl,
+      }),
+    );
+
+    res.status(201).json({ success: true, data: { ...data, provider, asset_type: assetType, asset_url: assetUrl } });
+  }),
 );
 router.get(
   "/:storeId/menu-qr",
@@ -358,17 +396,18 @@ router.get("/:storeId/messages", requireRole(ROLES.CUSTOMER, ROLES.ADMIN), async
 router.post("/:storeId/messages", requireRole(ROLES.CUSTOMER, ROLES.ADMIN), asyncHandler(async (req, res) => {
   const store = await assertStoreExists(req.params.storeId);
   const messageType = ALLOWED_STORE_MSG_TYPES.has(req.body?.messageType) ? req.body.messageType : "text";
-  const messageText = String(req.body?.messageText || "").trim().slice(0, 1000);
-  const payloadJson = req.body?.payload && typeof req.body.payload === "object" ? req.body.payload : {};
+  const isCleanupSignal = messageType === "call_end" || messageType === "call_reject";
+  const messageText = isCleanupSignal ? "" : String(req.body?.messageText || "").trim().slice(0, 1000);
+  const payloadJson = !isCleanupSignal && req.body?.payload && typeof req.body.payload === "object" ? req.body.payload : {};
 
   // Strictly block direct store chat, photo, and call_offer signals unless a real order has been placed
-  const isCleanupSignal = messageType === "call_end" || messageType === "call_reject";
-  if (!isCleanupSignal && req.auth.profile.default_role !== ROLES.ADMIN) {
+  if (req.auth.profile.default_role !== ROLES.ADMIN) {
     const linkedOrder = await findEligibleStoreOrder(query, {
       customerId: req.auth.profile.id,
       storeId: store.id,
     });
     if (!linkedOrder) {
+      if (isCleanupSignal) return res.json({ success: true, data: null });
       throw new AppError(ORDER_REQUIRED_MSG, 403, "STORE_ORDER_REQUIRED");
     }
   }
@@ -468,15 +507,7 @@ router.get("/:storeId/owner-messages", requireRole(ROLES.STORE_OWNER, ROLES.ADMI
            where o.store_id = $1
              and o.user_id = m.customer_user_id
              and o.deleted_at is null
-             and o.status not in ('cancelled', 'delivery_failed', 'returned')
-             and (
-               o.payment_status = 'paid'
-               or o.status in ('confirmed', 'accepted', 'preparing', 'ready_for_pickup', 'store_handoff', 'out_for_delivery', 'delivered', 'disputed')
-             )
-             and (
-               o.status in ('pending', 'confirmed', 'accepted', 'preparing', 'ready_for_pickup', 'store_handoff', 'out_for_delivery', 'disputed')
-               or (o.status = 'delivered' and coalesce(o.delivered_at, o.updated_at) > now() - interval '7 days')
-             )
+            and ${STORE_CONTACT_ORDER_SQL}
         )
       order by m.customer_user_id, m.created_at desc`,
     [store.id],
@@ -493,7 +524,7 @@ router.get("/:storeId/owner-messages/:customerUserId", requireRole(ROLES.STORE_O
       storeId: store.id,
     });
     if (!linkedOrder) {
-      throw new AppError("Direct chat is only available for customers with an active or recent (7-day) order.", 403, "STORE_ORDER_REQUIRED");
+      throw new AppError(ORDER_REQUIRED_MSG, 403, "STORE_ORDER_REQUIRED");
     }
   }
   const { rows } = await query(
@@ -524,13 +555,17 @@ router.get("/:storeId/owner-messages/:customerUserId", requireRole(ROLES.STORE_O
 router.post("/:storeId/owner-messages/:customerUserId", requireRole(ROLES.STORE_OWNER, ROLES.ADMIN), asyncHandler(async (req, res) => {
   const store = await assertStoreOwner(req, req.params.storeId);
   const messageType = ALLOWED_STORE_MSG_TYPES.has(req.body?.messageType) ? req.body.messageType : "text";
-  const messageText = String(req.body?.messageText || "").trim().slice(0, 1000);
-  const payloadJson = req.body?.payload && typeof req.body.payload === "object" ? req.body.payload : {};
+  const isCleanupSignal = messageType === "call_end" || messageType === "call_reject";
+  const messageText = isCleanupSignal ? "" : String(req.body?.messageText || "").trim().slice(0, 1000);
+  const payloadJson = !isCleanupSignal && req.body?.payload && typeof req.body.payload === "object" ? req.body.payload : {};
 
   if (messageType === "call_offer") {
     throw new AppError("Outbound calling is disabled for Store accounts.", 403, "STORE_OUTBOUND_CALL_DISABLED");
   }
-  const isCleanupSignal = messageType === "call_end" || messageType === "call_reject";
+  if (isCleanupSignal && req.auth.profile.default_role !== ROLES.ADMIN) {
+    const linkedOrder = await findEligibleStoreOrder(query, { customerId: req.params.customerUserId, storeId: store.id });
+    if (!linkedOrder) return res.json({ success: true, data: null });
+  }
   if (!isCleanupSignal && req.auth.profile.default_role !== ROLES.ADMIN) {
     throw new AppError("Direct store-to-customer chat is disabled. Reply to customer questions through Aria Relay.", 403, "STORE_CHAT_DISABLED");
   }

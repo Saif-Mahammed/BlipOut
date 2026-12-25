@@ -343,21 +343,21 @@ export default function ThelaChatCallModal({
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={`Chat with ${peerName}`}>
       <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />
-      <div className="flex h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border border-[#d8c7b8] bg-[#faf7f2] text-[#221814] shadow-2xl sm:h-[600px] sm:rounded-3xl">
+      <div className="flex h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border border-[#d8c7b8] bg-[#E8ECEB] text-[#221814] shadow-2xl sm:h-[600px] sm:rounded-3xl">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[#d8c7b8]/70 bg-white px-5 py-4">
+        <div className="flex items-center justify-between border-b border-[#d8c7b8]/70 bg-[#F7F8F7] px-5 py-4">
           <div className="min-w-0">
             <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#7b6558]">
               {mode === "vendor" ? "Customer Chat" : kind === "store" ? "Direct Store Chat" : "Direct Street Cart Chat"}
             </p>
-            <h3 className="truncate text-base font-bold text-[#1c1915]">{peerName}</h3>
+            <h3 className="truncate text-base font-bold text-[#22252A]">{peerName}</h3>
           </div>
           <div className="flex items-center gap-2">
             {callState === "idle" && !lockedReason && mode !== "vendor" ? (
               <button
                 type="button"
                 onClick={startVoiceCall}
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-[#1c1915] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#332d26]"
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-[#22252A] px-3.5 py-2 text-xs font-semibold text-[#F7F8F7] transition hover:bg-[#2E333A]"
                 aria-label="Open BlipOut Phone Dialer"
               >
                 <Phone className="size-3.5" />
@@ -372,7 +372,7 @@ export default function ThelaChatCallModal({
                 }
                 onClose();
               }}
-              className="grid size-10 place-items-center rounded-full border border-[#d8c7b8] bg-[#faf7f2] text-[#5b4a40] hover:bg-[#f3e7db]"
+              className="grid size-10 place-items-center rounded-full border border-[#d8c7b8] bg-[#E8ECEB] text-[#5b4a40] hover:bg-[#f3e7db]"
               aria-label="Close chat"
             >
               <X className="size-4" />
@@ -384,11 +384,11 @@ export default function ThelaChatCallModal({
         {callState !== "idle" ? (
           <div className="flex items-center justify-between gap-3 border-b border-[#d8c7b8] bg-[#f3e7db] px-5 py-3">
             <div className="flex items-center gap-2.5">
-              <span className="grid size-9 place-items-center rounded-full bg-[#1c1915] text-white">
+              <span className="grid size-9 place-items-center rounded-full bg-[#22252A] text-[#F7F8F7]">
                 {callState === "incoming" ? <PhoneIncoming className="size-4 animate-bounce" /> : <Phone className="size-4" />}
               </span>
               <div>
-                <p className="text-xs font-bold text-[#1c1915]">
+                <p className="text-xs font-bold text-[#22252A]">
                   {callState === "calling" && `Calling ${peerName}…`}
                   {callState === "incoming" && `Incoming voice call from ${peerName}`}
                   {callState === "connecting" && "Connecting audio…"}
@@ -403,14 +403,14 @@ export default function ThelaChatCallModal({
                   <button
                     type="button"
                     onClick={acceptIncomingCall}
-                    className="rounded-full bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+                    className="rounded-full bg-[#2E7D4F] px-3.5 py-2 text-xs font-semibold text-[#F7F8F7] hover:bg-emerald-700"
                   >
                     Answer
                   </button>
                   <button
                     type="button"
                     onClick={() => endVoiceCall(true)}
-                    className="rounded-full bg-red-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-red-700"
+                    className="rounded-full bg-red-600 px-3.5 py-2 text-xs font-semibold text-[#F7F8F7] hover:bg-red-700"
                   >
                     Decline
                   </button>
@@ -421,7 +421,7 @@ export default function ThelaChatCallModal({
                     <button
                       type="button"
                       onClick={toggleMute}
-                      className="grid size-9 place-items-center rounded-full border border-[#d8c7b8] bg-white text-[#1c1915]"
+                      className="grid size-9 place-items-center rounded-full border border-[#d8c7b8] bg-[#F7F8F7] text-[#22252A]"
                       aria-label={muted ? "Unmute microphone" : "Mute microphone"}
                     >
                       {muted ? <MicOff className="size-4 text-red-600" /> : <Mic className="size-4" />}
@@ -430,7 +430,7 @@ export default function ThelaChatCallModal({
                   <button
                     type="button"
                     onClick={() => endVoiceCall(false)}
-                    className="inline-flex items-center gap-1 rounded-full bg-red-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-red-700"
+                    className="inline-flex items-center gap-1 rounded-full bg-red-600 px-3.5 py-2 text-xs font-semibold text-[#F7F8F7] hover:bg-red-700"
                   >
                     <PhoneOff className="size-3.5" />
                     End
@@ -452,12 +452,12 @@ export default function ThelaChatCallModal({
               <span className="mb-3 grid size-12 place-items-center rounded-full bg-[#f3e7db] text-[#7b6558]">
                 <Lock className="size-5" />
               </span>
-              <p className="text-sm font-semibold text-[#1c1915]">Order required to chat or call</p>
+              <p className="text-sm font-semibold text-[#22252A]">Order required to chat or call</p>
               <p className="mt-1.5 max-w-xs text-xs leading-5 text-[#7b6558]">{lockedReason}</p>
             </div>
           ) : messages.length === 0 ? (
             <div className="flex h-full flex-col items-center justify-center text-center">
-              <p className="text-sm font-semibold text-[#1c1915]">No messages yet</p>
+              <p className="text-sm font-semibold text-[#22252A]">No messages yet</p>
               <p className="mt-1 max-w-xs text-xs text-[#7b6558]">
                 Ask about today&apos;s fresh stock, prices, or tap Dial above to call via BlipOut Phone.
               </p>
@@ -470,8 +470,8 @@ export default function ThelaChatCallModal({
                   <div
                     className={`max-w-[80%] rounded-2xl px-4 py-2.5 text-sm shadow-sm ${
                       mine
-                        ? "rounded-br-sm bg-[#1c1915] text-white"
-                        : "rounded-bl-sm border border-[#d8c7b8]/70 bg-white text-[#221814]"
+                        ? "rounded-br-sm bg-[#22252A] text-[#F7F8F7]"
+                        : "rounded-bl-sm border border-[#d8c7b8]/70 bg-[#F7F8F7] text-[#221814]"
                     }`}
                   >
                     {msg.message_type === "image" && msg.payload_json?.imageUrl && (
@@ -489,7 +489,7 @@ export default function ThelaChatCallModal({
                       </a>
                     )}
                     {msg.message_text && <p className="whitespace-pre-wrap break-words">{msg.message_text}</p>}
-                    <p className={`mt-1 text-[10px] ${mine ? "text-white/70" : "text-[#7b6558]"}`}>
+                    <p className={`mt-1 text-[10px] ${mine ? "text-[#F7F8F7]/70" : "text-[#7b6558]"}`}>
                       {new Date(msg.created_at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}
                     </p>
                   </div>
@@ -502,7 +502,7 @@ export default function ThelaChatCallModal({
 
         {/* Input */}
         {!lockedReason && (
-        <form onSubmit={handleSendText} className="flex items-center gap-2 border-t border-[#d8c7b8]/70 bg-white px-4 py-3">
+        <form onSubmit={handleSendText} className="flex items-center gap-2 border-t border-[#d8c7b8]/70 bg-[#F7F8F7] px-4 py-3">
           <input
             ref={photoInputRef}
             type="file"
@@ -516,7 +516,7 @@ export default function ThelaChatCallModal({
             disabled={uploadingPhoto}
             aria-label="Send photo"
             title="Send photo"
-            className="grid size-11 shrink-0 place-items-center rounded-full border border-[#d8c7b8] bg-[#faf7f2] text-[#1c1915] hover:bg-[#f3e7db] disabled:opacity-40"
+            className="grid size-11 shrink-0 place-items-center rounded-full border border-[#d8c7b8] bg-[#E8ECEB] text-[#22252A] hover:bg-[#f3e7db] disabled:opacity-40"
           >
             {uploadingPhoto ? <Loader2 className="size-4 animate-spin" /> : <ImagePlus className="size-4" />}
           </button>
@@ -526,12 +526,12 @@ export default function ThelaChatCallModal({
             onChange={(e) => setDraft(e.target.value)}
             placeholder={`Message ${peerName}…`}
             maxLength={1000}
-            className="min-h-11 flex-1 rounded-full border border-[#d8c7b8] bg-[#faf7f2] px-4 text-sm text-[#1c1915] placeholder:text-[#8a7060] focus:border-[#1c1915] focus:outline-none"
+            className="min-h-11 flex-1 rounded-full border border-[#d8c7b8] bg-[#E8ECEB] px-4 text-sm text-[#22252A] placeholder:text-[#8a7060] focus:border-[#22252A] focus:outline-none"
           />
           <button
             type="submit"
             disabled={sending || !draft.trim()}
-            className="grid size-11 shrink-0 place-items-center rounded-full bg-[#1c1915] text-white transition hover:bg-[#332d26] disabled:opacity-40"
+            className="grid size-11 shrink-0 place-items-center rounded-full bg-[#22252A] text-[#F7F8F7] transition hover:bg-[#2E333A] disabled:opacity-40"
             aria-label="Send message"
           >
             {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}

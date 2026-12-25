@@ -37,6 +37,8 @@ import {
   RINGTONE_OPTIONS,
   acquireCallMedia,
   callErrorMessage,
+  clearCustomRingtone,
+  getCustomRingtoneName,
   getIceServers,
   getSelectedRingtone,
   playBeep,
@@ -44,6 +46,7 @@ import {
   playRingback,
   previewRingtone,
   releaseCallMedia,
+  saveCustomRingtone,
   startRingtone,
   stopRingback,
   stopRingtone,
@@ -120,6 +123,8 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
   const [copied, setCopied] = useState(false);
   const [showTones, setShowTones] = useState(false);
   const [ringtoneId, setRingtoneId] = useState(() => getSelectedRingtone());
+  const [previewingId, setPreviewingId] = useState(null);
+  const [customSongName, setCustomSongName] = useState(() => getCustomRingtoneName());
 
   const [digits, setDigits] = useState("");
   const [targetStore, setTargetStore] = useState(null); // { id, name }
@@ -978,7 +983,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
         <div
           role="region"
           aria-label="Active call"
-          className="fixed bottom-[calc(env(safe-area-inset-bottom)+72px)] right-3 z-[75] flex max-w-[calc(100vw-1.5rem)] items-center gap-2.5 rounded-full border border-emerald-400/40 bg-[#1C1915]/95 px-3.5 py-2 text-white shadow-2xl backdrop-blur lg:bottom-6 lg:right-6"
+          className="fixed bottom-[calc(env(safe-area-inset-bottom)+72px)] right-3 z-[75] flex max-w-[calc(100vw-1.5rem)] items-center gap-2.5 rounded-full border border-emerald-400/40 bg-[#22252A]/95 px-3.5 py-2 text-[#F7F8F7] shadow-2xl backdrop-blur lg:bottom-6 lg:right-6"
         >
           <button
             type="button"
@@ -997,7 +1002,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
             onClick={toggleMute}
             disabled={listenOnly}
             aria-label={muted ? "Unmute" : "Mute"}
-            className={`grid h-8 w-8 shrink-0 place-items-center rounded-full disabled:opacity-40 ${listenOnly || muted ? "bg-white text-[#1C1915]" : "bg-white/15 text-white"}`}
+            className={`grid h-8 w-8 shrink-0 place-items-center rounded-full disabled:opacity-40 ${listenOnly || muted ? "bg-[#F7F8F7] text-[#22252A]" : "bg-[#F7F8F7]/15 text-[#F7F8F7]"}`}
           >
             {listenOnly || muted ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
           </button>
@@ -1005,7 +1010,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
             type="button"
             onClick={() => setMinimized(false)}
             aria-label="Maximize call"
-            className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/15 text-white hover:bg-white/25"
+            className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#F7F8F7]/15 text-[#F7F8F7] hover:bg-[#F7F8F7]/25"
           >
             <Maximize2 className="h-3.5 w-3.5" />
           </button>
@@ -1013,7 +1018,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
             type="button"
             onClick={() => endCall(false)}
             aria-label="End call"
-            className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-rose-600 text-white hover:bg-rose-700"
+            className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-rose-600 text-[#F7F8F7] hover:bg-rose-700"
           >
             <PhoneOff className="h-3.5 w-3.5" />
           </button>
@@ -1022,22 +1027,22 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
 
       {showModal && (
         <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/55 backdrop-blur-[2px] p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label="BlipOut Phone Dialer">
-          <div className={`flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-[#3E352B] bg-gradient-to-b from-[#231F1A] to-[#161310] text-white shadow-2xl sm:rounded-3xl ${inCall && (callType === "video" || hasRemoteVideo) ? "max-w-2xl" : "max-w-sm"}`}>
+          <div className={`flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl border shadow-2xl sm:rounded-3xl ${inCall ? "border-slate-700 bg-gradient-to-b from-slate-900 to-slate-950 text-[#F7F8F7]" : "border-[#CFD6D4] bg-[#F7F8F7] text-[#22252A]"} ${inCall && (callType === "video" || hasRemoteVideo) ? "max-w-2xl" : "max-w-sm"}`}>
             {/* Header */}
-            <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
+            <div className={`flex items-center justify-between border-b px-5 py-4 ${inCall ? "border-[#F7F8F7]/10" : "blip-hero-glow border-[#CFD6D4]"}`}>
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#D8CBB8]">BlipOut Phone</p>
+                <p className={`text-[11px] font-bold uppercase tracking-[0.18em] ${inCall ? "text-indigo-200" : "text-indigo-600"}`}>BlipOut Phone</p>
                 <div className="mt-0.5 flex items-center gap-2">
-                  <span className="font-mono text-sm font-bold text-white">
+                  <span className={`font-mono text-sm font-bold ${inCall ? "text-[#F7F8F7]" : "text-[#22252A]"}`}>
                     {loadingInfo && !myNumber ? "Loading…" : (myNumber || "—")}
                   </span>
                   {myNumber && (
                     <>
-                      <button type="button" onClick={copyMyNumber} className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-[#D8CBB8] hover:bg-white/20">
-                        {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+                      <button type="button" onClick={copyMyNumber} className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[10px] font-semibold ${inCall ? "bg-[#F7F8F7]/10 text-indigo-100 hover:bg-[#F7F8F7]/20" : "border border-[#CFD6D4] bg-[#F7F8F7] text-[#353B3E] hover:bg-[#E8ECEB]"}`}>
+                        {copied ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
                         {copied ? "Copied" : "Copy"}
                       </button>
-                      <button type="button" onClick={shareMyNumber} aria-label="Share number" className="grid h-6 w-6 place-items-center rounded-full bg-white/10 text-[#D8CBB8] hover:bg-white/20">
+                      <button type="button" onClick={shareMyNumber} aria-label="Share number" className={`grid h-6 w-6 place-items-center rounded-lg ${inCall ? "bg-[#F7F8F7]/10 text-indigo-100 hover:bg-[#F7F8F7]/20" : "border border-[#CFD6D4] bg-[#F7F8F7] text-[#353B3E] hover:bg-[#E8ECEB]"}`}>
                         <Share2 className="h-3 w-3" />
                       </button>
                       {canRotate && (
@@ -1047,7 +1052,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                           disabled={rotatingNum}
                           title="Rotate to a fresh BlipOut number (old numbers stay archived)"
                           aria-label="Rotate BlipOut number"
-                          className="grid h-6 w-6 place-items-center rounded-full bg-white/10 text-[#D8CBB8] hover:bg-white/20 disabled:opacity-40"
+                          className={`grid h-6 w-6 place-items-center rounded-lg disabled:opacity-40 ${inCall ? "bg-[#F7F8F7]/10 text-indigo-100 hover:bg-[#F7F8F7]/20" : "border border-[#CFD6D4] bg-[#F7F8F7] text-[#353B3E] hover:bg-[#E8ECEB]"}`}
                         >
                           <RefreshCw className={`h-3 w-3 ${rotatingNum ? "animate-spin" : ""}`} />
                         </button>
@@ -1056,7 +1061,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                   )}
                 </div>
                 {matrixCode && (
-                  <p className="mt-0.5 font-mono text-[9px] text-white/45">
+                  <p className={`mt-0.5 font-mono text-[10px] ${inCall ? "text-[#F7F8F7]/50" : "text-[#6D7578]"}`}>
                     {canRotate ? `Matrix ${matrixCode}` : `Fixed store number · ${matrixCode}`}
                     {hasCallPass ? " · Pass Active" : ""}
                   </p>
@@ -1069,23 +1074,25 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                     onClick={() => setMinimized(true)}
                     aria-label="Minimize call to keep browsing"
                     title="Minimize & keep talking"
-                    className="grid h-9 w-9 place-items-center rounded-full bg-white/10 text-[#D8CBB8] hover:bg-white/20"
+                    className="grid h-9 w-9 place-items-center rounded-xl bg-[#F7F8F7]/10 text-[#F7F8F7] hover:bg-[#F7F8F7]/20"
                   >
                     <Minimize2 className="h-4 w-4" />
                   </button>
                 )}
                 <button
                   type="button"
-                  onClick={() => setShowTones((v) => !v)}
+                  onClick={() => { if (showTones) { stopRingtone(); setPreviewingId(null); } setShowTones((v) => !v); }}
                   aria-label="Choose ringtone"
-                  title="Ringtone"
-                  className={`grid h-9 w-9 place-items-center rounded-full transition ${showTones ? "bg-[#D8CBB8] text-[#1C1915]" : "bg-white/10 text-[#D8CBB8] hover:bg-white/20"}`}
+                  title="Ringtone Studio"
+                  className={`grid h-9 w-9 place-items-center rounded-xl transition ${showTones ? "bg-indigo-600 text-[#F7F8F7]" : inCall ? "bg-[#F7F8F7]/10 text-[#F7F8F7] hover:bg-[#F7F8F7]/20" : "border border-[#CFD6D4] bg-[#F7F8F7] text-[#353B3E] hover:border-indigo-300 hover:text-indigo-700"}`}
                 >
                   <Music2 className="h-4 w-4" />
                 </button>
                 <button
                   type="button"
                   onClick={async () => {
+                    stopRingtone();
+                    setPreviewingId(null);
                     if (inCall) {
                       setMinimized(true);
                       return;
@@ -1095,7 +1102,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                     onClose();
                   }}
                   aria-label={inCall ? "Minimize call" : "Close dialer"}
-                  className="grid h-9 w-9 place-items-center rounded-full bg-white/10 text-white hover:bg-white/20"
+                  className={`grid h-9 w-9 place-items-center rounded-xl ${inCall ? "bg-[#F7F8F7]/10 text-[#F7F8F7] hover:bg-[#F7F8F7]/20" : "border border-[#CFD6D4] bg-[#F7F8F7] text-[#353B3E] hover:bg-[#DDE3E1]"}`}
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -1103,35 +1110,102 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
             </div>
 
             {showTones && (
-              <div className="border-b border-white/10 bg-black/25 px-4 py-2.5">
-                <div className="mb-1.5 flex items-center justify-between gap-2">
-                  <p className="text-[10px] font-semibold uppercase tracking-wider text-[#D8CBB8]">Call Ringtone (tap to preview)</p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playBeep();
-                      toast.success("Audio speaker test played!");
-                    }}
-                    className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-[#D8CBB8] hover:bg-white/20"
-                  >
-                    <Volume2 className="h-3 w-3" /> Test Audio
-                  </button>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {RINGTONE_OPTIONS.map((rt) => (
+              <div className={`max-h-64 overflow-y-auto border-b px-4 py-3 ${inCall ? "border-[#F7F8F7]/10 bg-black/30 text-[#F7F8F7]" : "border-[#CFD6D4] bg-[#E8ECEB] text-[#22252A]"}`}>
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <p className={`font-display text-xs font-semibold ${inCall ? "text-indigo-200" : "text-[#22252A]"}`}>Ringtone Studio</p>
+                  <div className="flex items-center gap-1.5">
+                    {previewingId && (
+                      <button
+                        type="button"
+                        onClick={() => { stopRingtone(); setPreviewingId(null); }}
+                        className="rounded-lg bg-rose-600 px-2.5 py-1 text-[10px] font-semibold text-[#F7F8F7] hover:bg-rose-700"
+                      >
+                        Stop
+                      </button>
+                    )}
                     <button
-                      key={rt.id}
                       type="button"
-                      onClick={() => {
-                        setRingtoneId(rt.id);
-                        previewRingtone(rt.id);
-                        toast.success(`Ringtone: ${rt.label}`);
-                      }}
-                      className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${ringtoneId === rt.id ? "bg-emerald-600 text-white" : "bg-white/10 text-white/80 hover:bg-white/20"}`}
+                      onClick={() => { playBeep(); toast.success("Speaker test played!"); }}
+                      className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[10px] font-semibold ${inCall ? "bg-[#F7F8F7]/10 text-[#F7F8F7] hover:bg-[#F7F8F7]/20" : "border border-[#CFD6D4] bg-[#F7F8F7] text-[#353B3E] hover:bg-[#DDE3E1]"}`}
                     >
-                      {rt.label}
+                      <Volume2 className="h-3 w-3" /> Test Audio
                     </button>
-                  ))}
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {RINGTONE_OPTIONS.map((rt) => {
+                    const selected = ringtoneId === rt.id;
+                    const playing = previewingId === rt.id;
+                    return (
+                      <button
+                        key={rt.id}
+                        type="button"
+                        onClick={() => {
+                          if (playing) {
+                            stopRingtone();
+                            setPreviewingId(null);
+                            return;
+                          }
+                          setRingtoneId(rt.id);
+                          setPreviewingId(rt.id);
+                          previewRingtone(rt.id);
+                          toast.success(`Ringtone: ${rt.label}`);
+                        }}
+                        className={`flex items-center justify-between rounded-xl border px-2.5 py-2 text-left text-[11px] font-semibold transition ${
+                          selected
+                            ? "border-emerald-600 bg-[#2E7D4F] text-[#F7F8F7]"
+                            : inCall
+                              ? "border-[#F7F8F7]/10 bg-[#F7F8F7]/10 text-[#F7F8F7]/90 hover:bg-[#F7F8F7]/20"
+                              : "border-[#CFD6D4] bg-[#F7F8F7] text-[#22252A] hover:border-indigo-300 hover:bg-indigo-50/40"
+                        }`}
+                      >
+                        <span className="truncate">{rt.label}</span>
+                        <span className="ml-1 shrink-0 text-[10px] opacity-80">{playing ? "■" : "▶"}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-[#CFD6D4]/60 pt-2.5">
+                  <label className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold ${inCall ? "bg-[#F7F8F7]/10 text-[#F7F8F7] hover:bg-[#F7F8F7]/20" : "border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100"}`}>
+                    <Music2 className="h-3.5 w-3.5" />
+                    <span>{customSongName ? `Custom: ${customSongName.slice(0, 18)}` : "Upload custom song"}</span>
+                    <input
+                      type="file"
+                      accept="audio/*"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = "";
+                        if (!file) return;
+                        try {
+                          const savedName = await saveCustomRingtone(file);
+                          setCustomSongName(savedName);
+                          setRingtoneId("custom");
+                          previewRingtone("custom");
+                          setPreviewingId("custom");
+                          toast.success(`Custom ringtone saved: ${savedName}`);
+                        } catch (err) {
+                          toast.error(err?.message || "Could not save ringtone.");
+                        }
+                      }}
+                    />
+                  </label>
+                  {customSongName && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        stopRingtone();
+                        setPreviewingId(null);
+                        await clearCustomRingtone();
+                        setCustomSongName("");
+                        setRingtoneId("velvet_piano");
+                        toast.success("Custom ringtone removed");
+                      }}
+                      className="rounded-lg bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
+                    >
+                      Remove
+                    </button>
+                  )}
                 </div>
               </div>
             )}
@@ -1148,8 +1222,8 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                     />
                     {!hasRemoteVideo && (
                       <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-black/55 text-center">
-                        <Loader2 className="h-6 w-6 animate-spin text-[#D8CBB8]" />
-                        <p className="mt-2 text-xs text-white/80">Waiting for other person&apos;s camera…</p>
+                        <Loader2 className="h-6 w-6 animate-spin text-[#BCC5C2]" />
+                        <p className="mt-2 text-xs text-[#F7F8F7]/80">Waiting for other person&apos;s camera…</p>
                       </div>
                     )}
                     <video
@@ -1157,10 +1231,10 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                       autoPlay
                       muted
                       playsInline
-                      className={`absolute bottom-3 right-3 h-28 w-24 sm:h-32 sm:w-28 rounded-xl border border-white/40 bg-[#14110E] object-cover shadow-lg ${facingMode === "user" ? "-scale-x-100" : ""}`}
+                      className={`absolute bottom-3 right-3 h-28 w-24 sm:h-32 sm:w-28 rounded-xl border border-[#F7F8F7]/40 bg-[#14110E] object-cover shadow-lg ${facingMode === "user" ? "-scale-x-100" : ""}`}
                     />
                     <div className="absolute left-3 top-3 flex items-center gap-2">
-                      <span className="rounded-full bg-black/65 px-3 py-1 text-xs font-semibold text-white backdrop-blur">
+                      <span className="rounded-full bg-black/65 px-3 py-1 text-xs font-semibold text-[#F7F8F7] backdrop-blur">
                         {callState === "calling" && "Calling…"}
                         {callState === "connecting" && "Connecting…"}
                         {callState === "connected" && formatTimer(callSeconds)}
@@ -1168,7 +1242,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                       <button
                         type="button"
                         onClick={() => setVideoFit((f) => (f === "contain" ? "cover" : "contain"))}
-                        className="rounded-full bg-black/65 px-2.5 py-1 text-[10px] font-semibold text-[#D8CBB8] backdrop-blur hover:bg-black/80"
+                        className="rounded-full bg-black/65 px-2.5 py-1 text-[10px] font-semibold text-[#BCC5C2] backdrop-blur hover:bg-black/80"
                       >
                         {videoFit === "contain" ? "Fill" : "Fit"}
                       </button>
@@ -1183,12 +1257,12 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                       {callState === "connected" && (
                         <span className="absolute inset-0 rounded-full ring-2 ring-emerald-400/40 animate-pulse" />
                       )}
-                      <div className="relative grid h-24 w-24 place-items-center rounded-full bg-gradient-to-br from-[#E6DAC8] to-[#8C6D46] text-[#1C1915] shadow-xl">
+                      <div className="relative grid h-24 w-24 place-items-center rounded-full bg-gradient-to-br from-[#E6DAC8] to-[#8C6D46] text-[#22252A] shadow-xl">
                         <Phone className="h-9 w-9" />
                       </div>
                     </div>
                     <h3 className="mt-5 text-xl font-bold">{activeCall?.peer_name || "BlipOut Call"}</h3>
-                    <p className="mt-1 font-mono text-xs text-[#D8CBB8]">{activeCall?.peer_formatted || formatNumber(digits)}</p>
+                    <p className="mt-1 font-mono text-xs text-[#BCC5C2]">{activeCall?.peer_formatted || formatNumber(digits)}</p>
                     <p className="mt-2 flex items-center gap-1.5 text-xs text-emerald-300">
                       {callState === "connected" && (
                         <span className="inline-flex h-3 items-end gap-0.5" aria-hidden="true">
@@ -1205,20 +1279,20 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                     {connQuality && (
                       <span className={`mt-2 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
                         connQuality.tone === "emerald"
-                          ? "bg-emerald-500/20 text-emerald-300"
+                          ? "bg-[#2E7D4F]/20 text-emerald-300"
                           : connQuality.tone === "amber"
-                            ? "bg-amber-500/20 text-amber-200"
+                            ? "bg-[#E59500]/20 text-amber-200"
                             : "bg-rose-500/20 text-rose-200"
                       }`}>
                         <Wifi className="h-3 w-3" /> {connQuality.label} · {connQuality.rttMs}ms
                       </span>
                     )}
                     {listenOnly && (
-                      <p className="mt-2 rounded-full bg-amber-500/20 px-3 py-1 text-[11px] font-semibold text-amber-200">
+                      <p className="mt-2 rounded-full bg-[#E59500]/20 px-3 py-1 text-[11px] font-semibold text-amber-200">
                         Listen-only (mic unavailable)
                       </p>
                     )}
-                    <p className="mt-3 text-[10px] text-white/45">
+                    <p className="mt-3 text-[10px] text-[#F7F8F7]/45">
                       Protected by BlipOut · No off-app cash, UPI, or phone sharing
                     </p>
                   </div>
@@ -1230,7 +1304,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                     onClick={toggleMute}
                     disabled={listenOnly}
                     aria-label={listenOnly ? "Microphone unavailable" : muted ? "Unmute" : "Mute"}
-                    className={`grid h-12 w-12 place-items-center rounded-full disabled:opacity-40 ${listenOnly || muted ? "bg-white text-[#1C1915]" : "bg-white/15 text-white"}`}
+                    className={`grid h-12 w-12 place-items-center rounded-full disabled:opacity-40 ${listenOnly || muted ? "bg-[#F7F8F7] text-[#22252A]" : "bg-[#F7F8F7]/15 text-[#F7F8F7]"}`}
                   >
                     {listenOnly || muted ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
                   </button>
@@ -1239,7 +1313,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                     onClick={toggleSpeaker}
                     aria-label={speakerBoost ? "Normal audio output" : "Switch speaker output"}
                     title="Speaker / Audio output"
-                    className={`grid h-12 w-12 place-items-center rounded-full ${speakerBoost ? "bg-[#D8CBB8] text-[#1C1915]" : "bg-white/15 text-white"}`}
+                    className={`grid h-12 w-12 place-items-center rounded-full ${speakerBoost ? "bg-[#BCC5C2] text-[#22252A]" : "bg-[#F7F8F7]/15 text-[#F7F8F7]"}`}
                   >
                     <Volume2 className="h-5 w-5" />
                   </button>
@@ -1249,7 +1323,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                         type="button"
                         onClick={toggleCamera}
                         aria-label={camOff ? "Turn camera on" : "Turn camera off"}
-                        className={`grid h-12 w-12 place-items-center rounded-full ${camOff ? "bg-white text-[#1C1915]" : "bg-white/15 text-white"}`}
+                        className={`grid h-12 w-12 place-items-center rounded-full ${camOff ? "bg-[#F7F8F7] text-[#22252A]" : "bg-[#F7F8F7]/15 text-[#F7F8F7]"}`}
                       >
                         {camOff ? <CameraOff className="h-5 w-5" /> : <Camera className="h-5 w-5" />}
                       </button>
@@ -1257,7 +1331,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                         type="button"
                         onClick={flipCamera}
                         aria-label="Switch camera"
-                        className="grid h-12 w-12 place-items-center rounded-full bg-white/15 text-white"
+                        className="grid h-12 w-12 place-items-center rounded-full bg-[#F7F8F7]/15 text-[#F7F8F7]"
                       >
                         <SwitchCamera className="h-5 w-5" />
                       </button>
@@ -1267,7 +1341,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                     type="button"
                     onClick={() => endCall(false)}
                     aria-label="End call"
-                    className="grid h-12 w-12 place-items-center rounded-full bg-rose-600 text-white hover:bg-rose-700"
+                    className="grid h-12 w-12 place-items-center rounded-full bg-rose-600 text-[#F7F8F7] hover:bg-rose-700"
                   >
                     <PhoneOff className="h-5 w-5" />
                   </button>
@@ -1276,18 +1350,18 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
             ) : (
               <>
                 {/* Tabs */}
-                <div className={`grid border-b border-white/10 text-xs font-semibold ${hideRecent ? "grid-cols-2" : "grid-cols-3"}`}>
+                <div className={`grid border-b border-[#CFD6D4] bg-[#E8ECEB]/70 text-xs font-semibold ${hideRecent ? "grid-cols-2" : "grid-cols-3"}`}>
                   <button
                     type="button"
                     onClick={() => setTab("dial")}
-                    className={`py-2.5 ${tab === "dial" ? "border-b-2 border-[#D8CBB8] text-white" : "text-white/60"}`}
+                    className={`py-2.5 transition-colors ${tab === "dial" ? "border-b-2 border-indigo-600 bg-[#F7F8F7] text-indigo-700" : "text-[#6D7578] hover:text-[#22252A]"}`}
                   >
                     Dialpad
                   </button>
                   <button
                     type="button"
                     onClick={() => setTab("directory")}
-                    className={`flex items-center justify-center gap-1.5 py-2.5 ${tab === "directory" ? "border-b-2 border-[#D8CBB8] text-white" : "text-white/60"}`}
+                    className={`flex items-center justify-center gap-1.5 py-2.5 transition-colors ${tab === "directory" ? "border-b-2 border-indigo-600 bg-[#F7F8F7] text-indigo-700" : "text-[#6D7578] hover:text-[#22252A]"}`}
                   >
                     <Store className="h-3.5 w-3.5" /> Directory
                   </button>
@@ -1295,11 +1369,11 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                     <button
                       type="button"
                       onClick={() => { setTab("recent"); loadInfo(); }}
-                      className={`flex items-center justify-center gap-1.5 py-2.5 ${tab === "recent" ? "border-b-2 border-[#D8CBB8] text-white" : "text-white/60"}`}
+                      className={`flex items-center justify-center gap-1.5 py-2.5 transition-colors ${tab === "recent" ? "border-b-2 border-indigo-600 bg-[#F7F8F7] text-indigo-700" : "text-[#6D7578] hover:text-[#22252A]"}`}
                     >
                       <Clock className="h-3.5 w-3.5" /> Recent
                       {missedCount > 0 && (
-                        <span className="rounded-full bg-rose-600 px-1.5 py-0 text-[10px] font-bold text-white">
+                        <span className="rounded-md bg-rose-600 px-1.5 py-0 text-[10px] font-bold text-[#F7F8F7]">
                           {missedCount}
                         </span>
                       )}
@@ -1308,14 +1382,14 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                 </div>
 
                 {micIssue && (
-                  <div className="mx-3 mt-3 rounded-2xl border border-amber-400/35 bg-amber-500/15 p-3 text-xs text-amber-100">
+                  <div className="mx-3 mt-3 rounded-2xl border border-amber-400/35 bg-[#E59500]/15 p-3 text-xs text-amber-100">
                     <div className="flex items-start justify-between gap-2">
                       <p className="font-semibold text-amber-200">Microphone unavailable</p>
                       <button
                         type="button"
                         onClick={() => setMicIssue(null)}
                         aria-label="Dismiss microphone notice"
-                        className="rounded-full p-0.5 text-amber-200/80 hover:bg-white/10 hover:text-white"
+                        className="rounded-full p-0.5 text-amber-200/80 hover:bg-[#F7F8F7]/10 hover:text-[#F7F8F7]"
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>
@@ -1325,14 +1399,14 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                       <button
                         type="button"
                         onClick={() => placeCall(micIssue.targetDigits, micIssue.requestedType, { storeId: micIssue.storeId || null })}
-                        className="flex-1 rounded-full bg-white/15 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-white/25"
+                        className="flex-1 rounded-full bg-[#F7F8F7]/15 px-3 py-1.5 text-[11px] font-semibold text-[#F7F8F7] hover:bg-[#F7F8F7]/25"
                       >
                         Retry Mic
                       </button>
                       <button
                         type="button"
                         onClick={() => placeCall(micIssue.targetDigits, "audio", { allowListenOnly: true, storeId: micIssue.storeId || null })}
-                        className="flex-1 rounded-full bg-amber-500 px-3 py-1.5 text-[11px] font-semibold text-[#1C1915] hover:bg-amber-400"
+                        className="flex-1 rounded-full bg-[#E59500] px-3 py-1.5 text-[11px] font-semibold text-[#22252A] hover:bg-[#E59500]"
                       >
                         Call Listen-Only
                       </button>
@@ -1341,16 +1415,16 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                 )}
 
                 {callSummary && (
-                  <div className="mx-3 mt-3 rounded-2xl border border-[#D8CBB8]/30 bg-white/5 p-3 text-xs">
+                  <div className="mx-3 mt-3 rounded-2xl border border-[#BCC5C2]/30 bg-[#F7F8F7]/5 p-3 text-xs">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <p className="text-[10px] font-semibold uppercase tracking-wider text-[#D8CBB8]">{callSummary.reason}</p>
-                        <p className="truncate text-sm font-bold text-white">{callSummary.name}</p>
-                        <p className="font-mono text-[10px] text-white/65">
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-[#BCC5C2]">{callSummary.reason}</p>
+                        <p className="truncate text-sm font-bold text-[#F7F8F7]">{callSummary.name}</p>
+                        <p className="font-mono text-[10px] text-[#F7F8F7]/65">
                           {callSummary.formatted} · {callSummary.callType === "video" ? "Video" : "Voice"}{callSummary.duration > 0 ? ` · ${formatTimer(callSummary.duration)}` : ""}
                         </p>
                       </div>
-                      <button type="button" onClick={() => setCallSummary(null)} aria-label="Dismiss call summary" className="rounded-full p-1 text-white/60 hover:bg-white/10 hover:text-white">
+                      <button type="button" onClick={() => setCallSummary(null)} aria-label="Dismiss call summary" className="rounded-full p-1 text-[#F7F8F7]/60 hover:bg-[#F7F8F7]/10 hover:text-[#F7F8F7]">
                         <X className="h-3.5 w-3.5" />
                       </button>
                     </div>
@@ -1362,7 +1436,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                           setCallSummary(null);
                           placeCall(target.callNumber, target.callType);
                         }}
-                        className="inline-flex flex-1 items-center justify-center gap-1 rounded-full bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                        className="inline-flex flex-1 items-center justify-center gap-1 rounded-full bg-[#2E7D4F] px-3 py-1.5 text-[11px] font-semibold text-[#F7F8F7] hover:bg-emerald-700"
                       >
                         <Phone className="h-3 w-3" /> Call Again
                       </button>
@@ -1370,7 +1444,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                       <button
                         type="button"
                         onClick={() => toggleFavorite(callSummary)}
-                        className={`inline-flex items-center justify-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-semibold ${isFavorite(callSummary.callNumber) ? "bg-amber-400 text-[#1C1915]" : "bg-white/10 text-white hover:bg-white/20"}`}
+                        className={`inline-flex items-center justify-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-semibold ${isFavorite(callSummary.callNumber) ? "bg-[#E59500] text-[#22252A]" : "bg-[#F7F8F7]/10 text-[#F7F8F7] hover:bg-[#F7F8F7]/20"}`}
                       >
                         <Star className={`h-3 w-3 ${isFavorite(callSummary.callNumber) ? "fill-current" : ""}`} />
                         {isFavorite(callSummary.callNumber) ? "Saved" : "Star"}
@@ -1390,9 +1464,9 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                             key={fav.callNumber}
                             type="button"
                             onClick={() => placeCall(fav.callNumber, "audio")}
-                            className="flex shrink-0 items-center gap-1.5 rounded-full border border-amber-400/30 bg-amber-500/10 px-2.5 py-1 text-[11px] font-semibold text-amber-100 hover:bg-amber-500/20"
+                            className="flex shrink-0 items-center gap-1.5 rounded-lg border border-[#F0CE86] bg-[#FDF3DC] px-2.5 py-1.5 text-[11px] font-semibold text-[#573700] hover:bg-[#F9E5B5]"
                           >
-                            <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+                            <Star className="h-3 w-3 fill-amber-500 text-amber-500" />
                             <span className="max-w-20 truncate">{fav.name}</span>
                           </button>
                         ))}
@@ -1403,36 +1477,36 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                     <button
                       type="button"
                       onClick={() => { onClose(); setAriaOpen(true); }}
-                      className="mb-3 flex w-full items-center justify-between rounded-2xl border border-[#D8CBB8]/25 bg-white/5 px-3.5 py-2.5 text-left transition hover:bg-white/10"
+                      className="mb-3 flex w-full items-center justify-between rounded-2xl border border-indigo-200 bg-indigo-50/70 px-3.5 py-2.5 text-left transition hover:bg-indigo-100/70"
                     >
                       <span className="flex items-center gap-2.5">
-                        <span className="grid h-9 w-9 place-items-center rounded-full bg-gradient-to-br from-[#D8CBB8] to-[#8C6D46] text-[#1C1915]">
+                        <span className="grid h-9 w-9 place-items-center rounded-xl bg-indigo-600 text-[#F7F8F7] shadow-sm">
                           <Sparkles className="h-4 w-4" />
                         </span>
                         <span>
-                          <span className="block text-xs font-bold text-white">Aria · BlipOut AI</span>
-                          <span className="block font-mono text-[11px] text-[#D8CBB8]">{ARIA_CALL_FORMATTED}</span>
+                          <span className="block font-display text-xs font-semibold text-[#22252A]">Aria · BlipOut AI</span>
+                          <span className="block font-mono text-[11px] text-indigo-700">{ARIA_CALL_FORMATTED}</span>
                         </span>
                       </span>
-                      <span className="rounded-full bg-emerald-600/90 px-2.5 py-1 text-[11px] font-semibold text-white">Call</span>
+                      <span className="rounded-lg bg-[#2E7D4F] px-3 py-1.5 text-[11px] font-semibold text-[#F7F8F7]">Call</span>
                     </button>
 
                     {/* Number display (supports paste auto-formatting) */}
                     <div
                       tabIndex={0}
                       onPaste={handlePasteDigits}
-                      className="mb-2 flex min-h-14 flex-col items-center justify-center rounded-2xl bg-black/30 px-3 py-2 focus:outline-none focus:ring-1 focus:ring-[#D8CBB8]/40"
+                      className="mb-3 flex min-h-14 flex-col items-center justify-center rounded-2xl border border-[#CFD6D4] bg-[#E8ECEB] px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-200"
                     >
-                      <p className="font-mono text-2xl font-bold tracking-wider text-white">
+                      <p className="font-mono text-2xl font-bold tracking-wider text-[#22252A]">
                         {targetStore
-                          ? <span className="font-sans text-lg">{targetStore.name}</span>
-                          : digits ? formatNumber(digits) : <span className="text-sm font-sans font-normal text-white/40">Enter or paste 8-digit number</span>}
+                          ? <span className="font-display text-lg">{targetStore.name}</span>
+                          : digits ? formatNumber(digits) : <span className="font-sans text-sm font-normal text-slate-400">Enter or paste 8-digit number</span>}
                       </p>
-                      {lookingUp && <p className="mt-0.5 flex items-center gap-1 text-[11px] text-[#D8CBB8]"><Loader2 className="h-3 w-3 animate-spin" /> Finding user…</p>}
+                      {lookingUp && <p className="mt-0.5 flex items-center gap-1 text-[11px] text-[#6D7578]"><Loader2 className="h-3 w-3 animate-spin" /> Finding user…</p>}
                       {!lookingUp && lookup && (
                         <div className="mt-0.5 flex flex-col items-center gap-1">
                           <div className="flex items-center gap-2">
-                            <p className={`text-xs font-semibold ${lookup.canCall === false ? "text-amber-300" : "text-emerald-300"}`}>
+                            <p className={`text-xs font-semibold ${lookup.canCall === false ? "text-amber-700" : "text-[#2E7D4F]"}`}>
                               {lookup.name} · {lookup.roleLabel}
                               {typeof lookup.remainingCalls === "number" && lookup.canCall !== false ? ` · ${lookup.remainingCalls} left` : ""}
                             </p>
@@ -1441,25 +1515,25 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                                 type="button"
                                 onClick={() => toggleFavorite(lookup)}
                                 aria-label={isFavorite(lookup.callNumber) ? "Remove favorite" : "Save favorite"}
-                                className="text-amber-300 hover:text-amber-200"
+                                className="text-amber-500 hover:text-amber-600"
                               >
                                 <Star className={`h-3.5 w-3.5 ${isFavorite(lookup.callNumber) ? "fill-current" : ""}`} />
                               </button>
                             )}
                           </div>
                           {lookup.canCall === false && lookup.reason && (
-                            <p className="max-w-xs text-center text-[10px] leading-snug text-amber-200/90">{lookup.reason}</p>
+                            <p className="max-w-xs text-center text-[10px] leading-snug text-[#7A4E00]">{lookup.reason}</p>
                           )}
                           {lookup.requiresReason && lookup.canCall !== false && (
                             <div className="mt-1.5 w-full">
-                              <p className="mb-1 text-center text-[10px] font-medium text-[#D8CBB8]">Pick a reason to unlock call:</p>
+                              <p className="mb-1 text-center text-[10px] font-medium text-[#4E5659]">Pick a reason to unlock call:</p>
                               <div className="flex flex-wrap justify-center gap-1">
                                 {USER_CALL_REASONS.map((r) => (
                                   <button
                                     key={r.code}
                                     type="button"
                                     onClick={() => setCallReasonCode(r.code)}
-                                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold transition ${callReasonCode === r.code ? "bg-emerald-500 text-white" : "bg-white/10 text-white/80 hover:bg-white/20"}`}
+                                    className={`rounded-lg px-2.5 py-1 text-[10px] font-semibold transition ${callReasonCode === r.code ? "bg-[#2E7D4F] text-[#F7F8F7]" : "border border-[#CFD6D4] bg-[#F7F8F7] text-[#353B3E] hover:bg-[#DDE3E1]"}`}
                                   >
                                     {r.label}
                                   </button>
@@ -1472,7 +1546,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                               type="button"
                               onClick={buyCallPass}
                               disabled={buyingPass}
-                              className="mt-0.5 rounded-full bg-amber-400 px-3 py-1 text-[10px] font-bold text-[#1C1915] hover:bg-amber-300 disabled:opacity-50"
+                              className="mt-0.5 rounded-lg bg-[#E59500] px-3 py-1.5 text-[10px] font-bold text-[#22252A] hover:bg-amber-300 disabled:opacity-50"
                             >
                               {buyingPass ? "Opening Razorpay…" : "Unlock ₹29 / 7-Day Call Pass"}
                             </button>
@@ -1480,7 +1554,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                         </div>
                       )}
                       {!lookingUp && lookupError && (
-                        <p className="mt-0.5 text-[11px] text-rose-300">{lookupError}</p>
+                        <p className="mt-0.5 text-[11px] text-rose-600">{lookupError}</p>
                       )}
                     </div>
 
@@ -1495,11 +1569,11 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                             playDtmfTone(digit);
                             setDigits((d) => (d.length < 8 ? d + digit : d));
                           }}
-                          className="flex h-14 flex-col items-center justify-center rounded-2xl border border-white/5 bg-white/10 text-white transition hover:bg-white/20 active:scale-95"
+                          className="flex h-14 flex-col items-center justify-center rounded-2xl border border-[#CFD6D4] bg-[#E8ECEB] text-[#22252A] shadow-sm transition hover:border-indigo-300 hover:bg-indigo-50/60 active:scale-95"
                         >
-                          <span className="text-xl font-semibold leading-none">{digit}</span>
+                          <span className="font-display text-xl font-semibold leading-none">{digit}</span>
                           {letters ? (
-                            <span className="mt-0.5 text-[9px] font-medium tracking-[0.18em] text-[#D8CBB8]/75">{letters}</span>
+                            <span className="mt-0.5 text-[9px] font-semibold tracking-[0.18em] text-slate-400">{letters}</span>
                           ) : (
                             <span className="mt-0.5 h-2.5" aria-hidden="true" />
                           )}
@@ -1514,7 +1588,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                         onClick={() => placeCall(digits, "video")}
                         disabled={Boolean(targetStore) || digits.replace(/\D/g, "").length !== 8 || (lookup && !lookup.canVideo)}
                         title={lookup && !lookup.canVideo ? "Video calls are only available with live Street Carts (Thelas) and Delivery Partners" : "Start video call"}
-                        className="flex h-12 items-center justify-center gap-1.5 rounded-full bg-indigo-600 text-xs font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-40"
+                        className="flex h-12 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 text-xs font-semibold text-[#F7F8F7] shadow-sm transition hover:bg-indigo-700 disabled:opacity-40"
                       >
                         <Video className="h-4 w-4" /> Video
                       </button>
@@ -1522,7 +1596,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                         type="button"
                         onClick={() => placeCall(targetStore ? "" : digits, "audio", { storeId: targetStore?.id || null })}
                         disabled={(!targetStore && digits.replace(/\D/g, "").length !== 8) || (lookup && lookup.canCall === false) || (lookup?.requiresReason && !callReasonCode)}
-                        className="flex h-12 items-center justify-center gap-1.5 rounded-full bg-emerald-600 text-xs font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-40"
+                        className="flex h-12 items-center justify-center gap-1.5 rounded-xl bg-[#2E7D4F] text-xs font-semibold text-[#F7F8F7] shadow-sm transition hover:bg-emerald-700 disabled:opacity-40"
                       >
                         <Phone className="h-4 w-4" /> Voice
                       </button>
@@ -1533,25 +1607,25 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                           setDigits((d) => d.slice(0, -1));
                         }}
                         aria-label="Backspace"
-                        className="flex h-12 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20"
+                        className="flex h-12 items-center justify-center rounded-xl border border-[#CFD6D4] bg-[#DDE3E1] text-[#353B3E] hover:bg-slate-200"
                       >
                         <Delete className="h-5 w-5" />
                       </button>
                     </div>
                   </div>
                 ) : tab === "directory" ? (
-                  <div className="max-h-96 overflow-y-auto p-3">
-                    <div className="relative mb-2">
-                      <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-white/40" />
+                  <div className="max-h-96 overflow-y-auto p-3.5">
+                    <div className="relative mb-2.5">
+                      <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                       <input
                         type="text"
                         value={dirSearch}
                         onChange={(e) => setDirSearch(e.target.value)}
                         placeholder="Search store, street cart, or number…"
-                        className="h-9 w-full rounded-full bg-white/10 pl-8 pr-3 text-xs text-white placeholder:text-white/40 focus:outline-none focus:ring-1 focus:ring-[#D8CBB8]"
+                        className="h-10 w-full rounded-xl border border-[#CFD6D4] bg-[#E8ECEB] pl-9 pr-3 text-xs text-[#22252A] placeholder:text-slate-400 focus:border-indigo-400 focus:bg-[#F7F8F7] focus:outline-none focus:ring-2 focus:ring-indigo-100"
                       />
                     </div>
-                    <div className="mb-2.5 flex flex-wrap gap-1.5">
+                    <div className="mb-3 flex flex-wrap gap-1.5">
                       {[
                         { id: "all", label: `All (${directory.length})` },
                         { id: "store", label: `Stores (${storeDirCount})` },
@@ -1562,46 +1636,46 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                           key={f.id}
                           type="button"
                           onClick={() => setDirFilter(f.id)}
-                          className={`rounded-full px-2.5 py-1 text-[10px] font-semibold transition ${dirFilter === f.id ? "bg-[#D8CBB8] text-[#1C1915]" : "bg-white/10 text-white/75 hover:bg-white/20"}`}
+                          className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${dirFilter === f.id ? "bg-[#22252A] text-[#F7F8F7]" : "border border-[#CFD6D4] bg-[#F7F8F7] text-[#4E5659] hover:bg-[#E8ECEB]"}`}
                         >
                           {f.label}
                         </button>
                       ))}
                     </div>
-                    <div className="space-y-1.5">
+                    <div className="space-y-2">
                       <button
                         type="button"
                         onClick={() => { onClose(); setAriaOpen(true); }}
-                        className="flex w-full items-center justify-between rounded-2xl border border-[#D8CBB8]/25 bg-white/5 px-3 py-2 text-left hover:bg-white/10"
+                        className="flex w-full items-center justify-between rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-2.5 text-left hover:bg-indigo-100/70"
                       >
                         <div className="flex min-w-0 items-center gap-2.5">
-                          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#D8CBB8] to-[#8C6D46] text-[#1C1915]">
+                          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-indigo-600 text-[#F7F8F7]">
                             <Sparkles className="h-3.5 w-3.5" />
                           </span>
                           <div className="min-w-0">
-                            <p className="truncate text-xs font-semibold text-white">Aria · BlipOut AI</p>
-                            <p className="font-mono text-[10px] text-[#D8CBB8]">{ARIA_CALL_FORMATTED} · 24/7</p>
+                            <p className="truncate font-display text-xs font-semibold text-[#22252A]">Aria · BlipOut AI</p>
+                            <p className="font-mono text-[10px] text-indigo-700">{ARIA_CALL_FORMATTED} · 24/7</p>
                           </div>
                         </div>
-                        <span className="rounded-full bg-emerald-600/90 px-2.5 py-1 text-[10px] font-semibold text-white">Call</span>
+                        <span className="rounded-lg bg-[#2E7D4F] px-2.5 py-1 text-[10px] font-semibold text-[#F7F8F7]">Call</span>
                       </button>
 
                       {loadingDir ? (
-                        <div className="flex items-center justify-center gap-2 py-8 text-xs text-white/50">
+                        <div className="flex items-center justify-center gap-2 py-8 text-xs text-[#6D7578]">
                           <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading stores &amp; carts…
                         </div>
                       ) : filteredDir.length === 0 ? (
-                        <p className="py-8 text-center text-xs text-white/50">Place an order with a store to unlock calling it here, or move within 200m of a live street cart.</p>
+                        <p className="py-8 text-center text-xs text-[#6D7578]">Place an order with a store to unlock calling it here, or move within 200m of a live street cart.</p>
                       ) : filteredDir.map((item) => (
-                        <div key={item.storeId || item.callNumber || item.id} className="flex items-center justify-between gap-2 rounded-2xl bg-white/5 px-3 py-2.5">
+                        <div key={item.storeId || item.callNumber || item.id} className="flex items-center justify-between gap-2 rounded-xl border border-[#CFD6D4] bg-[#E8ECEB]/60 px-3 py-2.5">
                           <div className="min-w-0">
-                            <p className="truncate text-xs font-semibold text-white">
+                            <p className="truncate text-xs font-semibold text-[#22252A]">
                               {item.name}
-                              <span className={`ml-1.5 rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase ${item.isThela ? "bg-amber-500/20 text-amber-200" : item.isDelivery ? "bg-sky-500/20 text-sky-200" : "bg-white/15 text-[#D8CBB8]"}`}>
+                              <span className={`ml-1.5 rounded-md px-1.5 py-0.5 text-[9px] font-bold uppercase ${item.isThela ? "bg-orange-100 text-orange-800" : item.isDelivery ? "bg-indigo-100 text-indigo-700" : "bg-slate-200 text-[#353B3E]"}`}>
                                 {item.isThela ? "Cart" : item.isDelivery ? "Delivery" : "Store"}
                               </span>
                             </p>
-                            <p className="truncate font-mono text-[10px] text-[#D8CBB8]">
+                            <p className="truncate font-mono text-[10px] text-[#6D7578]">
                               {item.isThela ? `${item.formatted} · within 200m` : item.isDelivery ? `${item.formatted} · Delivery partner` : "Active order · Verified store"}{item.area ? ` · ${item.area}` : ""}
                             </p>
                           </div>
@@ -1611,7 +1685,7 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                                 type="button"
                                 onClick={() => toggleFavorite(item)}
                                 aria-label={isFavorite(item.callNumber) ? `Unstar ${item.name}` : `Star ${item.name}`}
-                                className={`grid h-8 w-8 place-items-center rounded-full ${isFavorite(item.callNumber) ? "bg-amber-400/20 text-amber-300" : "bg-white/5 text-white/50 hover:text-amber-300"}`}
+                                className={`grid h-8 w-8 place-items-center rounded-lg ${isFavorite(item.callNumber) ? "bg-[#F9E5B5] text-amber-600" : "bg-[#F7F8F7] text-slate-400 ring-1 ring-slate-200 hover:text-amber-500"}`}
                               >
                                 <Star className={`h-3.5 w-3.5 ${isFavorite(item.callNumber) ? "fill-current" : ""}`} />
                               </button>
@@ -1619,13 +1693,13 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                             <button
                               type="button"
                               onClick={() => placeCall(item.isThela || item.isDelivery ? item.callNumber : "", "audio", { storeId: item.isThela || item.isDelivery ? null : (item.storeId || item.id) })}
-                              className="grid h-8 w-8 place-items-center rounded-full bg-emerald-600/85 text-white hover:bg-emerald-600"
+                              className="grid h-8 w-8 place-items-center rounded-lg bg-[#2E7D4F] text-[#F7F8F7] hover:bg-emerald-700"
                               aria-label={`Voice call ${item.name}`}
                             >
                               <Phone className="h-3.5 w-3.5" />
                             </button>
                             {(item.isThela || item.isDelivery) && (
-                              <button type="button" onClick={() => placeCall(item.callNumber, "video")} className="grid h-8 w-8 place-items-center rounded-full bg-indigo-600/85 text-white hover:bg-indigo-600" aria-label={`Video call ${item.name}`}>
+                              <button type="button" onClick={() => placeCall(item.callNumber, "video")} className="grid h-8 w-8 place-items-center rounded-lg bg-indigo-600 text-[#F7F8F7] hover:bg-indigo-700" aria-label={`Video call ${item.name}`}>
                                 <Video className="h-3.5 w-3.5" />
                               </button>
                             )}
@@ -1635,16 +1709,16 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                     </div>
                   </div>
                 ) : (
-                  <div className="max-h-96 overflow-y-auto p-3">
+                  <div className="max-h-96 overflow-y-auto p-3.5">
                     <div className="mb-2 flex justify-end">
-                      <button type="button" onClick={loadInfo} className="inline-flex items-center gap-1 text-[11px] text-[#D8CBB8] hover:text-white">
+                      <button type="button" onClick={loadInfo} className="inline-flex items-center gap-1 rounded-lg border border-[#CFD6D4] bg-[#F7F8F7] px-2.5 py-1 text-[11px] font-semibold text-[#353B3E] hover:bg-[#E8ECEB]">
                         <RefreshCw className="h-3 w-3" /> Refresh
                       </button>
                     </div>
                     {history.length === 0 ? (
-                      <p className="py-10 text-center text-xs text-white/50">No recent calls yet.</p>
+                      <p className="py-10 text-center text-xs text-[#6D7578]">No recent calls yet.</p>
                     ) : (
-                      <div className="space-y-1.5">
+                      <div className="space-y-2">
                         {history.map((h) => {
                           const Icon = h.status === "missed" || h.status === "rejected"
                             ? PhoneMissed
@@ -1652,12 +1726,12 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                               ? PhoneIncoming
                               : PhoneOutgoing;
                           return (
-                            <div key={h.id} className="flex items-center justify-between gap-2 rounded-2xl bg-white/5 px-3 py-2.5">
+                            <div key={h.id} className="flex items-center justify-between gap-2 rounded-xl border border-[#CFD6D4] bg-[#E8ECEB]/60 px-3 py-2.5">
                               <div className="flex min-w-0 items-center gap-2.5">
-                                <Icon className={`h-4 w-4 shrink-0 ${h.status === "missed" || h.status === "rejected" ? "text-rose-400" : "text-emerald-400"}`} />
+                                <Icon className={`h-4 w-4 shrink-0 ${h.status === "missed" || h.status === "rejected" ? "text-rose-600" : "text-[#2E7D4F]"}`} />
                                 <div className="min-w-0">
-                                  <p className="truncate text-xs font-semibold text-white">{h.peer_name}</p>
-                                  <p className="truncate font-mono text-[10px] text-[#D8CBB8]">
+                                  <p className="truncate text-xs font-semibold text-[#22252A]">{h.peer_name}</p>
+                                  <p className="truncate font-mono text-[10px] text-[#6D7578]">
                                     {h.canCallBack === false
                                       ? `${h.peer_role_label || "Caller"} · Number hidden`
                                       : `${h.peer_formatted || ""} · ${h.call_type === "video" ? "Video" : "Voice"}${h.duration_seconds > 0 ? ` · ${formatTimer(h.duration_seconds)}` : ""}`}
@@ -1670,14 +1744,14 @@ export default function BlipOutDialerModal({ open, onClose, initialIncomingCall 
                                     type="button"
                                     onClick={() => toggleFavorite({ callNumber: h.peer_call_number, name: h.peer_name, roleLabel: h.peer_role_label || "BlipOut" })}
                                     aria-label={isFavorite(h.peer_call_number) ? `Unstar ${h.peer_name}` : `Star ${h.peer_name}`}
-                                    className={`grid h-8 w-8 place-items-center rounded-full ${isFavorite(h.peer_call_number) ? "bg-amber-400/20 text-amber-300" : "bg-white/5 text-white/50 hover:text-amber-300"}`}
+                                    className={`grid h-8 w-8 place-items-center rounded-lg ${isFavorite(h.peer_call_number) ? "bg-[#F9E5B5] text-amber-600" : "bg-[#F7F8F7] text-slate-400 ring-1 ring-slate-200 hover:text-amber-500"}`}
                                   >
                                     <Star className={`h-3.5 w-3.5 ${isFavorite(h.peer_call_number) ? "fill-current" : ""}`} />
                                   </button>
-                                  <button type="button" onClick={() => placeCall(h.peer_call_number, "audio")} className="grid h-8 w-8 place-items-center rounded-full bg-emerald-600/80 text-white hover:bg-emerald-600" aria-label="Voice call back">
+                                  <button type="button" onClick={() => placeCall(h.peer_call_number, "audio")} className="grid h-8 w-8 place-items-center rounded-lg bg-[#2E7D4F] text-[#F7F8F7] hover:bg-emerald-700" aria-label="Voice call back">
                                     <Phone className="h-3.5 w-3.5" />
                                   </button>
-                                  <button type="button" onClick={() => placeCall(h.peer_call_number, "video")} className="grid h-8 w-8 place-items-center rounded-full bg-indigo-600/80 text-white hover:bg-indigo-600" aria-label="Video call back">
+                                  <button type="button" onClick={() => placeCall(h.peer_call_number, "video")} className="grid h-8 w-8 place-items-center rounded-lg bg-indigo-600 text-[#F7F8F7] hover:bg-indigo-700" aria-label="Video call back">
                                     <Video className="h-3.5 w-3.5" />
                                   </button>
                                 </div>

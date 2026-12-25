@@ -235,9 +235,17 @@ export async function acquireCallMedia({ video = false, facingMode = "user" } = 
 const RINGTONE_STORAGE_KEY = "blipout_ringtone";
 
 export const RINGTONE_OPTIONS = [
+  { id: "velvet_piano", label: "Velvet Piano" },
+  { id: "acoustic_love", label: "Acoustic Love" },
   { id: "midnight_blue", label: "Midnight Blue" },
   { id: "lofi_dream", label: "Lo-Fi Dream" },
   { id: "golden_hour", label: "Golden Hour" },
+  { id: "sunrise_chime", label: "Sunrise Chime" },
+  { id: "music_box", label: "Music Box" },
+  { id: "ocean_harp", label: "Ocean Harp" },
+  { id: "retro_ring", label: "Classic Desk Bell" },
+  { id: "urban_pulse", label: "City Beat" },
+  { id: "flute_morning", label: "Soft Flute" },
   { id: "marimba", label: "Warm Marimba" },
   { id: "chime", label: "Crystal Chime" },
   { id: "classic", label: "Soft Classic" },
@@ -327,6 +335,35 @@ export async function clearCustomRingtone() {
 }
 
 const RINGTONE_NOTES = {
+  velvet_piano: {
+    duration: 9.2, volume: 0.36, intervalMs: 9600,
+    notes: [
+      {freq:261.63,start:0,len:2.4,gain:0.28,decay:1.5},{freq:329.63,start:0.08,len:2.2,gain:0.24,decay:1.7},
+      {freq:392,start:0.18,len:2.1,gain:0.30,decay:1.8},{freq:523.25,start:0.5,len:1.7,gain:0.58,decay:1.6},
+      {freq:493.88,start:1.15,len:1.6,gain:0.48,decay:1.8},{freq:440,start:1.8,len:1.5,gain:0.50,decay:1.6},
+      {freq:220,start:2.4,len:2.6,gain:0.30,decay:1.4},{freq:329.63,start:2.5,len:2.1,gain:0.24,decay:1.6},
+      {freq:523.25,start:2.8,len:1.8,gain:0.53,decay:1.5},{freq:659.25,start:3.45,len:1.5,gain:0.45,decay:1.8},
+      {freq:587.33,start:4.1,len:1.6,gain:0.48,decay:1.6},{freq:174.61,start:4.7,len:2.5,gain:0.3,decay:1.4},
+      {freq:261.63,start:4.8,len:2.3,gain:0.23,decay:1.6},{freq:440,start:5.1,len:1.8,gain:0.50,decay:1.5},
+      {freq:392,start:5.8,len:1.6,gain:0.48,decay:1.7},{freq:196,start:6.6,len:2.4,gain:0.27,decay:1.5},
+      {freq:293.66,start:6.7,len:2.1,gain:0.23,decay:1.7},{freq:493.88,start:7,len:1.8,gain:0.44,decay:1.5},
+      {freq:523.25,start:7.7,len:1.4,gain:0.40,decay:1.8},
+    ],
+  },
+  acoustic_love: {
+    duration: 8.8, volume: 0.36, intervalMs: 9200,
+    notes: [
+      {freq:196,start:0,len:2.2,gain:0.35,decay:2.1},{freq:293.66,start:0.12,len:2,gain:0.3,decay:2.3},
+      {freq:392,start:0.3,len:1.8,gain:0.50,decay:2},{freq:493.88,start:0.9,len:1.6,gain:0.42,decay:2.2},
+      {freq:440,start:1.5,len:1.6,gain:0.45,decay:2},{freq:164.81,start:2.1,len:2.2,gain:0.32,decay:2.1},
+      {freq:246.94,start:2.24,len:2,gain:0.25,decay:2.2},{freq:329.63,start:2.45,len:1.8,gain:0.48,decay:2},
+      {freq:392,start:3.05,len:1.7,gain:0.44,decay:2.1},{freq:493.88,start:3.65,len:1.6,gain:0.40,decay:2.2},
+      {freq:174.61,start:4.25,len:2.2,gain:0.3,decay:2.1},{freq:261.63,start:4.4,len:2,gain:0.25,decay:2.3},
+      {freq:440,start:4.65,len:1.8,gain:0.46,decay:2},{freq:392,start:5.25,len:1.6,gain:0.42,decay:2.1},
+      {freq:293.66,start:5.85,len:1.6,gain:0.40,decay:2.2},{freq:196,start:6.45,len:2.2,gain:0.3,decay:2.1},
+      {freq:293.66,start:6.6,len:2,gain:0.25,decay:2.2},{freq:392,start:6.9,len:1.8,gain:0.46,decay:2},
+    ],
+  },
   midnight_blue: {
     duration: 3.4,
     volume: 0.62,
@@ -435,6 +472,97 @@ const RINGTONE_NOTES = {
       { freq: 659.25, start: 0.96, len: 1.05, decay: 3.0, gain: 0.72 },
       { freq: 587.33, start: 1.22, len: 1.00, decay: 3.2, gain: 0.68 },
       { freq: 783.99, start: 1.48, len: 0.88, decay: 3.4, gain: 0.58 },
+    ],
+  },
+  sunrise_chime: {
+    duration: 3.0,
+    volume: 0.48,
+    intervalMs: 3600,
+    notes: [
+      { freq: 523.25, start: 0.00, len: 1.2, decay: 2.6, gain: 0.78 },
+      { freq: 659.25, start: 0.16, len: 1.2, decay: 2.6, gain: 0.72 },
+      { freq: 783.99, start: 0.32, len: 1.2, decay: 2.5, gain: 0.75 },
+      { freq: 987.77, start: 0.48, len: 1.35, decay: 2.4, gain: 0.82 },
+      { freq: 1046.50, start: 0.84, len: 1.4, decay: 2.2, gain: 0.86 },
+      { freq: 987.77, start: 1.28, len: 1.0, decay: 2.8, gain: 0.65 },
+      { freq: 783.99, start: 1.62, len: 1.1, decay: 2.6, gain: 0.70 },
+    ],
+  },
+  music_box: {
+    duration: 3.2,
+    volume: 0.44,
+    intervalMs: 3800,
+    notes: [
+      { freq: 1046.50, start: 0.00, len: 0.75, decay: 3.6, gain: 0.78 },
+      { freq: 1174.66, start: 0.22, len: 0.75, decay: 3.6, gain: 0.70 },
+      { freq: 1318.51, start: 0.44, len: 0.85, decay: 3.4, gain: 0.82 },
+      { freq: 1567.98, start: 0.70, len: 1.05, decay: 3.0, gain: 0.80 },
+      { freq: 1318.51, start: 1.12, len: 0.80, decay: 3.4, gain: 0.72 },
+      { freq: 1174.66, start: 1.42, len: 0.85, decay: 3.2, gain: 0.68 },
+      { freq: 1046.50, start: 1.76, len: 1.20, decay: 2.8, gain: 0.76 },
+    ],
+  },
+  ocean_harp: {
+    duration: 3.8,
+    volume: 0.46,
+    intervalMs: 4300,
+    notes: [
+      { freq: 261.63, start: 0.00, len: 1.8, decay: 2.2, gain: 0.56 },
+      { freq: 329.63, start: 0.18, len: 1.7, decay: 2.3, gain: 0.58 },
+      { freq: 392.00, start: 0.36, len: 1.6, decay: 2.4, gain: 0.64 },
+      { freq: 523.25, start: 0.54, len: 1.7, decay: 2.2, gain: 0.72 },
+      { freq: 659.25, start: 0.74, len: 1.6, decay: 2.3, gain: 0.74 },
+      { freq: 587.33, start: 1.35, len: 1.5, decay: 2.5, gain: 0.66 },
+      { freq: 493.88, start: 1.82, len: 1.4, decay: 2.5, gain: 0.62 },
+      { freq: 392.00, start: 2.30, len: 1.4, decay: 2.4, gain: 0.60 },
+    ],
+  },
+  retro_ring: {
+    duration: 2.2,
+    volume: 0.50,
+    intervalMs: 3200,
+    notes: [
+      { freq: 440, start: 0.00, len: 0.08, decay: 1.4, gain: 0.85 },
+      { freq: 480, start: 0.00, len: 0.08, decay: 1.4, gain: 0.75 },
+      { freq: 440, start: 0.12, len: 0.08, decay: 1.4, gain: 0.85 },
+      { freq: 480, start: 0.12, len: 0.08, decay: 1.4, gain: 0.75 },
+      { freq: 440, start: 0.24, len: 0.08, decay: 1.4, gain: 0.85 },
+      { freq: 480, start: 0.24, len: 0.08, decay: 1.4, gain: 0.75 },
+      { freq: 440, start: 0.36, len: 0.08, decay: 1.4, gain: 0.85 },
+      { freq: 480, start: 0.36, len: 0.08, decay: 1.4, gain: 0.75 },
+      { freq: 440, start: 0.90, len: 0.08, decay: 1.4, gain: 0.85 },
+      { freq: 480, start: 0.90, len: 0.08, decay: 1.4, gain: 0.75 },
+      { freq: 440, start: 1.02, len: 0.08, decay: 1.4, gain: 0.85 },
+      { freq: 480, start: 1.02, len: 0.08, decay: 1.4, gain: 0.75 },
+      { freq: 440, start: 1.14, len: 0.08, decay: 1.4, gain: 0.85 },
+      { freq: 480, start: 1.14, len: 0.08, decay: 1.4, gain: 0.75 },
+    ],
+  },
+  urban_pulse: {
+    duration: 2.6,
+    volume: 0.50,
+    intervalMs: 3000,
+    notes: [
+      { freq: 392.00, start: 0.00, len: 0.28, decay: 4.5, gain: 0.86 },
+      { freq: 523.25, start: 0.18, len: 0.28, decay: 4.5, gain: 0.80 },
+      { freq: 659.25, start: 0.36, len: 0.36, decay: 4.0, gain: 0.88 },
+      { freq: 783.99, start: 0.60, len: 0.44, decay: 3.6, gain: 0.90 },
+      { freq: 659.25, start: 1.00, len: 0.28, decay: 4.2, gain: 0.76 },
+      { freq: 783.99, start: 1.22, len: 0.36, decay: 4.0, gain: 0.84 },
+      { freq: 1046.50, start: 1.48, len: 0.72, decay: 3.2, gain: 0.86 },
+    ],
+  },
+  flute_morning: {
+    duration: 3.4,
+    volume: 0.45,
+    intervalMs: 4000,
+    notes: [
+      { freq: 587.33, start: 0.00, len: 0.85, decay: 2.1, gain: 0.78 },
+      { freq: 659.25, start: 0.45, len: 0.70, decay: 2.2, gain: 0.76 },
+      { freq: 783.99, start: 0.88, len: 1.05, decay: 2.0, gain: 0.84 },
+      { freq: 659.25, start: 1.50, len: 0.65, decay: 2.3, gain: 0.72 },
+      { freq: 587.33, start: 1.92, len: 0.75, decay: 2.2, gain: 0.70 },
+      { freq: 493.88, start: 2.40, len: 0.90, decay: 2.2, gain: 0.74 },
     ],
   },
 };
@@ -825,38 +953,23 @@ export function startRingtone({ force = false } = {}) {
 }
 
 export const ARIA_VOICE_OPTIONS = [
-  { id: "jessica", label: "Jessica", hint: "Bright · Warm" },
-  { id: "sarah", label: "Sarah", hint: "Soft · Confident" },
-  { id: "laura", label: "Laura", hint: "Playful · Youthful" },
-  { id: "chandana", label: "Chandana", hint: "Telugu" },
-  { id: "navya", label: "Navya", hint: "Telugu" },
-  { id: "meher", label: "Meher", hint: "Hindi" },
-  { id: "shivani", label: "Shivani", hint: "Hinglish" },
-  { id: "maya", label: "Maya", hint: "Indian EN" },
-  { id: "vidya", label: "Vidya", hint: "Indian EN" },
-  { id: "thendral", label: "Thendral", hint: "Tamil" },
-  { id: "nila", label: "Nila", hint: "Tamil" },
-  { id: "mahnoor", label: "Mahnoor", hint: "Urdu" },
+  { id: "laura", label: "Aria", hint: "Youthful · Warm" },
 ];
 
+const DEFAULT_ARIA_VOICE = "laura";
 const ARIA_VOICE_KEY = "blipout_aria_voice";
 const ARIA_VOICE_EVENT = "blipout:voice-change";
 
 export function getSelectedAriaVoice() {
-  try {
-    const saved = localStorage.getItem(ARIA_VOICE_KEY);
-    if (saved && ARIA_VOICE_OPTIONS.some((v) => v.id === saved)) return saved;
-  } catch { /* ignore */ }
-  return "jessica";
+  return DEFAULT_ARIA_VOICE;
 }
 
-export function setSelectedAriaVoice(id) {
-  const safe = ARIA_VOICE_OPTIONS.some((v) => v.id === id) ? id : "jessica";
+export function setSelectedAriaVoice() {
   try {
-    localStorage.setItem(ARIA_VOICE_KEY, safe);
-    window.dispatchEvent(new CustomEvent(ARIA_VOICE_EVENT, { detail: safe }));
+    localStorage.setItem(ARIA_VOICE_KEY, DEFAULT_ARIA_VOICE);
+    window.dispatchEvent(new CustomEvent(ARIA_VOICE_EVENT, { detail: DEFAULT_ARIA_VOICE }));
   } catch { /* ignore */ }
-  return safe;
+  return DEFAULT_ARIA_VOICE;
 }
 
 export function subscribeAriaVoice(cb) {

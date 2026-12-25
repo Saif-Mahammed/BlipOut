@@ -7,7 +7,7 @@ import { api, errorMessage } from "@/lib/api";
 import { prepareProductImage } from "@/lib/product-image";
 import { Btn } from "@/components/Primitives";
 
-const cls = "h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 outline-none focus:border-slate-400 focus:bg-white";
+const cls = "h-10 w-full rounded-xl border border-[#CFD6D4] bg-[#E8ECEB] px-3 text-sm text-[#22252A] outline-none focus:border-slate-400 focus:bg-[#F7F8F7]";
 const FIELDS = [["name", "Product name", 2], ["brand", "Brand", 1], ["category", "Category", 1], ["unit", "Unit / size", 1], ["barcode", "Barcode", 1], ["price", "Your price ₹", 1], ["mrp", "MRP ₹", 1], ["stock", "Stock qty", 1], ["description", "Description", 2]];
 
 export default function ScanProduct({ storeId, open, onOpenChange, onCreated }) {
@@ -70,11 +70,11 @@ export default function ScanProduct({ storeId, open, onOpenChange, onCreated }) 
           <DialogDescription>One photo of the pack — Blip AI reads name, brand, size, MRP and barcode.</DialogDescription>
         </DialogHeader>
         <button data-testid="scan-capture-btn" onClick={() => input.current.click()} disabled={busy}
-          className="group relative grid aspect-[4/3] w-full place-items-center overflow-hidden rounded-2xl bg-slate-900 text-white">
+          className="group relative grid aspect-[4/3] w-full place-items-center overflow-hidden rounded-2xl bg-[#22252A] text-[#F7F8F7]">
           {photo && <img src={photo} alt="Scanned product" className="absolute inset-0 h-full w-full object-cover opacity-80" />}
-          <span className="pointer-events-none absolute inset-6 rounded-xl border-2 border-dashed border-white/40" />
+          <span className="pointer-events-none absolute inset-6 rounded-xl border-2 border-dashed border-[#F7F8F7]/40" />
           {busy && !f && <span className="scan-line pointer-events-none absolute inset-x-6 h-0.5 bg-indigo-400 shadow-[0_0_16px_4px_rgba(240,154,42,.7)]" />}
-          <span className="relative flex flex-col items-center gap-2 rounded-2xl bg-slate-900/60 px-5 py-3 backdrop-blur">
+          <span className="relative flex flex-col items-center gap-2 rounded-2xl bg-[#22252A]/60 px-5 py-3 backdrop-blur">
             {busy && !f ? <Loader2 className="h-7 w-7 animate-spin" /> : photo ? <RotateCcw className="h-6 w-6" /> : <Camera className="h-7 w-7" />}
             <span className="text-sm font-semibold">{busy && !f ? "Blip AI is reading the pack…" : photo ? "Scan again" : "Tap to open camera"}</span>
           </span>
@@ -86,12 +86,12 @@ export default function ScanProduct({ storeId, open, onOpenChange, onCreated }) 
             <div className="grid grid-cols-2 gap-3">
               {FIELDS.map(([k, label, span]) => (
                 <label key={k} className={span === 2 ? "col-span-2" : ""}>
-                  <span className="mb-1 block text-[11px] font-medium text-slate-500">{label}</span>
+                  <span className="mb-1 block text-[11px] font-medium text-[#6D7578]">{label}</span>
                   <input data-testid={`scan-field-${k}`} value={f[k]} inputMode={["price", "mrp", "stock"].includes(k) ? "decimal" : undefined} onChange={(e) => setF((s) => ({ ...s, [k]: e.target.value }))} className={cls} />
                 </label>
               ))}
-              <label className="col-span-2 flex items-center justify-between rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-700">
-                In stock <Switch data-testid="scan-field-in-stock" checked={f.in_stock} onCheckedChange={(v) => setF((s) => ({ ...s, in_stock: v }))} className="data-[state=checked]:bg-slate-900" />
+              <label className="col-span-2 flex items-center justify-between rounded-xl border border-[#CFD6D4] px-3 py-2 text-sm text-[#353B3E]">
+                In stock <Switch data-testid="scan-field-in-stock" checked={f.in_stock} onCheckedChange={(v) => setF((s) => ({ ...s, in_stock: v }))} className="data-[state=checked]:bg-[#22252A]" />
               </label>
             </div>
             <Btn data-testid="scan-add-btn" disabled={busy || !f.name.trim() || !f.price} onClick={add} className="w-full">{busy ? "Adding…" : "Add to inventory"}</Btn>

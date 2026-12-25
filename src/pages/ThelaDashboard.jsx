@@ -28,7 +28,7 @@ import { pickUser } from "@/lib/normalize";
 import { openRazorpay } from "@/lib/razorpay";
 import { playBeep, registerSpeechRec, startRingtone, stopRingtone } from "@/lib/voiceCall";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Shell, Kpi, Panel, SubTabs, ListSkeleton, when } from "@/components/Dash";
+import { Shell, Kpi, Panel, ListSkeleton, when } from "@/components/Dash";
 import { EmptyState, ErrorState, Img } from "@/components/Primitives";
 import { directionsUrl } from "@/components/Cards";
 import ThelaPin from "@/components/store/ThelaPin";
@@ -155,6 +155,7 @@ export default function ThelaDashboard() {
   });
 
   const [reservations, setReservations] = useState([]);
+  const seenReservationStatusRef = useRef(null);
   const [stopRequests, setStopRequests] = useState([]);
   const [inbox, setInbox] = useState([]);
   const [activeChatCustomer, setActiveChatCustomer] = useState(null);
@@ -167,14 +168,16 @@ export default function ThelaDashboard() {
   const [passModalOpen, setPassModalOpen] = useState(false);
   const [passBusy, setPassBusy] = useState(false);
 
+  const [workspaceError, setWorkspaceError] = useState("");
   const loadWorkspace = useCallback(async () => {
+    setLoadingItems(true);
     try {
       const [statusRes, itemsRes, resRes, stopRes, inboxRes] = await Promise.all([
-        api.thelaStatus().catch(() => null),
-        api.thelaItems().catch(() => []),
-        api.thelaReservations().catch(() => []),
-        api.thelaStopRequests().catch(() => []),
-        api.getThelaInbox().catch(() => []),
+        api.thelaStatus(),
+        api.thelaItems(),
+        api.thelaReservations(),
+        api.thelaStopRequests(),
+        api.getThelaInbox(),
       ]);
       if (statusRes) {
         setStatus(statusRes);
@@ -182,9 +185,14 @@ export default function ThelaDashboard() {
         setAddress(statusRes.address || "");
       }
       setItems(Array.isArray(itemsRes) ? itemsRes : []);
-      setReservations(Array.isArray(resRes) ? resRes : []);
+      const nextReservations = Array.isArray(resRes) ? resRes : [];
+      seenReservationStatusRef.current = new Map(nextReservations.map((row) => [String(row.id), row.status]));
+      setReservations(nextReservations);
       setStopRequests(Array.isArray(stopRes) ? stopRes : Array.isArray(stopRes?.data) ? stopRes.data : []);
       setInbox(Array.isArray(inboxRes) ? inboxRes : Array.isArray(inboxRes?.data) ? inboxRes.data : []);
+      setWorkspaceError("");
+    } catch (err) {
+      setWorkspaceError(errorMessage(err));
     } finally {
       setLoadingItems(false);
     }
@@ -278,6 +286,8 @@ export default function ThelaDashboard() {
         }
         if (resList) {
           const nextRes = Array.isArray(resList) ? resList : Array.isArray(resList?.data) ? resList.data : [];
+          const previousStatuses = seenReservationStatusRef.current;
+          const stockChanged = previousStatuses && nextRes.some((row) => previousStatuses.get(String(row.id)) !== row.status);
           if (seenResIdsRef.current) {
             const freshRes = nextRes.filter((r) => !seenResIdsRef.current.has(r.id));
             if (freshRes.length > 0) {
@@ -286,7 +296,11 @@ export default function ThelaDashboard() {
             }
           }
           seenResIdsRef.current = new Set(nextRes.map((r) => r.id));
+          seenReservationStatusRef.current = new Map(nextRes.map((row) => [String(row.id), row.status]));
           setReservations(nextRes);
+          if (stockChanged) {
+            api.thelaItems().then((nextItems) => setItems(Array.isArray(nextItems) ? nextItems : [])).catch(() => null);
+          }
         }
       });
     }, 5000);
@@ -569,8 +583,14 @@ export default function ThelaDashboard() {
       toast.success("Reservation verified & handed over!");
       setOtpResults([]);
       setOtpInput("");
-      const latest = await api.thelaReservations().catch(() => []);
-      setReservations(Array.isArray(latest) ? latest : []);
+      const [latest, latestItems] = await Promise.all([
+        api.thelaReservations().catch(() => []),
+        api.thelaItems().catch(() => []),
+      ]);
+      const nextReservations = Array.isArray(latest) ? latest : [];
+      seenReservationStatusRef.current = new Map(nextReservations.map((row) => [String(row.id), row.status]));
+      setReservations(nextReservations);
+      setItems(Array.isArray(latestItems) ? latestItems : []);
     } catch (err) {
       toast.error(errorMessage(err));
     } finally {
@@ -627,13 +647,22 @@ export default function ThelaDashboard() {
     }];
   }, [area, items, status?.area, status?.isBroadcasting, status?.lat, status?.lng, user?.id, user?.name]);
 
+  if (workspaceError) {
+    return (
+      <Shell title="Street cart workspace" testid="page-thela">
+        <ErrorState message={workspaceError} onRetry={loadWorkspace} />
+      </Shell>
+    );
+  }
+
   return (
     <Shell
+      glow
       testid="page-thela"
       title={user?.name || "Thela workspace"}
       subtitle={
-        <span className="inline-flex items-center gap-2 text-sm text-slate-500">
-          <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${status?.isBroadcasting ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>
+        <span className="inline-flex flex-wrap items-center gap-2 text-sm text-[#4E5659]">
+          <span className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-semibold ${status?.isBroadcasting ? "bg-[#E8ECEB] text-[#2E7D4F] ring-1 ring-emerald-200" : "bg-[#DDE3E1] text-[#4E5659]"}`}>
             <Radio className="h-3 w-3" />
             {status?.isBroadcasting ? "Live on map" : "Offline"}
           </span>
@@ -645,24 +674,24 @@ export default function ThelaDashboard() {
           <button
             type="button"
             data-testid="thela-go-live-btn"
-            disabled={togglingLive}
+            disabled={togglingLive || !status}
             onClick={handleToggleLive}
-            className={`inline-flex h-11 items-center gap-2 rounded-xl px-4 text-sm font-semibold shadow-card transition disabled:opacity-60 ${
+            className={`inline-flex h-11 items-center gap-2 rounded-xl px-4 text-sm font-semibold shadow-sm transition disabled:opacity-60 ${
               status?.isBroadcasting
-                ? "border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
-                : "bg-[#1C1915] text-[#FAF7F2] hover:bg-[#332D26]"
+                ? "border border-emerald-300 bg-[#E8ECEB] text-emerald-800 hover:bg-emerald-100"
+                : "bg-[#22252A] text-[#F7F8F7] hover:bg-indigo-600"
             }`}
           >
             {togglingLive ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
-              <span className={`h-2.5 w-2.5 rounded-full ${status?.isBroadcasting ? "bg-emerald-500 animate-pulse" : "bg-[#F09A2A]"}`} />
+              <span className={`h-2.5 w-2.5 rounded-full ${status?.isBroadcasting ? "bg-[#2E7D4F] animate-pulse" : "bg-orange-400"}`} />
             )}
             {status?.isBroadcasting ? "Live · Tap to Pause" : "Go Live"}
           </button>
-          <Link to="/account" className="inline-flex h-11 items-center gap-2 rounded-xl border border-[#E5DDD0] bg-white px-4 text-sm font-semibold text-[#1C1915] shadow-card transition hover:border-[#D8CBB8] hover:bg-[#F3EEE6]">
-            <Settings className="h-4 w-4 text-[#7C5E3C]" />
-            Account settings
+          <Link to="/account" className="inline-flex h-11 items-center gap-2 rounded-xl border border-[#CFD6D4] bg-[#F7F8F7] px-4 text-sm font-semibold text-[#22252A] shadow-sm transition hover:border-indigo-200 hover:bg-indigo-50/40">
+            <Settings className="h-4 w-4 text-indigo-600" />
+            Settings
           </Link>
         </div>
       }
@@ -674,9 +703,9 @@ export default function ThelaDashboard() {
       )}
 
       {incomingCallThread && !activeChatCustomer && (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-300 bg-emerald-50 px-4 py-3 shadow-sm">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-300 bg-[#E8ECEB] px-4 py-3 shadow-sm">
           <div className="flex items-center gap-3">
-            <span className="grid h-10 w-10 place-items-center rounded-full bg-emerald-600 text-white">
+            <span className="grid h-10 w-10 place-items-center rounded-full bg-[#2E7D4F] text-[#F7F8F7]">
               <PhoneIncoming className="h-5 w-5 animate-pulse" />
             </span>
             <div>
@@ -687,7 +716,7 @@ export default function ThelaDashboard() {
           <button
             type="button"
             onClick={() => setActiveChatCustomer({ id: incomingCallThread.customer_user_id, name: incomingCallThread.customer_name || "Customer" })}
-            className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white hover:bg-emerald-700"
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#2E7D4F] px-4 text-xs font-semibold text-[#F7F8F7] hover:bg-emerald-700"
           >
             <Phone className="h-3.5 w-3.5" />
             Answer Call
@@ -695,37 +724,22 @@ export default function ThelaDashboard() {
         </div>
       )}
 
-      <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <Kpi label="Active reservations" value={activeReservations.length} hint="Awaiting doorstep OTP" />
-        <Kpi label="Items in stock" value={`${inStockCount} / ${items.length}`} hint="Visible when live" />
-        <Kpi className="col-span-2 sm:col-span-1" label="Location status" value={status?.isBroadcasting ? "Live" : "Offline"} hint={area || "Set area or GPS"} />
-      </div>
-
-      <div className="sticky top-[61px] z-30 -mx-4 mt-6 border-b border-[#E5DDD0] bg-[#FAF7F2]/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-2xl sm:border sm:px-3">
-        <SubTabs
-          prefix="thela-tab"
-          value={tab}
-          onChange={setTab}
-          tabs={[
-            ["reservations", "OTP & Reservations", activeReservations.length],
-            ["stock", "My Cart Stock", items.length],
-            ["messages", "Chat & Calls", inbox.length || null],
-            ["map", "Live Map & Area", null],
-            ["account", "Account", null],
-          ]}
-        />
+      <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <Kpi loading={loadingItems} label="Active reservations" value={activeReservations.length} hint="Awaiting doorstep OTP" />
+        <Kpi loading={loadingItems} label="Items in stock" value={`${inStockCount} / ${items.length}`} hint="Visible when live" />
+        <Kpi className="col-span-2 sm:col-span-1" loading={loadingItems} label="Location status" value={status?.isBroadcasting ? "Live" : "Offline"} hint={area || "Set area or GPS"} />
       </div>
 
       {tab === "reservations" && (
         <div className="mt-6 space-y-5">
           {stopRequests.length > 0 && (
             <Panel title="Nearby Stop Requests" meta={`${stopRequests.length} waiting`}>
-              <div className="divide-y divide-[#EDE6DA]">
+              <div className="divide-y divide-[#CFD6D4]">
                 {stopRequests.map((req) => (
                   <div key={req.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
                     <div>
-                      <p className="text-sm font-semibold text-[#1C1915]">{req.customer_name || "Nearby Customer"} wants you to stop</p>
-                      <p className="text-xs text-[#6B6156]">Requested {when(req.created_at)}</p>
+                      <p className="text-sm font-semibold text-[#22252A]">{req.customer_name || "Nearby Customer"} wants you to stop</p>
+                      <p className="text-xs text-[#6D7578]">Requested {when(req.created_at)}</p>
                     </div>
                     <div className="flex items-center gap-2">
                       {req.customer_lat != null && req.customer_lon != null && (
@@ -733,16 +747,16 @@ export default function ThelaDashboard() {
                           href={directionsUrl(req.customer_lat, req.customer_lon)}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[#D8CBB8] bg-white px-3 text-xs font-semibold text-[#1C1915] hover:bg-[#F3EEE6]"
+                          className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[#BCC5C2] bg-[#F7F8F7] px-3 text-xs font-semibold text-[#22252A] hover:bg-[#DDE3E1]"
                         >
-                          <MapPin className="h-3.5 w-3.5 text-[#7C5E3C]" />
+                          <MapPin className="h-3.5 w-3.5 text-[#4E5659]" />
                           Directions
                         </a>
                       )}
                       <button
                         type="button"
                         onClick={() => handleAcknowledgeStop(req.id)}
-                        className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#1C1915] px-3.5 text-xs font-semibold text-[#FAF7F2] hover:bg-[#332D26]"
+                        className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#22252A] px-3.5 text-xs font-semibold text-[#E8ECEB] hover:bg-[#2E333A]"
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" />
                         Got it
@@ -766,10 +780,10 @@ export default function ThelaDashboard() {
                     value={otpInput}
                     onChange={(e) => setOtpInput(e.target.value.replace(/[^\d]/g, ""))}
                     placeholder="Enter 4-digit OTP"
-                    className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50 pl-11 pr-4 text-center text-lg font-semibold tracking-[0.35em] text-slate-900 outline-none placeholder:text-sm placeholder:font-medium placeholder:tracking-normal focus:border-slate-900"
+                    className="h-12 w-full rounded-xl border border-[#CFD6D4] bg-[#E8ECEB] pl-11 pr-4 text-center text-lg font-semibold tracking-[0.35em] text-[#22252A] outline-none placeholder:text-sm placeholder:font-medium placeholder:tracking-normal focus:border-slate-900"
                   />
                 </div>
-                <button type="submit" disabled={otpBusy} className="inline-flex h-12 items-center justify-center rounded-xl bg-slate-900 px-6 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60">
+                <button type="submit" disabled={otpBusy} className="inline-flex h-12 items-center justify-center rounded-xl bg-[#22252A] px-6 text-sm font-semibold text-[#F7F8F7] hover:bg-slate-800 disabled:opacity-60">
                   {otpBusy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
                   Check OTP
                 </button>
@@ -778,18 +792,18 @@ export default function ThelaDashboard() {
               {otpResults.length > 0 && (
                 <div className="mt-4 space-y-3">
                   {otpResults.map((res) => (
-                    <div key={res.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
+                    <div key={res.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#CFD6D4] bg-[#E8ECEB]/70 p-4">
                       <div>
-                        <p className="text-base font-semibold text-slate-900">{res.quantity} {res.item_unit} × {res.item_name}</p>
-                        <p className="mt-0.5 text-sm text-slate-600">
-                          Customer: <span className="font-semibold text-slate-900">{res.customer_name || "Customer"}</span>
+                        <p className="text-base font-semibold text-[#22252A]">{res.quantity} {res.item_unit} × {res.item_name}</p>
+                        <p className="mt-0.5 text-sm text-[#4E5659]">
+                          Customer: <span className="font-semibold text-[#22252A]">{res.customer_name || "Customer"}</span>
                           {res.customer_phone ? ` · ${res.customer_phone}` : ""}
                         </p>
                         <p className="mt-1 text-xs font-medium text-emerald-800">
                           ₹{Math.round(Number(res.reservation_fee_paise || 100) / 100)} BlipOut fee paid · Collect ₹{((Number(res.item_price_paise || 0) * Number(res.quantity || 1)) / 100).toLocaleString("en-IN")} at door
                         </p>
                       </div>
-                      <button type="button" onClick={() => handleConfirmHandover(res.id)} disabled={otpBusy} className="inline-flex h-11 items-center gap-2 rounded-xl bg-emerald-600 px-5 text-sm font-semibold text-white hover:bg-emerald-700">
+                      <button type="button" onClick={() => handleConfirmHandover(res.id)} disabled={otpBusy} className="inline-flex h-11 items-center gap-2 rounded-xl bg-[#2E7D4F] px-5 text-sm font-semibold text-[#F7F8F7] hover:bg-emerald-700">
                         <CheckCircle2 className="h-4 w-4" />Confirm &amp; Handover
                       </button>
                     </div>
@@ -809,12 +823,12 @@ export default function ThelaDashboard() {
                 {reservations.map((res) => (
                   <div key={res.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
                     <div>
-                      <p className="font-semibold text-slate-900">{res.quantity} {res.item_unit} × {res.item_name}</p>
-                      <p className="mt-0.5 text-sm text-slate-500">
+                      <p className="font-semibold text-[#22252A]">{res.quantity} {res.item_unit} × {res.item_name}</p>
+                      <p className="mt-0.5 text-sm text-[#6D7578]">
                         {res.customer_name || "Customer"} · Collect ₹{((Number(res.item_price_paise || 0) * Number(res.quantity || 1)) / 100).toLocaleString("en-IN")} · {when(res.created_at)}
                       </p>
                     </div>
-                    <span className={`rounded-full px-3 py-1 text-xs font-semibold uppercase ${res.status === "fulfilled" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>
+                    <span className={`rounded-full px-3 py-1 text-xs font-semibold uppercase ${res.status === "fulfilled" ? "bg-[#E8ECEB] text-[#2E7D4F]" : "bg-[#FDF3DC] text-amber-700"}`}>
                       {res.status}
                     </span>
                   </div>
@@ -837,14 +851,14 @@ export default function ThelaDashboard() {
                   className={`inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
                     voiceListeningTarget === "new"
                       ? "border-rose-300 bg-rose-50 text-rose-700"
-                      : "border-[#D8CBB8] bg-[#FAF7F2] text-[#1C1915] hover:bg-[#F3EEE6]"
+                      : "border-[#BCC5C2] bg-[#E8ECEB] text-[#22252A] hover:bg-[#DDE3E1]"
                   }`}
                 >
-                  {voiceListeningTarget === "new" ? <MicOff className="h-3.5 w-3.5 animate-pulse" /> : <Mic className="h-3.5 w-3.5 text-[#7C5E3C]" />}
+                  {voiceListeningTarget === "new" ? <MicOff className="h-3.5 w-3.5 animate-pulse" /> : <Mic className="h-3.5 w-3.5 text-[#4E5659]" />}
                   <span>{voiceListeningTarget === "new" ? "Listening…" : "Voice Auto-Fill"}</span>
                 </button>
-                <label className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full border border-[#D8CBB8] bg-[#FAF7F2] px-3.5 py-1.5 text-xs font-semibold text-[#1C1915] hover:bg-[#F3EEE6]">
-                  {scanningPhoto ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Camera className="h-3.5 w-3.5 text-[#7C5E3C]" />}
+                <label className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full border border-[#BCC5C2] bg-[#E8ECEB] px-3.5 py-1.5 text-xs font-semibold text-[#22252A] hover:bg-[#DDE3E1]">
+                  {scanningPhoto ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Camera className="h-3.5 w-3.5 text-[#4E5659]" />}
                   <span>{scanningPhoto ? "AI Reading Photo…" : "AI Photo Auto-Fill"}</span>
                   <Sparkles className="h-3 w-3 text-[#C2620C]" />
                   <input type="file" accept="image/*" capture="environment" className="hidden" onChange={handlePhotoScan} />
@@ -858,7 +872,7 @@ export default function ThelaDashboard() {
                 value={newItem.name}
                 onChange={(e) => setNewItem((p) => ({ ...p, name: e.target.value }))}
                 placeholder="Item name (e.g. Fresh Tomatoes)"
-                className="h-11 rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none focus:border-slate-900 sm:col-span-2"
+                className="h-11 rounded-xl border border-[#CFD6D4] bg-[#F7F8F7] px-3.5 text-sm text-[#22252A] outline-none focus:border-slate-900 sm:col-span-2"
               />
               <input
                 type="number"
@@ -867,7 +881,7 @@ export default function ThelaDashboard() {
                 value={newItem.priceRupees}
                 onChange={(e) => setNewItem((p) => ({ ...p, priceRupees: e.target.value }))}
                 placeholder="Price (₹)"
-                className="h-11 rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none focus:border-slate-900"
+                className="h-11 rounded-xl border border-[#CFD6D4] bg-[#F7F8F7] px-3.5 text-sm text-[#22252A] outline-none focus:border-slate-900"
               />
               <div className="flex gap-2">
                 <input
@@ -876,20 +890,21 @@ export default function ThelaDashboard() {
                   value={newItem.stockQty}
                   onChange={(e) => setNewItem((p) => ({ ...p, stockQty: e.target.value }))}
                   placeholder="Qty"
-                  className="h-11 w-24 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none focus:border-slate-900"
+                  className="h-11 w-24 rounded-xl border border-[#CFD6D4] bg-[#F7F8F7] px-3 text-sm text-[#22252A] outline-none focus:border-slate-900"
                 />
-                <select value={newItem.unit} onChange={(e) => setNewItem((p) => ({ ...p, unit: e.target.value }))} className="h-11 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none focus:border-slate-900">
+                <select value={newItem.unit} onChange={(e) => setNewItem((p) => ({ ...p, unit: e.target.value }))} className="h-11 flex-1 rounded-xl border border-[#CFD6D4] bg-[#F7F8F7] px-3 text-sm text-[#22252A] outline-none focus:border-slate-900">
                   {UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
                 </select>
               </div>
-              <button type="submit" disabled={addingItem} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 sm:col-span-2 lg:col-span-4">
+              <button type="submit" disabled={addingItem} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#22252A] px-5 text-sm font-semibold text-[#F7F8F7] hover:bg-slate-800 disabled:opacity-60 sm:col-span-2 lg:col-span-4">
                 {addingItem ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
                 Add Item to Cart
               </button>
             </form>
           </Panel>
 
-          <Panel title="Current Stock" meta={`${items.length} item${items.length === 1 ? "" : "s"}`}>
+          <Panel title="Available Stock" meta={`${items.length} item${items.length === 1 ? "" : "s"}`}>
+            <p className="px-5 pt-4 text-sm text-[#4E5659]">Confirmed reservations are held out of available stock. Handoff updates the reservation status without deducting the same items twice.</p>
             {loadingItems ? (
               <ListSkeleton rows={3} h="h-20" />
             ) : items.length === 0 ? (
@@ -903,18 +918,18 @@ export default function ThelaDashboard() {
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <Img src={item.imageUrl || item.image_url || item.image} name={item.name} className="h-14 w-14 shrink-0 rounded-xl" />
                       <div className="min-w-0 flex-1">
-                        <p className="font-semibold text-slate-900">{item.name}</p>
-                        <p className="mt-0.5 text-sm text-slate-500">
+                        <p className="font-semibold text-[#22252A]">{item.name}</p>
+                        <p className="mt-0.5 text-sm text-[#6D7578]">
                           ₹{Number(item.priceRupees || 0).toLocaleString("en-IN")} / {item.unit} ·{" "}
-                          <span className={item.stockQty > 0 ? "font-semibold text-emerald-700" : "font-semibold text-rose-600"}>
+                          <span className={item.stockQty > 0 ? "font-semibold text-[#2E7D4F]" : "font-semibold text-rose-600"}>
                             {item.stockQty > 0 ? `${item.stockQty} ${item.unit} left` : "Out of stock"}
                           </span>
                         </p>
                       </div>
                       <div className="flex items-center gap-2">
-                        <button type="button" onClick={() => handleAdjustStock(item, -1)} className="grid h-11 w-11 place-items-center rounded-xl border border-[#D8CBB8] bg-white text-[#1C1915] hover:bg-[#F3EEE6]" aria-label="Decrease stock"><Minus className="h-4 w-4" /></button>
-                        <span className="min-w-8 text-center text-sm font-bold tabular-nums text-[#1C1915]">{item.stockQty}</span>
-                        <button type="button" onClick={() => handleAdjustStock(item, 1)} className="grid h-11 w-11 place-items-center rounded-xl border border-[#D8CBB8] bg-white text-[#1C1915] hover:bg-[#F3EEE6]" aria-label="Increase stock"><Plus className="h-4 w-4" /></button>
+                        <button type="button" onClick={() => handleAdjustStock(item, -1)} className="grid h-11 w-11 place-items-center rounded-xl border border-[#BCC5C2] bg-[#F7F8F7] text-[#22252A] hover:bg-[#DDE3E1]" aria-label="Decrease stock"><Minus className="h-4 w-4" /></button>
+                        <span className="min-w-8 text-center text-sm font-bold tabular-nums text-[#22252A]">{item.stockQty}</span>
+                        <button type="button" onClick={() => handleAdjustStock(item, 1)} className="grid h-11 w-11 place-items-center rounded-xl border border-[#BCC5C2] bg-[#F7F8F7] text-[#22252A] hover:bg-[#DDE3E1]" aria-label="Increase stock"><Plus className="h-4 w-4" /></button>
                         <button
                           type="button"
                           onClick={() => setEditingItem({
@@ -926,19 +941,19 @@ export default function ThelaDashboard() {
                             category: item.category || "Vegetables",
                             description: item.description || "",
                           })}
-                          className="ml-1 grid h-11 w-11 place-items-center rounded-xl border border-[#D8CBB8] bg-white text-[#1C1915] hover:bg-[#F3EEE6]"
+                          className="ml-1 grid h-11 w-11 place-items-center rounded-xl border border-[#BCC5C2] bg-[#F7F8F7] text-[#22252A] hover:bg-[#DDE3E1]"
                           aria-label="Edit item"
                         >
                           <Pencil className="h-4 w-4" />
                         </button>
-                        <button type="button" onClick={() => handleDeleteItem(item.id)} className="grid h-11 w-11 place-items-center rounded-xl border border-rose-200 bg-white text-rose-600 hover:bg-rose-50" aria-label="Delete item"><Trash2 className="h-4 w-4" /></button>
+                        <button type="button" onClick={() => handleDeleteItem(item.id)} className="grid h-11 w-11 place-items-center rounded-xl border border-rose-200 bg-[#F7F8F7] text-rose-600 hover:bg-rose-50" aria-label="Delete item"><Trash2 className="h-4 w-4" /></button>
                       </div>
                     </div>
 
                     {editingItem?.id === item.id && (
-                      <form onSubmit={handleSaveEditItem} className="mt-3 grid gap-2.5 rounded-2xl border border-[#E5DDD0] bg-[#FAF7F2] p-3.5 sm:grid-cols-2 lg:grid-cols-4">
+                      <form onSubmit={handleSaveEditItem} className="mt-3 grid gap-2.5 rounded-2xl border border-[#CFD6D4] bg-[#E8ECEB] p-3.5 sm:grid-cols-2 lg:grid-cols-4">
                         <div className="flex items-center justify-between sm:col-span-2 lg:col-span-4">
-                          <span className="text-xs font-semibold text-[#6B6156]">Edit cart item</span>
+                          <span className="text-xs font-semibold text-[#6D7578]">Edit cart item</span>
                           <div className="flex items-center gap-2">
                             <button
                               type="button"
@@ -946,13 +961,13 @@ export default function ThelaDashboard() {
                               className={`inline-flex h-8 items-center gap-1 rounded-full border px-3 text-xs font-semibold ${
                                 voiceListeningTarget === "edit"
                                   ? "border-rose-300 bg-rose-50 text-rose-700"
-                                  : "border-[#D8CBB8] bg-white text-[#1C1915] hover:bg-[#F3EEE6]"
+                                  : "border-[#BCC5C2] bg-[#F7F8F7] text-[#22252A] hover:bg-[#DDE3E1]"
                               }`}
                             >
-                              <Mic className="h-3 w-3 text-[#7C5E3C]" />
+                              <Mic className="h-3 w-3 text-[#4E5659]" />
                               {voiceListeningTarget === "edit" ? "Listening…" : "Voice Fill"}
                             </button>
-                            <button type="button" onClick={() => setEditingItem(null)} className="grid h-8 w-8 place-items-center rounded-full hover:bg-[#E5DDD0]" aria-label="Close edit">
+                            <button type="button" onClick={() => setEditingItem(null)} className="grid h-8 w-8 place-items-center rounded-full hover:bg-[#CFD6D4]" aria-label="Close edit">
                               <X className="h-4 w-4" />
                             </button>
                           </div>
@@ -962,7 +977,7 @@ export default function ThelaDashboard() {
                           value={editingItem.name}
                           onChange={(e) => setEditingItem((p) => ({ ...p, name: e.target.value }))}
                           placeholder="Item name"
-                          className="h-10 rounded-xl border border-[#D8CBB8] bg-white px-3 text-sm text-[#1C1915] outline-none focus:border-[#7C5E3C] sm:col-span-2"
+                          className="h-10 rounded-xl border border-[#BCC5C2] bg-[#F7F8F7] px-3 text-sm text-[#22252A] outline-none focus:border-[#4E5659] sm:col-span-2"
                         />
                         <input
                           type="number"
@@ -971,7 +986,7 @@ export default function ThelaDashboard() {
                           value={editingItem.priceRupees}
                           onChange={(e) => setEditingItem((p) => ({ ...p, priceRupees: e.target.value }))}
                           placeholder="Price (₹)"
-                          className="h-10 rounded-xl border border-[#D8CBB8] bg-white px-3 text-sm text-[#1C1915] outline-none focus:border-[#7C5E3C]"
+                          className="h-10 rounded-xl border border-[#BCC5C2] bg-[#F7F8F7] px-3 text-sm text-[#22252A] outline-none focus:border-[#4E5659]"
                         />
                         <div className="flex gap-2">
                           <input
@@ -980,12 +995,12 @@ export default function ThelaDashboard() {
                             value={editingItem.stockQty}
                             onChange={(e) => setEditingItem((p) => ({ ...p, stockQty: e.target.value }))}
                             placeholder="Qty"
-                            className="h-10 w-20 rounded-xl border border-[#D8CBB8] bg-white px-2.5 text-sm text-[#1C1915] outline-none focus:border-[#7C5E3C]"
+                            className="h-10 w-20 rounded-xl border border-[#BCC5C2] bg-[#F7F8F7] px-2.5 text-sm text-[#22252A] outline-none focus:border-[#4E5659]"
                           />
                           <select
                             value={editingItem.unit}
                             onChange={(e) => setEditingItem((p) => ({ ...p, unit: e.target.value }))}
-                            className="h-10 flex-1 rounded-xl border border-[#D8CBB8] bg-white px-2.5 text-sm text-[#1C1915] outline-none focus:border-[#7C5E3C]"
+                            className="h-10 flex-1 rounded-xl border border-[#BCC5C2] bg-[#F7F8F7] px-2.5 text-sm text-[#22252A] outline-none focus:border-[#4E5659]"
                           >
                             {UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
                           </select>
@@ -993,7 +1008,7 @@ export default function ThelaDashboard() {
                         <select
                           value={editingItem.category}
                           onChange={(e) => setEditingItem((p) => ({ ...p, category: e.target.value }))}
-                          className="h-10 rounded-xl border border-[#D8CBB8] bg-white px-3 text-sm text-[#1C1915] outline-none focus:border-[#7C5E3C]"
+                          className="h-10 rounded-xl border border-[#BCC5C2] bg-[#F7F8F7] px-3 text-sm text-[#22252A] outline-none focus:border-[#4E5659]"
                         >
                           {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
                         </select>
@@ -1002,12 +1017,12 @@ export default function ThelaDashboard() {
                           value={editingItem.description}
                           onChange={(e) => setEditingItem((p) => ({ ...p, description: e.target.value }))}
                           placeholder="Short note (optional)"
-                          className="h-10 rounded-xl border border-[#D8CBB8] bg-white px-3 text-sm text-[#1C1915] outline-none focus:border-[#7C5E3C] sm:col-span-2"
+                          className="h-10 rounded-xl border border-[#BCC5C2] bg-[#F7F8F7] px-3 text-sm text-[#22252A] outline-none focus:border-[#4E5659] sm:col-span-2"
                         />
                         <button
                           type="submit"
                           disabled={savingEdit}
-                          className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[#1C1915] px-4 text-xs font-semibold text-[#FAF7F2] hover:bg-[#332D26] disabled:opacity-60"
+                          className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[#22252A] px-4 text-xs font-semibold text-[#E8ECEB] hover:bg-[#2E333A] disabled:opacity-60"
                         >
                           {savingEdit ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
                           Save Changes
@@ -1036,11 +1051,11 @@ export default function ThelaDashboard() {
               <form onSubmit={handleSaveArea} className="mt-5 grid gap-3 border-t border-slate-100 pt-5 sm:grid-cols-2">
                 <div className="relative">
                   <MapPin className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                  <input type="text" value={area} onChange={(e) => setArea(e.target.value)} placeholder="Area / Locality (e.g. Main Market)" className="h-11 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-3.5 text-sm outline-none focus:border-slate-900" />
+                  <input type="text" value={area} onChange={(e) => setArea(e.target.value)} placeholder="Area / Locality (e.g. Main Market)" className="h-11 w-full rounded-xl border border-[#CFD6D4] bg-[#F7F8F7] pl-10 pr-3.5 text-sm outline-none focus:border-slate-900" />
                 </div>
                 <div className="flex flex-col gap-2 sm:flex-row">
-                  <input type="text" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Street / Landmark" className="h-11 flex-1 rounded-xl border border-[#D8CBB8] bg-white px-3.5 text-sm outline-none focus:border-[#7C5E3C]" />
-                  <button type="submit" disabled={savingArea} className="h-11 rounded-xl bg-[#1C1915] px-5 text-sm font-semibold text-[#FAF7F2] hover:bg-[#332D26] disabled:opacity-60">
+                  <input type="text" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Street / Landmark" className="h-11 flex-1 rounded-xl border border-[#BCC5C2] bg-[#F7F8F7] px-3.5 text-sm outline-none focus:border-[#4E5659]" />
+                  <button type="submit" disabled={savingArea} className="h-11 rounded-xl bg-[#22252A] px-5 text-sm font-semibold text-[#E8ECEB] hover:bg-[#2E333A] disabled:opacity-60">
                     {savingArea ? "Saving…" : "Save Area"}
                   </button>
                 </div>
@@ -1060,8 +1075,8 @@ export default function ThelaDashboard() {
                 {inbox.map((thread) => (
                   <div key={thread.customer_user_id} className="flex items-center justify-between gap-3 px-5 py-3.5">
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-slate-900">{thread.customer_name || "Customer"}</p>
-                      <p className="truncate text-xs text-slate-500">
+                      <p className="truncate text-sm font-semibold text-[#22252A]">{thread.customer_name || "Customer"}</p>
+                      <p className="truncate text-xs text-[#6D7578]">
                         {thread.message_text || (thread.message_type?.startsWith("call_") ? "Voice call activity" : "New message")}
                         {thread.created_at ? ` · ${when(thread.created_at)}` : ""}
                       </p>
@@ -1069,7 +1084,7 @@ export default function ThelaDashboard() {
                     <button
                       type="button"
                       onClick={() => setActiveChatCustomer({ id: thread.customer_user_id, name: thread.customer_name || "Customer" })}
-                      className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-slate-800"
+                      className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-[#22252A] px-4 text-xs font-semibold text-[#F7F8F7] hover:bg-slate-800"
                     >
                       <MessageSquare className="h-3.5 w-3.5" />
                       <Phone className="h-3.5 w-3.5" />
@@ -1092,9 +1107,9 @@ export default function ThelaDashboard() {
                 value={cartName}
                 onChange={(e) => setCartName(e.target.value)}
                 placeholder="Your street cart name"
-                className="h-11 w-full shrink-0 rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none focus:border-slate-900 sm:flex-1"
+                className="h-11 w-full shrink-0 rounded-xl border border-[#CFD6D4] bg-[#F7F8F7] px-3.5 text-sm text-[#22252A] outline-none focus:border-slate-900 sm:flex-1"
               />
-              <button type="submit" disabled={savingName || cartName.trim().length < 2} className="h-11 rounded-xl bg-slate-900 px-5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50">
+              <button type="submit" disabled={savingName || cartName.trim().length < 2} className="h-11 rounded-xl bg-[#22252A] px-5 text-sm font-semibold text-[#F7F8F7] hover:bg-slate-800 disabled:opacity-50">
                 {savingName ? "Saving…" : "Save Name"}
               </button>
             </form>
@@ -1112,10 +1127,10 @@ export default function ThelaDashboard() {
       />
 
       <Dialog open={passModalOpen} onOpenChange={setPassModalOpen}>
-        <DialogContent className="max-w-sm rounded-2xl border-[#E5DDD0] bg-[#FAF7F2]">
+        <DialogContent className="max-w-sm rounded-2xl border-[#CFD6D4] bg-[#E8ECEB]">
           <DialogHeader>
-            <DialogTitle className="text-[#1C1915]">Go Live for 24 Hours · ₹5</DialogTitle>
-            <DialogDescription className="text-[#6B6156]">
+            <DialogTitle className="text-[#22252A]">Go Live for 24 Hours · ₹5</DialogTitle>
+            <DialogDescription className="text-[#6D7578]">
               Pay the ₹5 daily pass to show your street cart on the customer map for the next 24 hours.
             </DialogDescription>
           </DialogHeader>
@@ -1124,7 +1139,7 @@ export default function ThelaDashboard() {
               type="button"
               disabled={passBusy}
               onClick={() => handlePayDailyPass("razorpay")}
-              className="flex h-12 w-full items-center justify-center rounded-xl bg-[#1C1915] px-4 text-sm font-semibold text-[#FAF7F2] hover:bg-[#332D26] disabled:opacity-60"
+              className="flex h-12 w-full items-center justify-center rounded-xl bg-[#22252A] px-4 text-sm font-semibold text-[#E8ECEB] hover:bg-[#2E333A] disabled:opacity-60"
             >
               {passBusy ? "Opening payment…" : "Pay ₹5 with Razorpay"}
             </button>
@@ -1132,7 +1147,7 @@ export default function ThelaDashboard() {
               type="button"
               disabled={passBusy}
               onClick={() => handlePayDailyPass("wallet")}
-              className="flex h-12 w-full items-center justify-center rounded-xl border border-[#D8CBB8] bg-white px-4 text-sm font-semibold text-[#1C1915] hover:bg-[#F3EEE6] disabled:opacity-60"
+              className="flex h-12 w-full items-center justify-center rounded-xl border border-[#BCC5C2] bg-[#F7F8F7] px-4 text-sm font-semibold text-[#22252A] hover:bg-[#DDE3E1] disabled:opacity-60"
             >
               Pay ₹5 from BlipOut Wallet
             </button>

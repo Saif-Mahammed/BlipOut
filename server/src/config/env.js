@@ -32,9 +32,34 @@ if (!envLoaded) {
   dotenv.config();
 }
 
+const readRevisionFile = () => {
+  try {
+    const candidates = [
+      path.join(serverRoot, "..", "REVISION"),
+      path.join(process.cwd(), "REVISION"),
+    ];
+    for (const file of candidates) {
+      if (fs.existsSync(file)) {
+        const value = fs.readFileSync(file, "utf8").trim();
+        if (value) return value;
+      }
+    }
+  } catch {
+    return "";
+  }
+  return "";
+};
+
 export const env = {
   nodeEnv: process.env.NODE_ENV || "development",
   appVersion: process.env.npm_package_version || "0.0.0",
+  appRevision:
+    process.env.APP_REVISION ||
+    process.env.BUILD_REVISION ||
+    process.env.GIT_COMMIT ||
+    readRevisionFile() ||
+    "unknown",
+  whatsappOtpRequired: process.env.WHATSAPP_OTP_REQUIRED === "true",
   host: process.env.HOST || "0.0.0.0",
   port: Number(process.env.PORT || 4000),
   appUrl: process.env.APP_URL || "http://localhost:5173",

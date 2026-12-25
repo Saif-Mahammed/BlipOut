@@ -17,15 +17,18 @@ import { processAiTicketResolutions } from "./ai-ticket-resolution-service.js";
 import { anonymizeUserProfile } from "./profile-service.js";
 import { sendOperationsAlert } from "./alert-service.js";
 import { notifyDisputeCreatedToTelegram } from "./telegram-support-service.js";
+import { processExpiredThelaReservations } from "./thela-inventory-service.js";
 
 const JOB_INTERVAL_MS = 30 * 60 * 1000;
 const WATCHDOG_INTERVAL_MS = 10 * 60 * 1000;
 const AUTO_CANCEL_INTERVAL_MS = 2 * 60 * 1000;
 const PROTECTION_INTERVAL_MS = 2 * 60 * 1000;
+const THELA_RESERVATION_EXPIRY_INTERVAL_MS = 60 * 1000;
 let jobTimer = null;
 let watchdogTimer = null;
 let autoCancelTimer = null;
 let protectionTimer = null;
+let thelaReservationTimer = null;
 
 function envMinutes(name, fallback, { min = 1, max = 1440 } = {}) {
   const value = Number(process.env[name]);
@@ -44,6 +47,22 @@ export const UNRESOLVED_ORDER_TICKET_GUARD_SQL = `not exists (
 function runWatchdogSafely() {
   runOperationsWatchdogOnce().catch((error) => {
     console.error("[operations-watchdog:error]", error?.code || "WATCHDOG_FAILED", error?.message || "Watchdog failed.");
+  });
+}
+
+function runThelaReservationExpirySafely() {
+  processExpiredThelaReservations().then((result) => {
+    if (result.reservations) console.info("[thela-inventory] expired reservations released", result);
+  }).catch((error) => {
+    console.error("[thela-inventory:error]", error?.code || "THELA_EXPIRY_FAILED", error?.message || error);
+    recordOperationsIncident({
+      source: "thela_inventory",
+      severity: "high",
+      code: error?.code || "THELA_EXPIRY_FAILED",
+      title: "Expired street cart reservations could not release stock",
+      summary: error?.message || "The street cart reservation expiry job failed.",
+      details: {},
+    }).catch(() => {});
   });
 }
 
@@ -682,6 +701,12 @@ export function getWatchdogStatus() {
 }
 
 export function startBackgroundJobRunner() {
+  if (!thelaReservationTimer) {
+    thelaReservationTimer = setInterval(runThelaReservationExpirySafely, THELA_RESERVATION_EXPIRY_INTERVAL_MS);
+    thelaReservationTimer.unref?.();
+    runThelaReservationExpirySafely();
+  }
+
   if (!jobTimer) {
     jobTimer = setInterval(() => {
       runBackgroundJobsOnce().catch((error) => {
@@ -726,6 +751,10 @@ export function startBackgroundJobRunner() {
 }
 
 export function stopBackgroundJobRunner() {
+  if (thelaReservationTimer) {
+    clearInterval(thelaReservationTimer);
+    thelaReservationTimer = null;
+  }
   if (jobTimer) {
     clearInterval(jobTimer);
     jobTimer = null;

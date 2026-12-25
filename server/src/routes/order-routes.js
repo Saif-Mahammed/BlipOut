@@ -18,6 +18,9 @@ import { withTransaction } from "../db/transaction.js";
 import { requireRole } from "../middleware/require-role.js";
 import { createRateLimiter } from "../middleware/rate-limit.js";
 import { AppError } from "../utils/app-error.js";
+import { assertAssignedDeliveryOrder, assignStoreDeliveryPartner } from "../services/delivery-partner-service.js";
+import { updateOrderStatus } from "../services/order-service.js";
+import { getDeliveryTracking, recordDeliveryLocation } from "../services/delivery-tracking-service.js";
 import { validate } from "../middleware/validate.js";
 import {
   addOrderCommentSchema,
@@ -45,26 +48,21 @@ router.use((req, res, next) => {
 
 router.post("/:orderId/tickets", requireRole(ROLES.CUSTOMER), asyncHandler(postOrderTicket));
 
-const retiredDeliveryEndpoint = (_req, res) => res.status(410).json({
-  success: false,
-  error: {
-    code: "DELIVERY_OPERATIONS_RETIRED",
-    message: "BlipOut does not assign, track, or verify deliveries. Contact the store directly.",
-  },
-});
-
-router.use((req, res, next) => {
+router.param("orderId", asyncHandler(async (req, res, next) => {
   if (req.auth?.profile?.default_role === ROLES.LOCAL_MOBILITY_PROVIDER) {
-    return retiredDeliveryEndpoint(req, res);
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(req.params.orderId)) {
+      throw new AppError("Invalid order ID.", 400, "INVALID_ORDER_ID");
+    }
+    req.deliveryOrder = await assertAssignedDeliveryOrder({ query }, { userId: req.auth.profile.id, orderId: req.params.orderId });
+    if (req.method !== "GET" && /photo|proof/.test(req.path)
+      && !["ready_for_pickup", "store_handoff", "out_for_delivery"].includes(req.deliveryOrder.status)) {
+      throw new AppError("Proofs can only be added to an active delivery.", 409, "DELIVERY_NOT_READY");
+    }
   }
-  if (/\/(partner-location|pickup-photo|dropoff-photo|proofs)$/.test(req.path)
-    || /\/proof-of-provision\/(pickup|delivery)$/.test(req.path)) {
-    return retiredDeliveryEndpoint(req, res);
-  }
-  return next();
-});
+  next();
+}));
 
-router.get("/", requireRole(ROLES.CUSTOMER, ROLES.STORE_OWNER, ROLES.ADMIN), asyncHandler(getOrders));
+router.get("/", requireRole(ROLES.CUSTOMER, ROLES.STORE_OWNER, ROLES.LOCAL_MOBILITY_PROVIDER, ROLES.ADMIN), asyncHandler(getOrders));
 router.post("/checkout", requireRole(ROLES.CUSTOMER, ROLES.ADMIN), asyncHandler(async (req, res) => {
   const checkout = await createMultiStoreWalletOrders({
     actor: req.auth,
@@ -104,42 +102,27 @@ router.post(
   validate({ body: placeOrderSchema }),
   asyncHandler(previewOrderTotals),
 );
-router.get("/:orderId/invoice", asyncHandler(getOrderInvoice));
+router.get("/:orderId/invoice", requireRole(ROLES.CUSTOMER, ROLES.STORE_OWNER, ROLES.ADMIN), asyncHandler(getOrderInvoice));
 router.post(
   "/:orderId/reorder",
   requireRole(ROLES.CUSTOMER, ROLES.ADMIN),
   asyncHandler(reorderOrder),
 );
-router.get("/:orderId", requireRole(ROLES.CUSTOMER, ROLES.STORE_OWNER, ROLES.ADMIN), asyncHandler(getOrderDetails));
-router.get("/:orderId/tracking", requireRole(ROLES.CUSTOMER, ROLES.STORE_OWNER, ROLES.ADMIN), asyncHandler(async (req, res) => {
-  const { rows } = await query(
-    `
-      select
-        o.id,
-        o.order_number,
-        o.status,
-        o.created_at,
-        o.updated_at,
-        o.fulfillment_type,
-        s.self_delivery_enabled
-      from orders o
-      join stores s on s.id=o.store_id
-      where o.id=$1
-        and (o.user_id=$2 or $3::boolean)
-    `,
-    [req.params.orderId, req.auth.profile.id, req.auth.profile.default_role === ROLES.ADMIN],
-  );
-  const order = rows[0] || null;
-  res.json({ success: true, data: order ? {
-    id: order.id,
-    order_number: order.order_number,
-    status: order.status,
-    fulfillment_type: order.fulfillment_type,
-    tracking_available: false,
-    delivery_contact: order.fulfillment_type === "store_delivery" && order.self_delivery_enabled
-      ? "Contact the store directly for delivery arrangements."
-      : null,
-  } : null });
+router.get("/:orderId", requireRole(ROLES.CUSTOMER, ROLES.STORE_OWNER, ROLES.LOCAL_MOBILITY_PROVIDER, ROLES.ADMIN), asyncHandler(getOrderDetails));
+router.get("/:orderId/tracking", requireRole(ROLES.CUSTOMER, ROLES.STORE_OWNER, ROLES.LOCAL_MOBILITY_PROVIDER, ROLES.ADMIN), asyncHandler(async (req, res) => {
+  const data = await getDeliveryTracking({ query }, { actor: req.auth, orderId: req.params.orderId });
+  res.json({ success: true, data });
+}));
+router.post("/:orderId/partner-location", requireRole(ROLES.LOCAL_MOBILITY_PROVIDER),
+  createRateLimiter({ prefix: "delivery-location", max: 30, windowMs: 60000, keyBy: "user", requireRedis: process.env.NODE_ENV === "production" }),
+  asyncHandler(async (req, res) => {
+    const data = await withTransaction((client) => recordDeliveryLocation(client, { actor: req.auth,
+      orderId: req.params.orderId, latitude: req.body?.lat, longitude: req.body?.lng }));
+    res.json({ success: true, data });
+  }));
+router.delete("/:orderId/partner-location", requireRole(ROLES.LOCAL_MOBILITY_PROVIDER), asyncHandler(async (req, res) => {
+  const data = await withTransaction((client) => recordDeliveryLocation(client, { actor: req.auth, orderId: req.params.orderId, clear: true }));
+  res.json({ success: true, data });
 }));
 router.post(
   "/",
@@ -194,7 +177,9 @@ router.post(
           where o.id=$1
             and (
               o.delivery_partner_id=$2
-              or (o.delivery_partner_id is null and o.status='ready_for_pickup')
+              and o.fulfillment_type='store_delivery'
+              and o.deleted_at is null
+              and o.status in ('ready_for_pickup','store_handoff','out_for_delivery')
             )
           for update
         `,
@@ -209,17 +194,11 @@ router.post(
         throw new AppError("This delivery is already completed.", 409, "ORDER_ALREADY_DELIVERED");
       }
 
+      await updateOrderStatus(client, { actor: req.auth, orderId: req.params.orderId, status: "out_for_delivery" });
       await client.query(
-        `update orders
-         set delivery_partner_id=coalesce(delivery_partner_id,$3),
-             pickup_photo_url=$1,
-             pickup_photo_at=now(),
-             pickup_proof_url=coalesce(pickup_proof_url,$1),
-             pickup_proof_uploaded_at=coalesce(pickup_proof_uploaded_at,now()),
-             status='out_for_delivery',
-             updated_at=now()
-         where id=$2 and (delivery_partner_id=$3 or delivery_partner_id is null)`,
-        [url, req.params.orderId, partnerId],
+        `update orders set pickup_photo_url=$1,pickup_photo_at=now(),
+          pickup_proof_url=coalesce(pickup_proof_url,$1),pickup_proof_uploaded_at=coalesce(pickup_proof_uploaded_at,now()),updated_at=now()
+         where id=$2 and delivery_partner_id=$3`, [url, req.params.orderId, partnerId],
       );
       await client.query(
         `
@@ -315,18 +294,9 @@ router.post(
              dropoff_photo_at=now(),
              delivery_proof_url=coalesce(delivery_proof_url,$1),
              delivery_proof_uploaded_at=coalesce(delivery_proof_uploaded_at,now()),
-             status='delivered',
-             delivered_at=now(),
              updated_at=now()
          where id=$2 and delivery_partner_id in (select id from delivery_partners where user_id=$3)`,
         [url, req.params.orderId, req.auth.profile.id],
-      );
-      await client.query(
-        `
-          insert into order_status_history (order_id, status, note, changed_by)
-          values ($1, 'delivered', 'Delivery partner uploaded dropoff proof.', $2)
-        `,
-        [req.params.orderId, req.auth.profile.id],
       );
       await client.query(
         `
@@ -508,49 +478,20 @@ router.post(
     const partnerId = String(req.body?.partnerId || "").trim();
     if (!partnerId) throw new AppError("partnerId is required.", 400, "VALIDATION_ERROR");
 
-    const orderRes = await query(
-      `select o.id, o.order_number, o.store_id, s.owner_user_id
-       from orders o
-       join stores s on s.id = o.store_id
-       where o.id = $1 and o.deleted_at is null`,
-      [req.params.orderId],
-    );
-    const order = orderRes.rows[0];
-    if (!order) throw new AppError("Order not found.", 404, "ORDER_NOT_FOUND");
-    if (req.auth.profile.default_role !== ROLES.ADMIN && String(order.owner_user_id) !== String(req.auth.profile.id)) {
-      throw new AppError("You do not own this store.", 403, "STORE_FORBIDDEN");
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(partnerId)) {
+      throw new AppError("Choose a valid delivery partner.", 400, "VALIDATION_ERROR");
     }
-
-    const partnerRes = await query(
-      `select dp.id, dp.user_id, dp.store_id, p.full_name
-       from delivery_partners dp
-       join profiles p on p.id = dp.user_id
-       where dp.id = $1 and dp.status = 'approved' and p.deleted_at is null`,
-      [partnerId],
-    );
-    const partner = partnerRes.rows[0];
-    if (!partner) throw new AppError("Approved delivery partner not found.", 404, "PARTNER_NOT_FOUND");
-    if (partner.store_id && String(partner.store_id) !== String(order.store_id)) {
-      throw new AppError("Delivery partner belongs to a different store.", 403, "PARTNER_STORE_MISMATCH");
-    }
-
-    const updated = await query(
-      `update orders
-       set delivery_partner_id = $2,
-           updated_at = now()
-       where id = $1
-       returning *`,
-      [order.id, partner.id],
-    );
-
-    await sendNotification("LOCAL_MOBILITY_PROVIDER", partner.user_id, {
+    const { order, partner } = await withTransaction((client) => assignStoreDeliveryPartner(client, {
+      actor: req.auth, orderId: req.params.orderId, partnerId,
+    }));
+    await sendNotification("DELIVERY_PARTNER", partner.user_id, {
       title: "New delivery assigned",
       body: `Order #${order.order_number} has been assigned to you.`,
       type: "delivery_assigned",
       data: { event: "delivery_assigned", orderId: order.id, orderNumber: order.order_number },
     }).catch(() => null);
 
-    res.json({ success: true, data: updated.rows[0], partnerName: partner.full_name });
+    res.json({ success: true, data: order, partnerName: partner.full_name });
   }),
 );
 

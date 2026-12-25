@@ -1175,11 +1175,6 @@ router.patch("/disputes/:id/resolve", auditLog("update_disputes_id_resolve"), as
   res.json({ success: true, data: rows[0] || null });
 });
 
-router.use("/delivery-partners", (_req, res) => res.status(410).json({
-  success: false,
-  error: { code: "DELIVERY_OPERATIONS_RETIRED", message: "BlipOut does not manage delivery partners." },
-}));
-
 router.get("/delivery-partners", async (req, res) => {
   const { rows } = await query(
     `

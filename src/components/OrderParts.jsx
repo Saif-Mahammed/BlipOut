@@ -39,14 +39,14 @@ export const Tracker = ({ order }) => {
         const sub = current ? SUBTEXT[order.status] : null;
         return (
           <li key={k} data-testid={`tracker-step-${k}`} className="relative flex gap-3.5 pb-6 last:pb-0">
-            {i < steps.length - 1 && <span className={`absolute left-[11px] top-6 h-[calc(100%-12px)] w-0.5 rounded-full transition-colors duration-500 ${i < idx ? "bg-slate-900" : "bg-slate-200"}`} />}
-            <span className={`relative z-10 grid h-6 w-6 shrink-0 place-items-center rounded-full transition-colors duration-500 ${done || i < idx ? "bg-slate-900" : current ? "bg-white ring-2 ring-slate-900" : "bg-white ring-2 ring-slate-200"}`}>
-              {done || i < idx ? <Check className="h-3.5 w-3.5 text-white" strokeWidth={3} /> : current ? <span className="live-ping absolute h-full w-full rounded-full bg-slate-900/20" /> : null}
-              {current && <span className="relative h-2 w-2 rounded-full bg-slate-900" />}
+            {i < steps.length - 1 && <span className={`absolute left-[11px] top-6 h-[calc(100%-12px)] w-0.5 rounded-full transition-colors duration-500 ${i < idx ? "bg-[#22252A]" : "bg-slate-200"}`} />}
+            <span className={`relative z-10 grid h-6 w-6 shrink-0 place-items-center rounded-full transition-colors duration-500 ${done || i < idx ? "bg-[#22252A]" : current ? "bg-[#F7F8F7] ring-2 ring-slate-900" : "bg-[#F7F8F7] ring-2 ring-slate-200"}`}>
+              {done || i < idx ? <Check className="h-3.5 w-3.5 text-[#F7F8F7]" strokeWidth={3} /> : current ? <span className="live-ping absolute h-full w-full rounded-full bg-[#22252A]/20" /> : null}
+              {current && <span className="relative h-2 w-2 rounded-full bg-[#22252A]" />}
             </span>
             <div className="-mt-0.5">
-              <p className={`text-sm ${current ? "font-semibold text-slate-900" : i <= idx ? "font-medium text-slate-700" : "text-slate-400"}`}>{label}</p>
-              {sub && <p className="mt-0.5 text-xs text-slate-500">{sub}</p>}
+              <p className={`text-sm ${current ? "font-semibold text-[#22252A]" : i <= idx ? "font-medium text-[#353B3E]" : "text-slate-400"}`}>{label}</p>
+              {sub && <p className="mt-0.5 text-xs text-[#6D7578]">{sub}</p>}
             </div>
           </li>
         );
@@ -74,20 +74,20 @@ export const RatingDialog = ({ order, open, onOpenChange, onDone }) => {
         </DialogHeader>
         <div className="flex justify-center gap-1.5">
           {[1, 2, 3, 4, 5].map((n) => (
-            <button type="button" key={n} data-testid={`rating-star-${n}`} onClick={() => setStars(n)} aria-label={`${n} stars`} className="grid h-11 w-11 place-items-center rounded-xl transition-transform hover:bg-[#F3EEE6] active:scale-95">
+            <button type="button" key={n} data-testid={`rating-star-${n}`} onClick={() => setStars(n)} aria-label={`${n} stars`} className="grid h-11 w-11 place-items-center rounded-xl transition-transform hover:bg-[#DDE3E1] active:scale-95">
               <Star className={`h-7 w-7 transition-colors ${n <= stars ? "fill-[#C2620C] text-[#C2620C]" : "text-[#C6B9A6]"}`} />
             </button>
           ))}
         </div>
         <textarea data-testid="rating-comment" value={comment} onChange={(e) => setComment(e.target.value)} rows={3} placeholder="Anything we should know? (optional)"
-          className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm outline-none focus:border-slate-400 focus:bg-white" />
+          className="w-full rounded-xl border border-[#CFD6D4] bg-[#E8ECEB] p-3 text-sm outline-none focus:border-slate-400 focus:bg-[#F7F8F7]" />
         <Btn data-testid="rating-submit-btn" disabled={!stars || busy} onClick={submit} className="w-full">{busy ? "Submitting…" : "Submit rating"}</Btn>
       </DialogContent>
     </Dialog>
   );
 };
 
-const REFUND_TONE = { approved: "bg-emerald-50 text-emerald-800", processed: "bg-emerald-50 text-emerald-800", completed: "bg-emerald-50 text-emerald-800", rejected: "bg-rose-50 text-rose-700", escalated: "bg-amber-50 text-amber-800" };
+const REFUND_TONE = { approved: "bg-[#E8ECEB] text-emerald-800", processed: "bg-[#E8ECEB] text-emerald-800", completed: "bg-[#E8ECEB] text-emerald-800", rejected: "bg-rose-50 text-rose-700", escalated: "bg-[#FDF3DC] text-[#7A4E00]" };
 
 export const AiOrderStatus = ({ order, onChanged }) => {
   const { refreshWallet } = useShop();
@@ -109,14 +109,14 @@ export const AiOrderStatus = ({ order, onChanged }) => {
   return (
     <>
       {order.refund && (
-        <div data-testid="refund-status" className={`flex items-start gap-2.5 rounded-xl p-3 text-sm ${REFUND_TONE[order.refund.status] || "bg-slate-50 text-slate-700"}`}>
+        <div data-testid="refund-status" className={`flex items-start gap-2.5 rounded-xl p-3 text-sm ${REFUND_TONE[order.refund.status] || "bg-[#E8ECEB] text-[#353B3E]"}`}>
           <Sparkles className="mt-0.5 h-4 w-4 shrink-0" />
           <div><p className="font-semibold capitalize">Refund {order.refund.status} · ₹{order.refund.amount}</p>{order.refund.note && <p className="mt-0.5 text-xs opacity-90">{order.refund.note}</p>}</div>
         </div>
       )}
       {cancellable && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 p-3">
-        <p data-testid="autocancel-note" className="text-xs text-slate-600">{order.autoCancelAt ? `If the store doesn't accept by ${new Date(order.autoCancelAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}, BlipOut cancels the order and starts the refund automatically.` : "BlipOut automatically cancels unaccepted orders and starts the refund."}</p>
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#CFD6D4] p-3">
+        <p data-testid="autocancel-note" className="text-xs text-[#4E5659]">{order.autoCancelAt ? `If the store doesn't accept by ${new Date(order.autoCancelAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}, BlipOut cancels the order and starts the refund automatically.` : "BlipOut automatically cancels unaccepted orders and starts the refund."}</p>
           <Btn data-testid="cancel-order-btn" variant="secondary" disabled={busy} onClick={() => setConfirmOpen(true)} className="h-11"><XCircle className="h-4 w-4" />{busy ? "Cancelling…" : "Cancel order"}</Btn>
         </div>
       )}
@@ -128,11 +128,11 @@ export const AiOrderStatus = ({ order, onChanged }) => {
           </DialogHeader>
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Btn type="button" variant="secondary" disabled={busy} onClick={() => setConfirmOpen(false)}>Keep order</Btn>
-            <Btn type="button" data-testid="confirm-cancel-order-btn" disabled={busy} onClick={cancel} className="bg-rose-600 text-white hover:bg-rose-700">{busy ? "Cancelling…" : "Yes, cancel order"}</Btn>
+            <Btn type="button" data-testid="confirm-cancel-order-btn" disabled={busy} onClick={cancel} className="bg-rose-600 text-[#F7F8F7] hover:bg-rose-700">{busy ? "Cancelling…" : "Yes, cancel order"}</Btn>
           </div>
         </DialogContent>
       </Dialog>
-      {["confirmed", "preparing", "ready_for_pickup", "store_handoff", "out_for_delivery"].includes(order.status) && <p data-testid="cancel-window-note" className="rounded-xl bg-slate-50 p-3 text-xs text-slate-600">This order is already in progress. Contact the store or report an issue if it needs to be cancelled.</p>}
+      {["confirmed", "preparing", "ready_for_pickup", "store_handoff", "out_for_delivery"].includes(order.status) && <p data-testid="cancel-window-note" className="rounded-xl bg-[#E8ECEB] p-3 text-xs text-[#4E5659]">This order is already in progress. Contact the store or report an issue if it needs to be cancelled.</p>}
     </>
   );
 };
@@ -181,24 +181,24 @@ export const ReturnRequest = ({ order }) => {
   return (
     <div data-testid="return-request" className="space-y-2">
       {loadError && <p role="alert" className="text-xs text-red-600">Could not load return status: {loadError}</p>}
-      {statusCopy && <div data-testid="return-request-status" className="rounded-xl bg-slate-50 p-3 text-xs text-slate-700"><span className="font-semibold capitalize">Return {status}.</span> {statusCopy}</div>}
+      {statusCopy && <div data-testid="return-request-status" className="rounded-xl bg-[#E8ECEB] p-3 text-xs text-[#353B3E]"><span className="font-semibold capitalize">Return {status}.</span> {statusCopy}</div>}
       {!request && !loadError && <Btn data-testid="request-return-btn" variant="secondary" onClick={() => setOpen(true)} className="w-full">Request a return</Btn>}
       <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent data-testid="return-request-drawer" side="bottom" className="mx-auto max-w-lg rounded-t-2xl border-slate-200">
+        <SheetContent data-testid="return-request-drawer" side="bottom" className="mx-auto max-w-lg rounded-t-2xl border-[#CFD6D4]">
           <SheetHeader className="text-left">
             <SheetTitle className="text-lg font-semibold tracking-tight">Request a return</SheetTitle>
             <SheetDescription>Order #{order.code}. Requests are reviewed before any refund is issued.</SheetDescription>
           </SheetHeader>
           <div className="mt-4 space-y-4">
-            <label className="block space-y-1.5 text-sm font-medium text-slate-700" htmlFor={`return-reason-${order.id}`}>
+            <label className="block space-y-1.5 text-sm font-medium text-[#353B3E]" htmlFor={`return-reason-${order.id}`}>
               <span>Reason</span>
-              <select id={`return-reason-${order.id}`} data-testid="return-reason" value={reason} onChange={(event) => setReason(event.target.value)} className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm">
+              <select id={`return-reason-${order.id}`} data-testid="return-reason" value={reason} onChange={(event) => setReason(event.target.value)} className="h-11 w-full rounded-xl border border-[#CFD6D4] bg-[#F7F8F7] px-3 text-sm">
                 {RETURN_REASONS.map((item) => <option key={item}>{item}</option>)}
               </select>
             </label>
-            <label className="block space-y-1.5 text-sm font-medium text-slate-700" htmlFor={`return-details-${order.id}`}>
+            <label className="block space-y-1.5 text-sm font-medium text-[#353B3E]" htmlFor={`return-details-${order.id}`}>
               <span>Details (optional)</span>
-              <textarea id={`return-details-${order.id}`} data-testid="return-details" value={details} onChange={(event) => setDetails(event.target.value)} rows={3} maxLength={1000} placeholder="Add details that help the store and support team review your request" className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm font-normal outline-none focus:border-slate-400 focus:bg-white" />
+              <textarea id={`return-details-${order.id}`} data-testid="return-details" value={details} onChange={(event) => setDetails(event.target.value)} rows={3} maxLength={1000} placeholder="Add details that help the store and support team review your request" className="w-full rounded-xl border border-[#CFD6D4] bg-[#E8ECEB] p-3 text-sm font-normal outline-none focus:border-slate-400 focus:bg-[#F7F8F7]" />
             </label>
             {submitError && <p role="alert" className="text-sm text-red-600">{submitError}</p>}
             <Btn data-testid="submit-return-request-btn" disabled={busy} onClick={submit} className="w-full">{busy ? "Sending request…" : "Send return request"}</Btn>

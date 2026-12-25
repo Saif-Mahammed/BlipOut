@@ -140,22 +140,22 @@ export default function ThelaPin({ store = {}, onPinned }) {
   const has = position != null;
   const lastSeen = lastLocationAt ? when(lastLocationAt) : null;
   return (
-    <div data-testid="thela-pin-card" className="mt-6 rounded-2xl border border-[#E5DDD0] bg-[#FAF7F2] p-4 sm:p-5">
+    <div data-testid="thela-pin-card" className="mt-6 rounded-2xl border border-[#CFD6D4] bg-[#E8ECEB] p-4 sm:p-5">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-[#7C5E3C]"><span className={`h-2 w-2 rounded-full ${broadcasting ? "bg-emerald-500 animate-pulse" : "bg-[#B7AA98]"}`} />{broadcasting ? "Live on customer map" : "Currently offline"}</p>
+          <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-[#4E5659]"><span className={`h-2 w-2 rounded-full ${broadcasting ? "bg-[#2E7D4F] animate-pulse" : "bg-[#B7AA98]"}`} />{broadcasting ? "Live on customer map" : "Currently offline"}</p>
           <p className="mt-2 flex items-center gap-1.5 text-sm leading-6 text-[#3D352B]">
-            <MapPin className="h-4 w-4 shrink-0 text-[#7C5E3C]" aria-hidden="true" />
-            {has ? <>{position.lat.toFixed(5)}, {position.lng.toFixed(5)}{lastSeen ? ` · updated ${lastSeen}` : ""} · <a href={directionsUrl(position.lat, position.lng)} target="_blank" rel="noreferrer" className="font-semibold text-[#7C5E3C] underline underline-offset-2 hover:text-[#1C1915]">Open map</a></> : "No location saved yet. Start sharing to appear nearby."}
+            <MapPin className="h-4 w-4 shrink-0 text-[#4E5659]" aria-hidden="true" />
+            {has ? <>{position.lat.toFixed(5)}, {position.lng.toFixed(5)}{lastSeen ? ` · updated ${lastSeen}` : ""} · <a href={directionsUrl(position.lat, position.lng)} target="_blank" rel="noreferrer" className="font-semibold text-[#4E5659] underline underline-offset-2 hover:text-[#22252A]">Open map</a></> : "No location saved yet. Start sharing to appear nearby."}
           </p>
         </div>
         <button data-testid="thela-pin-btn" onClick={broadcasting ? stop : start} disabled={busy}
-          className={`inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl px-5 text-sm font-semibold transition-colors disabled:cursor-wait disabled:opacity-60 sm:w-auto ${broadcasting ? "border border-rose-300 bg-white text-rose-700 hover:bg-rose-50" : "bg-[#1C1915] text-[#FAF7F2] hover:bg-[#332D26]"}`}>
+          className={`inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl px-5 text-sm font-semibold transition-colors disabled:cursor-wait disabled:opacity-60 sm:w-auto ${broadcasting ? "border border-rose-300 bg-[#F7F8F7] text-rose-700 hover:bg-rose-50" : "bg-[#22252A] text-[#E8ECEB] hover:bg-[#2E333A]"}`}>
           <LocateFixed className={`h-4 w-4 ${busy ? "animate-spin" : ""}`} aria-hidden="true" />{busy ? "Finding and saving…" : broadcasting ? "Go Offline" : "Go Live Now"}
         </button>
       </div>
-      {error && <p role="alert" className="mt-4 rounded-xl border border-rose-200 bg-white px-4 py-3 text-sm leading-6 text-rose-800">{error}</p>}
-      <p className="mt-3 text-xs leading-5 text-[#6B6156]">Your cart stays live for up to 12 hours even if you lock your phone or switch apps. Tap Go Offline when you close for the day.</p>
+      {error && <p role="alert" className="mt-4 rounded-xl border border-rose-200 bg-[#F7F8F7] px-4 py-3 text-sm leading-6 text-rose-800">{error}</p>}
+      <p className="mt-3 text-xs leading-5 text-[#6D7578]">Your cart stays live for up to 12 hours even if you lock your phone or switch apps. Tap Go Offline when you close for the day.</p>
     </div>
   );
 }

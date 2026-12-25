@@ -114,29 +114,29 @@ const TERMS_SECTIONS = [
 
 function LegalPage({ kind, title, intro, sections }) {
   return (
-    <main className="min-h-screen bg-[#F8FAFC] px-4 py-6 text-slate-800 sm:px-6 sm:py-10">
-      <article className="mx-auto max-w-4xl rounded-3xl border border-slate-200 bg-white p-5 shadow-[0_16px_50px_rgba(15,23,42,0.06)] sm:p-9 lg:p-12">
-        <Link to="/" className="inline-flex min-h-10 items-center gap-2 rounded-lg text-sm font-semibold text-slate-600 transition hover:text-slate-950">
+    <main id="main-content" tabIndex={-1} className="min-h-screen bg-[#F8FAFC] px-4 py-6 text-[#22252A] sm:px-6 sm:py-10">
+      <article className="mx-auto max-w-4xl rounded-3xl border border-[#CFD6D4] bg-[#F7F8F7] p-5 shadow-[0_16px_50px_rgba(34, 37, 42,0.06)] sm:p-9 lg:p-12">
+        <Link to="/" className="inline-flex min-h-10 items-center gap-2 rounded-lg text-sm font-semibold text-[#4E5659] transition hover:text-slate-950">
           <ArrowLeft aria-hidden="true" className="h-4 w-4" /> Back to BlipOut
         </Link>
-        <div className="mt-8 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-slate-500">
+        <div className="mt-8 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-[#6D7578]">
           <ShieldCheck aria-hidden="true" className="h-4 w-4" /> BlipOut · {kind} · Version 1.0 · 30 November 2026
         </div>
         <h1 className="mt-3 text-3xl font-semibold tracking-tight text-slate-950 sm:text-5xl">{title}</h1>
-        <p className="mt-5 max-w-3xl text-base leading-7 text-slate-600">{intro}</p>
+        <p className="mt-5 max-w-3xl text-base leading-7 text-[#4E5659]">{intro}</p>
         <div className="mt-8 space-y-4 sm:mt-10 sm:space-y-5">
           {sections.map((section) => (
-            <section key={section.title} className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6">
+            <section key={section.title} className="rounded-2xl border border-[#CFD6D4] bg-[#F7F8F7] p-4 sm:p-6">
               <h2 className="text-lg font-semibold tracking-tight text-slate-950 sm:text-xl">{section.title}</h2>
-              <div className="mt-3 space-y-3 text-sm leading-7 text-slate-600 sm:text-base">
+              <div className="mt-3 space-y-3 text-sm leading-7 text-[#4E5659] sm:text-base">
                 {section.paragraphs.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
               </div>
             </section>
           ))}
         </div>
-        <div className="mt-8 flex flex-wrap gap-4 border-t border-slate-200 pt-6 text-sm font-semibold">
-          {kind === "Privacy Policy" ? <Link className="text-slate-700 underline underline-offset-4 hover:text-slate-950" to="/terms">Read Terms and Conditions</Link> : <Link className="text-slate-700 underline underline-offset-4 hover:text-slate-950" to="/privacy">Read Privacy Policy</Link>}
-          <Link className="text-slate-700 underline underline-offset-4 hover:text-slate-950" to="/">Return to acceptance</Link>
+        <div className="mt-8 flex flex-wrap gap-4 border-t border-[#CFD6D4] pt-6 text-sm font-semibold">
+          {kind === "Privacy Policy" ? <Link className="text-[#353B3E] underline underline-offset-4 hover:text-slate-950" to="/terms">Read Terms and Conditions</Link> : <Link className="text-[#353B3E] underline underline-offset-4 hover:text-slate-950" to="/privacy">Read Privacy Policy</Link>}
+          <Link className="text-[#353B3E] underline underline-offset-4 hover:text-slate-950" to="/">Return to acceptance</Link>
         </div>
       </article>
     </main>
@@ -189,31 +189,31 @@ export function GrievancePortal() {
     finally { setBusy(false); }
   };
   return (
-    <main className="min-h-screen bg-[#F8FAFC] px-4 py-6 text-slate-800 sm:px-6 sm:py-10">
-      <article className="mx-auto max-w-4xl rounded-3xl border border-slate-200 bg-white p-5 shadow-[0_16px_50px_rgba(15,23,42,0.06)] sm:p-9 lg:p-12">
-        <Link to="/" className="inline-flex min-h-10 items-center gap-2 rounded-lg text-sm font-semibold text-slate-600 transition hover:text-slate-950"><ArrowLeft aria-hidden="true" className="h-4 w-4" /> Back to BlipOut</Link>
-        <div className="mt-8 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-slate-500"><ShieldCheck aria-hidden="true" className="h-4 w-4" /> BlipOut · Grievance Redressal · Version 1.0</div>
+    <main id="main-content" tabIndex={-1} className="min-h-screen bg-[#F8FAFC] px-4 py-6 text-[#22252A] sm:px-6 sm:py-10">
+      <article className="mx-auto max-w-4xl rounded-3xl border border-[#CFD6D4] bg-[#F7F8F7] p-5 shadow-[0_16px_50px_rgba(34, 37, 42,0.06)] sm:p-9 lg:p-12">
+        <Link to="/" className="inline-flex min-h-10 items-center gap-2 rounded-lg text-sm font-semibold text-[#4E5659] transition hover:text-slate-950"><ArrowLeft aria-hidden="true" className="h-4 w-4" /> Back to BlipOut</Link>
+        <div className="mt-8 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-[#6D7578]"><ShieldCheck aria-hidden="true" className="h-4 w-4" /> BlipOut · Grievance Redressal · Version 1.0</div>
         <h1 className="mt-3 text-3xl font-semibold tracking-tight text-slate-950 sm:text-5xl">Grievance redressal</h1>
-        <p className="mt-5 max-w-3xl text-base leading-7 text-slate-600">For a grievance, contact the officer below. We aim to acknowledge every grievance within 48 hours.</p>
-        <section className="mt-8 rounded-2xl border border-slate-200 p-5 sm:p-6">
+        <p className="mt-5 max-w-3xl text-base leading-7 text-[#4E5659]">For a grievance, contact the officer below. We aim to acknowledge every grievance within 48 hours.</p>
+        <section className="mt-8 rounded-2xl border border-[#CFD6D4] p-5 sm:p-6">
           <h2 className="text-lg font-semibold text-slate-950">Grievance Officer</h2>
-          <dl className="mt-3 grid gap-2 text-sm text-slate-600 sm:grid-cols-2">
-            <div><dt className="font-semibold text-slate-800">Name</dt><dd>{officer?.name || "Contact details are being updated"}</dd></div>
-            <div><dt className="font-semibold text-slate-800">Designation</dt><dd>{officer?.designation || "Grievance Officer"}</dd></div>
-            <div><dt className="font-semibold text-slate-800">Email</dt><dd>{officer?.email || "Not configured"}</dd></div>
-            <div><dt className="font-semibold text-slate-800">Phone</dt><dd>{officer?.phone || "Not configured"}</dd></div>
+          <dl className="mt-3 grid gap-2 text-sm text-[#4E5659] sm:grid-cols-2">
+            <div><dt className="font-semibold text-[#22252A]">Name</dt><dd>{officer?.name || "Contact details are being updated"}</dd></div>
+            <div><dt className="font-semibold text-[#22252A]">Designation</dt><dd>{officer?.designation || "Grievance Officer"}</dd></div>
+            <div><dt className="font-semibold text-[#22252A]">Email</dt><dd>{officer?.email || "Not configured"}</dd></div>
+            <div><dt className="font-semibold text-[#22252A]">Phone</dt><dd>{officer?.phone || "Not configured"}</dd></div>
           </dl>
         </section>
-        <section className="mt-5 rounded-2xl border border-slate-200 p-5 sm:p-6">
+        <section className="mt-5 rounded-2xl border border-[#CFD6D4] p-5 sm:p-6">
           <h2 className="text-lg font-semibold text-slate-950">Check a support ticket</h2>
           <form onSubmit={lookup} className="mt-3 flex flex-col gap-3 sm:flex-row">
-            <input required value={ticketNumber} onChange={(event) => setTicketNumber(event.target.value.toUpperCase())} placeholder="Enter ticket number" className="h-11 min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-slate-400" />
-            <button disabled={busy} className="h-11 rounded-xl bg-slate-900 px-5 text-sm font-semibold text-white disabled:opacity-60">{busy ? "Checking…" : "Check status"}</button>
+            <input required value={ticketNumber} onChange={(event) => setTicketNumber(event.target.value.toUpperCase())} placeholder="Enter ticket number" className="h-11 min-w-0 flex-1 rounded-xl border border-[#CFD6D4] bg-[#F7F8F7] px-3 text-sm outline-none focus:border-slate-400" />
+            <button disabled={busy} className="h-11 rounded-xl bg-[#22252A] px-5 text-sm font-semibold text-[#F7F8F7] disabled:opacity-60">{busy ? "Checking…" : "Check status"}</button>
           </form>
           {error && <p role="alert" className="mt-3 text-sm text-rose-700">{error}</p>}
-          {ticket && <div className="mt-4 rounded-xl bg-slate-50 p-4 text-sm text-slate-700"><p className="font-semibold">{ticket.ticket_number} · {ticket.status}</p><p className="mt-1">Opened {new Date(ticket.created_at).toLocaleString("en-IN")}{ticket.sla_deadline ? ` · response target ${new Date(ticket.sla_deadline).toLocaleString("en-IN")}` : ""}</p></div>}
+          {ticket && <div className="mt-4 rounded-xl bg-[#E8ECEB] p-4 text-sm text-[#353B3E]"><p className="font-semibold">{ticket.ticket_number} · {ticket.status}</p><p className="mt-1">Opened {new Date(ticket.created_at).toLocaleString("en-IN")}{ticket.sla_deadline ? ` · response target ${new Date(ticket.sla_deadline).toLocaleString("en-IN")}` : ""}</p></div>}
         </section>
-        <div className="mt-8 flex flex-wrap gap-4 border-t border-slate-200 pt-6 text-sm font-semibold"><Link className="text-slate-700 underline underline-offset-4" to="/terms">Terms</Link><Link className="text-slate-700 underline underline-offset-4" to="/refunds">Refund policy</Link><Link className="text-slate-700 underline underline-offset-4" to="/privacy">Privacy policy</Link></div>
+        <div className="mt-8 flex flex-wrap gap-4 border-t border-[#CFD6D4] pt-6 text-sm font-semibold"><Link className="text-[#353B3E] underline underline-offset-4" to="/terms">Terms</Link><Link className="text-[#353B3E] underline underline-offset-4" to="/refunds">Refund policy</Link><Link className="text-[#353B3E] underline underline-offset-4" to="/privacy">Privacy policy</Link></div>
       </article>
     </main>
   );

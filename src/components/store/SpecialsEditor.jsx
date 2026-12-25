@@ -6,7 +6,7 @@ import { inr, todaysSpecials } from "@/lib/normalize";
 import { Panel } from "@/components/Dash";
 import { Btn } from "@/components/Primitives";
 
-const field = "h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none focus:border-slate-900";
+const field = "h-11 rounded-xl border border-[#CFD6D4] bg-[#F7F8F7] px-3 text-sm text-[#22252A] outline-none focus:border-slate-900";
 
 export default function SpecialsEditor({ storeId, store, products = [], onSaved }) {
   const start = todaysSpecials(store);
@@ -31,7 +31,7 @@ export default function SpecialsEditor({ storeId, store, products = [], onSaved 
       <div className="p-4 sm:p-5">
       <div className="space-y-3">
         {rows.map((r, i) => (
-          <div key={i} className="space-y-2 rounded-xl border border-slate-100 bg-slate-50/70 p-2.5">
+          <div key={i} className="space-y-2 rounded-xl border border-slate-100 bg-[#E8ECEB]/70 p-2.5">
             {products.length > 0 && (
               <select
                 data-testid={`special-pick-${i}`}
@@ -59,7 +59,7 @@ export default function SpecialsEditor({ storeId, store, products = [], onSaved 
         ))}
       </div>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-        <button type="button" data-testid="special-add" disabled={rows.length >= 8} onClick={() => setRows((r) => [...r, { name: "", price: "" }])} className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-900 disabled:opacity-40"><Plus className="h-4 w-4" />Add item</button>
+        <button type="button" data-testid="special-add" disabled={rows.length >= 8} onClick={() => setRows((r) => [...r, { name: "", price: "" }])} className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#22252A] disabled:opacity-40"><Plus className="h-4 w-4" />Add item</button>
         <Btn data-testid="specials-save" onClick={save} disabled={busy}>{busy ? "Posting…" : "Post today's menu"}</Btn>
       </div>
       </div>

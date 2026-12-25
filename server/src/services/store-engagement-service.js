@@ -4,6 +4,7 @@ import { assertSellerStoreVerified } from "./seller-kyc-service.js";
 import { createRazorpayOrder, fetchPaidRazorpayOrder, verifyRazorpaySignature } from "./razorpay-service.js";
 import { createPaymentRecord } from "./payment-service.js";
 import { PAYMENT_STATUS, PAYMENT_PURPOSE } from "../config/constants.js";
+import { assertStoreContactOrder } from "./store-order-access.js";
 
 const STOCK_QUERY = /\b(stock|available|availability|in stock|quantity)\b/i;
 
@@ -39,6 +40,9 @@ export async function createStoreInquiry(client, { actor, storeId, question, lat
   );
   const store = storeResult.rows[0];
   if (!store) throw new AppError("Store not found.", 404, "STORE_NOT_FOUND");
+  if (actor.profile.default_role !== "admin") {
+    await assertStoreContactOrder(client.query.bind(client), { customerId: actor.profile.id, storeId: store.id });
+  }
   const catalog = Array.isArray(store.catalog) ? store.catalog.slice(0, 100) : [];
   const needsSeller = STOCK_QUERY.test(question);
   const prompt = `You are BlipOut's store information helper. Answer only from this current store data; never invent stock, opening status, delivery ETA, prices, or promises. If information is missing, say the store owner should confirm. Be concise.\nQuestion: ${question.slice(0, 800)}\nStore: ${store.business_name}\nVisibility/open flag: ${store.visibility_active ? "open" : "closed"}\nHours: ${JSON.stringify(store.store_hours || {})}\nCatalog: ${JSON.stringify(catalog.map(({ name, stock, available }) => ({ name, stock, available })))}\nApproximate distance: ${store.distance_km == null ? "not supplied" : `${Number(store.distance_km).toFixed(1)} km`}`;
@@ -85,6 +89,14 @@ export async function listMyStoreInquiries(client, { actor, storeId }) {
 }
 
 export async function replyToStoreInquiry(client, { actor, storeId, inquiryId, reply }) {
+  const inquiry = await client.query(
+    `select i.buyer_id from store_inquiries i
+       join stores s on s.id = i.store_id
+      where i.id = $1 and i.store_id = $2 and s.owner_user_id = $3 and s.deleted_at is null`,
+    [inquiryId, storeId, actor.profile.id],
+  );
+  if (!inquiry.rows[0]) throw new AppError("Inquiry not found for this store.", 404, "STORE_INQUIRY_NOT_FOUND");
+  await assertStoreContactOrder(client.query.bind(client), { customerId: inquiry.rows[0].buyer_id, storeId });
   const result = await client.query(
     `update store_inquiries i set seller_reply=$4,status='SELLER_REPLIED',updated_at=now()
      from stores s where i.id=$1 and i.store_id=$2 and s.id=i.store_id and s.owner_user_id=$3

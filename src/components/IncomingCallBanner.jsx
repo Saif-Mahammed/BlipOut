@@ -145,13 +145,13 @@ export default function IncomingCallBanner() {
   return (
     <>
       {activeIncoming && collapsed && (
-        <div className="fixed inset-x-3 top-3 z-[80] mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl border border-emerald-400 bg-[#1C1915] px-4 py-3 text-white shadow-2xl">
+        <div className="fixed inset-x-3 top-3 z-[80] mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl border border-emerald-400 bg-[#22252A] px-4 py-3 text-[#F7F8F7] shadow-2xl">
           <button
             type="button"
             onClick={() => setCollapsed(false)}
             className="flex min-w-0 items-center gap-3 text-left"
           >
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-emerald-500 text-white">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#2E7D4F] text-[#F7F8F7]">
               {isDirect && incomingDirect?.call_type === "video" ? <Video className="h-5 w-5 animate-bounce" /> : <PhoneIncoming className="h-5 w-5 animate-bounce" />}
             </span>
             <div className="min-w-0">
@@ -167,7 +167,7 @@ export default function IncomingCallBanner() {
             <button
               type="button"
               onClick={answer}
-              className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+              className="inline-flex items-center gap-1 rounded-full bg-[#2E7D4F] px-3.5 py-2 text-xs font-semibold text-[#F7F8F7] hover:bg-emerald-700"
             >
               <Phone className="h-3.5 w-3.5" /> Answer
             </button>
@@ -175,7 +175,7 @@ export default function IncomingCallBanner() {
               type="button"
               onClick={decline}
               aria-label="Decline call"
-              className="grid h-9 w-9 place-items-center rounded-full bg-rose-600 text-white hover:bg-rose-700"
+              className="grid h-9 w-9 place-items-center rounded-full bg-rose-600 text-[#F7F8F7] hover:bg-rose-700"
             >
               <PhoneOff className="h-4 w-4" />
             </button>
@@ -188,10 +188,10 @@ export default function IncomingCallBanner() {
           role="alertdialog"
           aria-modal="true"
           aria-label={`Incoming call from ${activeIncoming.peer_name}`}
-          className="fixed inset-0 z-[80] flex flex-col items-center justify-between bg-gradient-to-b from-[#2A221A] via-[#1C1915] to-[#0F0D0B] px-6 py-12 text-white"
+          className="fixed inset-0 z-[80] flex flex-col items-center justify-between bg-gradient-to-b from-[#2A221A] via-[#22252A] to-[#0F0D0B] px-6 py-12 text-[#F7F8F7]"
         >
           <div className="flex w-full max-w-sm items-center justify-between">
-            <span className="rounded-full border border-emerald-400/35 bg-emerald-500/15 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-emerald-300">
+            <span className="rounded-full border border-emerald-400/35 bg-[#2E7D4F]/15 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-emerald-300">
               {isDirect
                 ? `Incoming ${incomingDirect?.call_type === "video" ? "Video" : "Voice"} Call`
                 : `Incoming ${incomingLegacy?.kind === "store" ? "Store" : "Street Cart"} Call`}
@@ -200,7 +200,7 @@ export default function IncomingCallBanner() {
               type="button"
               onClick={() => setCollapsed(true)}
               aria-label="Collapse incoming call"
-              className="grid h-9 w-9 place-items-center rounded-full bg-white/10 text-white/80 hover:bg-white/20"
+              className="grid h-9 w-9 place-items-center rounded-full bg-[#F7F8F7]/10 text-[#F7F8F7]/80 hover:bg-[#F7F8F7]/20"
             >
               <Minimize2 className="h-4 w-4" />
             </button>
@@ -209,17 +209,17 @@ export default function IncomingCallBanner() {
           <div className="flex flex-col items-center text-center">
             <div className="relative grid h-36 w-36 place-items-center">
               <span className="absolute inset-0 animate-ping rounded-full bg-emerald-400/20" />
-              <span className="absolute inset-3 animate-pulse rounded-full border border-[#D8CBB8]/30 bg-white/5" />
-              <div className="relative grid h-28 w-28 place-items-center rounded-full bg-gradient-to-br from-[#E6DAC8] to-[#8C6D46] text-3xl font-bold text-[#1C1915] shadow-2xl">
+              <span className="absolute inset-3 animate-pulse rounded-full border border-[#BCC5C2]/30 bg-[#F7F8F7]/5" />
+              <div className="relative grid h-28 w-28 place-items-center rounded-full bg-gradient-to-br from-[#E6DAC8] to-[#8C6D46] text-3xl font-bold text-[#22252A] shadow-2xl">
                 {initialsOf(activeIncoming.peer_name)}
               </div>
             </div>
             <h2 className="mt-7 text-2xl font-bold tracking-tight">{activeIncoming.peer_name}</h2>
             {isDirect && incomingDirect?.peer_formatted && (
-              <p className="mt-1.5 font-mono text-sm tracking-wider text-[#D8CBB8]">{incomingDirect.peer_formatted}</p>
+              <p className="mt-1.5 font-mono text-sm tracking-wider text-[#BCC5C2]">{incomingDirect.peer_formatted}</p>
             )}
             {isDirect && incomingDirect?.peer_role_label && (
-              <span className="mt-2 rounded-full bg-white/10 px-3 py-0.5 text-xs font-medium text-white/85">
+              <span className="mt-2 rounded-full bg-[#F7F8F7]/10 px-3 py-0.5 text-xs font-medium text-[#F7F8F7]/85">
                 {incomingDirect.peer_role_label}
               </span>
             )}
@@ -231,11 +231,11 @@ export default function IncomingCallBanner() {
                 type="button"
                 onClick={decline}
                 aria-label="Decline call"
-                className="grid h-16 w-16 place-items-center rounded-full bg-rose-600 text-white shadow-xl transition hover:bg-rose-700 active:scale-95"
+                className="grid h-16 w-16 place-items-center rounded-full bg-rose-600 text-[#F7F8F7] shadow-xl transition hover:bg-rose-700 active:scale-95"
               >
                 <PhoneOff className="h-7 w-7" />
               </button>
-              <span className="text-xs font-medium text-white/75">Decline</span>
+              <span className="text-xs font-medium text-[#F7F8F7]/75">Decline</span>
             </div>
 
             <div className="flex flex-col items-center gap-2">
@@ -243,11 +243,11 @@ export default function IncomingCallBanner() {
                 type="button"
                 onClick={() => setSilenced((v) => !v)}
                 aria-label={silenced ? "Unmute ringtone" : "Silence ringtone"}
-                className={`grid h-12 w-12 place-items-center rounded-full transition active:scale-95 ${silenced ? "bg-amber-400 text-[#1C1915]" : "bg-white/15 text-white hover:bg-white/25"}`}
+                className={`grid h-12 w-12 place-items-center rounded-full transition active:scale-95 ${silenced ? "bg-[#E59500] text-[#22252A]" : "bg-[#F7F8F7]/15 text-[#F7F8F7] hover:bg-[#F7F8F7]/25"}`}
               >
                 <BellOff className="h-5 w-5" />
               </button>
-              <span className="text-[11px] font-medium text-white/70">{silenced ? "Silenced" : "Silence"}</span>
+              <span className="text-[11px] font-medium text-[#F7F8F7]/70">{silenced ? "Silenced" : "Silence"}</span>
             </div>
 
             <div className="flex flex-col items-center gap-2">
@@ -255,7 +255,7 @@ export default function IncomingCallBanner() {
                 type="button"
                 onClick={answer}
                 aria-label="Answer call"
-                className="grid h-16 w-16 place-items-center rounded-full bg-emerald-500 text-white shadow-xl transition hover:bg-emerald-600 active:scale-95"
+                className="grid h-16 w-16 place-items-center rounded-full bg-[#2E7D4F] text-[#F7F8F7] shadow-xl transition hover:bg-[#2E7D4F] active:scale-95"
               >
                 {isDirect && incomingDirect?.call_type === "video" ? <Video className="h-7 w-7" /> : <Phone className="h-7 w-7" />}
               </button>

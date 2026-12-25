@@ -23,7 +23,7 @@ export const SpecialsStrip = ({ s, max = 2, testid, products = null, onOrderSpec
           const matched = findProduct(x.name);
           const canOrder = Boolean(onOrderSpecial);
           return (
-            <li key={i} className="flex items-center justify-between gap-2 text-xs text-slate-800">
+            <li key={i} className="flex items-center justify-between gap-2 text-xs text-[#22252A]">
               <span className="min-w-0 truncate font-medium">{x.name}</span>
               <span className="flex shrink-0 items-center gap-2">
                 {x.price != null && <span className="font-semibold tabular-nums">{inr(x.price)}</span>}
@@ -32,7 +32,7 @@ export const SpecialsStrip = ({ s, max = 2, testid, products = null, onOrderSpec
                     type="button"
                     data-testid={`special-order-${i}`}
                     onClick={() => onOrderSpecial(x, matched)}
-                    className="inline-flex h-7 items-center gap-1 rounded-lg bg-slate-900 px-2.5 text-[11px] font-semibold text-white transition-colors hover:bg-slate-800"
+                    className="inline-flex h-7 items-center gap-1 rounded-lg bg-[#22252A] px-2.5 text-[11px] font-semibold text-[#F7F8F7] transition-colors hover:bg-slate-800"
                   >
                     <Plus className="h-3 w-3" />
                     {matched ? "Add" : "Order"}

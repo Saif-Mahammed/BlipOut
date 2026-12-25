@@ -27,18 +27,14 @@ import { inr, pickUser } from "@/lib/normalize";
 import { api, errorMessage } from "@/lib/api";
 import { ARIA_CALL_FORMATTED, SUPPORTED_LANGUAGES, getSavedLanguage, setSavedLanguage, subscribeLanguage } from "@/lib/languages";
 import {
-  ARIA_VOICE_OPTIONS,
   RINGTONE_OPTIONS,
   clearCustomRingtone,
   getCustomRingtoneName,
-  getSelectedAriaVoice,
   getSelectedRingtone,
   openBlipOutDialer,
   playOpenAiVoice,
   previewRingtone,
   saveCustomRingtone,
-  setSelectedAriaVoice,
-  subscribeAriaVoice,
 } from "@/lib/voiceCall";
 import WalletWithdrawPanel from "@/components/WalletWithdrawPanel";
 import { Monogram, Btn } from "@/components/Primitives";
@@ -63,9 +59,7 @@ export default function Account() {
   const [appLang, setAppLang] = useState(() => getSavedLanguage("en"));
   const [ringtoneId, setRingtoneId] = useState(() => getSelectedRingtone());
   const [customSongName, setCustomSongName] = useState(() => getCustomRingtoneName());
-  const [ariaVoiceId, setAriaVoiceId] = useState(() => getSelectedAriaVoice());
 
-  useEffect(() => subscribeAriaVoice((next) => setAriaVoiceId(next)), []);
   useEffect(() => subscribeLanguage((next) => setAppLang(next)), []);
   useEffect(() => {
     if (!isAuthed) return;
@@ -135,15 +129,15 @@ export default function Account() {
   return (
     <div data-testid="page-account" className="mx-auto max-w-2xl space-y-5 px-4 pb-36 pt-5 sm:px-6 sm:pt-8 lg:pb-16">
       {/* Header Card */}
-      <div data-testid="account-card" className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#E5DDD0] bg-white p-5 shadow-card">
+      <div data-testid="account-card" className="flex flex-wrap items-center justify-between gap-4 border-b border-[#CFD6D4] pb-5">
         <div className="flex min-w-0 items-center gap-4">
-          <Monogram name={name || "B"} className="h-14 w-14 shrink-0 rounded-2xl bg-[#F3EEE6] text-[#7C5E3C]" />
+          <Monogram name={name || "B"} className="h-14 w-14 shrink-0 rounded-2xl bg-[#DDE3E1] text-[#4E5659]" />
           <div className="min-w-0">
-            <p className="truncate text-lg font-semibold tracking-tight text-slate-900">{user?.name || "Your account"}</p>
-            <p className="truncate text-sm text-slate-500">{user?.phone || user?.mobile || user?.email || ""}</p>
+            <h1 className="truncate font-display text-2xl text-[#22252A]">{user?.name || "Your account"}</h1>
+            <p className="truncate text-sm text-[#6D7578]">{user?.phone || user?.mobile || user?.email || ""}</p>
           </div>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E5DDD0] bg-[#FAF7F2] px-3 py-1 text-xs font-semibold text-[#7C5E3C]">
+        <span className="inline-flex items-center gap-1.5 rounded-md bg-[#FDF3DC] px-3 py-1 text-xs font-semibold text-[#E59500]">
           <Check className="h-3.5 w-3.5" />
           {ROLE_LABELS[role] || "Customer"}
         </span>
@@ -151,17 +145,17 @@ export default function Account() {
 
       {/* BlipOut Phone Number & Language Settings */}
       <div className="grid gap-4 sm:grid-cols-2">
-        <div className="rounded-2xl border border-[#E5DDD0] bg-white p-5 shadow-card">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#7C5E3C]">
+        <div className="rounded-2xl border border-[#CFD6D4] bg-[#F7F8F7] p-5 shadow-card">
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#4E5659]">
             <Phone className="h-3.5 w-3.5" /> Your BlipOut Number
           </div>
-          <p className="mt-2 font-mono text-2xl font-bold text-[#1C1915]">
+          <p className="mt-2 font-mono text-2xl font-bold text-[#22252A]">
             {myCallNumber || "Assigning…"}
           </p>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-[#6D7578]">
             {role === "store_owner"
               ? "Your fixed BlipOut store number receives order calls automatically. Customer phone numbers stay private."
-              : <>Anyone can dial this in BlipOut for voice calls (video enabled for live Street Carts &amp; Delivery). Call Aria anytime at <span className="font-mono font-semibold text-[#1C1915]">{ARIA_CALL_FORMATTED}</span>.</>}
+              : <>Anyone can dial this in BlipOut for voice calls (video enabled for live Street Carts &amp; Delivery). Call Aria anytime at <span className="font-mono font-semibold text-[#22252A]">{ARIA_CALL_FORMATTED}</span>.</>}
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <Btn
@@ -179,20 +173,20 @@ export default function Account() {
                 }
               }}
             >
-              {copiedNum ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+              {copiedNum ? <Check className="h-3.5 w-3.5 text-[#2E7D4F]" /> : <Copy className="h-3.5 w-3.5" />}
               {copiedNum ? "Copied" : "Copy"}
             </Btn>
-            <Btn className="h-9 bg-emerald-600 px-3 text-xs text-white hover:bg-emerald-700" onClick={() => openBlipOutDialer()}>
+            <Btn className="h-9 bg-[#2E7D4F] px-3 text-xs text-[#F7F8F7] hover:bg-emerald-700" onClick={() => openBlipOutDialer()}>
               <Phone className="h-3.5 w-3.5" /> Open Dialer
             </Btn>
           </div>
         </div>
 
-        <div className="rounded-2xl border border-[#E5DDD0] bg-white p-5 shadow-card">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#7C5E3C]">
+        <div className="rounded-2xl border border-[#CFD6D4] bg-[#F7F8F7] p-5 shadow-card">
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#4E5659]">
             <Globe className="h-3.5 w-3.5" /> Voice &amp; AI Language
           </div>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-[#6D7578]">
             Choose one of the 7 supported languages. Aria stays strictly in your chosen language until you switch.
           </p>
           <div className="mt-3 flex flex-wrap gap-1.5">
@@ -201,52 +195,48 @@ export default function Account() {
                 key={l.code}
                 type="button"
                 onClick={() => { setSavedLanguage(l.code); toast.success(`Language set to ${l.label}`); }}
-                className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${appLang === l.code ? "bg-[#1C1915] text-white" : "border border-[#E5DDD0] bg-[#FAF7F2] text-[#5C5347] hover:bg-[#F3EEE6]"}`}
+                className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${appLang === l.code ? "bg-[#E59500] text-[#22252A]" : "border border-[#CFD6D4] bg-[#E8ECEB] text-[#3D4449] hover:bg-[#FDF3DC]"}`}
               >
                 {l.label}
               </button>
             ))}
           </div>
-          <div className="mt-4 border-t border-[#EDE6DA] pt-3.5">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#7C5E3C]">
-              <Music2 className="h-3.5 w-3.5" /> Aria Voice (Young Female)
-            </div>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {ARIA_VOICE_OPTIONS.map((v) => (
-                <button
-                  key={v.id}
-                  type="button"
-                  onClick={() => {
-                    const next = setSelectedAriaVoice(v.id);
-                    setAriaVoiceId(next);
-                    const sampleText = appLang === "te"
-                      ? "నమస్కారం! నేను ఆరియా, మీకు ఎలా సహాయం చేయగలను?"
-                      : appLang === "hi"
-                        ? "नमस्ते! मैं आर्या हूँ, मैं आपकी क्या मदद कर सकती हूँ?"
-                        : appLang === "ur"
-                          ? "السلام علیکم! میں آریا ہوں، میں آپ کی کیا مدد کر سکتی ہوں؟"
-                          : appLang === "ta"
-                            ? "வணக்கம்! நான் ஆரியா, நான் உங்களுக்கு எப்படி உதவ முடியும்?"
-                            : appLang === "kn"
-                              ? "ನಮಸ್ಕಾರ! ನಾನು ಆರಿಯಾ, ನಾನು ನಿಮಗೆ ಹೇಗೆ ಸಹಾಯ ಮಾಡಬಹುದು?"
-                              : appLang === "ml"
-                                ? "നമസ്കാരം! ഞാൻ ആരിയയാണ്, എനിക്ക് എങ്ങനെ സഹായിക്കാം?"
-                                : "Hi! I am Aria from BlipOut. How can I help you today?";
-                    playOpenAiVoice(sampleText, { lang: appLang, voice: next });
-                    toast.success(`Aria voice set to ${v.label}`);
-                  }}
-                  className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${ariaVoiceId === v.id ? "bg-[#7C5E3C] text-white" : "border border-[#E5DDD0] bg-[#FAF7F2] text-[#5C5347] hover:bg-[#F3EEE6]"}`}
-                >
-                  {v.label} <span className={`ml-1 text-[10px] font-normal ${ariaVoiceId === v.id ? "text-white/80" : "text-slate-400"}`}>{v.hint}</span>
-                </button>
-              ))}
+          <div className="mt-4 border-t border-[#CFD6D4] pt-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#4E5659]">
+                <Music2 className="h-3.5 w-3.5" /> Aria Voice
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const sampleText = appLang === "te"
+                    ? "నమస్కారం! నేను ఆరియా, మీకు ఎలా సహాయం చేయగలను?"
+                    : appLang === "hi"
+                      ? "नमस्ते! मैं आर्या हूँ, मैं आपकी क्या मदद कर सकती हूँ?"
+                      : appLang === "ur"
+                        ? "السلام علیکم! میں آریا ہوں، میں آپ کی کیا مدد کر سکتی ہوں؟"
+                        : appLang === "ta"
+                          ? "வணக்கம்! நான் ஆரியா, நான் உங்களுக்கு எப்படி உதவ முடியும்?"
+                          : appLang === "kn"
+                            ? "ನಮಸ್ಕಾರ! ನಾನು ಆರಿಯಾ, ನಾನು ನಿಮಗೆ ಹೇಗೆ ಸಹಾಯ ಮಾಡಬಹುದು?"
+                            : appLang === "ml"
+                              ? "നമസ്കാരം! ഞാൻ ആരിയയാണ്, എനിക്ക് എങ്ങനെ സഹായിക്കാം?"
+                              : "Hi! I am Aria from BlipOut. How can I help you today?";
+                  playOpenAiVoice(sampleText, { lang: appLang });
+                }}
+                className="rounded-xl border border-[#CFD6D4] bg-[#E8ECEB] px-3 py-1.5 text-xs font-semibold text-[#3D4449] transition-colors hover:border-[#E59500]/40 hover:bg-[#FDF3DC] hover:text-[#E59500]"
+              >
+                Preview Aria Voice
+              </button>
             </div>
           </div>
-          <div className="mt-4 border-t border-[#EDE6DA] pt-3.5">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#7C5E3C]">
-              <Music2 className="h-3.5 w-3.5" /> Call Ringtone
+          <div className="mt-4 border-t border-[#CFD6D4] pt-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#4E5659]">
+                <Music2 className="h-3.5 w-3.5 text-indigo-600" /> Call Ringtone
+              </div>
             </div>
-            <div className="mt-2 flex flex-wrap gap-1.5">
+            <div className="mt-2.5 grid grid-cols-2 gap-1.5 sm:grid-cols-3">
               {RINGTONE_OPTIONS.map((rt) => (
                 <button
                   key={rt.id}
@@ -256,9 +246,10 @@ export default function Account() {
                     previewRingtone(rt.id);
                     toast.success(`Ringtone set to ${rt.label}`);
                   }}
-                  className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${ringtoneId === rt.id ? "bg-emerald-700 text-white" : "border border-[#E5DDD0] bg-[#FAF7F2] text-[#5C5347] hover:bg-[#F3EEE6]"}`}
+                  className={`flex items-center justify-between rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${ringtoneId === rt.id ? "border-emerald-600 bg-[#2E7D4F] text-[#F7F8F7]" : "border-[#CFD6D4] bg-[#E8ECEB] text-[#353B3E] hover:border-indigo-300 hover:bg-indigo-50/40"}`}
                 >
-                  {rt.label}
+                  <span className="truncate">{rt.label}</span>
+                  <span className="ml-1 text-[10px] opacity-80">▶</span>
                 </button>
               ))}
               {customSongName && (
@@ -269,12 +260,13 @@ export default function Account() {
                     previewRingtone("custom");
                     toast.success(`Ringtone set to ${customSongName}`);
                   }}
-                  className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${ringtoneId === "custom" ? "bg-emerald-700 text-white" : "border border-[#E5DDD0] bg-[#FAF7F2] text-[#5C5347] hover:bg-[#F3EEE6]"}`}
+                  className={`flex items-center justify-between rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${ringtoneId === "custom" ? "border-emerald-600 bg-[#2E7D4F] text-[#F7F8F7]" : "border-[#CFD6D4] bg-[#E8ECEB] text-[#353B3E] hover:border-indigo-300"}`}
                 >
-                  🎵 {customSongName}
+                  <span className="truncate">{customSongName}</span>
+                  <span className="ml-1 text-[10px] opacity-80">▶</span>
                 </button>
               )}
-              <label className="cursor-pointer rounded-full border border-dashed border-[#7C5E3C]/60 bg-[#FAF7F2] px-3 py-1.5 text-xs font-semibold text-[#7C5E3C] hover:bg-[#F3EEE6]">
+              <label className="flex cursor-pointer items-center justify-center rounded-xl border border-dashed border-indigo-300 bg-indigo-50/60 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100/70">
                 + Upload Song
                 <input
                   type="file"
@@ -305,7 +297,7 @@ export default function Account() {
                     setRingtoneId("midnight_blue");
                     toast.success("Custom ringtone removed");
                   }}
-                  className="rounded-full px-2.5 py-1.5 text-[11px] font-medium text-rose-600 hover:bg-rose-50"
+                  className="rounded-lg px-2.5 py-1.5 text-[11px] font-medium text-rose-600 hover:bg-rose-50"
                 >
                   Remove song
                 </button>
@@ -320,38 +312,38 @@ export default function Account() {
       )}
 
       {isPlaceholderName && (
-        <div className="rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-sm text-amber-900">
+        <div className="rounded-2xl border border-[#F0CE86] bg-[#FDF3DC]/90 px-4 py-3 text-sm text-[#573700]">
           <p className="font-semibold">Update your display name</p>
-          <p className="mt-0.5 text-xs text-amber-800">Add your real name below so stores, delivery partners, and neighbours see it instead of a placeholder.</p>
+          <p className="mt-0.5 text-xs text-[#7A4E00]">Add your real name below so stores, delivery partners, and neighbours see it instead of a placeholder.</p>
         </div>
       )}
 
       {/* Edit Profile Details */}
-      <form onSubmit={saveProfile} className="rounded-2xl border border-[#E5DDD0] bg-white p-5 shadow-card">
-        <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-          <User className="h-4 w-4 text-[#7C5E3C]" />
+      <form onSubmit={saveProfile} className="rounded-2xl border border-[#CFD6D4] bg-[#F7F8F7] p-5 shadow-card">
+        <div className="flex items-center gap-2 text-sm font-semibold text-[#22252A]">
+          <User className="h-4 w-4 text-[#4E5659]" />
           Profile details
         </div>
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <label className="block">
-            <span className="mb-1.5 block text-xs font-medium text-slate-500">Full name</span>
+            <span className="mb-1.5 block text-xs font-medium text-[#6D7578]">Full name</span>
             <input
               data-testid="profile-name-input"
               type="text"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               placeholder="Your full name"
-              className="h-11 w-full rounded-xl border border-[#E5DDD0] bg-[#FAF7F2]/50 px-3.5 text-sm text-slate-900 outline-none focus:border-[#7C5E3C] focus:bg-white focus:ring-2 focus:ring-[#E5DDD0]"
+              className="h-11 w-full rounded-xl border border-[#BCC5C2] bg-[#E8ECEB]/60 px-3.5 text-base text-[#22252A] outline-none focus:border-[#E59500] focus:bg-[#F7F8F7] focus:ring-2 focus:ring-[#E59500]/20 sm:text-sm"
             />
           </label>
           <label className="block">
-            <span className="mb-1.5 block text-xs font-medium text-slate-500">Email address</span>
+            <span className="mb-1.5 block text-xs font-medium text-[#6D7578]">Email address</span>
             <input
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="h-11 w-full rounded-xl border border-[#E5DDD0] bg-[#FAF7F2]/50 px-3.5 text-sm text-slate-900 outline-none focus:border-[#7C5E3C] focus:bg-white focus:ring-2 focus:ring-[#E5DDD0]"
+              className="h-11 w-full rounded-xl border border-[#BCC5C2] bg-[#E8ECEB]/60 px-3.5 text-base text-[#22252A] outline-none focus:border-[#E59500] focus:bg-[#F7F8F7] focus:ring-2 focus:ring-[#E59500]/20 sm:text-sm"
             />
           </label>
         </div>
@@ -364,49 +356,49 @@ export default function Account() {
       </form>
 
       {/* Quick Actions */}
-      <div className="divide-y divide-[#EDE6DA] rounded-2xl border border-[#E5DDD0] bg-white shadow-card">
+      <div className="divide-y divide-slate-100 rounded-2xl border border-[#CFD6D4] bg-[#F7F8F7] shadow-card">
         {role === "customer" && (
           <>
-            <button type="button" data-testid="account-location" onClick={() => setLocationOpen(true)} className="flex min-h-[56px] w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-[#FAF7F2]">
-              <MapPin className="h-4 w-4 shrink-0 text-[#7C5E3C]" />
+            <button type="button" data-testid="account-location" onClick={() => setLocationOpen(true)} className="flex min-h-[56px] w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-[#E8ECEB]">
+              <MapPin className="h-4 w-4 shrink-0 text-[#4E5659]" />
               <div className="min-w-0 flex-1">
-                <span className="block text-sm font-medium text-slate-900">Saved area</span>
-                <span className="block truncate text-xs text-slate-500">{location?.label || "Tap to set your neighborhood"}</span>
+                <span className="block text-sm font-medium text-[#22252A]">Saved area</span>
+                <span className="block truncate text-xs text-[#6D7578]">{location?.label || "Tap to set your neighborhood"}</span>
               </div>
-              <span className="text-xs font-semibold text-[#7C5E3C]">Change</span>
+              <span className="text-xs font-semibold text-[#4E5659]">Change</span>
             </button>
-            <button type="button" data-testid="account-wallet" onClick={() => nav("/account/wallet")} className="flex min-h-[56px] w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-[#FAF7F2]">
-              <Wallet className="h-4 w-4 shrink-0 text-[#7C5E3C]" /><span className="flex-1 text-sm font-medium text-slate-900">BlipOut Wallet</span>
-              <span className="text-sm font-semibold tabular-nums text-slate-900">{wallet === null ? "—" : inr(wallet)}</span>
+            <button type="button" data-testid="account-wallet" onClick={() => nav("/account/wallet")} className="flex min-h-[56px] w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-[#E8ECEB]">
+              <Wallet className="h-4 w-4 shrink-0 text-[#4E5659]" /><span className="flex-1 text-sm font-medium text-[#22252A]">BlipOut Wallet</span>
+              <span className="text-sm font-semibold tabular-nums text-[#22252A]">{wallet === null ? "—" : inr(wallet)}</span>
             </button>
-            <button type="button" data-testid="account-orders" onClick={() => nav("/orders")} className="flex min-h-[56px] w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-[#FAF7F2]">
-              <Package className="h-4 w-4 shrink-0 text-[#7C5E3C]" /><span className="flex-1 text-sm font-medium text-slate-900">Orders &amp; Reservations</span>
+            <button type="button" data-testid="account-orders" onClick={() => nav("/orders")} className="flex min-h-[56px] w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-[#E8ECEB]">
+              <Package className="h-4 w-4 shrink-0 text-[#4E5659]" /><span className="flex-1 text-sm font-medium text-[#22252A]">Orders &amp; Reservations</span>
             </button>
-            <button type="button" data-testid="account-support" onClick={() => nav("/account/support")} className="flex min-h-[56px] w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-[#FAF7F2]">
-              <LifeBuoy className="h-4 w-4 shrink-0 text-[#7C5E3C]" /><span className="flex-1 text-sm font-medium text-slate-900">Help &amp; support</span>
+            <button type="button" data-testid="account-support" onClick={() => nav("/account/support")} className="flex min-h-[56px] w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-[#E8ECEB]">
+              <LifeBuoy className="h-4 w-4 shrink-0 text-[#4E5659]" /><span className="flex-1 text-sm font-medium text-[#22252A]">Help &amp; support</span>
             </button>
           </>
         )}
         {role === "thela_vendor" && (
-          <button type="button" onClick={() => nav("/thela")} className="flex min-h-[56px] w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-[#FAF7F2]">
-            <RadioTower className="h-4 w-4 shrink-0 text-[#7C5E3C]" /><span className="flex-1 text-sm font-medium text-slate-900">Thela Workspace</span>
+          <button type="button" onClick={() => nav("/thela")} className="flex min-h-[56px] w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-[#E8ECEB]">
+            <RadioTower className="h-4 w-4 shrink-0 text-[#4E5659]" /><span className="flex-1 text-sm font-medium text-[#22252A]">Thela Workspace</span>
           </button>
         )}
         {role === "store_owner" && (
-          <button type="button" data-testid="account-store-console" onClick={() => nav("/store")} className="flex min-h-[56px] w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-[#FAF7F2]">
-            <Store className="h-4 w-4 shrink-0 text-[#7C5E3C]" /><span className="flex-1 text-sm font-medium text-slate-900">Store Console</span>
+          <button type="button" data-testid="account-store-console" onClick={() => nav("/store")} className="flex min-h-[56px] w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-[#E8ECEB]">
+            <Store className="h-4 w-4 shrink-0 text-[#4E5659]" /><span className="flex-1 text-sm font-medium text-[#22252A]">Store Console</span>
           </button>
         )}
         {["store_owner", "thela_vendor"].includes(role) && (
-          <button type="button" data-testid="account-support-seller" onClick={() => nav("/account/support")} className="flex min-h-[56px] w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-[#FAF7F2]">
-            <LifeBuoy className="h-4 w-4 shrink-0 text-[#7C5E3C]" /><span className="flex-1 text-sm font-medium text-slate-900">Help &amp; support</span>
+          <button type="button" data-testid="account-support-seller" onClick={() => nav("/account/support")} className="flex min-h-[56px] w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-[#E8ECEB]">
+            <LifeBuoy className="h-4 w-4 shrink-0 text-[#4E5659]" /><span className="flex-1 text-sm font-medium text-[#22252A]">Help &amp; support</span>
           </button>
         )}
-        <Link to="/terms" className="flex min-h-[52px] w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-[#FAF7F2]">
-          <FileText className="h-4 w-4 shrink-0 text-slate-400" /><span className="flex-1 text-sm font-medium text-slate-700">Terms &amp; Conditions</span>
+        <Link to="/terms" className="flex min-h-[52px] w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-[#E8ECEB]">
+          <FileText className="h-4 w-4 shrink-0 text-slate-400" /><span className="flex-1 text-sm font-medium text-[#353B3E]">Terms &amp; Conditions</span>
         </Link>
-        <Link to="/privacy" className="flex min-h-[52px] w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-[#FAF7F2]">
-          <Shield className="h-4 w-4 shrink-0 text-slate-400" /><span className="flex-1 text-sm font-medium text-slate-700">Privacy Policy</span>
+        <Link to="/privacy" className="flex min-h-[52px] w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-[#E8ECEB]">
+          <Shield className="h-4 w-4 shrink-0 text-slate-400" /><span className="flex-1 text-sm font-medium text-[#353B3E]">Privacy Policy</span>
         </Link>
       </div>
 
@@ -415,12 +407,12 @@ export default function Account() {
       </Btn>
 
       {/* Permanent Account Deletion */}
-      <section className="rounded-2xl border border-rose-200 bg-white p-5 shadow-card">
+      <section className="rounded-2xl border border-rose-200 bg-[#F7F8F7] p-5 shadow-card">
         <div className="flex items-start gap-3">
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-rose-50 text-rose-700"><Trash2 className="h-4 w-4" /></span>
           <div>
-            <h2 className="text-sm font-semibold text-slate-900">Delete account permanently</h2>
-            <p className="mt-1 text-sm leading-6 text-slate-600">
+            <h2 className="text-sm font-semibold text-[#22252A]">Delete account permanently</h2>
+            <p className="mt-1 text-sm leading-6 text-[#4E5659]">
               This immediately disables sign-in, wipes your profile, saved addresses, cart, and hides/deactivates all store or Thela listings.
             </p>
             <button type="button" onClick={() => { setDeletionOpen(true); setDeletionError(""); }} className="mt-3 min-h-11 rounded-xl border border-rose-300 px-4 text-sm font-semibold text-rose-700 transition hover:bg-rose-50">
@@ -432,22 +424,22 @@ export default function Account() {
 
       {deletionOpen && (
         <div className="fixed inset-0 z-[100] grid place-items-center bg-slate-950/45 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget && !deleting) setDeletionOpen(false); }}>
-          <section role="dialog" aria-modal="true" aria-labelledby="delete-account-title" className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl sm:p-6">
+          <section role="dialog" aria-modal="true" aria-labelledby="delete-account-title" className="w-full max-w-md rounded-2xl border border-[#CFD6D4] bg-[#F7F8F7] p-5 shadow-2xl sm:p-6">
             <div className="flex items-start gap-3">
               <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
               <div>
-                <h2 id="delete-account-title" className="text-lg font-semibold text-slate-900">Delete your BlipOut account now?</h2>
-                <p className="mt-2 text-sm leading-6 text-slate-600">
+                <h2 id="delete-account-title" className="text-lg font-semibold text-[#22252A]">Delete your BlipOut account now?</h2>
+                <p className="mt-2 text-sm leading-6 text-[#4E5659]">
                   Your access stops immediately and all personal data, saved addresses, carts, and listings are cleared. Any remaining wallet balance is flagged for customer care resolution.
                 </p>
               </div>
             </div>
-            <label className="mt-5 block text-sm font-medium text-slate-700" htmlFor="delete-account-confirmation">Type DELETE to confirm</label>
-            <input id="delete-account-confirmation" autoComplete="off" value={deletionConfirmation} onChange={(event) => setDeletionConfirmation(event.target.value)} className="mt-2 h-11 w-full rounded-xl border border-slate-300 px-3 text-sm outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-100" />
+            <label className="mt-5 block text-sm font-medium text-[#353B3E]" htmlFor="delete-account-confirmation">Type DELETE to confirm</label>
+            <input id="delete-account-confirmation" autoComplete="off" value={deletionConfirmation} onChange={(event) => setDeletionConfirmation(event.target.value)} className="mt-2 h-11 w-full rounded-xl border border-[#BCC5C2] px-3 text-sm outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-100" />
             {deletionError && <p role="alert" className="mt-3 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">{deletionError}</p>}
             <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <button type="button" disabled={deleting} onClick={() => setDeletionOpen(false)} className="min-h-11 rounded-xl border border-slate-300 px-4 text-sm font-semibold text-slate-700 disabled:opacity-50">Keep account</button>
-              <button type="button" disabled={deleting || deletionConfirmation !== "DELETE"} onClick={deleteAccount} className="min-h-11 rounded-xl bg-rose-700 px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">{deleting ? "Deleting…" : "Delete account now"}</button>
+              <button type="button" disabled={deleting} onClick={() => setDeletionOpen(false)} className="min-h-11 rounded-xl border border-[#BCC5C2] px-4 text-sm font-semibold text-[#353B3E] disabled:opacity-50">Keep account</button>
+              <button type="button" disabled={deleting || deletionConfirmation !== "DELETE"} onClick={deleteAccount} className="min-h-11 rounded-xl bg-rose-700 px-4 text-sm font-semibold text-[#F7F8F7] disabled:cursor-not-allowed disabled:opacity-50">{deleting ? "Deleting…" : "Delete account now"}</button>
             </div>
           </section>
         </div>

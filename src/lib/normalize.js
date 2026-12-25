@@ -1,3 +1,14 @@
+import { API_BASE } from "@/lib/api";
+
+export const mediaUrl = (u) => {
+  if (!u || typeof u !== "string") return null;
+  const trimmed = u.trim();
+  if (!trimmed) return null;
+  if (/^(https?:|blob:|data:)/i.test(trimmed)) return trimmed;
+  if (trimmed.startsWith("/uploads/")) return `${API_BASE}${trimmed}`;
+  return trimmed;
+};
+
 export const num = (v) => (v === undefined || v === null || v === "" ? null : Number(v));
 
 export const inr = (n) => `₹${Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
@@ -6,7 +17,8 @@ export const toStore = (s = {}) => ({
   id: String(s.id ?? s._id ?? ""),
   thelaUserId: String(s.thela_user_id ?? s.thelaUserId ?? ""),
   name: s.business_name ?? s.businessName ?? s.name ?? s.title ?? "Store",
-  image: s.cover_url ?? s.cover_image ?? s.cover ?? s.image ?? s.image_url ?? s.logo ?? s.logo_url ?? null,
+  logo: mediaUrl(s.logo_url ?? s.logoUrl ?? s.logo ?? null),
+  image: mediaUrl(s.banner_url ?? s.bannerUrl ?? s.cover_url ?? s.cover_image ?? s.cover ?? s.image ?? s.image_url ?? s.logo_url ?? s.logo ?? null),
   specials: (Array.isArray(s.specials) ? s.specials : Array.isArray(s.specials_json) ? s.specials_json : []).map((x) => ({ name: x.name ?? x.title ?? "", price: num(x.price) })).filter((x) => x.name),
   specialsUpdatedAt: s.specials_updated_at ?? null,
   route: (s.route_today ?? s.route ?? []).map((p) => ({ lat: num(p.lat), lng: num(p.lng), at: p.at ?? p.created_at ?? null })).filter((p) => p.lat != null && (!p.at || isToday(p.at))),
@@ -16,7 +28,8 @@ export const toStore = (s = {}) => ({
   rating: num(s.rating ?? s.avg_rating),
   distance: num(s.distance_km ?? s.distance),
   isOpen: s.visibility_active ?? s.visibilityActive ?? s.is_open ?? s.open ?? s.isOpen ?? true,
-  isSponsored: Boolean(s.is_sponsored ?? s.isSponsored),
+  isSponsored: Boolean(s.is_sponsored ?? s.isSponsored ?? (String(s.listing_tier ?? s.listingTier ?? "").toUpperCase() === "PRO_DISCOVERY" && (!s.subscription_expires_at || new Date(s.subscription_expires_at).getTime() > Date.now()))),
+  listingTier: s.listing_tier ?? s.listingTier ?? null,
   legalDisclosure: s.legalDisclosure ?? s.legal_disclosure ?? null,
   deliveryEnabled: s.self_delivery_enabled ?? s.selfDeliveryEnabled ?? s.delivery_enabled ?? s.deliveryEnabled ?? false,
   pickupEnabled: s.pickup_enabled ?? true,
@@ -39,10 +52,12 @@ export const toProduct = (p = {}) => ({
   name: p.name ?? p.title ?? "Product",
   price: num(p.price ?? p.selling_price ?? p.sale_price) ?? 0,
   mrp: num(p.mrp ?? p.compare_price ?? p.comparePrice ?? p.compare_at_price),
-  image: p.image ?? p.image_url ?? p.imageUrl ?? p.images?.[0] ?? null,
+  image: mediaUrl(p.image ?? p.image_url ?? p.imageUrl ?? p.images?.[0] ?? null),
   unit: p.unit ?? p.size ?? p.quantity_label ?? null,
   stockQty: num(p.stock_qty ?? p.stockQty ?? p.stock) ?? 0,
-  category: p.category?.name ?? p.category ?? null,
+  categorySlug: p.category_slug ?? null,
+  category: p.category_name || p.category?.name || (typeof p.category === "string" && p.category) || /^Category:\s*(.+)$/im.exec(p.description || "")?.[1]?.trim() || null,
+  description: p.description ?? "",
   storeId: String(p.store_id ?? p.storeId ?? p.store?.id ?? p.store?._id ?? ""),
   storeName: p.store_name ?? p.store?.name ?? null,
   storeDelivery: p.store?.self_delivery_enabled ?? p.self_delivery_enabled ?? p.store?.delivery_enabled ?? p.delivery_enabled ?? null,
@@ -57,16 +72,21 @@ export const toOrder = (o = {}) => {
     id: String(o.id ?? o._id ?? ""),
     code: o.order_number ?? o.code ?? String(o.id ?? o._id ?? "").slice(-6).toUpperCase(),
     status: (o.status ?? "confirmed").toLowerCase(),
+    paymentStatus: o.payment_status ?? o.paymentStatus ?? null,
+    deliveredAt: o.delivered_at ?? o.deliveredAt ?? null,
     fulfillment: (o.fulfillment_type ?? "store_delivery") === "store_delivery" ? "delivery" : o.fulfillment_type ?? "pickup",
     total: num(o.total ?? o.amount ?? o.grand_total) ?? 0,
     createdAt: o.created_at ?? o.createdAt ?? null,
     storeName: o.store?.name ?? o.store_name ?? null,
     storeId: String(o.store_id ?? o.store?.id ?? o.store?._id ?? ""),
+    deliveryPartnerId: o.delivery_partner_id ?? o.deliveryPartnerId ?? null,
+    deliveryPartnerName: o.delivery_partner_name ?? o.deliveryPartnerName ?? null,
     storeLat: num(o.store?.lat ?? o.store?.latitude ?? o.store?.location?.lat ?? o.store?.location?.coordinates?.[1]),
     storeLng: num(o.store?.lng ?? o.store?.longitude ?? o.store?.location?.lng ?? o.store?.location?.coordinates?.[0]),
     storeAddress: o.store?.address?.line1 ?? (typeof o.store?.address === "string" ? o.store.address : null),
     customerName: o.customer?.name ?? o.customer_name ?? o.user?.name ?? null,
     customerPhone: o.customer?.phone ?? o.customer_phone ?? o.user?.phone ?? null,
+    customerCallNumber: o.customer_call_number ?? o.customerCallNumber ?? o.customer?.call_number ?? null,
     items: (o.items ?? []).map((i) => ({
       name: i.name ?? i.product_name ?? i.product_name_snapshot ?? i.product?.name ?? "Item",
       qty: Number(i.quantity ?? i.qty ?? 1),

@@ -13,7 +13,7 @@ import useLoad from "@/lib/useLoad";
 import { Img, Btn, EmptyState, ErrorState } from "@/components/Primitives";
 import { Panel, ListSkeleton } from "@/components/Dash";
 
-const inputCls = "h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 outline-none focus:border-slate-400 focus:bg-white";
+const inputCls = "h-10 w-full rounded-xl border border-[#CFD6D4] bg-[#E8ECEB] px-3 text-sm text-[#22252A] outline-none focus:border-slate-400 focus:bg-[#F7F8F7]";
 
 const Row = ({ p, onPatch, onDelete, deleting }) => {
   const [price, setPrice] = useState(String(p.price ?? ""));
@@ -21,24 +21,38 @@ const Row = ({ p, onPatch, onDelete, deleting }) => {
   const dirty = price !== String(p.price ?? "") || mrp !== (p.mrp == null ? "" : String(p.mrp));
   const save = () => onPatch(p, { price: Number(price), mrp: mrp === "" ? null : Number(mrp) });
   return (
-    <li data-testid={`catalog-row-${p.id}`} className="grid gap-3 p-4 sm:grid-cols-[48px_minmax(0,1fr)_110px_110px_auto] sm:items-center">
-      <Img src={p.image} name={p.name} className="hidden h-12 w-12 rounded-xl sm:block" />
-      <div className="flex min-w-0 items-center gap-3 sm:block">
-        <Img src={p.image} name={p.name} className="h-12 w-12 shrink-0 rounded-xl sm:hidden" />
+    <li data-testid={`catalog-row-${p.id}`} className="flex flex-col gap-3 p-4 transition-colors hover:bg-[#E8ECEB]/70 sm:p-5">
+      <div className="flex items-center gap-3.5">
+        <Img contain src={p.image} name={p.name} className="h-14 w-14 shrink-0 rounded-xl border border-[#CFD6D4] bg-white" />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold text-slate-900">{p.name}</p>
-          <p className="mt-0.5 truncate text-xs text-slate-500">{[p.unit, p.category].filter(Boolean).join(" · ") || "Product"}</p>
+          <p className="truncate font-display text-sm font-semibold text-[#22252A] sm:text-base">{p.name}</p>
+          <p className="mt-0.5 truncate text-xs text-[#6D7578]">{[p.unit, p.category].filter(Boolean).join(" · ") || "Product"} · <span className={`font-semibold ${p.inStock ? "text-[#2E7D4F]" : "text-rose-600"}`}>{p.inStock ? `${p.stockQty || 1} in stock` : "Out of stock"}</span></p>
         </div>
-        <label className="flex shrink-0 items-center gap-2 rounded-lg bg-slate-50 px-2.5 py-2 sm:contents">
-          <span className={`text-xs font-medium sm:hidden ${p.inStock ? "text-emerald-700" : "text-slate-500"}`}>{p.inStock ? "In stock" : "Out"}</span>
-          <Switch data-testid={`stock-toggle-${p.id}`} aria-label={`${p.inStock ? "Mark" : "Put"} ${p.name} ${p.inStock ? "out of stock" : "in stock"}`} checked={p.inStock} onCheckedChange={(v) => onPatch(p, { stockQty: v ? Math.max(1, p.stockQty) : 0 })} className="data-[state=checked]:bg-slate-900 sm:order-last" />
-        </label>
+        <div className="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onPatch(p, { stockQty: (Number(p.stockQty) || 0) + 10 })}
+            className="hidden h-9 items-center rounded-lg border border-[#CFD6D4] bg-[#E8ECEB] px-2.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 sm:inline-flex"
+          >
+            +10 stock
+          </button>
+          <Switch data-testid={`stock-toggle-${p.id}`} aria-label={`${p.inStock ? "Mark" : "Put"} ${p.name} ${p.inStock ? "out of stock" : "in stock"}`} checked={p.inStock} onCheckedChange={(v) => onPatch(p, { stockQty: v ? Math.max(1, p.stockQty) : 0 })} className="data-[state=checked]:bg-[#2E7D4F]" />
+        </div>
       </div>
-      <label className="min-w-0"><span className="mb-1 block text-[11px] font-medium text-slate-500">Price (₹)</span><input aria-label={`${p.name} price in rupees`} data-testid={`price-input-${p.id}`} inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} onKeyDown={(e) => e.key === "Enter" && dirty && save()} placeholder="Price" className={inputCls} /></label>
-      <label className="min-w-0"><span className="mb-1 block text-[11px] font-medium text-slate-500">MRP (₹)</span><input aria-label={`${p.name} MRP in rupees`} data-testid={`mrp-input-${p.id}`} inputMode="decimal" value={mrp} onChange={(e) => setMrp(e.target.value)} onKeyDown={(e) => e.key === "Enter" && dirty && save()} placeholder="Optional" className={inputCls} /></label>
-      <div className="flex items-center gap-2">
-        <Btn data-testid={`price-save-${p.id}`} disabled={!dirty || !Number.isFinite(Number(price)) || Number(price) <= 0} onClick={save} className={`h-11 flex-1 sm:flex-none ${dirty ? "" : "sm:invisible"}`}>Save changes</Btn>
-        <button type="button" data-testid={`delete-product-${p.id}`} aria-label={`Delete ${p.name}`} title={`Delete ${p.name}`} disabled={deleting} onClick={() => onDelete(p)} className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-red-600 text-white shadow-sm transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"><Trash2 className="h-4 w-4" /></button>
+      <div className="grid grid-cols-2 gap-2.5 sm:flex sm:items-end sm:gap-3">
+        <label className="min-w-0 sm:w-32"><span className="mb-1 block text-[11px] font-medium text-[#6D7578]">Price (₹)</span><input aria-label={`${p.name} price in rupees`} data-testid={`price-input-${p.id}`} inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} onKeyDown={(e) => e.key === "Enter" && dirty && save()} placeholder="Price" className={inputCls} /></label>
+        <label className="min-w-0 sm:w-32"><span className="mb-1 block text-[11px] font-medium text-[#6D7578]">MRP (₹)</span><input aria-label={`${p.name} MRP in rupees`} data-testid={`mrp-input-${p.id}`} inputMode="decimal" value={mrp} onChange={(e) => setMrp(e.target.value)} onKeyDown={(e) => e.key === "Enter" && dirty && save()} placeholder="Optional" className={inputCls} /></label>
+        <div className="col-span-2 flex items-center gap-2 sm:ml-auto">
+          <button
+            type="button"
+            onClick={() => onPatch(p, { stockQty: (Number(p.stockQty) || 0) + 10 })}
+            className="inline-flex h-10 items-center rounded-xl border border-[#CFD6D4] bg-[#E8ECEB] px-3 text-xs font-semibold text-emerald-800 sm:hidden"
+          >
+            +10 stock
+          </button>
+          <Btn data-testid={`price-save-${p.id}`} disabled={!dirty || !Number.isFinite(Number(price)) || Number(price) <= 0} onClick={save} className={`h-10 flex-1 sm:flex-none ${dirty ? "" : "opacity-45"}`}>Save</Btn>
+          <button type="button" data-testid={`delete-product-${p.id}`} aria-label={`Delete ${p.name}`} title={`Delete ${p.name}`} disabled={deleting} onClick={() => onDelete(p)} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-rose-200 bg-rose-50 text-rose-600 transition-colors hover:bg-rose-600 hover:text-[#F7F8F7] disabled:cursor-not-allowed disabled:opacity-50"><Trash2 className="h-4 w-4" /></button>
+        </div>
       </div>
     </li>
   );
@@ -109,15 +123,15 @@ const AddProduct = ({ storeId, open, onOpenChange, onCreated }) => {
           <input aria-label="Maximum retail price in rupees, optional" data-testid="new-product-mrp" inputMode="decimal" value={f.mrp} onChange={set("mrp")} placeholder="MRP ₹ (optional)" className={inputCls} />
           <input aria-label="Product unit, optional" data-testid="new-product-unit" value={f.unit} onChange={set("unit")} placeholder="Unit, e.g. 500 g" className={inputCls} />
           <input aria-label="Product category, optional" data-testid="new-product-category" value={f.category} onChange={set("category")} placeholder="Category" className={inputCls} />
-          <input aria-label="Product image URL, optional" data-testid="new-product-image" value={f.image_url} onChange={set("image_url")} placeholder="Image URL (optional)" className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 outline-none focus:border-slate-400 focus:bg-white sm:col-span-2" />
+          <input aria-label="Product image URL, optional" data-testid="new-product-image" value={f.image_url} onChange={set("image_url")} placeholder="Image URL (optional)" className="h-10 w-full rounded-xl border border-[#CFD6D4] bg-[#E8ECEB] px-3 text-sm text-[#22252A] outline-none focus:border-slate-400 focus:bg-[#F7F8F7] sm:col-span-2" />
           <input ref={photoInput} data-testid="new-product-photo" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" capture="environment" className="hidden" onChange={choosePhoto} />
           <div className="flex items-center gap-3 sm:col-span-2">
             {previewUrl.current && <img src={previewUrl.current} alt="New product preview" className="h-14 w-14 rounded-xl object-cover" />}
             <Btn type="button" variant="secondary" onClick={() => photoInput.current?.click()} className="h-10 flex-1"><ImagePlus className="h-4 w-4" />{imageFile ? "Change product photo" : "Take or choose a product photo"}</Btn>
-            {imageFile && <button type="button" aria-label="Remove selected photo" onClick={clearPhoto} className="grid h-10 w-10 place-items-center rounded-xl border border-slate-200 text-slate-600"><X className="h-4 w-4" /></button>}
+            {imageFile && <button type="button" aria-label="Remove selected photo" onClick={clearPhoto} className="grid h-10 w-10 place-items-center rounded-xl border border-[#CFD6D4] text-[#4E5659]"><X className="h-4 w-4" /></button>}
           </div>
-          <label className="flex items-center justify-between rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-700 sm:col-span-2">
-            In stock <Switch data-testid="new-product-stock" checked={f.in_stock} onCheckedChange={(v) => setF((s) => ({ ...s, in_stock: v }))} className="data-[state=checked]:bg-slate-900" />
+          <label className="flex items-center justify-between rounded-xl border border-[#CFD6D4] px-3 py-2 text-sm text-[#353B3E] sm:col-span-2">
+            In stock <Switch data-testid="new-product-stock" checked={f.in_stock} onCheckedChange={(v) => setF((s) => ({ ...s, in_stock: v }))} className="data-[state=checked]:bg-[#22252A]" />
           </label>
         </div>
         <Btn data-testid="new-product-submit" disabled={busy || !f.name.trim() || !Number.isFinite(Number(f.price)) || Number(f.price) <= 0} onClick={submit} className="h-11 w-full">{busy ? "Adding…" : "Add product"}</Btn>
@@ -200,18 +214,18 @@ export default function CatalogManager({ storeId }) {
   return (
     <Panel testid="catalog-manager" title="Catalog" meta={products.data && `${products.data.length} products`}>
       {tier && activeTier && (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EDE6DA] bg-[#FAF7F2] px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#CFD6D4] bg-[#E8ECEB] px-4 py-3">
           <div className="min-w-0">
-            <p className="text-xs font-semibold text-[#1C1915]">
+            <p className="text-xs font-semibold text-[#22252A]">
               {activeTier.label} · {tier.currentCount} / {activeTier.maxProducts} products used
             </p>
-            <p className="text-[11px] text-[#5C544B]">
+            <p className="text-[11px] text-[#4E5659]">
               {tier.remainingSlots > 0
                 ? `${tier.remainingSlots} product slots remaining`
                 : "Limit reached — upgrade your plan to add more products"}
             </p>
           </div>
-          <Btn onClick={() => setTierOpen(true)} className="h-9 bg-[#1C1915] text-white hover:bg-[#332D26]">
+          <Btn onClick={() => setTierOpen(true)} className="h-9 bg-[#22252A] text-[#F7F8F7] hover:bg-[#2E333A]">
             <Sparkles className="mr-1.5 h-3.5 w-3.5" />Upgrade Plan
           </Btn>
         </div>
@@ -226,24 +240,24 @@ export default function CatalogManager({ storeId }) {
       <ScanProduct storeId={storeId} open={scan} onOpenChange={setScan} onCreated={() => { products.reload(); tierStatus.reload(); }} />
       <AddProduct storeId={storeId} open={open} onOpenChange={setOpen} onCreated={() => { products.reload(); tierStatus.reload(); }} />
       <Dialog open={tierOpen} onOpenChange={setTierOpen}>
-        <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto bg-white">
+        <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto bg-[#F7F8F7]">
           <DialogHeader>
-            <DialogTitle className="text-[#1C1915]">Store Catalog Plans</DialogTitle>
-            <DialogDescription className="text-[#5C544B]">First 100 products are free. Upgrade monthly via Razorpay as your catalog grows (up to 2,000 products).</DialogDescription>
+            <DialogTitle className="text-[#22252A]">Store Catalog Plans</DialogTitle>
+            <DialogDescription className="text-[#4E5659]">First 100 products are free. Upgrade monthly via Razorpay as your catalog grows (up to 2,000 products).</DialogDescription>
           </DialogHeader>
           <div className="space-y-2">
             {(tier?.tiers || []).map((t) => {
               const isCurrent = activeTier?.key === t.key;
               return (
-                <div key={t.key} className={`flex items-center justify-between gap-3 rounded-xl border p-3 ${isCurrent ? "border-[#7C5E3C] bg-[#FAF7F2]" : "border-[#E5DDD0] bg-white"}`}>
+                <div key={t.key} className={`flex items-center justify-between gap-3 rounded-xl border p-3 ${isCurrent ? "border-[#4E5659] bg-[#E8ECEB]" : "border-[#CFD6D4] bg-[#F7F8F7]"}`}>
                   <div>
-                    <p className="text-sm font-semibold text-[#1C1915]">{t.label}</p>
-                    <p className="text-xs text-[#5C544B]">{t.priceRupees === 0 ? "Free forever" : `₹${t.priceRupees} / 30 days`}</p>
+                    <p className="text-sm font-semibold text-[#22252A]">{t.label}</p>
+                    <p className="text-xs text-[#4E5659]">{t.priceRupees === 0 ? "Free forever" : `₹${t.priceRupees} / 30 days`}</p>
                   </div>
                   {isCurrent ? (
-                    <span className="rounded-full bg-[#1C1915] px-3 py-1 text-xs font-semibold text-white">Current</span>
+                    <span className="rounded-full bg-[#22252A] px-3 py-1 text-xs font-semibold text-[#F7F8F7]">Current</span>
                   ) : t.priceRupees > 0 ? (
-                    <Btn disabled={!!upgradingKey} onClick={() => upgradeTier(t)} className="h-9 bg-[#1C1915] text-white hover:bg-[#332D26]">
+                    <Btn disabled={!!upgradingKey} onClick={() => upgradeTier(t)} className="h-9 bg-[#22252A] text-[#F7F8F7] hover:bg-[#2E333A]">
                       {upgradingKey === t.key ? "Opening…" : `Pay ₹${t.priceRupees}`}
                     </Btn>
                   ) : null}

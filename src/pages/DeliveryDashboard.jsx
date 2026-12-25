@@ -5,25 +5,34 @@ import { useAuth } from "@/context/AuthContext";
 import { api, asList, errorMessage } from "@/lib/api";
 import { inr, toOrder } from "@/lib/normalize";
 import useLoad from "@/lib/useLoad";
-import { Shell, Panel, ListSkeleton, when } from "@/components/Dash";
+import { Shell, Kpi, Panel, ListSkeleton, when } from "@/components/Dash";
 import { Btn, EmptyState, ErrorState } from "@/components/Primitives";
+import RiderDeliveryMap from "@/components/RiderDeliveryMap";
+import { openBlipOutDialer } from "@/lib/voiceCall";
 
 export default function DeliveryDashboard() {
   const { user, loading: authLoading } = useAuth();
-  const orders = useLoad(() => api.deliveryPartnerOrders().then((d) => asList(d, "orders").map(toOrder)), [], !!user, 15000);
+  const [page, setPage] = useState(1);
+  const [mapOrderId, setMapOrderId] = useState(null);
+  const orders = useLoad(() => api.deliveryPartnerOrders({ scope: "all", page, limit: 20 }), [user?.id, page], !!user, 15000);
+  const partner = useLoad(() => api.deliveryPartnerProfile(), [user?.id], !!user, 15000);
   const [otps, setOtps] = useState({});
   const [busyId, setBusyId] = useState(null);
-  const [available, setAvailable] = useState(true);
+  const [availabilityBusy, setAvailabilityBusy] = useState(false);
+  const available = partner.data?.is_available;
 
   const toggleAvailability = async () => {
+    if (!partner.data || availabilityBusy) return;
     const next = !available;
-    setAvailable(next);
+    setAvailabilityBusy(true);
     try {
-      await api.partnerAvailability(next);
+      const updated = await api.partnerAvailability(next);
+      partner.setData((current) => ({ ...current, is_available: updated.is_available }));
       toast.success(next ? "You are now available for deliveries" : "You are marked offline");
     } catch (e) {
-      setAvailable(!next);
       toast.error(errorMessage(e));
+    } finally {
+      setAvailabilityBusy(false);
     }
   };
 
@@ -31,7 +40,7 @@ export default function DeliveryDashboard() {
     setBusyId(order.id);
     try {
       await api.updateOrderStatus(order.id, "out_for_delivery");
-      toast.success(`Order #${order.number || order.id.slice(0, 8)} is now Out for Delivery`);
+      toast.success(`Order #${order.code} is now out for delivery`);
       await orders.reload();
     } catch (e) {
       toast.error(errorMessage(e));
@@ -42,8 +51,8 @@ export default function DeliveryDashboard() {
 
   const completeDelivery = async (order) => {
     const otp = String(otps[order.id] || "").trim();
-    if (otp.length < 4) {
-      toast.error("Enter the 4–6 digit delivery OTP from the customer");
+    if (!/^\d{4}$/.test(otp)) {
+      toast.error("Enter the customer's 4-digit delivery code");
       return;
     }
     setBusyId(order.id);
@@ -59,47 +68,59 @@ export default function DeliveryDashboard() {
     }
   };
 
-  const list = orders.data || [];
-  const activeOrders = list.filter((o) => !["delivered", "cancelled"].includes(o.status));
+  const list = asList(orders.data, "orders").map(toOrder);
+  const activeOrders = list.filter((o) => !["delivered", "cancelled", "returned", "delivery_failed"].includes(o.status));
   const completedOrders = list.filter((o) => o.status === "delivered").slice(0, 10);
+  const pagination = orders.data?.pagination;
+  const mapOrder = activeOrders.find(order => order.id === mapOrderId) || activeOrders.find(order => ["ready_for_pickup", "store_handoff", "out_for_delivery"].includes(order.status));
 
   return (
     <Shell
+      glow
       testid="page-delivery"
       title={user?.name || user?.full_name ? `Hi, ${(user.name || user.full_name).split(" ")[0]}` : "Delivery Dashboard"}
-      subtitle="View your assigned store deliveries and confirm drop-offs."
-    >
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5DDD0] bg-white p-4">
-        <div className="flex items-center gap-3">
-          <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#FAF7F2] text-[#7C5E3C] ring-1 ring-[#E5DDD0]">
-            <Bike className="h-5 w-5" />
-          </span>
-          <div>
-            <p className="text-sm font-semibold text-[#1C1915]">{activeOrders.length} active {activeOrders.length === 1 ? "delivery" : "deliveries"}</p>
-            <p className="text-xs text-[#5C544B]">{available ? "Available for store assignments" : "Currently offline"}</p>
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
+      subtitle={partner.loading && !partner.data ? "Checking availability…" : partner.error ? "Availability could not be loaded" : available ? "Online — ready for store assignments" : "Offline — tap Go Online when ready"}
+      actions={
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            data-aria-target="delivery-online-btn"
             onClick={toggleAvailability}
-            className={`h-11 rounded-xl px-4 text-xs font-semibold transition-colors ${available ? "bg-emerald-600 text-white hover:bg-emerald-700" : "border border-[#E5DDD0] bg-[#FAF7F2] text-[#1C1915] hover:bg-[#F3EEE6]"}`}
+            disabled={!partner.data || Boolean(partner.error) || availabilityBusy}
+            className={`inline-flex h-11 items-center gap-2 rounded-xl px-5 text-sm font-semibold shadow-sm transition-colors disabled:opacity-50 ${available ? "bg-[#E59500] text-[#22252A] hover:bg-[#C98200]" : "bg-[#E59500] text-[#22252A] hover:bg-[#C98200]"}`}
           >
-            {available ? "Online" : "Offline"}
+            <Bike className="h-4 w-4" />
+            {availabilityBusy ? "Saving…" : partner.data ? (available ? "Online · Tap to Pause" : "Go Online") : "Checking…"}
           </button>
           <button
             type="button"
-            onClick={() => orders.reload()}
+            onClick={() => openBlipOutDialer()}
+            className="inline-flex h-11 items-center gap-2 rounded-xl border border-[#BCC5C2] bg-[#F7F8F7] px-3.5 text-sm font-semibold text-[#22252A] shadow-sm hover:border-[#E59500]/40 hover:bg-[#FDF3DC]"
+          >
+            <Phone className="h-4 w-4 text-[#E59500]" />
+            <span>Call Desk</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => { orders.reload(); partner.reload(); }}
             aria-label="Refresh deliveries"
-            className="grid h-11 w-11 place-items-center rounded-xl border border-[#E5DDD0] bg-[#FAF7F2] text-[#1C1915] hover:bg-[#F3EEE6]"
+            className="grid h-11 w-11 place-items-center rounded-xl border border-[#BCC5C2] bg-[#F7F8F7] text-[#22252A] shadow-sm hover:border-[#E59500]/40 hover:bg-[#FDF3DC]"
           >
             <RefreshCw className="h-4 w-4" />
           </button>
         </div>
+      }
+    >
+      <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <Kpi label="Active deliveries" value={orders.data ? activeOrders.length : null} loading={orders.loading} />
+        <Kpi label="Completed" value={orders.data ? completedOrders.length : null} loading={orders.loading} />
+        <Kpi className="col-span-2 sm:col-span-1" label="Status" value={partner.data ? (available ? "Online" : "Offline") : null} hint={partner.data && (available ? "Receiving jobs" : "Paused")} />
       </div>
+      {partner.error && <div className="mt-3"><ErrorState message={partner.error} onRetry={partner.reload} /></div>}
+      {mapOrder && <div className="mt-5"><RiderDeliveryMap key={mapOrder.id} order={mapOrder} /></div>}
 
       <div className="mt-5 space-y-4">
-        <Panel title={<span className="flex items-center gap-2"><Package className="h-4 w-4 text-[#7C5E3C]" />Assigned Deliveries</span>} meta={`${activeOrders.length} open`}>
+        <Panel title={<span className="flex items-center gap-2"><Package className="h-4 w-4 text-[#4E5659]" />Assigned Deliveries</span>} meta={`${activeOrders.length} open`}>
           {(authLoading || (orders.loading && !list.length)) ? (
             <div className="p-4"><ListSkeleton rows={3} /></div>
           ) : orders.error ? (
@@ -109,34 +130,36 @@ export default function DeliveryDashboard() {
               <EmptyState title="No active deliveries" text="When your store assigns an order to you, it will appear right here." />
             </div>
           ) : (
-            <ul className="divide-y divide-[#EDE6DA]">
+            <ul className="divide-y divide-[#CFD6D4]">
               {activeOrders.map((o) => (
-                <li key={o.id} className="space-y-3 p-4">
+                <li key={o.id} data-testid={`delivery-order-${o.id}`} className="space-y-3 p-4">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
-                      <p className="text-sm font-semibold text-[#1C1915]">Order #{o.number || o.id.slice(0, 8)} · {inr(o.total)}</p>
-                      <p className="mt-0.5 text-xs text-[#5C544B]">{o.customerName || "Customer"} {o.createdAt ? `· ${when(o.createdAt)}` : ""}</p>
+                      <p className="text-base font-semibold text-[#22252A]">Order #{o.code} · {inr(o.total)}</p>
+                      {o.storeName && <p className="mt-1 text-sm text-[#4E5659]">Pickup from {o.storeName}</p>}
+                      <p className="mt-0.5 text-xs text-[#4E5659]">{o.customerName || "Customer"} {o.createdAt ? `· ${when(o.createdAt)}` : ""}</p>
                     </div>
-                    <span className="rounded-full bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-[#7C5E3C] ring-1 ring-[#E5DDD0]">
+                    <span className="rounded-full bg-[#E8ECEB] px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-[#4E5659] ring-1 ring-[#CFD6D4]">
                       {String(o.status || "").replaceAll("_", " ")}
                     </span>
                   </div>
 
-                  {o.address && (
-                    <p className="flex items-start gap-1.5 text-xs text-[#5C544B]">
-                      <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#7C5E3C]" />
-                      <span>{o.address}</span>
+                  {o.addressLabel && (
+                    <p className="flex items-start gap-1.5 text-xs text-[#4E5659]">
+                      <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#4E5659]" />
+                      <span>{o.addressLabel}</span>
                     </p>
                   )}
 
                   <div className="flex flex-wrap items-center gap-2 pt-1">
-                    {o.customerPhone && (
-                      <a href={`tel:${o.customerPhone}`} className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-[#E5DDD0] bg-[#FAF7F2] px-3.5 text-xs font-semibold text-[#1C1915] hover:bg-[#EFE8DC]">
+                    {["ready_for_pickup", "store_handoff", "out_for_delivery"].includes(o.status) && <Btn variant="secondary" onClick={() => setMapOrderId(o.id)}>View route</Btn>}
+                    {o.customerCallNumber && ["ready_for_pickup", "store_handoff", "out_for_delivery"].includes(o.status) && (
+                      <Btn variant="secondary" onClick={() => openBlipOutDialer({ number: o.customerCallNumber })}>
                         <Phone className="h-3.5 w-3.5" />Call Customer
-                      </a>
+                      </Btn>
                     )}
-                    {o.status !== "out_for_delivery" && (
-                      <Btn disabled={busyId === o.id} onClick={() => markOutForDelivery(o)} className="h-11 bg-[#1C1915] text-white hover:bg-[#332D26]">
+                    {["ready_for_pickup", "store_handoff"].includes(o.status) && (
+                      <Btn data-testid={`start-delivery-${o.id}`} disabled={Boolean(busyId) || Boolean(orders.error)} onClick={() => markOutForDelivery(o)} className="h-14 bg-[#E59500] text-[#22252A] hover:bg-[#C98200]">
                         Start Delivery
                       </Btn>
                     )}
@@ -144,12 +167,16 @@ export default function DeliveryDashboard() {
                       <div className="flex flex-1 flex-wrap items-center gap-2 sm:flex-none">
                         <input
                           inputMode="numeric"
+                          aria-label={`Customer delivery code for order ${o.code}`}
+                          data-testid={`delivery-otp-${o.id}`}
+                          autoComplete="one-time-code"
+                          maxLength={4}
                           value={otps[o.id] || ""}
-                          onChange={(e) => setOtps((prev) => ({ ...prev, [o.id]: e.target.value }))}
-                          placeholder="Delivery OTP"
-                          className="h-11 w-36 rounded-xl border border-[#E5DDD0] bg-[#FAF7F2] px-3 text-sm text-[#1C1915] outline-none focus:border-[#7C5E3C]"
+                          onChange={(e) => setOtps((prev) => ({ ...prev, [o.id]: e.target.value.replace(/\D/g, "").slice(0, 4) }))}
+                          placeholder="4-digit code"
+                          className="h-14 w-36 rounded-xl border border-[#BCC5C2] bg-[#F7F8F7] px-3 text-base text-[#22252A] outline-none focus:border-[#E59500]"
                         />
-                        <Btn disabled={busyId === o.id} onClick={() => completeDelivery(o)} className="h-11 bg-emerald-700 text-white hover:bg-emerald-800">
+                        <Btn data-testid={`complete-delivery-${o.id}`} disabled={Boolean(busyId) || Boolean(orders.error) || !/^\d{4}$/.test(otps[o.id] || "")} onClick={() => completeDelivery(o)} className="h-14 bg-[#E59500] text-[#22252A] hover:bg-[#C98200]">
                           <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />Verify & Deliver
                         </Btn>
                       </div>
@@ -163,15 +190,22 @@ export default function DeliveryDashboard() {
 
         {completedOrders.length > 0 && (
           <Panel title="Recent Completed Deliveries" meta={`${completedOrders.length}`}>
-            <ul className="divide-y divide-[#EDE6DA]">
+            <ul className="divide-y divide-[#CFD6D4]">
               {completedOrders.map((o) => (
                 <li key={o.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
-                  <span className="font-medium text-[#1C1915]">#{o.number || o.id.slice(0, 8)}</span>
-                  <span className="text-xs text-[#5C544B]">{inr(o.total)} · Delivered</span>
+                  <span className="font-medium text-[#22252A]">#{o.code}</span>
+                  <span className="text-xs text-[#4E5659]">{inr(o.total)} · Delivered</span>
                 </li>
               ))}
             </ul>
           </Panel>
+        )}
+        {pagination && pagination.total > pagination.limit && (
+          <div className="flex items-center justify-between gap-3">
+            <Btn variant="secondary" disabled={page <= 1 || orders.loading} onClick={() => setPage((current) => current - 1)}>Previous</Btn>
+            <span className="text-sm text-[#4E5659]">Page {page}</span>
+            <Btn variant="secondary" disabled={!pagination.hasMore || orders.loading} onClick={() => setPage((current) => current + 1)}>Next</Btn>
+          </div>
         )}
       </div>
     </Shell>

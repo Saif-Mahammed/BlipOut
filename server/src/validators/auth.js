@@ -30,5 +30,7 @@ export const registerSchema = z.object({
 
 export const loginSchema = z.object({
   email: z.string().trim().email(),
-  password: z.string().min(8).max(128),
+  // Existing store-issued driver credentials can contain six characters.
+  // Password strength is enforced when credentials are created, not at login.
+  password: z.string().min(6).max(128),
 });

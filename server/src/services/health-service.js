@@ -35,6 +35,7 @@ export async function getLivenessStatus() {
     status: "ok",
     environment: env.nodeEnv,
     version: env.appVersion,
+    revision: env.appRevision,
     uptimeSeconds: Number(process.uptime().toFixed(2)),
     timestamp: new Date().toISOString(),
   };
@@ -43,12 +44,19 @@ export async function getLivenessStatus() {
 export async function getReadinessStatus() {
   const [database, redis] = await Promise.all([checkDatabase(), checkRedis()]);
   const auth = getAuthReadiness();
+  const whatsappConfigured = Boolean(
+    env.msg91AuthKey &&
+      env.msg91WhatsAppSender &&
+      env.msg91WhatsAppOtpTemplateId,
+  );
   const whatsapp = {
-    configured: Boolean(
-      env.msg91AuthKey &&
-        env.msg91WhatsAppSender &&
-        env.msg91WhatsAppOtpTemplateId,
-    ),
+    configured: whatsappConfigured,
+    optional: !env.whatsappOtpRequired,
+    status: whatsappConfigured
+      ? "configured"
+      : env.whatsappOtpRequired
+        ? "missing_required"
+        : "optional_unconfigured",
     senderConfigured: Boolean(env.msg91WhatsAppSender),
     otpTemplateConfigured: Boolean(env.msg91WhatsAppOtpTemplateId),
   };
@@ -60,10 +68,12 @@ export async function getReadinessStatus() {
         : Boolean(auth.jwt?.configured);
 
   const redisReady = redis.enabled ? redis.ready : true;
-  const ready = database.ready && redisReady && authReady;
+  const whatsappReady = whatsappConfigured || !env.whatsappOtpRequired;
+  const ready = database.ready && redisReady && authReady && whatsappReady;
 
   return {
     ready,
+    revision: env.appRevision,
     checks: {
       database,
       redis,

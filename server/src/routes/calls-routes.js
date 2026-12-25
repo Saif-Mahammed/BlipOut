@@ -12,6 +12,8 @@ import {
 } from "../services/moderation-service.js";
 import {
   ORDER_REQUIRED_MSG,
+  STORE_CONTACT_ORDER_SQL,
+  assertStoreContactOrder,
   findEligibleStoreOrder,
   hasAnyEligibleOrderForCustomer,
 } from "../services/store-order-access.js";
@@ -202,7 +204,7 @@ async function hasActiveCallPass(userId) {
   return res.rows[0]?.call_pass_expires_at || null;
 }
 
-async function evaluateCallEligibility({ caller, callee, requestedType = "audio", callerCoords = null }) {
+async function evaluateCallEligibility({ caller, callee, requestedType = "audio", callerCoords = null, storeId = null }) {
   const callerRole = caller.default_role;
   const calleeRole = callee.default_role;
   const isAdmin = callerRole === "admin" || calleeRole === "admin";
@@ -373,13 +375,29 @@ async function evaluateCallEligibility({ caller, callee, requestedType = "audio"
     return { canCall: true, canVideo: true, requiresPass: false, remainingCalls: null, orderId: null, reason: null };
   }
 
-  // Customer <-> Store Owner: requires genuinely placed order (paid or confirmed/active) OR delivered within 7 days, capped at 24 calls / 24h per order
+  if (callerRole === "local_mobility_provider" && calleeRole === "store_owner") {
+    const linked = await query(
+      `select o.id from orders o join stores s on s.id=o.store_id
+       join delivery_partners dp on dp.id=o.delivery_partner_id
+       where dp.user_id=$1 and s.owner_user_id=$2 and ($3::uuid is null or s.id=$3)
+         and dp.status='approved' and o.deleted_at is null and s.deleted_at is null
+         and o.fulfillment_type='store_delivery' and o.payment_status='paid'
+         and o.status in ('ready_for_pickup','store_handoff','out_for_delivery')
+         and (dp.store_id is null or dp.store_id=o.store_id)
+         and not exists(select 1 from blocklist_entries b where b.entity_type='DELIVERY_PARTNER' and b.entity_id=dp.id and b.is_active=true)
+       order by o.created_at desc limit 1`, [caller.id, callee.id, storeId],
+    );
+    return { canCall: Boolean(linked.rows[0]), canVideo: false, requiresPass: false, remainingCalls: null,
+      orderId: linked.rows[0]?.id || null, reason: linked.rows[0] ? null : "You can only call a store for a delivery assigned to you." };
+  }
+
+  // Customer/store calls require an active, paid order at this store.
   const isCustomerStore = (callerRole === "customer" && calleeRole === "store_owner")
     || (callerRole === "store_owner" && calleeRole === "customer");
   if (isCustomerStore) {
     const customerId = callerRole === "customer" ? caller.id : callee.id;
     const storeOwnerId = callerRole === "store_owner" ? caller.id : callee.id;
-    const linkedOrder = await findEligibleStoreOrder(query, { customerId, storeOwnerId });
+    const linkedOrder = await findEligibleStoreOrder(query, { customerId, storeOwnerId, storeId });
     if (!linkedOrder) {
       return {
         canCall: false,
@@ -648,15 +666,7 @@ router.get("/directory", asyncHandler(async (req, res) => {
           where o.user_id = $1
             and o.deleted_at is null
             and s.deleted_at is null
-            and o.status not in ('cancelled', 'delivery_failed', 'returned')
-            and (
-              o.payment_status = 'paid'
-              or o.status in ('confirmed', 'accepted', 'preparing', 'ready_for_pickup', 'store_handoff', 'out_for_delivery', 'delivered', 'disputed')
-            )
-            and (
-              o.status in ('pending', 'confirmed', 'accepted', 'preparing', 'ready_for_pickup', 'store_handoff', 'out_for_delivery', 'disputed')
-              or (o.status = 'delivered' and coalesce(o.delivered_at, o.updated_at) > now() - interval '7 days')
-            )
+            and ${STORE_CONTACT_ORDER_SQL}
           order by s.id, o.created_at desc
           limit 40`;
     const storeRes = await query(storeSql, role === "admin" ? [] : [userId]);
@@ -1062,6 +1072,7 @@ router.post("/dial", asyncHandler(async (req, res) => {
   const eligibility = await evaluateCallEligibility({
     caller: req.auth.profile,
     callee,
+    storeId: storeId || null,
     requestedType: callType,
     callerCoords: req.body?.lat != null && req.body?.lon != null
       ? { lat: Number(req.body.lat), lon: Number(req.body.lon) }
@@ -1295,7 +1306,7 @@ router.post("/chat-photo", chatPhotoUpload.single("file"), asyncHandler(async (r
   });
 }));
 
-// Aria Moderated Store Relay Q&A (pre-order questions translated in 7 languages)
+// Aria Moderated Store Relay Q&A for eligible orders, translated in 7 languages.
 router.post("/inquiries", asyncHandler(async (req, res) => {
   const customerId = req.auth.profile.id;
   const storeId = String(req.body?.storeId || "").trim();
@@ -1312,6 +1323,10 @@ router.post("/inquiries", asyncHandler(async (req, res) => {
   const storeRes = await query("select id, business_name, owner_user_id from stores where id = $1 and deleted_at is null", [storeId]);
   const store = storeRes.rows[0];
   if (!store?.owner_user_id) throw new AppError("Store not found.", 404, "STORE_NOT_FOUND");
+  if (req.auth.profile.default_role !== "admin") {
+    if (req.auth.profile.default_role !== "customer") throw new AppError("Only customers can contact stores.", 403, "STORE_FORBIDDEN");
+    await assertStoreContactOrder(query, { customerId, storeId: store.id });
+  }
   const translated = lang === "en" ? question : await translateViaOpenAi(question, "en");
   const { rows } = await query(
     `insert into ai_store_inquiries (customer_user_id, store_id, store_owner_user_id, customer_lang, question_text, question_translated)
@@ -1370,6 +1385,7 @@ router.post("/inquiries/:id/reply", asyncHandler(async (req, res) => {
   const existing = await query("select * from ai_store_inquiries where id = $1 and store_owner_user_id = $2", [id, req.auth.profile.id]);
   const row = existing.rows[0];
   if (!row) throw new AppError("Inquiry not found.", 404, "INQUIRY_NOT_FOUND");
+  await assertStoreContactOrder(query, { customerId: row.customer_user_id, storeId: row.store_id });
   const translated = row.customer_lang === "en" ? reply : await translateViaOpenAi(reply, row.customer_lang);
   const { rows: updated } = await query(
     `update ai_store_inquiries

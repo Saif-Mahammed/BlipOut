@@ -44,6 +44,7 @@ export const updateOrderStatusSchema = z.object({
     "preparing",
     "ready_for_pickup",
     "store_handoff",
+    "out_for_delivery",
     "cancelled",
     "disputed",
     "returned",

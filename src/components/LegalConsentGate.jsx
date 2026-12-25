@@ -46,27 +46,27 @@ export default function LegalConsentGate({ children }) {
   if (accepted) return children;
 
   return (
-    <main className="grid min-h-screen place-items-center bg-[#F8FAFC] px-4 py-8 text-slate-800">
-      <section aria-labelledby="consent-title" className="w-full max-w-lg rounded-3xl border border-slate-200 bg-white p-6 shadow-[0_20px_60px_rgba(15,23,42,0.09)] sm:p-9">
-        <div className="grid h-12 w-12 place-items-center rounded-2xl bg-slate-100 text-slate-900">
+    <main className="grid min-h-screen place-items-center bg-[#F8FAFC] px-4 py-8 text-[#22252A]">
+      <section aria-labelledby="consent-title" className="w-full max-w-lg rounded-3xl border border-[#CFD6D4] bg-[#F7F8F7] p-6 shadow-[0_20px_60px_rgba(34, 37, 42,0.09)] sm:p-9">
+        <div className="grid h-12 w-12 place-items-center rounded-2xl bg-[#DDE3E1] text-[#22252A]">
           <ShieldCheck aria-hidden="true" className="h-6 w-6" />
         </div>
-        <p className="mt-6 text-xs font-bold uppercase tracking-[0.18em] text-slate-500">Before you get started</p>
+        <p className="mt-6 text-xs font-bold uppercase tracking-[0.18em] text-[#6D7578]">Before you get started</p>
         <h1 id="consent-title" className="mt-2 text-3xl font-semibold tracking-tight text-slate-950">Please review our terms</h1>
-        <p className="mt-3 text-sm leading-6 text-slate-600">
+        <p className="mt-3 text-sm leading-6 text-[#4E5659]">
           You need to accept the Terms and Conditions and Privacy Policy before using BlipOut. You can open each document, then return here to confirm.
         </p>
 
         <div className="mt-6 grid gap-3 sm:grid-cols-2">
-          <Link to="/terms" className="flex min-h-12 items-center justify-between rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-800 transition hover:border-slate-400 hover:bg-slate-50">
+          <Link to="/terms" className="flex min-h-12 items-center justify-between rounded-xl border border-[#CFD6D4] px-4 text-sm font-semibold text-[#22252A] transition hover:border-slate-400 hover:bg-[#E8ECEB]">
             Terms and Conditions <ArrowRight aria-hidden="true" className="h-4 w-4" />
           </Link>
-          <Link to="/privacy" className="flex min-h-12 items-center justify-between rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-800 transition hover:border-slate-400 hover:bg-slate-50">
+          <Link to="/privacy" className="flex min-h-12 items-center justify-between rounded-xl border border-[#CFD6D4] px-4 text-sm font-semibold text-[#22252A] transition hover:border-slate-400 hover:bg-[#E8ECEB]">
             Privacy Policy <ArrowRight aria-hidden="true" className="h-4 w-4" />
           </Link>
         </div>
 
-        <label className="mt-6 flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm leading-6 text-slate-700">
+        <label className="mt-6 flex cursor-pointer items-start gap-3 rounded-xl border border-[#CFD6D4] bg-[#E8ECEB] p-4 text-sm leading-6 text-[#353B3E]">
           <input
             type="checkbox"
             checked={checked}
@@ -82,11 +82,11 @@ export default function LegalConsentGate({ children }) {
           type="button"
           onClick={accept}
           disabled={!checked || busy}
-          className="mt-5 min-h-12 w-full rounded-xl bg-slate-900 px-5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-45"
+          className="mt-5 min-h-12 w-full rounded-xl bg-[#22252A] px-5 text-sm font-semibold text-[#F7F8F7] transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-45"
         >
           {busy ? "Saving your acceptance…" : "Accept and continue"}
         </button>
-        <p className="mt-4 text-center text-xs leading-5 text-slate-500">Acceptance is saved for this policy version. Signed-in acceptance is also recorded on your account.</p>
+        <p className="mt-4 text-center text-xs leading-5 text-[#6D7578]">Acceptance is saved for this policy version. Signed-in acceptance is also recorded on your account.</p>
       </section>
     </main>
   );

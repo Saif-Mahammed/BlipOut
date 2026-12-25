@@ -182,6 +182,30 @@ export default function NotificationBell({ dark = false }) {
   };
 
   const [isOpen, setIsOpen] = useState(false);
+  const [filter, setFilter] = useState("all");
+  const isTodayDate = (d) => {
+    if (!d) return false;
+    const x = new Date(d);
+    const now = new Date();
+    return x.getFullYear() === now.getFullYear() && x.getMonth() === now.getMonth() && x.getDate() === now.getDate();
+  };
+  const matchFilter = (n) => {
+    const k = String(n.kind || n.type || "").toLowerCase();
+    if (filter === "orders") return k.includes("order") || k.includes("refund") || k.includes("cancel") || k.includes("dispute");
+    if (filter === "messages") return k.includes("message") || k.includes("chat") || k.includes("inquiry") || k.includes("community") || k.includes("review");
+    if (filter === "calls") return k.includes("call") || k.includes("stop") || k.includes("nearby");
+    return true;
+  };
+  const toneFor = (kind = "") => {
+    const k = String(kind).toLowerCase();
+    if (k.includes("call") || k.includes("delivery")) return "bg-[#E8ECEB] text-[#2E7D4F]";
+    if (k.includes("special") || k.includes("nearby") || k.includes("stop")) return "bg-orange-50 text-orange-700";
+    if (k.includes("cancel") || k.includes("dispute") || k.includes("refund")) return "bg-rose-50 text-rose-700";
+    return "bg-indigo-50 text-indigo-600";
+  };
+  const filteredNotes = all.slice(0, 40).filter(matchFilter);
+  const todayNotes = filteredNotes.filter((n) => isTodayDate(n.createdAt));
+  const earlierNotes = filteredNotes.filter((n) => !isTodayDate(n.createdAt));
   const destination = (n) => {
     const home = { store_owner: "/store", thela_vendor: "/thela" }[role] || "/shop";
     const raw = String(n.link || "");
@@ -231,53 +255,89 @@ export default function NotificationBell({ dark = false }) {
   return (
     <Popover open={isOpen} onOpenChange={(next) => { if (next) unlockVoiceAudio(); setIsOpen(next); }}>
       <PopoverTrigger data-testid="notif-bell" aria-label="Notifications"
-        className={`relative grid h-11 w-11 place-items-center rounded-xl transition-colors ${dark ? "text-white hover:bg-white/10" : "text-[#1C1915] hover:bg-[#F3EEE6]"}`}>
-        {unread.length ? <BellRing className="h-[18px] w-[18px] origin-top animate-[ring_1.2s_ease-in-out_2]" /> : <Bell className="h-[18px] w-[18px]" />}
-        {unread.length > 0 && <span data-testid="notif-count" className="absolute right-1.5 top-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white ring-2 ring-[#FAF7F2]">{unread.length > 9 ? "9+" : unread.length}</span>}
+        className={`relative grid h-10 w-10 place-items-center rounded-xl transition-colors ${dark ? "text-[#F7F8F7] hover:bg-[#F7F8F7]/10" : "text-[#22252A] hover:bg-[#DDE3E1]"}`}>
+        {unread.length ? <BellRing className="h-[18px] w-[18px] origin-top animate-[ring_1.2s_ease-in-out_2] text-indigo-600" /> : <Bell className="h-[18px] w-[18px]" />}
+        {unread.length > 0 && <span data-testid="notif-count" className="absolute right-1 top-1 grid h-4 min-w-4 place-items-center rounded-md bg-indigo-600 px-1 text-[10px] font-bold text-[#F7F8F7] ring-2 ring-[#F7F8F7]">{unread.length > 9 ? "9+" : unread.length}</span>}
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-[22rem] max-w-[calc(100vw-1.5rem)] rounded-2xl border-[#E5DDD0] bg-[#FAF7F2] p-0 shadow-card-hover">
-        <div className="flex items-center justify-between gap-2 border-b border-[#EDE6DA] px-4 py-3">
-          <p className="text-sm font-semibold text-[#1C1915]">Notifications</p>
-          <div className="flex items-center gap-3">
+      <PopoverContent align="end" className="w-[23rem] max-w-[calc(100vw-1rem)] overflow-hidden rounded-2xl border-[#CFD6D4] bg-[#F7F8F7] p-0 shadow-card-hover">
+        <div className="blip-hero-glow flex items-center justify-between gap-2 border-b border-[#CFD6D4] px-4 py-3">
+          <div>
+            <p className="font-display text-sm font-semibold text-[#22252A]">Notifications</p>
+            <p className="text-[11px] text-[#6D7578]">{unread.length ? `${unread.length} unread` : "All caught up"}</p>
+          </div>
+          <div className="flex items-center gap-2">
             {unread.length > 0 && (
               <button
                 type="button"
                 data-testid="notif-mark-all-read"
                 disabled={readAllBusy}
                 onClick={markAllRead}
-                className="min-h-8 text-xs font-semibold text-[#1C1915] hover:underline disabled:opacity-50"
+                className="rounded-lg border border-[#CFD6D4] bg-[#F7F8F7] px-2.5 py-1.5 text-[11px] font-semibold text-[#22252A] hover:border-indigo-300 hover:text-indigo-700 disabled:opacity-50"
               >
-                {readAllBusy ? "Marking…" : "Mark all read"}
+                {readAllBusy ? "…" : "Read all"}
               </button>
-            )}
-            {isAuthed && canPush && (perm === "default" || (perm === "granted" && !pushSubscribed)) && (
-              <button type="button" data-testid="notif-enable-push" disabled={pushBusy} onClick={enablePush} className="min-h-8 text-xs font-semibold text-[#7C5E3C] hover:underline disabled:opacity-60">{pushBusy ? "Enabling…" : "Turn on alerts"}</button>
             )}
           </div>
         </div>
-        <div data-testid="notif-list" className="max-h-96 overflow-y-auto bg-white">
+        {isAuthed && canPush && (perm === "default" || (perm === "granted" && !pushSubscribed)) && (
+          <div className="flex items-center justify-between gap-2 border-b border-indigo-100 bg-indigo-50/70 px-4 py-2">
+            <span className="text-[11px] font-medium text-indigo-900">Get live order &amp; call alerts</span>
+            <button type="button" data-testid="notif-enable-push" disabled={pushBusy} onClick={enablePush} className="rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-[#F7F8F7] hover:bg-indigo-700 disabled:opacity-60">
+              {pushBusy ? "Enabling…" : "Turn on"}
+            </button>
+          </div>
+        )}
+        <div className="grid grid-cols-4 gap-1 border-b border-slate-100 bg-[#E8ECEB]/80 p-1.5">
+          {[["all", "All"], ["orders", "Orders"], ["messages", "Chat"], ["calls", "Calls"]].map(([k, l]) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => setFilter(k)}
+              className={`h-8 rounded-lg text-xs font-semibold transition-colors ${filter === k ? "bg-[#F7F8F7] text-[#22252A] shadow-sm ring-1 ring-slate-200" : "text-[#6D7578] hover:text-[#22252A]"}`}
+            >
+              {l}
+            </button>
+          ))}
+        </div>
+        <div data-testid="notif-list" className="max-h-96 overflow-y-auto bg-[#F7F8F7]">
           {serverError && <p role="alert" className="border-b border-rose-100 bg-rose-50 px-4 py-2 text-xs text-rose-700">{serverError}</p>}
-          {!all.length ? (
+          {!filteredNotes.length ? (
             <div data-testid="notif-empty" className="px-6 py-10 text-center">
-              <Bell className="mx-auto h-6 w-6 text-[#B7AA98]" />
-              <p className="mt-2 text-sm font-medium text-[#1C1915]">All caught up</p>
-              <p className="mt-1 text-xs text-[#6B6155]">Order updates, favourite street cart specials and replies show up here.</p>
+              <Bell className="mx-auto h-6 w-6 text-slate-300" />
+              <p className="mt-2 font-display text-sm font-semibold text-[#22252A]">Nothing here yet</p>
+              <p className="mt-1 text-xs text-[#6D7578]">Order updates, messages, and cart alerts appear here.</p>
             </div>
-          ) : all.slice(0, 30).map((n) => {
-            const Icon = ICON[n.kind] || Info;
-            return (
-              <button type="button" key={n.id} data-testid={`notif-${n.id}`} onClick={() => openNotification(n)}
-                className={`flex w-full gap-3 px-4 py-3 text-left transition-colors hover:bg-[#FAF7F2] ${n.read ? "" : "bg-[#FFF6E8]/70"}`}>
-                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#1C1915] text-[#F09A2A]"><Icon className="h-4 w-4" /></span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-semibold text-[#1C1915]">{n.title}</span>
-                  {n.body && <span className="mt-0.5 line-clamp-2 block text-xs text-[#5C5347]">{n.body}</span>}
-                  <span className="mt-1 block text-[11px] text-[#8F8476]">{when(n.createdAt)}</span>
-                </span>
-                {!n.read && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-rose-500" />}
-              </button>
-            );
-          })}
+          ) : (
+            <>
+              {[["Today", todayNotes], ["Earlier", earlierNotes]].map(([heading, group]) => group.length > 0 && (
+                <div key={heading}>
+                  <p className="sticky top-0 z-10 border-b border-slate-100 bg-[#E8ECEB]/95 px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 backdrop-blur">
+                    {heading}
+                  </p>
+                  {group.map((n) => {
+                    const Icon = ICON[n.kind] || Info;
+                    return (
+                      <button type="button" key={n.id} data-testid={`notif-${n.id}`} onClick={() => openNotification(n)}
+                        className={`flex w-full items-start gap-3 border-b border-slate-100/80 px-4 py-3 text-left transition-colors hover:bg-indigo-50/40 ${n.read ? "" : "bg-orange-50/40"}`}>
+                        <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${toneFor(n.kind)}`}><Icon className="h-4 w-4" /></span>
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-center justify-between gap-2">
+                            <span className="truncate text-sm font-semibold text-[#22252A]">{n.title}</span>
+                            {!n.read && <span className="h-2 w-2 shrink-0 rounded-full bg-indigo-600" />}
+                          </span>
+                          {n.body && <span className="mt-0.5 line-clamp-2 block text-xs text-[#4E5659]">{n.body}</span>}
+                          <span className="mt-1 flex items-center justify-between gap-2 text-[11px]">
+                            <span className="text-slate-400">{when(n.createdAt)}</span>
+                            <span className="font-semibold text-indigo-600">Open →</span>
+                          </span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
+            </>
+          )}
         </div>
       </PopoverContent>
     </Popover>

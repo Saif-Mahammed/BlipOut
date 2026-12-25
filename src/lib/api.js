@@ -2,7 +2,9 @@ import axios from "axios";
 import { env } from "@/lib/env";
 
 const configuredApiBase = import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL;
-export const API_BASE = (configuredApiBase || env.apiUrl || "https://api.blipout.tech").replace(/\/$/, "");
+const configuredApiIsLocal = /(?:localhost|127\.0\.0\.1|\[::1\])/i.test(String(configuredApiBase || ""));
+const safeConfiguredApiBase = import.meta.env.PROD && configuredApiIsLocal ? "" : configuredApiBase;
+export const API_BASE = (safeConfiguredApiBase || env.apiUrl || "https://api.blipout.tech").replace(/\/$/, "");
 export const TOKEN_KEY = "blipout_token";
 
 export function reportFrontendError({ message, stack = "", source = "frontend", severity = "high" }) {
@@ -314,7 +316,11 @@ export const api = {
   createStoreDeliveryPartner: (storeId, body) => data(http.post(`/api/v1/stores/${storeId}/delivery-partners`, body)),
   updateStoreDeliveryPartner: (storeId, partnerId, body) => data(http.patch(`/api/v1/stores/${storeId}/delivery-partners/${partnerId}`, body)),
   assignOrderPartner: (orderId, partnerId) => data(http.post(`/api/v1/orders/${orderId}/assign-partner`, { partnerId })),
-  deliveryPartnerOrders: () => data(http.get("/api/v1/orders")),
+  deliveryPartnerOrders: (params = {}) => data(http.get("/api/v1/orders", { params })),
+  deliveryPartnerProfile: () => data(http.get("/api/v1/partner/me")),
+  orderTracking: (orderId) => data(http.get(`/api/v1/orders/${encodeURIComponent(orderId)}/tracking`)),
+  shareDeliveryLocation: (orderId, point) => data(http.post(`/api/v1/orders/${encodeURIComponent(orderId)}/partner-location`, point)),
+  stopDeliveryLocation: (orderId) => data(http.delete(`/api/v1/orders/${encodeURIComponent(orderId)}/partner-location`)),
   partnerAvailability: (isAvailable) => data(http.post("/api/v1/partner/availability", { isAvailable })),
   storeDisputes: (storeId) => data(http.get("/api/v1/disputes", { params: { storeId } })),
   adminOverview: () => data(http.get("/api/admin/overview")),
@@ -329,7 +335,9 @@ export const api = {
     refundAmount: body.resolution === "rejected" ? 0 : Number(body.amount || 0),
     resolutionSummary: body.resolution === "rejected" ? "Refund request reviewed and declined." : "Customer refund approved to BlipOut wallet.",
   })),
+  uploadStoreLogo: (id, file) => data(http.post(`/api/v1/stores/${id}/logo`, fileBody(file))),
   uploadStoreCover: (id, file) => data(http.post(`/api/v1/stores/${id}/banner`, fileBody(file))),
+  generateStoreAsset: (id, body) => data(http.post(`/api/v1/stores/${id}/generate-asset`, body, { timeout: 65000 })),
   favorites: () => data(http.get("/api/v1/engagement/favorites")),
   addFavorite: (storeId) => data(http.post("/api/v1/engagement/favorites", { storeId })),
   removeFavorite: async (storeId) => {

@@ -95,13 +95,13 @@ export default function Settlements({ storeId }) {
         title="Disputes & Return Requests"
         meta={`${(returns.data || []).filter((d) => !TERMINAL_DISPUTE_STATUSES.has(d.status)).length} open`}
         right={
-          <button type="button" onClick={() => returns.reload()} className="inline-flex h-8 items-center gap-1 rounded-xl border border-[#E5DDD0] bg-[#FAF7F2] px-2.5 text-xs font-medium text-[#1C1915]">
+          <button type="button" onClick={() => returns.reload()} className="inline-flex h-8 items-center gap-1 rounded-xl border border-[#CFD6D4] bg-[#E8ECEB] px-2.5 text-xs font-medium text-[#22252A]">
             <RefreshCw className="h-3.5 w-3.5" />Refresh
           </button>
         }
       >
         <Body q={returns} empty="No disputes or return requests">
-          <ul className="divide-y divide-[#EDE6DA]">
+          <ul className="divide-y divide-[#CFD6D4]">
             {returns.data?.map((d) => {
               const raw = d.raw || {};
               const isOpen = !TERMINAL_DISPUTE_STATUSES.has(d.status);
@@ -113,31 +113,31 @@ export default function Settlements({ storeId }) {
                 <li key={d.id} data-testid={`return-${d.id}`} className="space-y-3 px-4 py-4 sm:px-5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-semibold text-[#1C1915]">
+                      <span className="text-sm font-semibold text-[#22252A]">
                         {raw.order_number ? `Order #${raw.order_number}` : "Order Dispute"} · {d.reason}
                       </span>
                       <Badge tone={RET_TONE[d.status] || "slate"}>{String(d.status || "").replaceAll("_", " ")}</Badge>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       {orderTotal > 0 && (
-                        <span className="rounded-full bg-[#FAF7F2] px-2.5 py-0.5 text-xs font-semibold text-[#1C1915] ring-1 ring-[#E5DDD0]">
+                        <span className="rounded-full bg-[#E8ECEB] px-2.5 py-0.5 text-xs font-semibold text-[#22252A] ring-1 ring-[#CFD6D4]">
                           {inr(orderTotal)} · {raw.payment_status || "order"}
                         </span>
                       )}
                       {isOpen && raw.seller_deadline_at && (
-                        <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-200">
+                        <span className="rounded-full bg-[#FDF3DC] px-2.5 py-0.5 text-[11px] font-semibold text-[#7A4E00] ring-1 ring-[#F0CE86]">
                           Resolve by {new Date(raw.seller_deadline_at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}
                         </span>
                       )}
                     </div>
                   </div>
 
-                  {d.description && <p className="text-sm text-[#5C544B]">{d.description}</p>}
+                  {d.description && <p className="text-sm text-[#4E5659]">{d.description}</p>}
 
                   {Array.isArray(raw.affected_items_json) && raw.affected_items_json.length > 0 && (
                     <div className="flex flex-wrap gap-1.5">
                       {raw.affected_items_json.map((item, i) => (
-                        <span key={i} className="rounded-full bg-[#FAF7F2] px-2.5 py-0.5 text-xs font-medium text-[#1C1915] ring-1 ring-[#E5DDD0]">
+                        <span key={i} className="rounded-full bg-[#E8ECEB] px-2.5 py-0.5 text-xs font-medium text-[#22252A] ring-1 ring-[#CFD6D4]">
                           {item}
                         </span>
                       ))}
@@ -149,10 +149,10 @@ export default function Settlements({ storeId }) {
                       {raw.evidence_json.map((ev, i) => {
                         const src = String(ev.url || "").startsWith("http") ? ev.url : `${API_BASE}${ev.url}`;
                         return ev.kind === "video" ? (
-                          <video key={i} src={src} controls className="h-24 w-36 rounded-xl border border-[#E5DDD0] bg-black object-cover" />
+                          <video key={i} src={src} controls className="h-24 w-36 rounded-xl border border-[#CFD6D4] bg-black object-cover" />
                         ) : (
                           <a key={i} href={src} target="_blank" rel="noreferrer">
-                            <img src={src} alt="Dispute evidence" className="h-20 w-20 rounded-xl border border-[#E5DDD0] object-cover" />
+                            <img src={src} alt="Dispute evidence" className="h-20 w-20 rounded-xl border border-[#CFD6D4] object-cover" />
                           </a>
                         );
                       })}
@@ -160,22 +160,22 @@ export default function Settlements({ storeId }) {
                   )}
 
                   {raw.ai_call_summary && (
-                    <div className="rounded-xl border border-[#E5DDD0] bg-[#FAF7F2] p-3 text-xs text-[#1C1915]">
-                      <span className="inline-flex items-center gap-1 font-semibold text-[#7C5E3C]"><Sparkles className="h-3.5 w-3.5" />Aria Call Summary: </span>
+                    <div className="rounded-xl border border-[#CFD6D4] bg-[#E8ECEB] p-3 text-xs text-[#22252A]">
+                      <span className="inline-flex items-center gap-1 font-semibold text-[#4E5659]"><Sparkles className="h-3.5 w-3.5" />Aria Call Summary: </span>
                       {raw.ai_call_summary}
                     </div>
                   )}
 
                   {qa.length > 0 && (
-                    <div className="grid gap-1.5 rounded-xl border border-[#EDE6DA] bg-white p-3 text-xs text-[#5C544B] sm:grid-cols-2">
+                    <div className="grid gap-1.5 rounded-xl border border-[#CFD6D4] bg-[#F7F8F7] p-3 text-xs text-[#4E5659] sm:grid-cols-2">
                       {qa.map((item, idx) => (
-                        <p key={idx}><strong className="text-[#1C1915]">{item.question}</strong> {item.answer}</p>
+                        <p key={idx}><strong className="text-[#22252A]">{item.question}</strong> {item.answer}</p>
                       ))}
                     </div>
                   )}
 
                   {raw.resolution_summary && !isOpen && (
-                    <p className="rounded-xl bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">
+                    <p className="rounded-xl bg-[#E8ECEB] px-3 py-2 text-xs font-medium text-emerald-800">
                       Resolution: {raw.resolution_summary}
                     </p>
                   )}
@@ -185,9 +185,9 @@ export default function Settlements({ storeId }) {
                   </p>
 
                   {isOpen && (
-                    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#EDE6DA] bg-[#FAF7F2] p-3">
+                    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#CFD6D4] bg-[#E8ECEB] p-3">
                       {orderTotal > 0 && (
-                        <label className="flex items-center gap-1.5 text-xs font-medium text-[#5C544B]">
+                        <label className="flex items-center gap-1.5 text-xs font-medium text-[#4E5659]">
                           <span>Refund ₹</span>
                           <input
                             type="number"
@@ -195,21 +195,21 @@ export default function Settlements({ storeId }) {
                             max={orderTotal}
                             value={refundVal}
                             onChange={(e) => setRefundDrafts((prev) => ({ ...prev, [d.id]: e.target.value }))}
-                            className="h-9 w-24 rounded-lg border border-[#D8CBB8] bg-white px-2.5 text-xs font-semibold text-[#1C1915] outline-none"
+                            className="h-9 w-24 rounded-lg border border-[#BCC5C2] bg-[#F7F8F7] px-2.5 text-xs font-semibold text-[#22252A] outline-none"
                           />
                         </label>
                       )}
-                      <Btn disabled={busyId === d.id} onClick={() => handleSellerAction(d, "resolve_refund")} className="h-9 bg-emerald-700 text-white hover:bg-emerald-800">
+                      <Btn disabled={busyId === d.id} onClick={() => handleSellerAction(d, "resolve_refund")} className="h-9 bg-emerald-700 text-[#F7F8F7] hover:bg-emerald-800">
                         <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />Auto-Refund
                       </Btn>
-                      <Btn disabled={busyId === d.id} onClick={() => handleSellerAction(d, "resolve_replacement")} className="h-9 bg-[#1C1915] text-white hover:bg-[#332D26]">
+                      <Btn disabled={busyId === d.id} onClick={() => handleSellerAction(d, "resolve_replacement")} className="h-9 bg-[#22252A] text-[#F7F8F7] hover:bg-[#2E333A]">
                         Send Replacement
                       </Btn>
                       <button
                         type="button"
                         disabled={busyId === d.id}
                         onClick={() => handleSellerAction(d, "escalate")}
-                        className="inline-flex h-9 items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-3 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                        className="inline-flex h-9 items-center gap-1 rounded-xl border border-amber-300 bg-[#FDF3DC] px-3 text-xs font-semibold text-[#573700] hover:bg-[#F9E5B5]"
                       >
                         <AlertTriangle className="h-3.5 w-3.5" />Escalate to BlipOut
                       </button>
@@ -226,13 +226,13 @@ export default function Settlements({ storeId }) {
 
       <Panel
         testid="payouts-panel"
-        title={<span className="flex items-center gap-2"><Landmark className="h-4 w-4 text-[#7C5E3C]" />Bank &amp; UPI Payout Setup</span>}
+        title={<span className="flex items-center gap-2"><Landmark className="h-4 w-4 text-[#4E5659]" />Bank &amp; UPI Payout Setup</span>}
         meta={payoutSetup.data?.payoutSetupStatus === "active" ? "Route Active" : "Save details for payouts"}
       >
         <form onSubmit={savePayout} className="grid gap-3 p-4 sm:grid-cols-2 sm:p-5">
           {payoutSetup.data && (payoutSetup.data.payoutBankAccountLast4 || payoutSetup.data.payoutUpiId) && (
-            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3 py-2 text-xs text-emerald-900 sm:col-span-2">
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#CFD6D4] bg-[#E8ECEB]/80 px-3 py-2 text-xs text-emerald-900 sm:col-span-2">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-[#2E7D4F]" />
               <span>
                 Saved:
                 {payoutSetup.data.payoutAccountName ? ` ${payoutSetup.data.payoutAccountName}` : ""}
@@ -247,37 +247,37 @@ export default function Settlements({ storeId }) {
             value={payoutForm.payoutAccountName}
             onChange={(e) => setPayoutForm((f) => ({ ...f, payoutAccountName: e.target.value }))}
             placeholder="Account Holder Name"
-            className="h-11 rounded-xl border border-[#D8CBB8] bg-white px-3.5 text-sm text-[#1C1915] outline-none focus:border-[#1C1915]"
+            className="h-11 rounded-xl border border-[#BCC5C2] bg-[#F7F8F7] px-3.5 text-sm text-[#22252A] outline-none focus:border-[#22252A]"
           />
           <input
             type="text"
             value={payoutForm.payoutUpiId}
             onChange={(e) => setPayoutForm((f) => ({ ...f, payoutUpiId: e.target.value }))}
             placeholder="UPI ID (e.g. yourstore@ybl)"
-            className="h-11 rounded-xl border border-[#D8CBB8] bg-white px-3.5 text-sm text-[#1C1915] outline-none focus:border-[#1C1915]"
+            className="h-11 rounded-xl border border-[#BCC5C2] bg-[#F7F8F7] px-3.5 text-sm text-[#22252A] outline-none focus:border-[#22252A]"
           />
           <input
             type="text"
             value={payoutForm.bankAccountNumber}
             onChange={(e) => setPayoutForm((f) => ({ ...f, bankAccountNumber: e.target.value }))}
             placeholder="Bank Account Number"
-            className="h-11 rounded-xl border border-[#D8CBB8] bg-white px-3.5 text-sm text-[#1C1915] outline-none focus:border-[#1C1915]"
+            className="h-11 rounded-xl border border-[#BCC5C2] bg-[#F7F8F7] px-3.5 text-sm text-[#22252A] outline-none focus:border-[#22252A]"
           />
           <input
             type="text"
             value={payoutForm.ifsc}
             onChange={(e) => setPayoutForm((f) => ({ ...f, ifsc: e.target.value.toUpperCase() }))}
             placeholder="IFSC Code (e.g. HDFC0001234)"
-            className="h-11 rounded-xl border border-[#D8CBB8] bg-white px-3.5 text-sm text-[#1C1915] outline-none focus:border-[#1C1915]"
+            className="h-11 rounded-xl border border-[#BCC5C2] bg-[#F7F8F7] px-3.5 text-sm text-[#22252A] outline-none focus:border-[#22252A]"
           />
           <input
             type="text"
             value={payoutForm.razorpayRouteAccountId}
             onChange={(e) => setPayoutForm((f) => ({ ...f, razorpayRouteAccountId: e.target.value }))}
             placeholder="Razorpay Linked Account ID (optional, acc_...)"
-            className="h-11 rounded-xl border border-[#D8CBB8] bg-white px-3.5 text-sm text-[#1C1915] outline-none focus:border-[#1C1915] sm:col-span-2"
+            className="h-11 rounded-xl border border-[#BCC5C2] bg-[#F7F8F7] px-3.5 text-sm text-[#22252A] outline-none focus:border-[#22252A] sm:col-span-2"
           />
-          <Btn type="submit" disabled={savingPayout} className="h-11 bg-[#1C1915] text-white hover:bg-[#332D26] sm:col-span-2">
+          <Btn type="submit" disabled={savingPayout} className="h-11 bg-[#22252A] text-[#F7F8F7] hover:bg-[#2E333A] sm:col-span-2">
             {savingPayout ? "Saving…" : "Save Bank & UPI Payout Details"}
           </Btn>
         </form>

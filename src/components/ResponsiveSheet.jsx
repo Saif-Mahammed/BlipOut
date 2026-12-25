@@ -20,7 +20,7 @@ export default function ResponsiveSheet({ open, onOpenChange, title, description
   if (mobile)
     return (
       <Drawer open={open} onOpenChange={onOpenChange} dismissible={dismissible}>
-        <DrawerContent data-testid={testid} className="flex max-h-[88dvh] flex-col overflow-hidden rounded-t-[24px] border-[#E5DDD0] bg-[#FAF7F2]">
+        <DrawerContent data-testid={testid} className="flex max-h-[88dvh] flex-col overflow-hidden rounded-t-[24px] border-[#CFD6D4] bg-[#E8ECEB]">
           <DrawerTitle className="sr-only">{title}</DrawerTitle>
           <DrawerDescription className="sr-only">{description || title}</DrawerDescription>
           {dismissible && (
@@ -28,7 +28,7 @@ export default function ResponsiveSheet({ open, onOpenChange, title, description
               type="button"
               onClick={() => onOpenChange(false)}
               aria-label="Close"
-              className="absolute right-3 top-3 z-10 grid h-10 w-10 place-items-center rounded-full text-[#5C5347] hover:bg-[#EFE8DC] hover:text-[#1C1915]"
+              className="absolute right-3 top-3 z-10 grid h-10 w-10 place-items-center rounded-full text-[#4E5659] hover:bg-[#D6DDDB] hover:text-[#22252A]"
             >
               <X className="h-4 w-4" />
             </button>
@@ -40,7 +40,7 @@ export default function ResponsiveSheet({ open, onOpenChange, title, description
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent data-testid={testid} onInteractOutside={(e) => !dismissible && e.preventDefault()}
-        className={`max-h-[90dvh] overflow-y-auto rounded-[20px] border-[#E5DDD0] bg-[#FAF7F2] p-7 shadow-[0_24px_60px_-12px_rgba(28,25,21,.22)] sm:max-w-md ${className}`}>
+        className={`max-h-[90dvh] overflow-y-auto rounded-[20px] border-[#CFD6D4] bg-[#E8ECEB] p-7 shadow-[0_24px_60px_-12px_rgba(34, 37, 42,.22)] sm:max-w-md ${className}`}>
         <DialogTitle className="sr-only">{title}</DialogTitle>
         <DialogDescription className="sr-only">{description || title}</DialogDescription>
         {children}

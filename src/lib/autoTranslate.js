@@ -1,3 +1,5 @@
+import { API_BASE } from "@/lib/api";
+
 const cache = {}; // { [lang]: { [text]: translation } }
 const pending = {}; // { [lang]: Set<string> }
 const listeners = new Set();
@@ -8,7 +10,7 @@ const PASSTHROUGH = new Set(["en"]);
 const FRONTEND_BATCH = 30; // small batches → parallel Gemini calls → fast
 
 function apiBase() {
-  return (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_URL) || "";
+  return API_BASE;
 }
 
 function loadPersisted(lang) {

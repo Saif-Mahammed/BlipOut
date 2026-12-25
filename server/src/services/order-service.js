@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { assertAssignedDeliveryOrder, autoAssignStoreDelivery, listAssignedDeliveries, startAssignedDelivery } from "./delivery-partner-service.js";
 
 import {
   FEATURE_FLAGS,
@@ -1280,125 +1281,10 @@ export async function previewReorder(client, { actor, orderId }) {
   };
 }
 
-export async function listOrders(client, { filters = {} }) {
+export async function listOrders(client, { actor, filters = {} }) {
   const { page, limit, offset } = parsePagination(filters, { defaultLimit: 20, maxLimit: 50 });
-  if (filters.deliveryPartnerUserId) {
-    const scope = filters.scope || "available";
-    let queryText = "";
-    let queryParams = [filters.deliveryPartnerUserId];
-
-    if (scope === "assigned") {
-      queryText = `
-        with rider as (
-          select id
-          from delivery_partners
-          where user_id = $1
-          limit 1
-        )
-        select
-          o.*,
-          p.full_name as delivery_partner_name,
-          p.phone as delivery_partner_phone
-        from orders o
-        join rider r on o.delivery_partner_id = r.id
-        join delivery_partners dp on dp.id = o.delivery_partner_id
-        join profiles p on p.id = dp.user_id
-        where o.deleted_at is null
-          and o.status = any($2::text[])
-        order by o.created_at desc
-        limit $3 offset $4
-      `;
-      queryParams.push([ORDER_STATUS.READY_FOR_PICKUP, ORDER_STATUS.OUT_FOR_DELIVERY]);
-      queryParams.push(limit, offset);
-    } else if (scope === "completed") {
-      queryText = `
-        with rider as (
-          select id
-          from delivery_partners
-          where user_id = $1
-          limit 1
-        )
-        select
-          o.*,
-          p.full_name as delivery_partner_name,
-          p.phone as delivery_partner_phone
-        from orders o
-        join rider r on o.delivery_partner_id = r.id
-        join delivery_partners dp on dp.id = o.delivery_partner_id
-        join profiles p on p.id = dp.user_id
-        where o.deleted_at is null
-          and o.status = any($2::text[])
-        order by o.delivered_at desc nulls last, o.delivery_failed_at desc nulls last, o.created_at desc
-        limit $3 offset $4
-      `;
-      queryParams.push([ORDER_STATUS.DELIVERED, ORDER_STATUS.DELIVERY_FAILED]);
-      queryParams.push(limit, offset);
-    } else {
-      queryText = `
-        select
-          o.*,
-          p.full_name as delivery_partner_name,
-          p.phone as delivery_partner_phone
-        from orders o
-        left join delivery_partners dp on dp.id = o.delivery_partner_id
-        left join profiles p on p.id = dp.user_id
-        where o.deleted_at is null
-          and o.delivery_partner_id is null
-          and o.status = $1
-        order by o.created_at desc
-        limit $2 offset $3
-      `;
-      queryParams = [ORDER_STATUS.READY_FOR_PICKUP, limit, offset];
-    }
-
-    const [result, totalResult] = await Promise.all([
-      client.query(queryText, queryParams),
-      scope === "assigned"
-        ? client.query(
-            `
-              with rider as (
-                select id from delivery_partners where user_id = $1 limit 1
-              )
-              select count(*)::int as total
-              from orders o
-              join rider r on o.delivery_partner_id = r.id
-              where o.deleted_at is null
-                and o.status = any($2::text[])
-            `,
-            [filters.deliveryPartnerUserId, [ORDER_STATUS.READY_FOR_PICKUP, ORDER_STATUS.OUT_FOR_DELIVERY]],
-          )
-        : scope === "completed"
-          ? client.query(
-              `
-                with rider as (
-                  select id from delivery_partners where user_id = $1 limit 1
-                )
-                select count(*)::int as total
-                from orders o
-                join rider r on o.delivery_partner_id = r.id
-                where o.deleted_at is null
-                  and o.status = any($2::text[])
-              `,
-              [filters.deliveryPartnerUserId, [ORDER_STATUS.DELIVERED, ORDER_STATUS.DELIVERY_FAILED]],
-            )
-          : client.query(
-              `
-                select count(*)::int as total
-                from orders o
-                where o.deleted_at is null
-                  and o.delivery_partner_id is null
-                  and o.status = $1
-              `,
-              [ORDER_STATUS.READY_FOR_PICKUP],
-            ),
-    ]);
-
-    return paginationEnvelope({
-      data: result.rows,
-      page,
-      limit,
-      total: Number(totalResult.rows[0]?.total || 0),
-    });
+  if (actor?.profile?.default_role === ROLES.LOCAL_MOBILITY_PROVIDER) {
+    return listAssignedDeliveries(client, { userId: actor.profile.id, filters });
   }
 
   const businessConfig = await loadBusinessConfig(client);
@@ -1511,6 +1397,14 @@ export async function updateOrderStatus(
   client,
   { actor, orderId, status, note },
 ) {
+  if (actor.profile.default_role === ROLES.LOCAL_MOBILITY_PROVIDER) {
+    if (status !== ORDER_STATUS.OUT_FOR_DELIVERY) {
+      throw new AppError("Riders can start assigned deliveries; use the buyer OTP to complete them.", 403, "ORDER_STATUS_FORBIDDEN");
+    }
+    const order = await startAssignedDelivery(client, { actor, orderId, note });
+    await notifyOrderStatus({ order, customerId: order.user_id, status });
+    return order;
+  }
   const existing = await client.query(
     `
       select
@@ -1539,9 +1433,6 @@ export async function updateOrderStatus(
   const isAdmin = role === ROLES.ADMIN;
   const isStoreOwner = role === ROLES.STORE_OWNER || role === ROLES.THELA_VENDOR;
 
-  if (role === ROLES.LOCAL_MOBILITY_PROVIDER) {
-    throw new AppError("BlipOut no longer manages delivery partner workflows.", 410, "DELIVERY_OPERATIONS_RETIRED");
-  }
 
   if (role === ROLES.CUSTOMER) {
     if (currentOrder.user_id !== actor.profile.id) {
@@ -1636,6 +1527,12 @@ export async function updateOrderStatus(
     [orderId, status, note ?? null, actor.profile.id],
   );
 
+  if ([ORDER_STATUS.READY_FOR_PICKUP, ORDER_STATUS.STORE_HANDOFF].includes(status)) {
+    const partner = await autoAssignStoreDelivery(client, result.rows[0]);
+    if (partner) await notifyLifecycle({ entityType: "DELIVERY_PARTNER", userId: partner.user_id, storeId: currentOrder.store_id,
+      event: "DELIVERY_ASSIGNED", title: "New delivery assigned", body: `Order #${result.rows[0].order_number} is ready for pickup.`, metadata: { orderId } });
+  }
+
   await notifyOrderStatus({
     order: result.rows[0],
     customerId: result.rows[0].user_id,
@@ -1707,10 +1604,13 @@ export async function verifyDeliveryOtp(client, { actor, orderId, otp }) {
   if (!isVerifiedStoreOwner && !isAssignedDeliveryPartner) {
     throw new AppError("Only this store owner or assigned delivery partner can confirm delivery.", 403, "DELIVERY_OTP_FORBIDDEN");
   }
+  if (isAssignedDeliveryPartner) {
+    await assertAssignedDeliveryOrder(client, { userId: actor.profile.id, orderId });
+  }
   if (isVerifiedStoreOwner) {
     await assertSellerStoreVerified(client, { actor, storeId: order.store_id });
   }
-  if (order.status === ORDER_STATUS.DELIVERED && order.protection_state === "DELIVERED") {
+  if (order.status === ORDER_STATUS.DELIVERED && ["DELIVERED", "SETTLED"].includes(order.protection_state)) {
     return { order, duplicate: true };
   }
   const awaitingConfirmation = order.fulfillment_type === "store_delivery"
@@ -1727,8 +1627,12 @@ export async function verifyDeliveryOtp(client, { actor, orderId, otp }) {
   if (!secret || secret.consumed_at) {
     throw new AppError("Delivery confirmation is unavailable.", 409, "DELIVERY_OTP_UNAVAILABLE");
   }
-  if (Number(secret.attempts) >= 5 || (secret.locked_until && new Date(secret.locked_until) > new Date())) {
+  if ((secret.locked_until && new Date(secret.locked_until) > new Date()) || (Number(secret.attempts) >= 5 && !secret.locked_until)) {
     return { locked: true };
+  }
+  if (secret.locked_until) {
+    await client.query("update order_delivery_secrets set attempts=0,locked_until=null where order_id=$1", [orderId]);
+    secret.attempts = 0;
   }
   if (!matchesDeliveryOtp(otp, secret.otp_hash)) {
     const attempts = Number(secret.attempts) + 1;
@@ -1745,9 +1649,7 @@ export async function verifyDeliveryOtp(client, { actor, orderId, otp }) {
     "update order_delivery_secrets set consumed_at=now() where order_id=$1 and consumed_at is null",
     [orderId],
   );
-  const expectedStatus = order.fulfillment_type === "store_delivery"
-    ? ORDER_STATUS.STORE_HANDOFF
-    : ORDER_STATUS.READY_FOR_PICKUP;
+  const expectedStatus = order.status;
   const updated = await client.query(
     `update orders
      set status=$2, protection_state='DELIVERED', delivered_at=now(), delivery_confirmed_at=now(),
