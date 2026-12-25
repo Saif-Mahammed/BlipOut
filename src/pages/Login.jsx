@@ -64,15 +64,21 @@ const PhoneStep = ({ phone, setPhone, busy, initializing, widgetError, onRetryWi
         <Link to="/privacy" className="font-medium text-[#22252A] underline underline-offset-2">Privacy Policy</Link>.
       </p>
       {!signup && (
-        <div className="border-t border-[#CFD6D4] pt-3 text-center">
-          <button
+        <div className="space-y-3 pt-1">
+          <div className="flex items-center gap-3 text-[11px] font-medium uppercase tracking-wider text-[#6D7578]">
+            <span className="h-px flex-1 bg-[#CFD6D4]" />
+            <span>or</span>
+            <span className="h-px flex-1 bg-[#CFD6D4]" />
+          </div>
+          <Btn
             type="button"
+            variant="secondary"
             data-testid="auth-switch-email"
             onClick={onSwitchToEmail}
-            className="text-xs font-semibold text-[#E59500] underline underline-offset-4 hover:text-[#C98200]"
+            className="h-12 w-full"
           >
-            Delivery driver or Admin? Sign in with Email &amp; Password
-          </button>
+            Sign in with Email &amp; Password
+          </Btn>
         </div>
       )}
     </form>
@@ -84,7 +90,7 @@ const EmailLoginStep = ({ email, setEmail, password, setPassword, busy, onSubmit
     <Header
       onBack={onBack}
       title="Email & Password Sign In"
-      text="Delivery partners: use the email and password your store gave you. Admins can sign in here too."
+      text="Sign in to any BlipOut account (Store, Street Cart, Delivery, Admin, or Customer) using your email and password."
     />
     <form onSubmit={(e) => { e.preventDefault(); onSubmit(); }} className="mt-5 space-y-3.5">
       <label htmlFor="auth-email" className="block text-sm font-medium text-[#353B3E]">Email address</label>
@@ -97,7 +103,7 @@ const EmailLoginStep = ({ email, setEmail, password, setPassword, busy, onSubmit
         data-testid="auth-email-input"
         value={email}
         onChange={(e) => setEmail(e.target.value)}
-        placeholder="Email address"
+        placeholder="you@example.com"
         className="h-12 w-full rounded-2xl border border-[#BCC5C2] bg-[#F7F8F7] px-4 text-base font-medium text-[#22252A] shadow-card outline-none focus:border-indigo-500"
       />
       <label htmlFor="auth-password" className="block text-sm font-medium text-[#353B3E]">Password</label>
@@ -115,10 +121,15 @@ const EmailLoginStep = ({ email, setEmail, password, setPassword, busy, onSubmit
         placeholder="Password"
         className="h-12 w-full rounded-2xl border border-[#BCC5C2] bg-[#F7F8F7] px-4 text-base font-medium text-[#22252A] shadow-card outline-none focus:border-indigo-500"
       />
-      <p id="auth-password-help" className="text-sm text-[#6D7578]">Enter your store-issued password exactly as provided, including capital letters.</p>
+      <p id="auth-password-help" className="text-sm text-[#6D7578]">Passwords are case-sensitive. Enter it exactly as provided.</p>
       <Btn data-testid="auth-email-submit" type="submit" disabled={busy} className="h-12 w-full">
         {busy ? "Signing in…" : "Sign in"}
       </Btn>
+      <div className="pt-1 text-center">
+        <button type="button" onClick={onBack} className="text-xs font-semibold text-[#4E5659] underline underline-offset-4 hover:text-[#22252A]">
+          Use phone OTP instead
+        </button>
+      </div>
     </form>
   </>
 );
@@ -401,7 +412,7 @@ export default function Login() {
 
   const sendEmailLogin = async () => {
     if (busy) return;
-    if (!email.trim() || password.length < 6) return toast.error("Enter your email address and the password provided by your store.");
+    if (!email.trim() || password.length < 6) return toast.error("Enter your email address and password.");
     setBusy(true);
     try {
       const res = await api.loginWithEmail(email.trim().toLowerCase(), password);
