@@ -16,6 +16,7 @@ import { withTransaction } from "../db/transaction.js";
 import { AppError } from "../utils/app-error.js";
 import bcrypt from "bcryptjs";
 import { passwordSchema } from "../validators/auth.js";
+import { normalizeIndianPhone, verifyMsg91SmsAccessToken } from "../services/otp-service.js";
 import { ROLES } from "../config/constants.js";
 
 const router = Router();
@@ -77,6 +78,41 @@ router.post("/password", asyncHandler(async (req, res) => {
       message: hadPassword
         ? "Password changed successfully."
         : "Password set! You can now sign in with your email and password.",
+    },
+  });
+}));
+router.post("/reset-password-sms", asyncHandler(async (req, res) => {
+  const parsedNew = passwordSchema.safeParse(String(req.body?.newPassword || ""));
+  if (!parsedNew.success) {
+    throw new AppError(
+      parsedNew.error.issues[0]?.message || "Password must be at least 8 characters with 1 uppercase letter and 1 number.",
+      400,
+      "PASSWORD_POLICY_FAILED",
+    );
+  }
+  const verifiedPhone = await verifyMsg91SmsAccessToken(req.body?.accessToken);
+  const { rows } = await query(
+    "select id, phone from profiles where id = $1 and deleted_at is null and coalesce(is_active, true) = true limit 1",
+    [req.auth.profile.id],
+  );
+  const profile = rows[0];
+  if (!profile) throw new AppError("Profile not found.", 404, "PROFILE_NOT_FOUND");
+
+  const profilePhone = profile.phone ? normalizeIndianPhone(profile.phone) : null;
+  if (profilePhone && profilePhone !== verifiedPhone) {
+    throw new AppError("That SMS OTP was verified for a different phone number.", 403, "PHONE_MISMATCH");
+  }
+
+  const nextHash = await bcrypt.hash(parsedNew.data, 12);
+  await query(
+    "update profiles set password_hash = $1, auth_provider = 'local', phone = coalesce(phone, $2), phone_verified = true, updated_at = now() where id = $3",
+    [nextHash, verifiedPhone, profile.id],
+  );
+  res.json({
+    success: true,
+    data: {
+      hasPassword: true,
+      message: "Password reset via SMS OTP successfully.",
     },
   });
 }));

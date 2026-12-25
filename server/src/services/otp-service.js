@@ -1,9 +1,69 @@
+import axios from "axios";
+import https from "node:https";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { query } from "../db/pool.js";
 import { env } from "../config/env.js";
 import { sendWhatsAppOtp } from "./whatsapp-service.js";
 import { AppError } from "../utils/app-error.js";
+
+const ipv4Agent = new https.Agent({ family: 4, keepAlive: true });
+
+export async function sendMsg91SmsOtp({ phone, otp }) {
+  const authKey = env.msg91AuthKey;
+  const templateId = process.env.MSG91_SMS_OTP_TEMPLATE_ID || process.env.MSG91_OTP_TEMPLATE_ID || "";
+  if (!authKey || !templateId) {
+    return { sent: false, skipped: "sms_template_unconfigured" };
+  }
+  const mobile = String(phone || "").replace(/[^\d]/g, "");
+  const response = await axios.post(
+    "https://control.msg91.com/api/v5/otp",
+    { template_id: templateId, mobile, otp },
+    {
+      headers: { "Content-Type": "application/json", authkey: authKey },
+      httpsAgent: ipv4Agent,
+      timeout: 8000,
+      validateStatus: () => true,
+    },
+  );
+  if (response.status >= 200 && response.status < 300 && response.data?.type === "success") {
+    return { sent: true, channel: "sms" };
+  }
+  return { sent: false, reason: response.data?.message || "SMS OTP send failed" };
+}
+
+export async function verifyMsg91SmsAccessToken(accessToken) {
+  if (!accessToken || typeof accessToken !== "string" || accessToken.trim().length < 8) {
+    throw new AppError("A valid MSG91 SMS verification token is required.", 400, "MSG91_ACCESS_TOKEN_REQUIRED");
+  }
+  if (!env.msg91AuthKey) {
+    throw new AppError("MSG91 SMS is not configured.", 503, "MSG91_NOT_CONFIGURED");
+  }
+  const response = await axios.post(
+    "https://control.msg91.com/api/v5/widget/verifyAccessToken",
+    { authkey: env.msg91AuthKey, "access-token": accessToken.trim() },
+    {
+      headers: { "Content-Type": "application/json", Accept: "application/json", authkey: env.msg91AuthKey },
+      httpsAgent: ipv4Agent,
+      timeout: 8000,
+      validateStatus: () => true,
+    },
+  );
+  const verification = response.data;
+  const verificationType = verification?.type || verification?.data?.type;
+  if (response.status < 200 || response.status >= 300 || verificationType !== "success") {
+    throw new AppError("SMS OTP verification is invalid or expired.", 401, "MSG91_ACCESS_TOKEN_INVALID");
+  }
+  const identity = verification.data || verification.message || verification;
+  const raw = typeof identity === "string"
+    ? identity
+    : identity.phone || identity.mobile || identity.identifier || identity.message || verification?.message;
+  const normalizedPhone = normalizeIndianPhone(raw);
+  if (!normalizedPhone) {
+    throw new AppError("Could not confirm your phone number from SMS OTP.", 401, "MSG91_PHONE_INVALID");
+  }
+  return normalizedPhone;
+}
 
 function generateOtp() {
   return String(crypto.randomInt(100000, 999999));
@@ -58,9 +118,17 @@ export async function createAndSendPhoneOtp({ phone, purpose = "login", language
   );
 
   try {
+    const sms = await sendMsg91SmsOtp({ phone: normalizedPhone, otp });
+    if (sms?.sent === true) {
+      return { sent: true, channel: "sms" };
+    }
     const delivery = await sendWhatsAppOtp({ phone: normalizedPhone, otp, purpose, language });
     if (delivery?.sent !== true) {
-      throw new AppError("MSG91 did not confirm OTP delivery.", 503, "OTP_DELIVERY_UNCONFIRMED");
+      throw new AppError(
+        "SMS OTP is not configured for this endpoint. Use the SMS OTP button to verify via MSG91.",
+        503,
+        "SMS_OTP_NOT_CONFIGURED",
+      );
     }
   } catch (error) {
     await query(

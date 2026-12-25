@@ -104,6 +104,8 @@ export const api = {
   },
   passwordStatus: () => data(http.get("/api/v1/profile/password-status")),
   savePassword: (body) => data(http.post("/api/v1/profile/password", body)),
+  authWidgetConfig: () => data(http.get("/api/v1/public/auth/widget-config")),
+  resetPasswordSms: (body) => data(http.post("/api/v1/profile/reset-password-sms", body)),
   forgotPassword: (body) => data(http.post("/api/v1/auth/forgot-password", body)),
   resetPassword: (body) => data(http.post("/api/v1/auth/reset-password", body)),
   acceptTnc: (body, token) => data(http.post("/api/v1/auth/tnc/accept", body, token

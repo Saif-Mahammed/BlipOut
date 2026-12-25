@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { KeyRound, Eye, EyeOff, RotateCcw, ShieldCheck } from "lucide-react";
-import { api, errorMessage } from "@/lib/api";
+import { api, errorMessage, loadScript } from "@/lib/api";
 import { Btn } from "@/components/Primitives";
 
 const inputCls = "h-11 w-full rounded-xl border border-[#BCC5C2] bg-[#E8ECEB]/60 px-3.5 pr-10 text-base text-[#22252A] outline-none focus:border-[#E59500] focus:bg-[#F7F8F7] focus:ring-2 focus:ring-[#E59500]/20 sm:text-sm";
@@ -22,13 +22,16 @@ export default function PasswordSettingsCard({ user }) {
   const [showNew, setShowNew] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  // Reset password via OTP flow
+  // Reset password via real MSG91 SMS OTP widget
   const [resetOpen, setResetOpen] = useState(false);
-  const [resetPhone, setResetPhone] = useState(user?.phone || "");
+  const [resetPhone, setResetPhone] = useState(() => String(user?.phone || "").replace(/\D/g, "").slice(-10));
+  const [widgetReady, setWidgetReady] = useState(false);
+  const [widgetError, setWidgetError] = useState("");
   const [otpSent, setOtpSent] = useState(false);
   const [otp, setOtp] = useState("");
   const [resetPasswordVal, setResetPasswordVal] = useState("");
   const [resetBusy, setResetBusy] = useState(false);
+  const reqIdRef = useRef(null);
 
   useEffect(() => {
     let active = true;
@@ -41,13 +44,49 @@ export default function PasswordSettingsCard({ user }) {
           phone: res?.phone || user?.phone || "",
           email: res?.email || user?.email || "",
         });
-        if (res?.phone) setResetPhone(res.phone);
+        if (res?.phone) setResetPhone(String(res.phone).replace(/\D/g, "").slice(-10));
       })
       .catch(() => {
         if (active) setStatus((s) => ({ ...s, loading: false }));
       });
     return () => { active = false; };
   }, [user?.phone, user?.email]);
+
+  useEffect(() => {
+    if (!resetOpen || widgetReady) return undefined;
+    let active = true;
+    setWidgetError("");
+    (async () => {
+      try {
+        const cfg = await api.authWidgetConfig();
+        const widgetId = cfg?.widgetId || import.meta.env.VITE_MSG91_WIDGET_ID || "";
+        const tokenAuth = cfg?.tokenAuth || import.meta.env.VITE_MSG91_TOKEN_AUTH || "";
+        if (!widgetId || !tokenAuth) {
+          if (active) setWidgetError("SMS OTP widget is not configured right now.");
+          return;
+        }
+        await loadScript("https://verify.msg91.com/otp-provider.js");
+        if (!active) return;
+        if (typeof window.initSendOTP === "function") {
+          window.initSendOTP({
+            widgetId,
+            tokenAuth,
+            exposeMethods: true,
+            success: () => {},
+            failure: (e) => {
+              if (active) setWidgetError(e?.message || "SMS OTP service unavailable.");
+            },
+          });
+          setWidgetReady(true);
+        } else {
+          setWidgetError("SMS OTP service could not initialize.");
+        }
+      } catch (err) {
+        if (active) setWidgetError(err?.message || "Could not load SMS OTP service.");
+      }
+    })();
+    return () => { active = false; };
+  }, [resetOpen, widgetReady]);
 
   const handleSave = async (e) => {
     e.preventDefault();
@@ -83,29 +122,39 @@ export default function PasswordSettingsCard({ user }) {
     }
   };
 
-  const handleSendResetOtp = async () => {
+  const handleSendSmsOtp = () => {
     if (resetBusy) return;
-    if (!resetPhone || resetPhone.replace(/\D/g, "").length < 10) {
-      toast.error("Enter your registered 10-digit phone number.");
+    const digits = resetPhone.replace(/\D/g, "").slice(-10);
+    if (!/^[6-9]\d{9}$/.test(digits)) {
+      toast.error("Enter a valid 10-digit Indian mobile number.");
+      return;
+    }
+    if (!widgetReady || typeof window.sendOtp !== "function") {
+      toast.error(widgetError || "SMS OTP is still loading.");
       return;
     }
     setResetBusy(true);
-    try {
-      const res = await api.forgotPassword({ phone: resetPhone.trim() });
-      setOtpSent(true);
-      toast.success(res?.message || "If this phone is registered, an OTP has been sent.");
-    } catch (err) {
-      toast.error(errorMessage(err));
-    } finally {
-      setResetBusy(false);
-    }
+    window.sendOtp(
+      `91${digits}`,
+      (data) => {
+        reqIdRef.current = data?.message || null;
+        setOtpSent(true);
+        setResetBusy(false);
+        toast.success("SMS OTP sent to your phone!");
+      },
+      (err) => {
+        setResetBusy(false);
+        toast.error(err?.message || "Could not send SMS OTP. Try again.");
+      },
+    );
   };
 
-  const handleConfirmReset = async (e) => {
+  const handleConfirmReset = (e) => {
     e.preventDefault();
     if (resetBusy) return;
-    if (!/^\d{6}$/.test(otp.trim())) {
-      toast.error("Enter the 6-digit OTP.");
+    const cleanOtp = otp.replace(/\D/g, "");
+    if (cleanOtp.length < 4) {
+      toast.error("Enter the SMS OTP received on your phone.");
       return;
     }
     const policyErr = validatePassword(resetPasswordVal);
@@ -113,24 +162,35 @@ export default function PasswordSettingsCard({ user }) {
       toast.error(policyErr);
       return;
     }
-    setResetBusy(true);
-    try {
-      const res = await api.resetPassword({
-        phone: resetPhone.trim(),
-        otp: otp.trim(),
-        newPassword: resetPasswordVal,
-      });
-      setStatus((s) => ({ ...s, hasPassword: true }));
-      setOtp("");
-      setOtpSent(false);
-      setResetPasswordVal("");
-      setResetOpen(false);
-      toast.success(res?.message || "Password reset successfully.");
-    } catch (err) {
-      toast.error(errorMessage(err));
-    } finally {
-      setResetBusy(false);
+    if (typeof window.verifyOtp !== "function") {
+      toast.error("SMS OTP verification is not ready.");
+      return;
     }
+    setResetBusy(true);
+    window.verifyOtp(
+      cleanOtp,
+      async (data) => {
+        try {
+          const accessToken = data?.message || data?.token || data?.accessToken;
+          const res = await api.resetPasswordSms({ accessToken, newPassword: resetPasswordVal });
+          setStatus((s) => ({ ...s, hasPassword: true }));
+          setOtp("");
+          setOtpSent(false);
+          setResetPasswordVal("");
+          setResetOpen(false);
+          toast.success(res?.message || "Password reset via SMS OTP!");
+        } catch (err) {
+          toast.error(errorMessage(err));
+        } finally {
+          setResetBusy(false);
+        }
+      },
+      (err) => {
+        setResetBusy(false);
+        toast.error(err?.message || "Invalid or expired SMS OTP.");
+      },
+      reqIdRef.current,
+    );
   };
 
   const title = status.hasPassword ? "Change password" : "Set password";
@@ -160,8 +220,8 @@ export default function PasswordSettingsCard({ user }) {
 
       <p className="mt-1.5 text-xs leading-5 text-[#6D7578]">
         {status.hasPassword
-          ? `Sign in anytime with ${status.email || "your email"} and password. Update it below or reset via OTP.`
-          : "Set a password so you can sign in with email and password without waiting for an OTP."}
+          ? `Sign in anytime with ${status.email || "your email"} and password. Update it below or reset via SMS OTP.`
+          : "Set a password so you can sign in with email and password without waiting for an SMS OTP."}
       </p>
 
       <form onSubmit={handleSave} className="mt-4 space-y-3">
@@ -237,7 +297,7 @@ export default function PasswordSettingsCard({ user }) {
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#C98200] underline underline-offset-4 hover:text-[#7A4E00]"
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              {resetOpen ? "Hide reset password" : "Reset password with OTP"}
+              {resetOpen ? "Hide reset password" : "Reset password via SMS OTP"}
             </button>
           ) : (
             <span className="text-[11px] text-[#6D7578]">8+ chars · 1 uppercase · 1 number</span>
@@ -260,23 +320,25 @@ export default function PasswordSettingsCard({ user }) {
           data-testid="reset-password-panel"
           className="mt-4 space-y-3 rounded-xl border border-[#F0CE86] bg-[#FDF3DC]/70 p-4"
         >
-          <p className="text-xs font-semibold text-[#573700]">Reset password with phone OTP</p>
+          <p className="text-xs font-semibold text-[#573700]">Reset password via SMS OTP (MSG91)</p>
+          {widgetError && <p className="text-xs font-medium text-rose-700">{widgetError}</p>}
           <div className="flex flex-col gap-2 sm:flex-row">
             <input
               type="tel"
+              inputMode="numeric"
               value={resetPhone}
-              onChange={(e) => setResetPhone(e.target.value)}
-              placeholder="+91 9876543210"
+              onChange={(e) => setResetPhone(e.target.value.replace(/\D/g, "").slice(0, 10))}
+              placeholder="10-digit mobile number"
               className="h-11 flex-1 rounded-xl border border-[#F0CE86] bg-[#F7F8F7] px-3.5 text-sm text-[#22252A] outline-none focus:border-[#E59500]"
             />
             <Btn
               type="button"
               variant="secondary"
-              disabled={resetBusy}
-              onClick={handleSendResetOtp}
+              disabled={resetBusy || (!widgetReady && !widgetError)}
+              onClick={handleSendSmsOtp}
               className="h-11 shrink-0"
             >
-              {resetBusy && !otpSent ? "Sending…" : otpSent ? "Resend OTP" : "Send reset OTP"}
+              {resetBusy && !otpSent ? "Sending SMS…" : otpSent ? "Resend SMS OTP" : widgetReady ? "Send SMS OTP" : "Connecting…"}
             </Btn>
           </div>
           {otpSent && (
@@ -287,7 +349,7 @@ export default function PasswordSettingsCard({ user }) {
                 maxLength={6}
                 value={otp}
                 onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                placeholder="6-digit OTP"
+                placeholder="SMS OTP code"
                 className="h-11 rounded-xl border border-[#F0CE86] bg-[#F7F8F7] px-3.5 text-sm text-[#22252A] outline-none focus:border-[#E59500]"
               />
               <input
@@ -298,7 +360,7 @@ export default function PasswordSettingsCard({ user }) {
                 className="h-11 rounded-xl border border-[#F0CE86] bg-[#F7F8F7] px-3.5 text-sm text-[#22252A] outline-none focus:border-[#E59500]"
               />
               <Btn type="submit" disabled={resetBusy} className="h-11 sm:col-span-2">
-                {resetBusy ? "Resetting…" : "Confirm password reset"}
+                {resetBusy ? "Verifying & resetting…" : "Confirm password reset"}
               </Btn>
             </div>
           )}
